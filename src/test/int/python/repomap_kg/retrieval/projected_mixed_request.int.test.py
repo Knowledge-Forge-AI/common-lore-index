@@ -170,13 +170,9 @@ def _prove_scheduled_mixed_observations(
     assert len(list(tmp_path.glob("native-positive-*"))) == 36
     terminal_sha256 = digest_bytes((directory / "terminal.json").read_bytes())
 
-    def read(anchor):
-        return read_completed_mixed_attempt(
-            directory, declaration, schedule_bytes, authority,
-            expected_terminal_sha256=anchor, expected_destinations=tuple(destinations),
-        )
-
-    evidence = read(terminal_sha256)
+    read = partial(read_completed_mixed_attempt, directory, declaration, schedule_bytes, authority,
+                   expected_destinations=tuple(destinations))
+    evidence = read(expected_terminal_sha256=terminal_sha256)
     assert evidence.observation_count == 216
     assert evidence.native_stdout is not None
     assert evidence.native_stdout.delivered_frames == 36 and evidence.native_stdout.meets_limit
@@ -194,6 +190,9 @@ def _prove_scheduled_mixed_observations(
             validate_envelope=assert_canary_free,
         )
     assert not list((tmp_path / "native-rejected").iterdir())
+    failed = attempts_root / (attempt + "-command")
+    assert strict_json((failed / "terminal.json").read_bytes())["status"] == "failed"
+    assert not (failed / "native.stdout.jsonl").exists()
 
     drift_attempt = attempt + "-drift"
     drift_declaration, drift_schedule, drift_authority = admit(drift_attempt)
@@ -249,10 +248,10 @@ def _prove_scheduled_mixed_observations(
         directory, declaration, schedule_bytes, authority, tuple(destinations), terminal_sha256, evidence, failed_rank,
     )
     with pytest.raises(ValueError, match="member_digest_mismatch"):
-        read(digest_bytes(b"substituted terminal"))
+        read(expected_terminal_sha256=digest_bytes(b"substituted terminal"))
     (directory / "native.stdout.jsonl").write_bytes(b"substituted capture")
     with pytest.raises(ValueError, match="member_digest_mismatch"):
-        read(terminal_sha256)
+        read(expected_terminal_sha256=terminal_sha256)
 
 
 

@@ -21,6 +21,21 @@ complete journal digest before returning stream evidence. Grade fields
 belong to the separate authorized grade process. The capture-time policy
 governs free-form query provenance.
 
+## Native launch plan
+
+The admission closure includes `native-launch-plan.json` with schema
+`cloe-mixed-native-launch-plan-v1`. The canonical JSON document is
+limited to 16 KiB and has one row for each of the 36 scheduled native
+requests, in schedule order. Every row binds the slot ordinal,
+request digest, native destination digest and command digest.
+The controller verifies the closure member before reservation.
+
+The launcher supplies the invocation and working directory. The
+receiver derives their digest and compares it to the admission plan
+before spawning a process. The controller revalidates the verified
+native destination before and after capture. The completed source
+archive and terminal retain the launch-plan binding for grade readback.
+
 ## Runtime obligations
 
 Before requesting stream verification, the caller authenticates the
