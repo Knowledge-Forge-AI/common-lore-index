@@ -916,6 +916,7 @@
         "src/test/unit/python/tools/retrieval_evaluation_correspondence_validation_policy_query.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_current_matching.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_graph.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_mixed_store_destination.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_mixed_terminal.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_scope_correspondence.unit.test.py",
         "src/test/unit/python/tools/retrieval_jsonb_evidence.unit.test.py",
@@ -1021,6 +1022,7 @@
         "tools/retrieval_evaluation_mixed_observation.py",
         "tools/retrieval_evaluation_mixed_request.py",
         "tools/retrieval_evaluation_mixed_schedule.py",
+        "tools/retrieval_evaluation_mixed_store_destination.py",
         "tools/retrieval_evaluation_mixed_terminal.py",
         "tools/retrieval_evaluation_scope.py",
         "tools/retrieval_jsonb_contracts.py",
@@ -62903,6 +62905,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_mixed_store_destination.unit.test.py",
+      "rationale": "ADRs 0235 and 0236 mixed-v1 destination provenance and advancement checks.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_mixed_terminal.unit.test.py",
       "rationale": "ADR 0236 exact complete mixed-v1 observation stream correspondence.",
       "root": "test_owners",
@@ -68467,6 +68478,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_schedule.py",
       "rationale": "ADR 0235 mixed-v1 exact schedule and query request correspondence.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_store_destination.py",
+      "rationale": "ADRs 0235 and 0236 mixed-v1 destination identity from independently read store publications.",
       "root": "tools",
       "status": "active_tool"
     },

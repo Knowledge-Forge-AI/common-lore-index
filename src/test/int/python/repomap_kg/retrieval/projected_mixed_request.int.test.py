@@ -1,7 +1,7 @@
 """Projected mixed-v1 slots reach real adapters with generated public data."""
 
 from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from functools import partial
 from inspect import getfile
 from itertools import product
@@ -23,6 +23,7 @@ from common_lore_index_test_support.retrieval_evaluation_generated_grade import 
 from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
+from common_lore_index_test_support.retrieval_evaluation_publication_readback import prove_mixed_store_refusals
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_body_study_files import publish_member
 from retrieval_evaluation_attempts import admit_attempt
@@ -32,13 +33,16 @@ from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_
 from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
+from retrieval_evaluation_mixed_store_destination import MixedStoreDestination, resolve_mixed_store_destination
 from retrieval_evaluation_native import execute_native_baseline_task
 from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
 from retrieval_evaluation_repetitions import TaskOutcome, capture_task_repetitions
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
-from retrieval_evaluation_views import MaterializedNativeView, materialize_native_search_view
-from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json, strict_json
+from retrieval_evaluation_views import (
+    MaterializedNativeView, materialize_native_search_view, verify_native_materialization_witness,
+)
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
 def _request_bytes(
@@ -97,6 +101,7 @@ sys.stdout.buffer.write(frame)
 
 def _prove_scheduled_mixed_observations(
     tmp_path: Path, routes: dict[str, Route], native_view: MaterializedNativeView,
+    resolve_fixture_destination: Callable[[ScheduledMixedRequest], str],
 ) -> None:
     cases = tuple((f"generated-{index:02d}", 1) for index in range(12))
     entries = []
@@ -139,9 +144,6 @@ def _prove_scheduled_mixed_observations(
     attempts_root.mkdir(mode=0o700)
     for ordinal, payload in enumerate(payloads):
         publish_member(request_root, f"requests/{ordinal:03d}.json", payload)
-
-    def resolve_fixture_destination(entry: ScheduledMixedRequest) -> str:
-        return routes[entry.arm][0]
 
     calls = 0
 
@@ -274,11 +276,16 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         ).result == "published"
 
         routes: dict[str, Route] = {}
+        store_destinations: dict[str, Callable[[int], MixedStoreDestination]] = {}
         for backend, published in (("sqlite", sqlite), ("postgresql", postgres)):
             single_binding_policy = replace(published.policy, bindings={binding: published.policy.bindings[binding]})
             pin = GeneratorFixtureReader(published, single_binding_policy, backend, pg.psql_command).read_pin()
-            destination = digest_json(asdict(expected_publication_pin(pin)))
             arm = f"current_graph_baseline:{backend}"
+            store_destinations[arm] = partial(resolve_mixed_store_destination, arm, pin=pin)
+            resolved = store_destinations[arm](1)
+            destination = resolved.sha256
+            assert resolved.graph_pin == expected_publication_pin(pin)
+            assert resolved.accepted_reference == published.accepted_reference
             common: dict[str, object] = {"query": "SyntheticInvoice", "limit": 5}
             routes[arm] = (
                 destination, "ranked_discovery", "stored_metadata", common,
@@ -308,17 +315,24 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert {hit.locator.source_relative_path for hit in envelope.hits} == {"shared/invoice.py"}
 
 
-            projection = build_captured_text_projection(published.projection_inputs(), published.policy)
             reference_arm = f"captured_projection_reference:{backend}"
-            routes[reference_arm] = (
-                destination, "literal_captured_text", "captured_text", common,
-                partial(execute_projection_reference_task, projection=projection,
-                        current_accepted=published.accepted_reference),
+            projection = build_captured_text_projection(published.projection_inputs(), single_binding_policy)
+            store_destinations[reference_arm] = partial(
+                resolve_mixed_store_destination, reference_arm, pin=pin, projection=projection,
             )
-            task = _project(reference_arm, destination, "literal_captured_text",
+            reference = store_destinations[reference_arm](1)
+            assert reference.accepted_reference == resolved.accepted_reference
+            assert reference.sha256 != resolved.sha256
+            prove_mixed_store_refusals(arm, reference_arm, pin, projection, reference.sha256)
+            routes[reference_arm] = (
+                reference.sha256, "literal_captured_text", "captured_text", common,
+                partial(execute_projection_reference_task, projection=projection,
+                        current_accepted=reference.accepted_reference),
+            )
+            task = _project(reference_arm, reference.sha256, "literal_captured_text",
                             "captured_text", common)
             state, envelope, _, _ = execute_projection_reference_task(
-                task, projection, current_accepted=published.accepted_reference,
+                task, projection, current_accepted=reference.accepted_reference,
             )
             assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
 
@@ -343,22 +357,39 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             state, envelope, _, _ = execute_native_baseline_task(task, view)
             assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
 
-        fts = _project("postgres_native_fts:postgresql", digest_json(asdict(postgres.accepted_reference)),
+        fts_arm = "postgres_native_fts:postgresql"
+        postgres_reader = GeneratorFixtureReader(
+            postgres, replace(postgres.policy, bindings={binding: postgres.policy.bindings[binding]}),
+            "postgresql", pg.psql_command,
+        )
+        store_destinations[fts_arm] = partial(resolve_mixed_store_destination, fts_arm, pin=postgres_reader.read_pin())
+        fts_destination = store_destinations[fts_arm](1)
+        fts = _project(fts_arm, fts_destination.sha256,
                        "literal_captured_text", "captured_text",
                        {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"})
         journal = admit_attempt(tmp_path, {"attempt_id": "synthetic-w2-projected", "candidate_closure_digests": {}}, {})
         observation = capture_task_repetitions(
             fts, fts.arm, fts.repetition, lambda: execute_postgres_native_fts_task(
-                fts, pg_home, expected_publication=postgres.accepted_reference,
+                fts, pg_home, expected_publication=fts_destination.accepted_reference,
             ), journal, validate_envelope=assert_canary_free,
         )
         assert observation.state == "completed" and not observation.divergent
         assert observation.envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
         assert journal.observation_count == 2
         assert b"task_graded" not in (journal.directory / "observations.jsonl").read_bytes()
-        routes["postgres_native_fts:postgresql"] = (
-            digest_json(asdict(postgres.accepted_reference)), "literal_captured_text", "captured_text",
+        routes[fts_arm] = (
+            fts_destination.sha256, "literal_captured_text", "captured_text",
             {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"},
             partial(execute_postgres_native_fts_task, postgres_home=pg_home, expected_publication=postgres.accepted_reference),
         )
-        _prove_scheduled_mixed_observations(tmp_path, routes, view)
+
+        def resolve(entry: ScheduledMixedRequest) -> str:
+            if entry.arm != "native_tools_baseline":
+                return store_destinations[entry.arm](entry.generation).sha256
+            observed, _, _ = verify_native_materialization_witness(
+                view, manifest=postgres.manifest, bundle=postgres.bundle, store=postgres.store,
+                policy=postgres.policy, selected_aliases=alias,
+            )
+            return observed.witness_digest
+
+        _prove_scheduled_mixed_observations(tmp_path, routes, view, resolve)
