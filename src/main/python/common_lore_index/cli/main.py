@@ -206,6 +206,7 @@ from common_lore_index.storage import (
 from common_lore_index.cli._ops_sqlite_dispatch import dispatch_ops_sqlite_command
 from common_lore_index.cli._resource_report_session import release_report_session
 from common_lore_index.cli.ops_resource_commands import dispatch_ops_resource_report_command
+from common_lore_index.cli.ops_rust_commands import dispatch_ops_rust_command
 from common_lore_index.cli._sealing_budget_options import refuse_sealing_conflicts
 from common_lore_index.cli.ops_sealing_plan_commands import dispatch_ops_sealing_plan_command
 from common_lore_index.cli.ops_context_commands import dispatch_ops_context_command
@@ -339,8 +340,12 @@ def _dispatch_main(args: argparse.Namespace, parser: argparse.ArgumentParser) ->
         context_result = dispatch_ops_context_command(args, _commands_module(), _print_cli_error)
         if context_result is not None:
             return context_result
+    commands = _commands_module()
     try:
-        return dispatch_command(args, parser, _commands_module())
+        rust_result = None if args.version else dispatch_ops_rust_command(args, commands, _print_cli_error)
+        if rust_result is not None:
+            return rust_result
+        return dispatch_command(args, parser, commands)
     except ModuleNotFoundError as error:
         if not is_postgres_driver_missing(error):
             raise
