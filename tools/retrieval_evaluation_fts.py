@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import json
+import re
 from pathlib import Path
 import time
 
@@ -143,8 +144,14 @@ def execute_postgres_native_fts_task(
     postgres_home: Path,
     *,
     expected_publication: AcceptedPublicationReference | None = None,
+    expected_lexical_generation_id: str | None = None,
 ) -> tuple[ExecutionState, QueryEnvelope, int, ByteLayerAccounting]:
-    """Execute one evaluation task against the PostgreSQL-native cloe_lexical arm."""
+    """Run FTS with optional pins for the accepted publication and the queried index."""
+    if expected_lexical_generation_id is not None and (
+        expected_publication is None
+        or re.fullmatch(r"lexgen1:[0-9a-f]{64}", expected_lexical_generation_id) is None
+    ):
+        raise ValueError("postgres_native_fts:invalid_lexical_generation_pin")
     config = load_graph_registry_config_home(postgres_home)
     if not isinstance(config, OpsConfig):
         raise ValueError("postgres_native_fts:postgresql requires PostgreSQL configuration")
@@ -262,6 +269,11 @@ def execute_postgres_native_fts_task(
         config, task.graph_id, req, authorize_body=True, expected_publication=expected_publication,
     )
     elapsed = time.perf_counter_ns() - t0
+    if (
+        expected_lexical_generation_id is not None
+        and env.provenance.get("lexical_generation_id") != expected_lexical_generation_id
+    ):
+        raise ValueError("postgres_native_fts:lexical_generation_changed")
     precheck_omissions = tuple(
         OmissionRecord(binding_id, None, reason, "binding excluded by frozen evaluator policy").validate()
         for binding_id, reason in excluded_reasons

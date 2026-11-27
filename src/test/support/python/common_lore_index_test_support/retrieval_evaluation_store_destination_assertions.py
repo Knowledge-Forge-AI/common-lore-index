@@ -6,13 +6,10 @@ from pathlib import Path
 import pytest
 
 from common_lore_index.retrieval.projection_build import CapturedTextProjection
-from common_lore_index_test_support.retrieval_evaluation_publication import PublishedCorpusState
 from retrieval_evaluation_fts import execute_postgres_native_fts_task
 from retrieval_evaluation_mixed_request import MixedExecutionRequest
-from retrieval_evaluation_mixed_schedule import ScheduledMixedRequest
 from retrieval_evaluation_mixed_store_destination import MixedStoreDestination, resolve_mixed_store_destination
 from retrieval_evaluation_repetitions import TaskOutcome
-from retrieval_evaluation_views import MaterializedNativeView, verify_native_materialization_witness
 from retrieval_semantic_provenance import VerifiedPublicationPin
 
 
@@ -41,21 +38,20 @@ def prove_mixed_store_refusals(
 def execute_bound_fts(
     request: MixedExecutionRequest, *, home: Path, destination: MixedStoreDestination,
 ) -> TaskOutcome:
-    outcome = execute_postgres_native_fts_task(request, home, expected_publication=destination.accepted_reference)
     assert destination.lexical_generation_id is not None
-    assert outcome[1].provenance["lexical_generation_id"] == destination.lexical_generation_id
-    return outcome
-
-
-def native_fixture_destination(
-    entry: ScheduledMixedRequest, view: MaterializedNativeView, published: PublishedCorpusState,
-    pin: VerifiedPublicationPin, aliases: tuple[str, ...],
-) -> str:
-    assert entry.generation == pin.generation
-    pin.revalidate_current()
-    observed, _, _ = verify_native_materialization_witness(
-        view, manifest=published.manifest, bundle=published.bundle, store=published.store,
-        policy=published.policy, selected_aliases=aliases,
+    return execute_postgres_native_fts_task(
+        request, home, expected_publication=destination.accepted_reference,
+        expected_lexical_generation_id=destination.lexical_generation_id,
     )
-    assert observed.publication_bundle_id == pin.publication_bundle_id
-    return observed.witness_digest
+
+
+def prove_fts_refuses_other_generation(
+    request: MixedExecutionRequest, home: Path, destination: MixedStoreDestination,
+) -> None:
+    wrong = "lexgen1:" + "0" * 64
+    assert destination.lexical_generation_id != wrong
+    with pytest.raises(ValueError, match="postgres_native_fts:lexical_generation_changed"):
+        execute_postgres_native_fts_task(
+            request, home, expected_publication=destination.accepted_reference,
+            expected_lexical_generation_id=wrong,
+        )

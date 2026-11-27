@@ -9,7 +9,6 @@ from pathlib import Path
 import sys
 
 import pytest
-
 from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.ops.lexical_service import build_graph_lexical_generation, revoke_graph_lexical_generation
@@ -24,13 +23,14 @@ from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
 from common_lore_index_test_support.retrieval_evaluation_store_destination_assertions import (
-    execute_bound_fts, native_fixture_destination, prove_mixed_store_refusals,
+    execute_bound_fts, prove_fts_refuses_other_generation, prove_mixed_store_refusals,
 )
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_body_study_files import publish_member
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
+from retrieval_evaluation_mixed_native_destination import resolve_mixed_native_destination
 from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
@@ -313,7 +313,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert state == "completed", (backend, handoff.requested_mode, state, envelope.provenance)
             assert {hit.locator.source_relative_path for hit in envelope.hits} == {"shared/invoice.py"}
 
-
             reference_arm = f"captured_projection_reference:{backend}"
             projection = build_captured_text_projection(published.projection_inputs(), single_binding_policy)
             projection_sha256 = digest_bytes(canonical_bytes(projection.to_dict()))
@@ -357,7 +356,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             task = _project("native_tools_baseline", witness.witness_digest, mode, surface, plan)
             state, envelope, _, _ = execute_native_baseline_task(task, view)
             assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
-
         fts_arm = "postgres_native_fts:postgresql"
         postgres_reader = GeneratorFixtureReader(
             postgres, replace(postgres.policy, bindings={binding: postgres.policy.bindings[binding]}),
@@ -371,6 +369,7 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         fts = _project(fts_arm, fts_destination.sha256,
                        "literal_captured_text", "captured_text",
                        {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"})
+        prove_fts_refuses_other_generation(fts, pg_home, fts_destination)
         journal = admit_attempt(tmp_path, {"attempt_id": "synthetic-w2-projected", "candidate_closure_digests": {}}, {})
         observation = capture_task_repetitions(
             fts, fts.arm, fts.repetition, lambda: execute_bound_fts(fts, home=pg_home, destination=fts_destination),
@@ -389,7 +388,10 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         def resolve(entry: ScheduledMixedRequest) -> str:
             if entry.arm != "native_tools_baseline":
                 return store_destinations[entry.arm](entry.generation).sha256
-            return native_fixture_destination(entry, view, postgres, postgres_pin, alias)
+            return resolve_mixed_native_destination(
+                entry.generation, postgres_pin, view, inputs=postgres.projection_inputs(),
+                policy=postgres.policy, selected_aliases=alias,
+            )
 
         _prove_scheduled_mixed_observations(tmp_path, routes, view, resolve)
         revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
