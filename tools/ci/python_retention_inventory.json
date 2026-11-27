@@ -1015,6 +1015,7 @@
         "tools/retrieval_evaluation_graph_traversal.py",
         "tools/retrieval_evaluation_matching.py",
         "tools/retrieval_evaluation_mixed_admission.py",
+        "tools/retrieval_evaluation_mixed_generated_grade.py",
         "tools/retrieval_evaluation_mixed_native_delivery.py",
         "tools/retrieval_evaluation_mixed_observation.py",
         "tools/retrieval_evaluation_mixed_request.py",
@@ -68429,6 +68430,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_admission.py",
       "rationale": "ADRs 0235 and 0236 generated-only mixed-v1 attempt and terminal custody.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_generated_grade.py",
+      "rationale": "ADRs 0221 and 0236 generated-only mixed-v1 grading handoff.",
       "root": "tools",
       "status": "active_tool"
     },
