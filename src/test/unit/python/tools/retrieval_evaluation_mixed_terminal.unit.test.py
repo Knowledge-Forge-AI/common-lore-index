@@ -15,7 +15,9 @@ from common_lore_index.retrieval.query_contracts import (
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
-from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_delivery
+from retrieval_evaluation_mixed_native_delivery import (
+    native_command_sha256, receive_native_delivery, receive_native_execution,
+)
 from retrieval_evaluation_mixed_observation import capture_scheduled_mixed_observation
 from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, MixedExecutionRequest
 from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
@@ -243,6 +245,57 @@ def test_native_receiver_measures_the_emitted_frame(tmp_path: Path, size: int) -
     assert result.stdout_sha256 == digest_bytes(expected)
     assert len(result.stdout) == size
     assert result.within_limit is (size <= NATIVE_STDOUT_DELIVERY_LIMIT_BYTES)
+
+
+@pytest.mark.parametrize(("changes", "reason"), (
+    ({}, None),
+    ({"request_sha256": digest_bytes(b"other request")}, "receipt_binding"),
+    ({"destination_sha256": digest_bytes(b"other destination")}, "receipt_binding"),
+    ({"stdout_sha256": digest_bytes(b"other stdout")}, "receipt_binding"),
+    ({"elapsed_ns": True}, "mixed_terminal_elapsed_ns"),
+    ({"state": "almost_done"}, "execution_state"),
+    ({"byte_accounting": {}}, "mixed_terminal_accounting"),
+    (None, "member_missing"),
+))
+def test_native_execution_binds_metadata_to_the_single_producer(
+    tmp_path: Path, changes: dict[str, object] | None, reason: str | None,
+) -> None:
+    mode = QueryMode.LITERAL_CAPTURED_TEXT
+    envelope = QueryEnvelope(
+        contract_version=QUERY_CONTRACT_VERSION, requested_mode=mode, effective_mode=mode,
+        match_surface=MatchSurface.CAPTURED_TEXT, scope=QueryScope(graph_id="mixed-v1", backend="native_filesystem"),
+        ordering_policy_version=DEFAULT_ORDERING_POLICY_VERSION, capability_state=CapabilityState.AVAILABLE,
+        scope_complete=True,
+    ).validate()
+    frame = canonical_bytes(envelope.to_dict(), ascii_only=True) + b"\n"
+    request, destination = digest_bytes(b"request"), digest_bytes(b"destination")
+    account = ByteLayerAccounting(internal_source_io_bytes=42)
+    metadata = {
+        "request_sha256": request, "destination_sha256": destination,
+        "stdout_sha256": digest_bytes(frame), "elapsed_ns": 31, "state": "completed",
+        "byte_accounting": account.to_dict(),
+    }
+    root = tmp_path / "receipt"
+    root.mkdir(mode=0o700)
+    program = "from pathlib import Path; import sys; Path('launched').touch(exist_ok=False); "
+    if changes is not None:
+        raw = canonical_bytes(metadata | changes)
+        program += f"Path('receipt/metadata.json').write_bytes({raw!r}); "
+    argv = (sys.executable, "-I", "-c", program + f"sys.stdout.buffer.write({frame!r})")
+
+    def execute():
+        return receive_native_execution(
+            argv, tmp_path, root, expected_command_sha256=native_command_sha256(argv, tmp_path),
+            request_sha256=request, destination_sha256=destination, timeout_seconds=5,
+        )
+
+    if reason is not None:
+        with pytest.raises(ValueError, match=reason):
+            execute()
+        return
+    assert execute() == ((ExecutionState.COMPLETED, envelope, 31, account), frame)
+    with pytest.raises(ValueError, match="receipt_root_not_empty"):
+        execute()
 
 
 @pytest.mark.parametrize(("program", "reason"), (

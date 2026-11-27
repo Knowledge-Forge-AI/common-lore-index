@@ -9,12 +9,22 @@ import subprocess
 import time
 
 from common_lore_index.retrieval.query_contracts import QueryEnvelope
+from retrieval_body_study_files import read_member
+from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_mixed_terminal import (
-    NATIVE_STDOUT_DELIVERY_LIMIT_BYTES, verify_native_stdout_frame,
+    NATIVE_STDOUT_DELIVERY_LIMIT_BYTES, decode_mixed_execution_metadata, verify_native_stdout_frame,
 )
-from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_value, fail, require, strict_json
+from retrieval_evaluation_repetitions import TaskOutcome
+from retrieval_supplement_primitives import (
+    canonical_bytes, check_keys, digest_bytes, digest_value, fail, require, strict_json,
+)
 
 _CAPTURE_LIMIT = 64 * 1024
+_METADATA_LIMIT = 4 * 1024
+_METADATA_MEMBER = "metadata.json"
+_METADATA_FIELDS = (
+    "request_sha256", "destination_sha256", "stdout_sha256", "state", "elapsed_ns", "byte_accounting",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,3 +156,40 @@ def receive_native_delivery(
     require(envelope.scope.backend == "native_filesystem", "mixed_native_delivery:backend")
     verify_native_stdout_frame(stdout, envelope.to_dict())
     return NativeDeliveryReceipt(command_sha256, stdout)
+
+
+
+def receive_native_execution(
+    argv: tuple[str, ...],
+    cwd: Path,
+    metadata_root: Path,
+    *,
+    expected_command_sha256: str,
+    request_sha256: str,
+    destination_sha256: str,
+    timeout_seconds: float,
+) -> tuple[TaskOutcome, bytes]:
+    """Return the same process's envelope and independently bounded execution metadata.
+
+    The caller owns a fresh receipt directory per process and pins its exposure in
+    the verified launch. The transport retains over-limit stdout for policy measurement.
+    """
+    request = digest_value(request_sha256, "mixed_native_execution_request")
+    destination = digest_value(destination_sha256, "mixed_native_execution_destination")
+    identity = root_identity(metadata_root)
+    require(not any(metadata_root.iterdir()), "mixed_native_execution:receipt_root_not_empty")
+    receipt = receive_native_delivery(
+        argv, cwd, expected_command_sha256=expected_command_sha256, timeout_seconds=timeout_seconds,
+    )
+    require(root_identity(metadata_root) == identity, "mixed_native_execution:receipt_root_replaced")
+    raw = read_member(metadata_root, _METADATA_MEMBER, max_bytes=_METADATA_LIMIT)
+    require(root_identity(metadata_root) == identity, "mixed_native_execution:receipt_root_replaced")
+    metadata = check_keys(strict_json(raw), _METADATA_FIELDS, "mixed_native_execution_metadata")
+    require(raw == canonical_bytes(metadata), "mixed_native_execution:receipt_encoding")
+    require(metadata["request_sha256"] == request and metadata["destination_sha256"] == destination
+            and metadata["stdout_sha256"] == receipt.stdout_sha256, "mixed_native_execution:receipt_binding")
+    state, elapsed, accounting = decode_mixed_execution_metadata(
+        metadata["state"], metadata["elapsed_ns"], metadata["byte_accounting"],
+    )
+    envelope = QueryEnvelope.from_mapping(strict_json(receipt.stdout[:-1], maximum_bytes=_CAPTURE_LIMIT))
+    return (state, envelope, elapsed, accounting), receipt.stdout

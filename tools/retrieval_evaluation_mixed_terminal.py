@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 import hashlib
-from typing import Any
+from typing import Any, cast
 
 from common_lore_index.retrieval.query_contracts import QueryEnvelope
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
@@ -67,17 +67,26 @@ def _row(record: bytes, fields: tuple[str, ...], event: str, identity: dict[str,
     return data
 
 
-def _validate_outcome(data: dict[str, Any]) -> None:
-    state = data["execution_state"]
+def decode_mixed_execution_metadata(
+    state: object, elapsed_ns: object, byte_accounting: object,
+) -> tuple[ExecutionState, int, ByteLayerAccounting]:
+    """Decode the metadata common to a verified observation and its native receipt."""
     require(type(state) is str and state in _EXECUTION_STATES, "mixed_terminal:execution_state")
-    integer(data["elapsed_ns"], "mixed_terminal_elapsed_ns", 0, 2**63 - 1)
-    accounting = check_keys(data["byte_accounting"], _BYTE_FIELDS, "mixed_terminal_accounting")
+    elapsed = integer(elapsed_ns, "mixed_terminal_elapsed_ns", 0, 2**63 - 1)
+    accounting = check_keys(byte_accounting, _BYTE_FIELDS, "mixed_terminal_accounting")
     for name, value in accounting.items():
         if value is not None:
             if name == "agent_completion_cost_usd":
                 require(type(value) in (int, float) and value >= 0, "mixed_terminal:accounting")
             else:
                 integer(value, "mixed_terminal_accounting", 0, 2**63 - 1)
+    return ExecutionState(cast(str, state)), elapsed, ByteLayerAccounting(**accounting)
+
+
+def _validate_outcome(data: dict[str, Any]) -> None:
+    state, _, _ = decode_mixed_execution_metadata(
+        data["execution_state"], data["elapsed_ns"], data["byte_accounting"],
+    )
     envelope = data["envelope"]
     require(type(envelope) is dict, "mixed_terminal:envelope")
     try:

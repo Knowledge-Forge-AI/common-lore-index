@@ -972,6 +972,7 @@
       "governing_profile": "clean_test_support",
       "id": "cloe.semantic1.test_support",
       "members": [
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_generated_grade.py",
         "src/test/support/python/common_lore_index_test_support/w5_admission_native_bytework.py",
         "src/test/support/python/common_lore_index_test_support/w5_component_artifacts.py",
         "src/test/support/python/common_lore_index_test_support/w5_component_cli.py",
@@ -50421,6 +50422,15 @@
       "maintained_executable": true,
       "path": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_fixture.py",
       "rationale": "ADR0127 mixed-v1 fixture materialization, canary guard, and SQLite/PostgreSQL publication test-support helpers.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_generated_grade.py",
+      "rationale": "ADRs 0221 and 0236 generated mixed-v1 grading and custody test support.",
       "root": "test_support",
       "status": "active_test_support"
     },
