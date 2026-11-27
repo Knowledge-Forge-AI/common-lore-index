@@ -22,7 +22,8 @@ from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
 from common_lore_index_test_support.retrieval_evaluation_store_destination_assertions import (
-    execute_bound_fts, fixture_native_launch, prove_fts_refuses_other_generation, prove_mixed_store_refusals,
+    execute_bound_fts, fixture_native_launch, prove_fts_refuses_other_generation,
+    prove_mixed_store_refusals, second_generation_routes,
 )
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_body_study_files import publish_member
@@ -39,18 +40,18 @@ from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
 from retrieval_evaluation_repetitions import TaskOutcome, capture_task_repetitions
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
-from retrieval_evaluation_views import MaterializedNativeView, materialize_native_search_view
+from retrieval_evaluation_views import materialize_native_search_view
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
 def _request_bytes(
     arm: str, destination: str, mode: str, surface: str, plan: dict[str, object],
-    *, task_id: str = "synthetic-invoice", repetition: int = 1,
+    *, task_id: str = "synthetic-invoice", repetition: int = 1, generation: int = 1,
 ) -> bytes:
     key = "native_view_sha256" if arm == "native_tools_baseline" else "publication_sha256"
     return canonical_bytes({
         "schema": SCHEMA, "task_id": task_id, "arm": arm, "repetition": repetition,
-        "graph_id": MIXED_V1_GRAPH_ID, "generation": 1, "selected_bindings": ["core"],
+        "graph_id": MIXED_V1_GRAPH_ID, "generation": generation, "selected_bindings": ["core"],
         "source_path_prefix": "shared/", "requested_mode": mode, "intended_match_surface": surface,
         "question": "Find the generated invoice.", "query_plan": plan, "destination": {key: destination},
     })
@@ -67,17 +68,22 @@ Route = tuple[str, str, str, dict[str, object], Callable[[MixedExecutionRequest]
 
 
 def _prove_scheduled_mixed_observations(
-    tmp_path: Path, routes: dict[str, Route], native_view: MaterializedNativeView,
-    store_routes: dict[str, MixedStoreRoute], native_route: MixedNativeRoute,
+    tmp_path: Path, routes: dict[str, Route],
+    store_routes: dict[tuple[str, int], MixedStoreRoute], native_routes: dict[int, MixedNativeRoute],
 ) -> None:
-    cases = tuple((f"generated-{index:02d}", 1) for index in range(12))
+    cases = tuple((f"generated-{index:02d}", 1 + index % 2) for index in range(12))
     entries = []
     payloads = []
     destinations = []
     request_payloads: dict[tuple[str, str, int], bytes] = {}
+    bound = {(arm, gen): route.destination(gen).sha256 for (arm, gen), route in store_routes.items()}
+    bound.update({("native_tools_baseline", gen): route.destination(gen) for gen, route in native_routes.items()})
     for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3)):
-        destination, mode, surface, plan, _ = routes[arm]
-        raw = _request_bytes(arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition)
+        _, mode, surface, plan, _ = routes[arm]
+        destination = bound[arm, generation]
+        raw = _request_bytes(
+            arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition, generation=generation,
+        )
         entries.append({"arm": arm, "task_id": task_id, "generation": generation, "repetition": repetition,
                         "request_sha256": digest_bytes(raw)})
         payloads.append(raw)
@@ -114,37 +120,37 @@ def _prove_scheduled_mixed_observations(
         if request.arm == "native_tools_baseline":
             raw = request_payloads[request.arm, request.task_id, request.repetition]
             launch = fixture_native_launch(
-                tmp_path / f"native-negative-{calls:03d}", native_view, raw, request.destination_sha256,
+                tmp_path / f"native-negative-{calls:03d}", native_routes[request.generation].view, raw, request.destination_sha256,
             )
             outcome, stdout = receive_native_execution(
                 launch.argv, launch.cwd, launch.metadata_root, expected_command_sha256=launch.expected_command_sha256,
                 request_sha256=digest_bytes(raw), destination_sha256=request.destination_sha256, timeout_seconds=10,
             )
         else:
-            outcome, stdout = routes[request.arm][4](request), None
+            outcome, stdout = store_routes[request.arm, request.generation].execute(request), None
         state, envelope, _, _ = outcome
         assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
         return outcome, stdout
 
     def resolve_fixture_destination(entry: ScheduledMixedRequest) -> str:
         if entry.arm == "native_tools_baseline":
-            return native_route.destination(entry.generation)
-        return store_routes[entry.arm].destination(entry.generation).sha256
+            return native_routes[entry.generation].destination(entry.generation)
+        return store_routes[entry.arm, entry.generation].destination(entry.generation).sha256
 
     def run(natives: dict[int, MixedNativeRoute]) -> Path:
         return run_bound_mixed_attempt(
             attempts_root, request_root, declaration, schedule_bytes, sources, authority,
-            store_routes={(arm, 1): route for arm, route in store_routes.items()}, native_routes=natives,
+            store_routes=store_routes, native_routes=natives,
             validate_envelope=assert_canary_free,
         )
 
     with pytest.raises(ValueError, match="mixed_ranking:route_census"):
         run({})
     assert not list(attempts_root.iterdir())
-    directory = run({1: native_route})
+    directory = run(native_routes)
     assert len(list(tmp_path.glob("native-positive-*"))) == 36
     with pytest.raises(FileExistsError):
-        run({1: native_route})
+        run(native_routes)
     assert len(list(tmp_path.glob("native-positive-*"))) == 36
     terminal_sha256 = digest_bytes((directory / "terminal.json").read_bytes())
 
@@ -353,7 +359,10 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             return fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
 
         native_route = MixedNativeRoute(postgres_pin, view, postgres.projection_inputs(), postgres.policy, alias, launch)
-        _prove_scheduled_mixed_observations(tmp_path, routes, view, store_routes, native_route)
+        with second_generation_routes(tmp_path, work, public_source, pg) as (next_routes, next_native):
+            all_stores = {(arm, 1): route for arm, route in store_routes.items()}
+            all_stores.update({(arm, 2): route for arm, route in next_routes.items()})
+            _prove_scheduled_mixed_observations(tmp_path, routes, all_stores, {1: native_route, 2: next_native})
         revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
         postgres_pin.revalidate_current()
         with pytest.raises(ValueError, match="mixed_store_destination:lexical_authority"):
