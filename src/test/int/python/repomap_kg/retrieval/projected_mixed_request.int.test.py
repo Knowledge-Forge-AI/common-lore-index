@@ -30,8 +30,10 @@ from retrieval_body_study_files import publish_member
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
-from retrieval_evaluation_mixed_native_delivery import receive_native_execution
-from retrieval_evaluation_mixed_ranking import MixedNativeRoute, run_bound_mixed_attempt
+from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
+from retrieval_evaluation_mixed_ranking import (
+    NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, MixedNativeRoute, NativeLaunch, run_bound_mixed_attempt,
+)
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
 from retrieval_evaluation_mixed_store_route import MixedStoreRoute
@@ -72,9 +74,10 @@ def _prove_scheduled_mixed_observations(
     store_routes: dict[tuple[str, int], MixedStoreRoute], native_routes: dict[int, MixedNativeRoute],
 ) -> None:
     cases = tuple((f"generated-{index:02d}", 1 + index % 2) for index in range(12))
-    entries = []
-    payloads = []
-    destinations = []
+    entries: list[dict[str, str | int]] = []
+    payloads: list[bytes] = []
+    destinations: list[str] = []
+    native_plans: list[dict[str, str | int]] = []
     request_payloads: dict[tuple[str, str, int], bytes] = {}
     bound = {(arm, gen): route.destination(gen).sha256 for (arm, gen), route in store_routes.items()}
     bound.update({("native_tools_baseline", gen): route.destination(gen) for gen, route in native_routes.items()})
@@ -84,6 +87,15 @@ def _prove_scheduled_mixed_observations(
         raw = _request_bytes(
             arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition, generation=generation,
         )
+        if arm == "native_tools_baseline":
+            ordinal = len(entries)
+            expected = fixture_native_launch(
+                tmp_path / f"native-positive-{ordinal:03d}", native_routes[generation].view, raw, destination,
+            )
+            native_plans.append({
+                "ordinal": ordinal, "request_sha256": digest_bytes(raw), "destination_sha256": destination,
+                "command_sha256": native_command_sha256(expected.argv, expected.cwd),
+            })
         entries.append({"arm": arm, "task_id": task_id, "generation": generation, "repetition": repetition,
                         "request_sha256": digest_bytes(raw)})
         payloads.append(raw)
@@ -93,6 +105,7 @@ def _prove_scheduled_mixed_observations(
     sources = {
         "integration.py": Path(__file__).read_bytes(),
         "controller.py": Path(getfile(run_claimed_mixed_attempt)).read_bytes(),
+        NATIVE_LAUNCH_PLAN_MEMBER: canonical_bytes({"schema": NATIVE_LAUNCH_PLAN_SCHEMA, "slots": native_plans}),
     }
 
     def admit(name: str) -> tuple[bytes, bytes, MixedAdmission]:
@@ -122,8 +135,9 @@ def _prove_scheduled_mixed_observations(
             launch = fixture_native_launch(
                 tmp_path / f"native-negative-{calls:03d}", native_routes[request.generation].view, raw, request.destination_sha256,
             )
+            launch.metadata_root.mkdir(mode=0o700)
             outcome, stdout = receive_native_execution(
-                launch.argv, launch.cwd, launch.metadata_root, expected_command_sha256=launch.expected_command_sha256,
+                launch.argv, launch.cwd, launch.metadata_root, expected_command_sha256=native_command_sha256(launch.argv, launch.cwd),
                 request_sha256=digest_bytes(raw), destination_sha256=request.destination_sha256, timeout_seconds=10,
             )
         else:
@@ -137,15 +151,17 @@ def _prove_scheduled_mixed_observations(
             return native_routes[entry.generation].destination(entry.generation)
         return store_routes[entry.arm, entry.generation].destination(entry.generation).sha256
 
-    def run(natives: dict[int, MixedNativeRoute]) -> Path:
+    def run(natives: dict[int, MixedNativeRoute], supplied=sources) -> Path:
         return run_bound_mixed_attempt(
-            attempts_root, request_root, declaration, schedule_bytes, sources, authority,
+            attempts_root, request_root, declaration, schedule_bytes, supplied, authority,
             store_routes=store_routes, native_routes=natives,
             validate_envelope=assert_canary_free,
         )
 
     with pytest.raises(ValueError, match="mixed_ranking:route_census"):
         run({})
+    with pytest.raises(ValueError, match="mixed_ranking:native_plan_digest"):
+        run(native_routes, sources | {NATIVE_LAUNCH_PLAN_MEMBER: b"substituted"})
     assert not list(attempts_root.iterdir())
     directory = run(native_routes)
     assert len(list(tmp_path.glob("native-positive-*"))) == 36
@@ -165,6 +181,20 @@ def _prove_scheduled_mixed_observations(
     assert evidence.native_stdout is not None
     assert evidence.native_stdout.delivered_frames == 36 and evidence.native_stdout.meets_limit
 
+    def unapproved_launch(entry: ScheduledMixedRequest, raw: bytes) -> NativeLaunch:
+        launch = fixture_native_launch(tmp_path / "native-rejected", native_routes[1].view, raw, destinations[entry.ordinal])
+        launch.metadata_root.mkdir(mode=0o700)
+        return replace(launch, argv=(*launch.argv, "changed-command"))
+
+    rejected, rejected_schedule, rejected_authority = admit(attempt + "-command")
+    with pytest.raises(ValueError, match="mixed_admission:adapter_contract"):
+        run_bound_mixed_attempt(
+            attempts_root, request_root, rejected, rejected_schedule, sources, rejected_authority,
+            store_routes=store_routes, native_routes=native_routes | {1: replace(native_routes[1], launch=unapproved_launch)},
+            validate_envelope=assert_canary_free,
+        )
+    assert not list((tmp_path / "native-rejected").iterdir())
+
     drift_attempt = attempt + "-drift"
     drift_declaration, drift_schedule, drift_authority = admit(drift_attempt)
 
@@ -180,7 +210,6 @@ def _prove_scheduled_mixed_observations(
     drift_directory = attempts_root / drift_attempt
     assert strict_json((drift_directory / "report.json").read_bytes())["phase"] == "post_capture_destination"
     assert not (drift_directory / "native.stdout.jsonl").exists()
-
 
     def fail_run(name, executor, reason, error=ValueError):
         name = attempt + "-" + name
@@ -356,7 +385,9 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         )
 
         def launch(entry: ScheduledMixedRequest, raw: bytes):
-            return fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
+            launch = fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
+            launch.metadata_root.mkdir(mode=0o700)
+            return launch
 
         native_route = MixedNativeRoute(postgres_pin, view, postgres.projection_inputs(), postgres.policy, alias, launch)
         with second_generation_routes(tmp_path, work, public_source, pg) as (next_routes, next_native):

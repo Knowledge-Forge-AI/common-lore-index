@@ -21,7 +21,6 @@ from common_lore_index_test_support.retrieval_evaluation_publication import (
 )
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_evaluation_fts import execute_postgres_native_fts_task
-from retrieval_evaluation_mixed_native_delivery import native_command_sha256
 from retrieval_evaluation_mixed_ranking import MixedNativeRoute, NativeLaunch
 from retrieval_evaluation_mixed_request import MixedExecutionRequest
 from retrieval_evaluation_mixed_schedule import ScheduledMixedRequest
@@ -111,7 +110,6 @@ sys.stdout.buffer.write(frame)
 def fixture_native_launch(
     metadata_root: Path, native_view: MaterializedNativeView, raw: bytes, destination: str,
 ) -> NativeLaunch:
-    metadata_root.mkdir(mode=0o700)
     cwd = metadata_root.parent
     source_root = Path(__file__).resolve().parents[5]
     view_payload = canonical_bytes({
@@ -123,7 +121,7 @@ def fixture_native_launch(
         sys.executable, "-I", "-B", "-c", _GENERATED_NATIVE_CHILD, str(source_root),
         view_payload, raw.hex(), digest_bytes(raw), destination, str(metadata_root),
     )
-    return NativeLaunch(argv, cwd, metadata_root, native_command_sha256(argv, cwd), 10)
+    return NativeLaunch(argv, cwd, metadata_root, 10)
 
 
 
@@ -178,7 +176,9 @@ def second_generation_routes(
         assert witness is not None
 
         def launch(entry: ScheduledMixedRequest, raw: bytes) -> NativeLaunch:
-            return fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
+            launch = fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
+            launch.metadata_root.mkdir(mode=0o700)
+            return launch
 
         yield stores, MixedNativeRoute(postgres_pin, view, postgres.projection_inputs(), postgres.policy, aliases, launch)
     finally:
