@@ -896,6 +896,7 @@
         "src/test/int/python/repomap_kg/retrieval/component_dossier_cli.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/context_identity_status.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/jsonb_evidence_workload.int.test.py",
+        "src/test/int/python/repomap_kg/retrieval/mixed_native_generation_routes.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/projected_mixed_request.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/semantic_foundations.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/semantic_generator_admission.int.test.py",
@@ -1025,6 +1026,7 @@
         "tools/retrieval_evaluation_mixed_request.py",
         "tools/retrieval_evaluation_mixed_schedule.py",
         "tools/retrieval_evaluation_mixed_store_destination.py",
+        "tools/retrieval_evaluation_mixed_store_route.py",
         "tools/retrieval_evaluation_mixed_terminal.py",
         "tools/retrieval_evaluation_scope.py",
         "tools/retrieval_jsonb_contracts.py",
@@ -45096,6 +45098,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/mixed_native_generation_routes.int.test.py",
+      "rationale": "ADRs 0235 and 0236 generated generation-bound destination routing across disposable stores.",
+      "root": "test_owners",
+      "status": "active_integration_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/int/python/repomap_kg/retrieval/projected_mixed_request.int.test.py",
       "rationale": "ADR 0235 generated mixed-v1 projected requests through existing retrieval adapters.",
       "root": "test_owners",
@@ -68507,6 +68518,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_store_destination.py",
       "rationale": "ADRs 0235 and 0236 mixed-v1 destination identity from independently read store publications.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_store_route.py",
+      "rationale": "ADRs 0235 and 0236 generation-bound mixed-v1 store adapter execution.",
       "root": "tools",
       "status": "active_tool"
     },

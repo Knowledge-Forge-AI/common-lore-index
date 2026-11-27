@@ -34,7 +34,7 @@ from retrieval_evaluation_mixed_native_destination import resolve_mixed_native_d
 from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
-from retrieval_evaluation_mixed_store_destination import MixedStoreDestination, resolve_mixed_store_destination
+from retrieval_evaluation_mixed_store_route import MixedStoreRoute
 from retrieval_evaluation_native import execute_native_baseline_task
 from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
@@ -275,21 +275,20 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         ).result == "published"
 
         routes: dict[str, Route] = {}
-        store_destinations: dict[str, Callable[[int], MixedStoreDestination]] = {}
+        store_routes: dict[str, MixedStoreRoute] = {}
         for backend, published in (("sqlite", sqlite), ("postgresql", postgres)):
             single_binding_policy = replace(published.policy, bindings={binding: published.policy.bindings[binding]})
             pin = GeneratorFixtureReader(published, single_binding_policy, backend, pg.psql_command).read_pin()
             arm = f"current_graph_baseline:{backend}"
-            store_destinations[arm] = partial(resolve_mixed_store_destination, arm, pin=pin)
-            resolved = store_destinations[arm](1)
+            store_routes[arm] = MixedStoreRoute(arm, pin, published.home_root, psql_command=pg.psql_command)
+            resolved = store_routes[arm].destination(1)
             destination = resolved.sha256
             assert resolved.graph_pin == expected_publication_pin(pin)
             assert resolved.accepted_reference == published.accepted_reference
             common: dict[str, object] = {"query": "SyntheticInvoice", "limit": 5}
             routes[arm] = (
                 destination, "ranked_discovery", "stored_metadata", common,
-                partial(execute_graph_baseline_task, home_root=published.home_root, expected_pin=pin,
-                        psql_command=pg.psql_command),
+                store_routes[arm].execute,
             )
             direct_key = None
             for mode, surface, plan in (
@@ -316,18 +315,17 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             reference_arm = f"captured_projection_reference:{backend}"
             projection = build_captured_text_projection(published.projection_inputs(), single_binding_policy)
             projection_sha256 = digest_bytes(canonical_bytes(projection.to_dict()))
-            store_destinations[reference_arm] = partial(
-                resolve_mixed_store_destination, reference_arm, pin=pin, projection=projection,
+            store_routes[reference_arm] = MixedStoreRoute(
+                reference_arm, pin, published.home_root, projection=projection,
                 expected_projection_sha256=projection_sha256,
             )
-            reference = store_destinations[reference_arm](1)
+            reference = store_routes[reference_arm].destination(1)
             assert reference.accepted_reference == resolved.accepted_reference
             assert reference.sha256 != resolved.sha256
             prove_mixed_store_refusals(arm, reference_arm, pin, projection, projection_sha256)
             routes[reference_arm] = (
                 reference.sha256, "literal_captured_text", "captured_text", common,
-                partial(execute_projection_reference_task, projection=projection,
-                        current_accepted=reference.accepted_reference),
+                store_routes[reference_arm].execute,
             )
             task = _project(reference_arm, reference.sha256, "literal_captured_text",
                             "captured_text", common)
@@ -362,10 +360,8 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             "postgresql", pg.psql_command,
         )
         postgres_pin = postgres_reader.read_pin()
-        store_destinations[fts_arm] = partial(
-            resolve_mixed_store_destination, fts_arm, pin=postgres_pin, lexical_config=config,
-        )
-        fts_destination = store_destinations[fts_arm](1)
+        store_routes[fts_arm] = MixedStoreRoute(fts_arm, postgres_pin, pg_home)
+        fts_destination = store_routes[fts_arm].destination(1)
         fts = _project(fts_arm, fts_destination.sha256,
                        "literal_captured_text", "captured_text",
                        {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"})
@@ -382,12 +378,12 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         routes[fts_arm] = (
             fts_destination.sha256, "literal_captured_text", "captured_text",
             {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"},
-            partial(execute_bound_fts, home=pg_home, destination=fts_destination),
+            store_routes[fts_arm].execute,
         )
 
         def resolve(entry: ScheduledMixedRequest) -> str:
             if entry.arm != "native_tools_baseline":
-                return store_destinations[entry.arm](entry.generation).sha256
+                return store_routes[entry.arm].destination(entry.generation).sha256
             return resolve_mixed_native_destination(
                 entry.generation, postgres_pin, view, inputs=postgres.projection_inputs(),
                 policy=postgres.policy, selected_aliases=alias,
@@ -397,4 +393,4 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
         postgres_pin.revalidate_current()
         with pytest.raises(ValueError, match="mixed_store_destination:lexical_authority"):
-            store_destinations[fts_arm](1)
+            store_routes[fts_arm].destination(1)
