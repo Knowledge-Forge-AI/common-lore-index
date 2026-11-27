@@ -1023,6 +1023,7 @@
         "tools/retrieval_evaluation_mixed_native_delivery.py",
         "tools/retrieval_evaluation_mixed_native_destination.py",
         "tools/retrieval_evaluation_mixed_observation.py",
+        "tools/retrieval_evaluation_mixed_ranking.py",
         "tools/retrieval_evaluation_mixed_request.py",
         "tools/retrieval_evaluation_mixed_schedule.py",
         "tools/retrieval_evaluation_mixed_store_destination.py",
@@ -68158,6 +68159,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_observation.py",
       "rationale": "ADR 0235 verified mixed-v1 slot identity in ungraded observation events.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_ranking.py",
+      "rationale": "ADRs 0235 and 0236 connect independently resolved mixed-v1 routes to one rank reservation.",
       "root": "tools",
       "status": "active_tool"
     },

@@ -6,7 +6,6 @@ from functools import partial
 from inspect import getfile
 from itertools import product
 from pathlib import Path
-import sys
 
 import pytest
 from common_lore_index.ops.config_local import load_graph_registry_config_home
@@ -23,15 +22,15 @@ from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
 from common_lore_index_test_support.retrieval_evaluation_store_destination_assertions import (
-    execute_bound_fts, prove_fts_refuses_other_generation, prove_mixed_store_refusals,
+    execute_bound_fts, fixture_native_launch, prove_fts_refuses_other_generation, prove_mixed_store_refusals,
 )
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_body_study_files import publish_member
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
-from retrieval_evaluation_mixed_native_destination import resolve_mixed_native_destination
-from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
+from retrieval_evaluation_mixed_native_delivery import receive_native_execution
+from retrieval_evaluation_mixed_ranking import MixedNativeRoute, run_bound_mixed_attempt
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
 from retrieval_evaluation_mixed_store_route import MixedStoreRoute
@@ -67,52 +66,15 @@ def _project(
 Route = tuple[str, str, str, dict[str, object], Callable[[MixedExecutionRequest], TaskOutcome]]
 
 
-_GENERATED_NATIVE_CHILD = """
-from pathlib import Path
-import sys
-source = Path(sys.argv[1])
-sys.path[:0] = [str(source / "tools"), str(source / "src/main/python")]
-from retrieval_body_study_files import publish_member
-from retrieval_evaluation_mixed_request import decode_mixed_execution_request
-from retrieval_evaluation_native import execute_native_baseline_task
-from retrieval_evaluation_views import MaterializedNativeView
-from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
-
-document = strict_json(bytes.fromhex(sys.argv[2]))
-view = MaterializedNativeView(
-    Path(document["root"]), tuple(document["paths"]),
-    {key: tuple(value) for key, value in document["bindings"].items()},
-    document["surfaces"], document["excluded"],
-)
-request = decode_mixed_execution_request(
-    bytes.fromhex(sys.argv[3]), expected_sha256=sys.argv[4], destination_sha256=sys.argv[5],
-)
-state, envelope, elapsed, accounting = execute_native_baseline_task(request, view)
-frame = canonical_bytes(envelope.to_dict(), ascii_only=True) + bytes((10,))
-publish_member(Path(sys.argv[6]), "metadata.json", canonical_bytes({
-    "request_sha256": sys.argv[4], "destination_sha256": sys.argv[5],
-    "stdout_sha256": digest_bytes(frame), "state": state.value,
-    "elapsed_ns": elapsed, "byte_accounting": accounting.to_dict(),
-}))
-sys.stdout.buffer.write(frame)
-"""
-
-
 def _prove_scheduled_mixed_observations(
     tmp_path: Path, routes: dict[str, Route], native_view: MaterializedNativeView,
-    resolve_fixture_destination: Callable[[ScheduledMixedRequest], str],
+    store_routes: dict[str, MixedStoreRoute], native_route: MixedNativeRoute,
 ) -> None:
     cases = tuple((f"generated-{index:02d}", 1) for index in range(12))
     entries = []
     payloads = []
     destinations = []
     request_payloads: dict[tuple[str, str, int], bytes] = {}
-    view_payload = canonical_bytes({
-        "root": str(native_view.view_root), "paths": native_view.selected_relative_paths,
-        "bindings": dict(native_view.path_to_binding), "surfaces": dict(native_view.path_to_surface),
-        "excluded": dict(native_view.excluded_bindings),
-    }).hex()
-    source_root = Path(__file__).resolve().parents[6]
     for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3)):
         destination, mode, surface, plan, _ = routes[arm]
         raw = _request_bytes(arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition)
@@ -151,14 +113,11 @@ def _prove_scheduled_mixed_observations(
         calls += 1
         if request.arm == "native_tools_baseline":
             raw = request_payloads[request.arm, request.task_id, request.repetition]
-            metadata_root = tmp_path / f"native-metadata-{calls:03d}"
-            metadata_root.mkdir(mode=0o700)
-            argv = (
-                sys.executable, "-I", "-B", "-c", _GENERATED_NATIVE_CHILD, str(source_root),
-                view_payload, raw.hex(), digest_bytes(raw), request.destination_sha256, str(metadata_root),
+            launch = fixture_native_launch(
+                tmp_path / f"native-negative-{calls:03d}", native_view, raw, request.destination_sha256,
             )
             outcome, stdout = receive_native_execution(
-                argv, tmp_path, metadata_root, expected_command_sha256=native_command_sha256(argv, tmp_path),
+                launch.argv, launch.cwd, launch.metadata_root, expected_command_sha256=launch.expected_command_sha256,
                 request_sha256=digest_bytes(raw), destination_sha256=request.destination_sha256, timeout_seconds=10,
             )
         else:
@@ -167,17 +126,26 @@ def _prove_scheduled_mixed_observations(
         assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
         return outcome, stdout
 
-    def run():
-        return run_claimed_mixed_attempt(
+    def resolve_fixture_destination(entry: ScheduledMixedRequest) -> str:
+        if entry.arm == "native_tools_baseline":
+            return native_route.destination(entry.generation)
+        return store_routes[entry.arm].destination(entry.generation).sha256
+
+    def run(natives: dict[int, MixedNativeRoute]) -> Path:
+        return run_bound_mixed_attempt(
             attempts_root, request_root, declaration, schedule_bytes, sources, authority,
-            resolve_destination=resolve_fixture_destination, execute=execute, validate_envelope=assert_canary_free,
+            store_routes={(arm, 1): route for arm, route in store_routes.items()}, native_routes=natives,
+            validate_envelope=assert_canary_free,
         )
 
-    directory = run()
-    assert calls == 216
+    with pytest.raises(ValueError, match="mixed_ranking:route_census"):
+        run({})
+    assert not list(attempts_root.iterdir())
+    directory = run({1: native_route})
+    assert len(list(tmp_path.glob("native-positive-*"))) == 36
     with pytest.raises(FileExistsError):
-        run()
-    assert calls == 216
+        run({1: native_route})
+    assert len(list(tmp_path.glob("native-positive-*"))) == 36
     terminal_sha256 = digest_bytes((directory / "terminal.json").read_bytes())
 
     def read(anchor):
@@ -195,14 +163,14 @@ def _prove_scheduled_mixed_observations(
     drift_declaration, drift_schedule, drift_authority = admit(drift_attempt)
 
     def drift(entry: ScheduledMixedRequest) -> str:
-        return resolve_fixture_destination(entry) if calls == 216 else digest_bytes(b"publication advanced")
+        return resolve_fixture_destination(entry) if calls == 0 else digest_bytes(b"publication advanced")
 
     with pytest.raises(ValueError, match="destination_advanced"):
         run_claimed_mixed_attempt(
             attempts_root, request_root, drift_declaration, drift_schedule, sources, drift_authority,
             resolve_destination=drift, execute=execute, validate_envelope=assert_canary_free,
         )
-    assert calls == 217
+    assert calls == 1
     drift_directory = attempts_root / drift_attempt
     assert strict_json((drift_directory / "report.json").read_bytes())["phase"] == "post_capture_destination"
     assert not (drift_directory / "native.stdout.jsonl").exists()
@@ -381,15 +349,11 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             store_routes[fts_arm].execute,
         )
 
-        def resolve(entry: ScheduledMixedRequest) -> str:
-            if entry.arm != "native_tools_baseline":
-                return store_routes[entry.arm].destination(entry.generation).sha256
-            return resolve_mixed_native_destination(
-                entry.generation, postgres_pin, view, inputs=postgres.projection_inputs(),
-                policy=postgres.policy, selected_aliases=alias,
-            )
+        def launch(entry: ScheduledMixedRequest, raw: bytes):
+            return fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
 
-        _prove_scheduled_mixed_observations(tmp_path, routes, view, resolve)
+        native_route = MixedNativeRoute(postgres_pin, view, postgres.projection_inputs(), postgres.policy, alias, launch)
+        _prove_scheduled_mixed_observations(tmp_path, routes, view, store_routes, native_route)
         revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
         postgres_pin.revalidate_current()
         with pytest.raises(ValueError, match="mixed_store_destination:lexical_authority"):
