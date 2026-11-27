@@ -17,6 +17,7 @@ from retrieval_supplement_primitives import (
 )
 
 RELEASE_SCHEMA = "cloe-mixed-generated-grade-release-v1"
+TERMINAL_SCHEMA = "cloe-mixed-generated-grade-terminal-v1"
 _RELEASE_FIELDS = (
     "schema", "attempt_id", "admission_sha256", "schedule_sha256", "rank_terminal_sha256",
     "rank_journal_sha256", "native_stdout_sha256", "destinations_sha256", "gold_sha256", "grade_root_identity",
@@ -27,6 +28,7 @@ _SLOT_FIELDS = ("slot_ordinal", "arm_id", "generation", "repetition", "elapsed_n
 def _generated_tasks(raw: bytes, authority: MixedAdmission) -> dict[tuple[str, int], EvaluationTask]:
     data = strict_json(raw)
     require(type(data) is list and len(data) == len(authority.cases), "mixed_grade:gold_count")
+    require(all(type(task) is dict for task in data), "mixed_grade:gold_element")
     tasks = [EvaluationTask.from_mapping(task) for task in data]
     require(raw == canonical_bytes([task.to_dict() for task in tasks]), "mixed_grade:gold_encoding")
     require(tuple((task.task_id, task.generation) for task in tasks) == authority.cases
@@ -95,7 +97,11 @@ def grade_generated_mixed_attempt(
     journal = read_member(ranking_root, "observations.jsonl", max_bytes=MAX_MEMBER_BYTES,
                           expected_sha256=stream.journal_sha256)
     require(tuple(root_identity(root) for root in roots) == identities, "mixed_grade:root_replaced")
+    require(not any(grade_root.iterdir()), "mixed_grade:grade_root_not_empty")
     publish_member(grade_root, "claim.json", release_raw)
+    terminal_identity = {
+        "schema": TERMINAL_SCHEMA, "attempt_id": stream.attempt_id, "release_sha256": expected,
+    }
     try:
         require(root_identity(gold_root) == identities[1] and root_identity(grade_root) == identities[2],
                 "mixed_grade:root_replaced")
@@ -104,7 +110,7 @@ def grade_generated_mixed_attempt(
         rows = list(_grade_rows(journal, tasks))
         require(len(rows) == stream.observation_count, "mixed_grade:grade_count")
         report = canonical_bytes({
-            "release_sha256": expected, "status": "completed", "rows": rows,
+            **terminal_identity, "status": "completed", "rows": rows,
         })
         require(len(report) <= MAX_MEMBER_BYTES, "mixed_grade:report_size")
         require(root_identity(grade_root) == identities[2], "mixed_grade:root_replaced")
@@ -113,7 +119,7 @@ def grade_generated_mixed_attempt(
         try:
             if root_identity(grade_root) == identities[2]:
                 publish_member(grade_root, "terminal.json", canonical_bytes({
-                    "release_sha256": expected, "status": "failed",
+                    **terminal_identity, "status": "failed",
                 }))
         except Exception:
             error.add_note("Generated grade failure terminal could not be persisted")

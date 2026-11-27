@@ -189,14 +189,6 @@ def _prove_scheduled_mixed_observations(
     assert evidence.observation_count == 216
     assert evidence.native_stdout is not None
     assert evidence.native_stdout.delivered_frames == 36 and evidence.native_stdout.meets_limit
-    prove_generated_grading(
-        directory, declaration, schedule_bytes, authority, tuple(destinations), terminal_sha256, evidence,
-    )
-    with pytest.raises(ValueError, match="member_digest_mismatch"):
-        read(digest_bytes(b"substituted terminal"))
-    (directory / "native.stdout.jsonl").write_bytes(b"substituted capture")
-    with pytest.raises(ValueError, match="member_digest_mismatch"):
-        read(terminal_sha256)
 
     drift_attempt = attempt + "-drift"
     drift_declaration, drift_schedule, drift_authority = admit(drift_attempt)
@@ -226,6 +218,7 @@ def _prove_scheduled_mixed_observations(
         failed_directory = attempts_root / name
         assert strict_json((failed_directory / "terminal.json").read_bytes())["status"] == "failed"
         assert not (failed_directory / "native.stdout.jsonl").exists()
+        return failed_directory, failed_declaration, failed_schedule, failed_authority
 
     def missing_delivery(request):
         outcome, _ = execute(request)
@@ -244,10 +237,18 @@ def _prove_scheduled_mixed_observations(
     def interrupted(_request):
         raise KeyboardInterrupt("generated interruption")
 
-    fail_run("missing-delivery", missing_delivery, "missing_native_stdout")
+    failed_rank = fail_run("missing-delivery", missing_delivery, "missing_native_stdout")
     fail_run("malformed-delivery", malformed_delivery, "native_stdout_frame")
     fail_run("broken-non-native", broken_non_native, "adapter_contract")
     fail_run("interruption", interrupted, "generated interruption", KeyboardInterrupt)
+    prove_generated_grading(
+        directory, declaration, schedule_bytes, authority, tuple(destinations), terminal_sha256, evidence, failed_rank,
+    )
+    with pytest.raises(ValueError, match="member_digest_mismatch"):
+        read(digest_bytes(b"substituted terminal"))
+    (directory / "native.stdout.jsonl").write_bytes(b"substituted capture")
+    with pytest.raises(ValueError, match="member_digest_mismatch"):
+        read(terminal_sha256)
 
 
 
