@@ -44,3 +44,27 @@ and the 432-event census, and independently resolves the authorized
 schedule and destinations. The grade owner can use the immutable,
 verified journal under separately released grade authority. An incomplete
 or failed terminal remains separate from verified completion.
+
+
+## Held-out grade release
+
+The custodian supplies an independent digest for the canonical grade
+release. The release identifies the rank admission, projected schedule,
+destination census, completed terminal, observation journal, and native
+stdout. A separate rank-exit receipt binds a successful exit and
+cleanup to the same attempt, admission, schedule, and terminal. The
+grader verifies these bindings and claims its own empty output root
+before opening the catalog.
+
+The grade inputs bind the accepted catalog, freeze, v2 criteria,
+prerequisite and completed retained calibration. The grade owner
+revalidates the calibration and grades the exact twelve held-out cases
+in catalog order. The separate W2 native delivery criterion and public
+delivery calibration have their own commitments. The terminal reports
+the observed 5,120-byte delivery gate alongside graded rows.
+
+The release digest must arrive through the custodian's trusted
+channel. The grade launcher must provide separate role credentials,
+verified read-only input mounts, and the measured live source closure.
+Source qualification uses a generated cohort and leaves the definitive
+runtime subject to the activation authority in this ADR.

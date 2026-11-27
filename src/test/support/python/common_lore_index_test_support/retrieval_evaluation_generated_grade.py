@@ -8,6 +8,7 @@ import pytest
 
 from common_lore_index.retrieval.query_contracts import EvaluationLocator
 from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1_GRAPH_ID, binding_id_for_alias
+from common_lore_index_test_support.retrieval_evaluation_heldout_grade import prove_heldout_grade
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_mixed_admission import MixedAdmission
@@ -133,4 +134,6 @@ def prove_generated_grading(
                 grade(root)
             assert terminal_path.read_bytes() == terminal_raw
         assert not (orphan_grade_root / "claim.json").exists()
-        assert all(call.args[1] == "observations.jsonl" for call in read.call_args_list)
+        assert not read.called
+
+    prove_heldout_grade(directory, declaration, schedule, authority, destinations, terminal, evidence, gold)

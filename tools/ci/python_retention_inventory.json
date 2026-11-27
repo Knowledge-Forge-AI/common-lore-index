@@ -975,6 +975,8 @@
       "id": "cloe.semantic1.test_support",
       "members": [
         "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_generated_grade.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_heldout_grade.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_retained_fixture.py",
         "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_store_destination_assertions.py",
         "src/test/support/python/common_lore_index_test_support/w5_admission_native_bytework.py",
         "src/test/support/python/common_lore_index_test_support/w5_component_artifacts.py",
@@ -1020,6 +1022,8 @@
         "tools/retrieval_evaluation_matching.py",
         "tools/retrieval_evaluation_mixed_admission.py",
         "tools/retrieval_evaluation_mixed_generated_grade.py",
+        "tools/retrieval_evaluation_mixed_grade.py",
+        "tools/retrieval_evaluation_mixed_heldout_grade.py",
         "tools/retrieval_evaluation_mixed_native_delivery.py",
         "tools/retrieval_evaluation_mixed_native_destination.py",
         "tools/retrieval_evaluation_mixed_observation.py",
@@ -50454,6 +50458,24 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_support",
       "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_heldout_grade.py",
+      "rationale": "Generated proof for the W2 held-out grading entrypoint and custody refusals.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_retained_fixture.py",
+      "rationale": "Reusable generated retained calibration and v2 prerequisite evidence for held-out custody tests.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
       "path": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_publication.py",
       "rationale": "ADR0127 mixed-v1 fixture materialization, canary guard, and SQLite/PostgreSQL publication test-support helpers.",
       "root": "test_support",
@@ -68492,6 +68514,24 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_generated_grade.py",
       "rationale": "ADRs 0221 and 0236 generated-only mixed-v1 grading handoff.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_grade.py",
+      "rationale": "ADR 0236 verification and one-use claim shared by generated and held-out grade owners.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_heldout_grade.py",
+      "rationale": "ADRs 0235 and 0236 bind accepted calibration and rank exit to the separately authorized grade release.",
       "root": "tools",
       "status": "active_tool"
     },
