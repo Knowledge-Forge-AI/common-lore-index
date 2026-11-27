@@ -1,381 +1,400 @@
-"""Exact-address, preflight, refusal and grading proof over synthetic archives."""
+"""Matched W5 worker and publication proof over generated fixtures."""
 
+from contextlib import contextmanager
 from dataclasses import replace
-import gzip
-from hashlib import sha256
-import json
 from pathlib import Path
-
+import subprocess
+import sys
+from typing import cast
 import pytest
-
-from retrieval_body_study_journal_io import JournalRefusal
-
-from common_lore_index.retrieval.query_contracts import (
-    QueryMode, QueryScope, refused_envelope, stale_envelope, unavailable_envelope,
-)
-
-from common_lore_index_test_support.retrieval_body_admission_fixtures import make_body_publication
-from common_lore_index_test_support.retrieval_w5_matched_fixture import (
-    EVALUATOR, GRADE, captured_fixture, make_synthetic_archives, ready_fit, synthetic_policy, synthetic_result, synthetic_tar,
-)
+from common_lore_index.ops.config_local import load_graph_registry_config_home
+from common_lore_index.ops.config_records import OpsConfig, OpsGraphConfig
+from common_lore_index.runtime import postgres_route
+from common_lore_index.storage.lexical_driver import LexicalRoleDeniedError
+from common_lore_index_test_support.retrieval_evaluation_fixture import write_mixed_v1_postgres_home
+from retrieval_public_text_study_schema import StudyNames
+from retrieval_public_text_contracts import PublicTextDescriptor
+from retrieval_public_text_descriptors import PublicTextDocument, PublicTextPreparation
+from retrieval_semantic_fusion import AdmittedArmObservation
+from retrieval_semantic_generator_worker_protocol import REQUEST_SCHEMA
+from common_lore_index.storage.semantic_candidates import digest_json
+from common_lore_index_test_support.w5_public_text_artifacts import SyntheticStudy, synthetic_raw_component
+from retrieval_w5_matched_worker_queries import bind_matched_query_vectors, matched_worker_queries
+from common_lore_index_test_support.retrieval_w5_matched_fixture import ready_fit, synthetic_result
 from retrieval_supplement_primitives import canonical_bytes
-from retrieval_w5_matched_archive import read_matched_archive
-from retrieval_w5_matched_attempt import MatchedAttempt, RankCoverage
-from retrieval_w5_matched_baselines import _lexical_rank
-from retrieval_w5_matched_design import (
-    Arm, Observation, ObservationState, Outcome, Postflight, Preflight, Slot, assess,
+from retrieval_w5_matched_attempt import MatchedAttempt
+from retrieval_w5_matched_baselines import MatchedBaselineReadiness
+from retrieval_w5_matched_design import Arm
+from retrieval_w5_matched_exact import matched_study_profile, matched_worker_fit, matched_worker_seal
+from retrieval_w5_matched_publications import (
+    MatchedPublications,
+    bind_matched_provisioning,
+    bind_matched_publications,
 )
-from retrieval_w5_matched_grading import grade_closed_ranking
-from retrieval_w5_matched_inputs import load_matched_input
-from retrieval_w5_matched_publications import MissingObservedIdentity, bind_matched_publications, full_policy_digest
+from retrieval_w5_matched_postgres import MatchedPostgres
+import retrieval_w5_matched_observer as observer_readback
+from retrieval_w5_matched_vector_read import _issue_vector_read
+from retrieval_w5_publication_readback import read_postgres_matched_accepted_publication
+from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_synthetic_w5 as _bind
+from common_lore_index_test_support.retrieval_w5_matched_fixture import synthetic_w5_vector_slot as _vector_slot
 
 
-def _bind(tmp_path: Path):
-    root = tmp_path / "custody"
-    c = make_synthetic_archives().write(root)
-    inputs = load_matched_input(root, EVALUATOR, c)
-    policy, ids = synthetic_policy()
-    sqlite, sqlite_live = make_body_publication(policy=policy)
-    postgres, postgres_live = make_body_publication(policy=policy, backend="postgresql")
-    captures = [captured_fixture(inputs, policy, pin, ids) for pin in (sqlite, postgres)]
-    pair = bind_matched_publications(
-        inputs, sqlite=sqlite, postgres=postgres, sqlite_policy=policy, postgres_policy=policy,
-        expected_policy_sha256=full_policy_digest(policy),
-        read_sqlite_capture=lambda: captures[0], read_postgres_capture=lambda: captures[1],
+@pytest.mark.parametrize("authorized", (False, True))
+def test_observer_pin_uses_effective_route_before_authorized_read(tmp_path, monkeypatch, authorized: bool) -> None:
+    working = tmp_path / "working"
+    (working / "core").mkdir(parents=True)
+    home = write_mixed_v1_postgres_home(
+        tmp_path / "home", working, host="postgres", port=5432,
+        user="unit_observer", password="unit-fixture", declared_aliases=("core",),
     )
-    ledger = tmp_path / "ledger"
-    ledger.mkdir(mode=0o700)
-    return pair, root, ledger, captures, sqlite_live, postgres_live
+    config_file, = home.glob("*.toml")
+    toml = config_file.read_text().replace("host_port = 5432", "host_port = 55823")
+    config_file.write_text(toml.replace('bind_host = "postgres"', 'bind_host = "127.0.0.1"'))
+    monkeypatch.setattr(postgres_route, "CONTAINER_INTERNAL_MARKER", tmp_path / "absent-marker")
+    config = load_graph_registry_config_home(home)
+    assert isinstance(config, OpsConfig)
+    graph, = config.graphs
+    observer = observer_readback.CatalogObserver("unit_observer", StudyNames("sha256:" + "a" * 64))
+    operations = []
 
+    class Connection:
+        def rollback(self):
+            operations.append("rollback")
 
-@pytest.mark.parametrize("entry", ("../escape", "/absolute", "bad/./member", "back\\slash"))
-def test_archive_refuses_noncanonical_paths(tmp_path: Path, entry: str) -> None:
-    raw = synthetic_tar({entry: b"body"})
-    (tmp_path / EVALUATOR).write_bytes(raw)
-    with pytest.raises(ValueError):
-        read_matched_archive(tmp_path, EVALUATOR, expected_sha256=sha256(raw).hexdigest())
+    @contextmanager
+    def connect(params, *, read_only):
+        assert params.read_only and read_only
+        assert (params.host, params.port, params.user, params.password) == ("127.0.0.1", 55823, "unit_observer", "unit-fixture")
+        yield Connection()
 
+    def fetch(_connection, _sql, _params=None, *, operation):
+        operations.append(operation)
+        return (authorized,) if operation == "read_matched_observer_authority" else ('{"accepted": true}',)
 
-@pytest.mark.parametrize("damage", ("gzip", "padding", "wrong_digest", "symlink"))
-def test_archive_refuses_changed_container(tmp_path: Path, damage: str) -> None:
-    raw = synthetic_tar({"safe": b"body"})
-    path = tmp_path / EVALUATOR
-    if damage == "symlink":
-        (tmp_path / "target").write_bytes(raw)
-        path.symlink_to("target")
+    monkeypatch.setattr(observer_readback, "lexical_connection_scope", connect)
+    monkeypatch.setattr(observer_readback, "execute_fetchone", fetch)
+    if authorized:
+        assert observer.read_publication(config, graph, "SELECT fixture") == {"accepted": True}
+        assert operations == ["read_matched_observer_authority", "read_matched_observer_publication", "rollback"]
     else:
-        path.write_bytes({"gzip": gzip.compress(raw), "padding": raw + b"\0" * 512}.get(damage, raw))
-    expected = "1" * 64 if damage == "wrong_digest" else sha256(path.read_bytes()).hexdigest()
-    with pytest.raises(ValueError):
-        read_matched_archive(tmp_path, EVALUATOR, expected_sha256=expected)
+        with pytest.raises(LexicalRoleDeniedError, match="privileges differ"):
+            observer.read_publication(config, graph, "SELECT fixture")
+        assert operations == ["read_matched_observer_authority"]
 
 
-@pytest.mark.parametrize("mutation,reason", (
-    ("schedule", "schedule_identity"), ("lexical", "lexical_plan"), ("private_plan", "native_refusal"),
-    ("file", "file_digest"), ("extra_member", "archive_inventory"),
-))
-def test_exact_input_rechecks_archived_members(tmp_path: Path, mutation: str, reason: str) -> None:
-    archive = make_synthetic_archives()
-    if mutation == "file":
-        archive.evaluator["population/elm/specimen_0.py"] += b"x"
-    elif mutation == "extra_member":
-        archive.evaluator["evaluator-extra.json"] = b"{}"
-    else:
-        name, row, updates = {
-            "schedule": ("schedule.json", 0, {"ordinal": 2}),
-            "lexical": ("lexical-plans.json", 0, {"query": "changed"}),
-            "private_plan": ("native-plans.json", 20, {"patterns": ["canopy"]}),
-        }[mutation]
-        rows = json.loads(archive.evaluator[name])
-        rows[row].update(updates)
-        archive.evaluator[name] = canonical_bytes(rows)
-    root = tmp_path / "eval"
-    commitment = archive.write(root, include_grade=False)
-    with pytest.raises(ValueError, match=reason):
-        load_matched_input(root, EVALUATOR, commitment)
+def test_matched_publication_readback_refuses_malformed_observation(tmp_path: Path) -> None:
+    working = tmp_path / "working"
+    (working / "core").mkdir(parents=True)
+    home = write_mixed_v1_postgres_home(
+        tmp_path / "home", working, host="127.0.0.1", port=5432,
+        user="unit_observer", password="unit-fixture", declared_aliases=("core",),
+    )
+    config = load_graph_registry_config_home(home)
+    assert isinstance(config, OpsConfig)
+    graph, = config.graphs
+    statements: list[str] = []
+
+    class MalformedObserver:
+        def read_publication(self, configuration: OpsConfig, resolved: OpsGraphConfig, sql: str) -> object:
+            assert configuration is config and resolved is graph
+            statements.append(sql)
+            return {"accepted": {}, "receipt_row": None}
+
+    with pytest.raises(LookupError, match="no accepted portable publication"):
+        read_postgres_matched_accepted_publication(config, graph.id, observer=MalformedObserver())
+    statement, = statements
+    assert statement.count(";") == 1
+    assert "accepted_run AS MATERIALIZED" in statement
 
 
-@pytest.mark.parametrize("mutation,reason", (
-    ("max_files", "full_policy_binding"), ("copied_input", "unbound_evaluator_input"),
-    ("copied_pin", "publication_factory"), ("witness_count", "capture_file_census"),
-    ("witness_bytes", "capture_bytes"), ("vector_missing", "fusion_component_readiness"),
-))
-def test_pair_refuses_invalid_current_policy_and_capture(tmp_path: Path, mutation: str, reason: str) -> None:
-    pair, _, _, captures, _, _ = _bind(tmp_path)
-    policy, _ = synthetic_policy()
-    postgres_policy = replace(policy, max_projected_files=25) if mutation == "max_files" else policy
-    assert postgres_policy.policy_digest() == policy.policy_digest()
-    if mutation.startswith("witness"):
-        rows = captures[1].files
-        bad = replace(rows[0], lexical_entries=-1) if mutation == "witness_count" else replace(rows[0], sha256="b" * 64)
-        captures[1] = replace(captures[1], files=(bad, *rows[1:]))
-    elif mutation == "vector_missing":
-        captures[1] = replace(captures[1], vector_generation_id=None)
-    with pytest.raises(ValueError, match=reason):
-        bind_matched_publications(
-            replace(pair.inputs) if mutation == "copied_input" else pair.inputs,
-            sqlite=pair.sqlite, postgres=replace(pair.postgres) if mutation == "copied_pin" else pair.postgres,
-            sqlite_policy=policy, postgres_policy=postgres_policy, expected_policy_sha256=full_policy_digest(policy),
-            read_sqlite_capture=lambda: captures[0], read_postgres_capture=lambda: captures[1],
+def test_grade_refuses_a_valid_pin_from_an_unrelated_reader(tmp_path: Path) -> None:
+    from retrieval_w5_matched_observer import CatalogObserver, require_grade_publication_readback
+
+    pair, *_ = _bind(tmp_path)
+    working = tmp_path / "working"
+    (working / "core").mkdir(parents=True)
+    home = write_mixed_v1_postgres_home(
+        tmp_path / "home", working, host="127.0.0.1", port=5432,
+        user="grade_fixture", password="unit-fixture", declared_aliases=("core",),
+    )
+    config = load_graph_registry_config_home(home)
+    assert isinstance(config, OpsConfig)
+    expected = CatalogObserver("grade_fixture", StudyNames("sha256:" + "a" * 64), "rank_fixture", "b" * 64)
+    assert pair.postgres.is_factory_issued()
+    with pytest.raises(ValueError, match="grade_publication_observer_binding"):
+        require_grade_publication_readback(pair.postgres, config, observer=expected)
+
+
+def test_matched_fusion_imports_neither_dry_controller_nor_grader() -> None:
+    subprocess.run(
+        [sys.executable, "-B", "-c", """
+import sys
+sys.path[:0] = ['tools', 'src/main/python', 'src/test/support/python']
+import retrieval_w5_matched_baselines
+import retrieval_w5_matched_exact
+assert 'retrieval_w5_matched_dry' not in sys.modules
+assert 'retrieval_w5_matched_synthetic_vector' not in sys.modules
+assert 'retrieval_w5_matched_grading' not in sys.modules
+"""],
+        cwd=Path(__file__).resolve().parents[5], check=True, timeout=15,
+    )
+
+
+def test_matched_publication_reader_imports_without_test_support() -> None:
+    subprocess.run(
+        [sys.executable, "-I", "-B", "-c", """
+import sys
+sys.path[:0] = ['tools', 'src/main/python']
+import retrieval_w5_publication_readback
+assert not any(name.startswith('common_lore_index_test_support') for name in sys.modules)
+"""],
+        cwd=Path(__file__).resolve().parents[5], check=True, timeout=15,
+    )
+
+
+def test_provisioning_capture_cannot_issue_a_ranking_attempt(tmp_path: Path) -> None:
+    pair, _, ledger, captures, *_ = _bind(tmp_path)
+    sources = {
+        "sqlite": pair.sqlite, "postgres": pair.postgres, "sqlite_policy": pair.native_policy,
+        "postgres_policy": pair.native_policy, "expected_policy_sha256": pair.policy_sha256,
+        "read_sqlite_capture": lambda: captures[0],
+        "read_postgres_capture": lambda: replace(captures[1], vector_generation_id=None),
+    }
+    with pytest.raises(ValueError, match="fusion_component_readiness"):
+        bind_matched_publications(pair.inputs, **sources)
+    capture = bind_matched_provisioning(pair.inputs, **sources)
+    assert capture._pair.postgres_capture.vector_generation_id is None
+    with pytest.raises(ValueError, match="fusion_component_readiness"):
+        MatchedAttempt(capture._pair, ready_fit(pair), journal_root=ledger)
+    assert list(ledger.iterdir()) == []
+
+
+def test_fixture_receipt_cannot_rank_a_different_cohort(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path, cohort="synthetic-test-owned")
+    plan = _vector_slot(pair)
+    observed = synthetic_result(pair, plan.slot).publication
+    receipt = _issue_vector_read(plan, pair, AdmittedArmObservation("fixture", "vector"), observed)
+    with pytest.raises(ValueError, match="vector_read_owner"):
+        receipt.consume(plan, pair)
+
+
+def test_vector_read_refuses_other_requests_copies_and_replay(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path)
+    first = _vector_slot(pair)
+    second = next(
+        slot for ordinal in range(2, 21)
+        if (slot := _vector_slot(pair, ordinal)).selected_binding_ids == first.selected_binding_ids
+    )
+    observed = synthetic_result(pair, first.slot).publication
+    arm = AdmittedArmObservation("fixture", "vector")
+    receipt = _issue_vector_read(first, pair, arm, observed)
+
+    for wrong_plan in (second, replace(first)):
+        with pytest.raises(ValueError, match="vector_read_binding"):
+            receipt.consume(wrong_plan, pair)
+    with pytest.raises(ValueError, match="vector_read_binding"):
+        receipt.consume(first, replace(pair))
+    with pytest.raises(ValueError, match="vector_read_binding"):
+        replace(receipt).consume(first, pair)
+    carried_arm, carried_publication = receipt.consume(first, pair)
+    assert carried_arm is arm and carried_publication is observed
+    with pytest.raises(ValueError, match="vector_read_consumed"):
+        receipt.consume(first, pair)
+
+
+def _query_response(
+    root: Path, pair: MatchedPublications, change: str = "", *, preparation: PublicTextPreparation | None = None,
+):
+    queries = matched_worker_queries(pair)
+    assert len(queries) == 20
+    records = [{"record_id": item.record_id, "text": item.text, "mode": "query"} for item in queries]
+    if change == "clue":
+        records[0]["text"] = records[1]["text"]
+    if change == "order":
+        records[:2] = reversed(records[:2])
+    if change == "extra":
+        records.append({"record_id": "query:matched-21", "text": "synthetic extra", "mode": "query"})
+    if preparation is not None:
+        documents = [
+            {"record_id": f"document:{doc.identity}", "text": doc.model_text, "mode": "document"}
+            for doc in preparation.documents
+        ]
+        if change == "document_text":
+            documents[0]["text"] = "different synthetic document"
+        records = documents + records
+    return synthetic_raw_component(root, canonical_bytes({
+        "schema": REQUEST_SCHEMA,
+        "attempt_id": "matched-query-fixture",
+        "input_identity": digest_json({"evaluator": pair.inputs.commitment.evaluation_sha256}),
+        "representation_report_identity": (
+            digest_json(preparation.comparable_state()) if preparation else "sha256:" + "1" * 64
+        ),
+        "publication_identity": digest_json(pair.postgres.to_dict()),
+        "artifact_profile_identity": "sha256:" + "2" * 64,
+        "records": records,
+    }), truncated=frozenset({0}) if change == "truncated" else frozenset())
+
+
+def test_matched_worker_queries_bind_checked_records_to_slots(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path)
+    raw = _query_response(tmp_path / "worker", pair)
+    response = raw.parse()
+    read = bind_matched_query_vectors(
+        pair, response, request_sha256=response.request_sha256, controller_admission_sha256=raw.digests["admission"],
+    )
+    assert response.generation is not None
+    assert read(_vector_slot(pair)) == response.generation.embeddings[0].vector
+    assert read(_vector_slot(pair, 2)) == response.generation.embeddings[1].vector
+    assert read(_vector_slot(pair)) != read(_vector_slot(pair, 2))
+    first = _vector_slot(pair)
+    for plan in (
+        _vector_slot(pair, 21), _vector_slot(pair, arm=Arm.NATIVE),
+        replace(first, task=pair.inputs.tasks[1]), replace(first, selected_binding_ids=()),
+    ):
+        with pytest.raises(ValueError, match="worker_query_slot"):
+            read(plan)
+
+
+@pytest.mark.parametrize("change", ("clue", "order", "extra"))
+def test_matched_worker_queries_refuse_different_authenticated_query_census(tmp_path: Path, change: str) -> None:
+    pair, *_ = _bind(tmp_path)
+    raw = _query_response(tmp_path / "worker", pair, change)
+    response = raw.parse()
+    with pytest.raises(ValueError, match="worker_query_census"):
+        bind_matched_query_vectors(
+            pair, response, request_sha256=response.request_sha256,
+            controller_admission_sha256=raw.digests["admission"],
         )
 
 
-@pytest.mark.parametrize("mutation,expected", (
-    ("missing_fit", Preflight.TECHNICAL_FAILURE), ("missing_baseline", Preflight.TECHNICAL_FAILURE),
-    ("missing_query", Preflight.TECHNICAL_FAILURE), ("unreachable", Preflight.BELOW_FLOOR),
-    ("oversize", Preflight.BELOW_FLOOR), ("below_census", Preflight.BELOW_FLOOR),
-))
-def test_preflight_retains_all_unstarted_without_opening_grade(
-    tmp_path: Path, mutation: str, expected: Preflight,
-) -> None:
-    pair, _, ledger, _, _, _ = _bind(tmp_path)
-    fit = ready_fit(pair)
-    if mutation == "missing_baseline":
-        fit = replace(fit, reachable_baselines={})
-    elif mutation == "unreachable":
-        fit = replace(fit, reachable_baselines=dict.fromkeys(fit.reachable_baselines, False))
-    elif mutation == "missing_query":
-        fit = replace(fit, query_tokens={})
-    elif mutation == "oversize":
-        fit = replace(fit, document_tokens=dict.fromkeys(fit.document_tokens, (513,)))
-    elif mutation == "below_census":
-        fit = replace(fit, document_tokens=dict.fromkeys(fit.document_tokens, ()))
-    attempt = MatchedAttempt(pair, None if mutation == "missing_fit" else fit, journal_root=ledger)
-    assert attempt.preflight is expected
-    assert not attempt.run_next(lambda _: pytest.fail("rank invoked"), check_owner=lambda: None)
-    journal = attempt.close(postflight=Postflight.VERIFIED)
-    assert len(journal.events) == 72
-    assert all(row.state is ObservationState.UNSTARTED for row in journal.events)
-    assessment = grade_closed_ranking(journal, pair, grade_root=tmp_path / "absent", archive_name=GRADE)
-    assert assessment.outcome is (Outcome.BELOW_FLOOR if expected is Preflight.BELOW_FLOOR else Outcome.INCOMPLETE)
-
-
-@pytest.mark.parametrize("case,code,postflight", (
-    ("missing", "lexical_generation_missing", Postflight.TECHNICAL_FAILURE),
-    ("wrong", "observation_identity_drift", Postflight.INADMISSIBLE),
-    ("mixed_wrong_missing", "observation_identity_drift", Postflight.INADMISSIBLE),
-    ("extra_component", "vector_generation_drift", Postflight.INADMISSIBLE),
-    ("missing_with_denied_hit", "hit_scope", Postflight.INADMISSIBLE),
-    ("unavailable_drift", "postgres_capture_drift", Postflight.INADMISSIBLE),
-    ("drift", "postgres_capture_drift", Postflight.INADMISSIBLE),
-    ("pin", "stale_publication_receipt", Postflight.INADMISSIBLE),
-    ("owner", "lease lost", Postflight.TECHNICAL_FAILURE),
-))
-def test_pg_slot_stops_at_missing_or_contradictory_proof(
-    tmp_path: Path, case: str, code: str, postflight: Postflight,
-) -> None:
-    pair, _, ledger, captures, _, pg = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-    assert attempt.run_next(lambda plan: synthetic_result(pair, plan.slot), check_owner=lambda: None)
-    seen: list[Slot] = []
-
-    def owner() -> None:
-        if case == "owner" and seen:
-            raise OSError("lease lost")
-
-    def read(plan):
-        seen.append(plan.slot)
-        assert plan.slot.arm is Arm.LEXICAL
-        result = synthetic_result(pair, plan.slot)
-        if case == "missing":
-            return replace(result, publication=replace(result.publication, lexical_generation_id=None))
-        if case == "wrong":
-            return replace(result, publication=replace(result.publication, accepted_run_id=2))
-        if case == "mixed_wrong_missing":
-            return replace(result, publication=replace(result.publication, publication_bundle_id=None, accepted_run_id=2))
-        if case == "extra_component":
-            return replace(result, publication=replace(result.publication, vector_generation_id="unexpected"))
-        if case == "missing_with_denied_hit":
-            return replace(result, publication=replace(result.publication, lexical_generation_id=None),
-                           hits=(replace(result.hits[0], binding_id=pair.binding_ids["barred-a"]),))
-        if case == "unavailable_drift":
-            captures[1] = replace(captures[1], lexical_generation_id="changed")
-            return None
-        if case == "drift":
-            captures[1] = replace(captures[1], lexical_generation_id="changed")
-        elif case == "pin":
-            pg.advance()
-        return result
-
-    error = MissingObservedIdentity if case == "missing" else OSError if case == "owner" else ValueError
-    with pytest.raises(error, match=code):
-        attempt.run_next(read, check_owner=owner)
-    assert len(seen) == 1 and attempt.next_slot() is None
-    journal = attempt.close(postflight=Postflight.VERIFIED)
-    assert journal.postflight is postflight
-    assert journal.events[0].state is ObservationState.RANKED
-    assert all(row.state is ObservationState.UNSTARTED for row in journal.events[1:])
-    chain = sorted((ledger / "events").glob("*.json"))
-    closed = json.loads(chain[-1].read_bytes())
-    assert closed["kind"] == "closed" and closed["payload"]["pending_slot"] is True
-    assert json.loads(chain[-2].read_bytes())["kind"] == "admitted"
-    result = grade_closed_ranking(journal, pair, grade_root=tmp_path / "absent", archive_name=GRADE)
-    assert result.outcome is (Outcome.INADMISSIBLE if postflight is Postflight.INADMISSIBLE else Outcome.INCOMPLETE)
-
-
-@pytest.mark.parametrize(
-    "finish", ("normal", "signal", "wrong_literal", "absence_other_returns", "bounded_literal", "copied_journal",
-               "changed_journal", "changed_event", "forbidden_rank"),
-)
-def test_grading_opens_only_after_admissible_journal(tmp_path: Path, finish: str) -> None:
-    pair, root, ledger, _, _, _ = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-    executed = []
-
-    def execute(plan):
-        executed.append(plan.slot)
-        assert plan.task is not None and plan.refusal_code is None
-        assert plan.slot.ordinal not in (21, 22)
-        assert (plan.lexical_request is not None) is (plan.slot.arm is Arm.LEXICAL)
-        result = synthetic_result(pair, plan.slot)
-        if finish in ("signal", "wrong_literal", "absence_other_returns") and plan.slot.ordinal <= 12 and plan.slot.arm is not Arm.FUSION:
-            return replace(result, hits=())
-        if finish == "wrong_literal" and plan.slot.ordinal == 23 and plan.slot.arm is Arm.NATIVE:
-            return replace(result, hits=())
-        if finish == "absence_other_returns" and plan.slot.ordinal == 17:
-            return replace(result, hits=synthetic_result(pair, Slot(1, plan.slot.arm)).hits)
-        if finish == "bounded_literal" and plan.slot.ordinal == 24:
-            return replace(result, coverage=RankCoverage.BOUNDED_PAGE)
-        return result
-
-    if finish == "forbidden_rank":
-        while (plan := attempt.next_slot()) is not None and plan.refusal_code is None:
-            assert attempt.run_next(execute, check_owner=lambda: None)
-        assert plan is not None and plan.task is None and plan.slot.ordinal == 21
-        assert plan.lexical_request is None and plan.selected_binding_ids == ()
-        with pytest.raises(ValueError, match="forbidden_ranked_slot"):
-            attempt.record_ranked(plan.slot, synthetic_result(pair, plan.slot))
-        assert not attempt.run_next(execute, check_owner=lambda: None)
-    else:
-        while attempt.run_next(execute, check_owner=lambda: None):
-            pass
-        assert len(executed) == 64
-    journal = attempt.close(postflight=Postflight.VERIFIED)
-    if finish in {"copied_journal", "changed_journal", "changed_event"}:
-        if finish == "changed_journal":
-            (ledger / "matched-ranking.json").write_bytes(b"{}")
-        if finish == "changed_event":
-            event = ledger / "events/00000.json"
-            content = json.loads(event.read_bytes())
-            content["payload"]["planned_slots"] = 73
-            event.write_bytes(canonical_bytes(content, ascii_only=True) + b"\n")
-        result = grade_closed_ranking(replace(journal) if finish == "copied_journal" else journal,
-                                      pair, grade_root=tmp_path / "absent", archive_name=GRADE)
-        assert result.outcome is Outcome.INADMISSIBLE
-        return
-    if finish in ("bounded_literal", "forbidden_rank"):
-        root = tmp_path / "absent"
-    result = grade_closed_ranking(journal, pair, grade_root=root, archive_name=GRADE)
-    if finish == "normal":
-        assert sum(row.observed is not None for row in journal.events) == 64
-    assert result.outcome is {
-        "normal": Outcome.NOT_DEMONSTRATED,
-        "signal": Outcome.PRESENT,
-        "wrong_literal": Outcome.NOT_DEMONSTRATED,
-        "absence_other_returns": Outcome.PRESENT,
-        "bounded_literal": Outcome.INCOMPLETE,
-        "forbidden_rank": Outcome.INADMISSIBLE,
-    }[finish]
-    if finish == "absence_other_returns":
-        assert set(result.absence_gaps) == {Slot(17, arm) for arm in Arm}
-    with pytest.raises(ValueError, match="journal_close_state"):
-        attempt.close(postflight=Postflight.VERIFIED)
-
-
-def test_valid_multichunk_projection_stops_at_floor_without_rank(tmp_path: Path) -> None:
-    original, _, ledger, captures, _, _ = _bind(tmp_path)
-    first, *rest = captures[1].files
-    capture = replace(captures[1], files=(replace(first, lexical_entries=2), *rest))
-    pair = bind_matched_publications(
-        original.inputs, sqlite=original.sqlite, postgres=original.postgres,
-        sqlite_policy=original.native_policy, postgres_policy=original.native_policy,
-        expected_policy_sha256=original.policy_sha256,
-        read_sqlite_capture=lambda: captures[0], read_postgres_capture=lambda: capture,
+def test_matched_worker_queries_refuse_response_substitution_and_keep_truncation_unavailable(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path)
+    raw = _query_response(tmp_path / "worker", pair, "truncated")
+    response = raw.parse()
+    for candidate, request, admission in (
+        (replace(response, query_count=21), response.request_sha256, raw.digests["admission"]),
+        (response, "sha256:" + "0" * 64, raw.digests["admission"]),
+        (response, response.request_sha256, "sha256:" + "0" * 64),
+    ):
+        with pytest.raises(ValueError, match="worker_query_response_binding"):
+            bind_matched_query_vectors(pair, candidate, request_sha256=request, controller_admission_sha256=admission)
+    read = bind_matched_query_vectors(
+        pair, response, request_sha256=response.request_sha256, controller_admission_sha256=raw.digests["admission"],
     )
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-    assert attempt.preflight is Preflight.BELOW_FLOOR
-    assert not attempt.run_next(lambda _: pytest.fail("rank invoked"), check_owner=lambda: None)
-    assert attempt.close(postflight=Postflight.VERIFIED).preflight is Preflight.BELOW_FLOOR
+    assert read(_vector_slot(pair)) is None
+    assert read(_vector_slot(pair, 2)) is not None
 
 
-@pytest.mark.parametrize("failure", ("custody", "reentrant_close"))
-def test_owned_attempt_rejects_custody_loss_and_cannot_close_during_rank(tmp_path: Path, failure: str) -> None:
-    pair, _, ledger, _, _, _ = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-    lock = ledger / "events/.lock"
-    if failure == "custody":
-        lock.chmod(0o644)
-        with pytest.raises(JournalRefusal, match="journal_custody"):
-            attempt.run_next(lambda _: pytest.fail("rank executed"), check_owner=lambda: None)
-        lock.chmod(0o600)
+def test_matched_profile_uses_the_pinned_model_and_artifact_identity() -> None:
+    from retrieval_semantic_generator_kernel_contracts import MODEL_REVISION
+
+    digest = "a" * 64
+    profile = matched_study_profile("sha256:" + digest)
+    assert profile.model == "BAAI/bge-small-en-v1.5" and profile.model_version == MODEL_REVISION
+    assert profile.generator == "cloe-bge-onnx-cpu" and profile.generator_version == "v1:" + digest
+    assert matched_study_profile("sha256:" + "b" * 64).identity != profile.identity
+    with pytest.raises(ValueError, match="matched_exact_artifact_profile"):
+        matched_study_profile(digest)
+
+
+def test_matched_worker_seal_refuses_changed_model_text_in_preparation(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path)
+    root = tmp_path / "prepare"
+    root.mkdir()
+    prepared = replace(SyntheticStudy(root).build().preparation,
+                       publication_identity=str(digest_json(pair.postgres.to_dict())))
+    document, *rest = prepared.documents
+    changed_document = replace(document, _model_text="Different generated text")
+    changed = replace(prepared, documents=(changed_document, *rest))
+    assert changed.comparable_state() == prepared.comparable_state()
+
+    raw = _query_response(tmp_path / "changed-worker", pair, preparation=changed)
+    response = raw.parse()
+    with pytest.raises(ValueError, match="matched_exact_document_input"):
+        matched_worker_seal(
+            pair, changed, response, request_sha256=response.request_sha256,
+            controller_admission_sha256=raw.digests["admission"],
+        )
+
+
+@pytest.mark.parametrize("fault", ("text_subclass", "descriptor", "document", "documents", "surrogate"))
+def test_matched_worker_seal_refuses_malformed_preparation(tmp_path: Path, fault: str) -> None:
+    pair, *_ = _bind(tmp_path)
+    root = tmp_path / "prepare"
+    root.mkdir()
+    prepared = replace(SyntheticStudy(root).build().preparation,
+                       publication_identity=str(digest_json(pair.postgres.to_dict())))
+    document, *rest = prepared.documents
+    raw = _query_response(tmp_path / "worker", pair, preparation=prepared)
+
+    class TextSubclass(str):
+        pass
+
+    if fault == "documents":
+        changed = replace(prepared, documents=cast(tuple[PublicTextDocument, ...], list(prepared.documents)))
     else:
-        def execute(_plan):
-            attempt.close(postflight=Postflight.VERIFIED)
-            pytest.fail("reentrant close succeeded")
+        if fault == "descriptor":
+            document = replace(document, descriptor=cast(PublicTextDescriptor, document.descriptor.to_dict()))
+        elif fault == "document":
+            document = cast(PublicTextDocument, document.model_text)
+        elif fault == "text_subclass":
+            document = replace(document, _model_text=TextSubclass(document.model_text))
+        else:
+            document = replace(document, _model_text=chr(0xD800))
+        changed = replace(prepared, documents=(document, *rest))
 
-        with pytest.raises(ValueError, match="journal_slot_in_progress"):
-            attempt.run_next(execute, check_owner=lambda: None)
-    assert attempt.next_slot() is None
-    assert attempt.close(postflight=Postflight.VERIFIED).postflight is Postflight.INADMISSIBLE
-
-
-@pytest.mark.parametrize("terminal,reason", (
-    ("refused", "baseline_refused_or_stale"), ("stale", "baseline_refused_or_stale"),
-    ("unavailable_with_drift", "observation_identity_drift"),
-))
-def test_lexical_terminal_envelope_preserves_integrity_classification(
-    tmp_path: Path, terminal: str, reason: str,
-) -> None:
-    pair, _, ledger, _, _, _ = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-    assert attempt.run_next(lambda plan: synthetic_result(pair, plan.slot), check_owner=lambda: None)
-    plan = attempt.next_slot()
-    assert plan is not None and plan.slot.arm is Arm.LEXICAL
-    scope = QueryScope(graph_id=pair.postgres.graph_id, backend="postgresql", selected_binding_ids=plan.selected_binding_ids)
-    mode = QueryMode.RANKED_DISCOVERY
-    if terminal == "refused":
-        envelope = refused_envelope(requested_mode=mode, scope=scope, refusal_code="binding_privacy_not_authorized")
-    elif terminal == "stale":
-        envelope = stale_envelope(requested_mode=mode, scope=scope, detail="lexical_policy_digest_changed")
-    else:
-        envelope = unavailable_envelope(requested_mode=mode, scope=scope, reason="projection_absent",
-                                        provenance={"accepted_run_id": pair.postgres.run_id + 1})
-    with pytest.raises(ValueError, match=reason):
-        attempt.run_next(lambda active: _lexical_rank(active, pair, envelope), check_owner=lambda: None)
-    assert attempt.close(postflight=Postflight.VERIFIED).postflight is Postflight.INADMISSIBLE
+    response = raw.parse()
+    with pytest.raises(ValueError, match="matched_exact_document_input"):
+        matched_worker_seal(
+            pair, changed, response, request_sha256=response.request_sha256,
+            controller_admission_sha256=raw.digests["admission"],
+        )
 
 
-def test_below_floor_requires_correct_disposition_if_refusal_completed(tmp_path: Path) -> None:
-    pair, _, _, _, _, _ = _bind(tmp_path)
-    observations = dict.fromkeys(pair.inputs.slots, Observation(ObservationState.UNSTARTED))
-    observations[Slot(21, Arm.NATIVE)] = Observation(ObservationState.CONTROL_CHECKED, control_correct=False)
-    result = assess(tuple(task.case for task in pair.inputs.tasks), Preflight.BELOW_FLOOR, observations,
-                    postflight=Postflight.VERIFIED)
-    assert result.outcome is Outcome.INCOMPLETE
+def test_matched_worker_seal_refuses_authenticated_document_substitution(tmp_path: Path) -> None:
+    pair, *_ = _bind(tmp_path)
+    root = tmp_path / "prepare"
+    root.mkdir()
+    made = SyntheticStudy(root).build().preparation
+    prepared = replace(made, publication_identity=str(digest_json(pair.postgres.to_dict())))
+    raw = _query_response(tmp_path / "changed", pair, "document_text", preparation=prepared)
+    response = raw.parse()
+    with pytest.raises(ValueError, match="matched_exact_record_census"):
+        matched_worker_seal(
+            pair, prepared, response, request_sha256=response.request_sha256,
+            controller_admission_sha256=raw.digests["admission"],
+        )
 
-
-def test_interrupted_reservation_cannot_retry_and_custody_loss_latches(tmp_path: Path) -> None:
-    pair, _, ledger, _, _, _ = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, ready_fit(pair), journal_root=ledger)
-
-    def interrupted(_plan):
-        raise KeyboardInterrupt()
-
-    with pytest.raises(KeyboardInterrupt):
-        attempt.run_next(interrupted, check_owner=lambda: None)
-    assert attempt.next_slot() is None
-    assert not attempt.run_next(lambda _: pytest.fail("pending slot retried"), check_owner=lambda: None)
-    lock = ledger / "events/.lock"
-    lock.chmod(0o644)
-    with pytest.raises(JournalRefusal, match="journal_custody"):
-        attempt.close(postflight=Postflight.VERIFIED)
-    lock.chmod(0o600)
-    assert attempt.close(postflight=Postflight.VERIFIED).postflight is Postflight.INADMISSIBLE
-
-
-def test_grade_preserves_capture_drift_even_below_floor(tmp_path: Path) -> None:
-    pair, _, ledger, captures, _, _ = _bind(tmp_path)
-    attempt = MatchedAttempt(pair, None, journal_root=ledger)
-    journal = attempt.close(postflight=Postflight.VERIFIED)
-    captures[1] = replace(captures[1], lexical_generation_id="post-close-drift")
-    assert grade_closed_ranking(journal, pair, grade_root=tmp_path / "absent", archive_name=GRADE).outcome is Outcome.INADMISSIBLE
+    raw = _query_response(tmp_path / "exact", pair, preparation=prepared)
+    response = raw.parse()
+    seal, seal_identity, read = matched_worker_seal(
+        pair, prepared, response, request_sha256=response.request_sha256,
+        controller_admission_sha256=raw.digests["admission"],
+    )
+    assert seal_identity == digest_json({
+        "request": response.request_sha256, "report": response.report_sha256, "arm": seal.to_dict(),
+    })
+    assert seal.counts == {"records": len(prepared.documents) + 20, "queries": 20, "documents": len(prepared.documents)}
+    assert response.generation is not None
+    assert read(_vector_slot(pair)) == response.generation.embeddings[len(prepared.documents)].vector
+    with pytest.raises(ValueError, match="matched_fit_document_scope"):
+        matched_worker_fit(
+            pair, cast(MatchedPostgres, None), prepared, response, scope=made._scope,
+            request_sha256=response.request_sha256, controller_admission_sha256=raw.digests["admission"],
+            baseline_readiness=cast(MatchedBaselineReadiness, None),
+            expected_artifact_profile_identity=response.artifact_profile_identity,
+        )
+    incomplete = replace(prepared, v1_verified_pair_count=len(prepared.documents) + 1)
+    partial, partial_identity, _ = matched_worker_seal(
+        pair, incomplete, response, request_sha256=response.request_sha256,
+        controller_admission_sha256=raw.digests["admission"],
+    )
+    assert partial.publication_coverage == "partial"
+    assert partial_identity != seal_identity or seal.publication_coverage == "partial"
+    raw = _query_response(tmp_path / "truncated", pair, "truncated", preparation=prepared)
+    truncated = raw.parse()
+    with pytest.raises(ValueError, match="matched_exact_truncated"):
+        matched_worker_seal(
+            pair, prepared, truncated, request_sha256=truncated.request_sha256,
+            controller_admission_sha256=raw.digests["admission"],
+        )

@@ -20,6 +20,7 @@ from common_lore_index.retrieval.intent_policy import (
     DirectEvidenceRuleSpec,
     build_context_direct_evidence_role_sql,
 )
+from common_lore_index.storage.sqlite_local.node_location_queries import _EVIDENCE_ROLE_SQL
 
 
 def test_navigation_intents_and_canonical_edge_subsets() -> None:
@@ -58,6 +59,9 @@ def test_direct_locatable_canonical_kinds_derived_and_sql_parity() -> None:
         ("inferred_from_edge", "zunit.hook", "zunit.setup", "direct"),
         ("inferred_from_edge", "nix.check", "nix.check", "direct"),
         ("inferred_from_edge", "python.class", "python.class", "reference"),
+        ("observed", "go.source_function", "go.function", "direct"),
+        ("inferred_from_edge", "go.source_function", "go.function", "reference"),
+        ("observed", "go.source_function", "go.method", "unknown"),
         ("observed", "tool", "file", "unknown"),
     )
     for lk, sk, rk, expected_role in cases:
@@ -74,6 +78,9 @@ def test_direct_locatable_canonical_kinds_derived_and_sql_parity() -> None:
             link_kind=lk, subject_kind=sk, raw_kind=rk
         )
         assert sql_role == py_role == expected_role
+        if (lk, sk, rk) == ("observed", "go.source_function", "go.function"):
+            mcp_role = conn.execute(f"SELECT {_EVIDENCE_ROLE_SQL} FROM subject, e, link").fetchone()[0]
+            assert mcp_role == "unknown"
     conn.close()
 
 
@@ -131,6 +138,9 @@ def test_unlocatable_patterns_for_scoped_requests() -> None:
     tool_excl, tool_unloc = unlocatable_patterns("definition", ("tool",), scoped=True)
     assert tool_excl == ("tool",)
     assert tool_unloc
+
+    assert unlocatable_patterns("definition", ("go.source_function",)) == ((), False)
+    assert unlocatable_patterns("definition", ("go.source_method",)) == (("go.source_method",), True)
 
 
 def test_direct_rule_sql_uses_closed_single_and_multi_value_predicates() -> None:

@@ -62,7 +62,7 @@ def _setup(tmp_path: Path) -> tuple[Path, LocalHarness, LocalSqliteConfig]:
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source) + graph_toml(FRESH, source))
     harness = LocalHarness(tmp_path / "harness")
     for graph in (GRAPH, FRESH):
-        assert harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", graph)[
+        assert harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", graph)[
             "result"] == "initialized"
     config = load_graph_registry_config_home(home)
     assert isinstance(config, LocalSqliteConfig)
@@ -88,7 +88,7 @@ def _dump(path: Path) -> str:
 
 
 def _refresh(harness: LocalHarness, home: Path, graph: str) -> dict[str, Any]:
-    return harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", graph)
+    return harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", graph)
 
 
 def _attempts(home: Path, graph: str) -> dict[str, dict[str, Any]]:
@@ -163,7 +163,7 @@ def test_killed_writer_leaves_previous_generation_readable_and_recoverable(tmp_p
     gen1 = _refresh(harness, home, GRAPH)
     barrier = tmp_path / "kill-barrier"
     writer = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH,
         extra_env=harness.paused_env("after_family:canonical_edges", barrier, abrupt=True),
     )
     try:
@@ -195,12 +195,12 @@ def test_writer_contention_is_refused_and_reads_stay_coherent(tmp_path: Path) ->
     accepted = _dump(path)
     barrier = tmp_path / "hold-barrier"
     holder = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH,
         extra_env=harness.paused_env("before_commit", barrier),
     )
     try:
         await_ready(barrier, holder)
-        contender = harness.run("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH)
+        contender = harness.run("ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH)
         assert contender.returncode == 1 and "graph-publication-in-progress" in contender.stderr, contender.stderr
         assert _dump(path) == accepted
         binding = local_graph_binding(config.graphs[0])
@@ -304,7 +304,7 @@ def test_post_commit_uncertainty_is_reconciled_without_sources_or_a_new_generati
     _refresh(harness, home, GRAPH)
     barrier = tmp_path / "after-commit-barrier"
     writer = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json",
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json",
         extra_env=harness.paused_env("after_commit", barrier, abrupt=(stop == signal.SIGKILL)),
     )
     try:
@@ -335,7 +335,7 @@ def test_post_commit_uncertainty_is_reconciled_without_sources_or_a_new_generati
 
     sources = tmp_path / "sources"
     sources.rename(tmp_path / "sources-away")  # reconciliation must not need the source roots
-    replay = harness.run("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json")
+    replay = harness.run("ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json")
     assert replay.returncode == 0, replay.stderr
     replayed = json.loads(replay.stdout)
     assert (replayed["accepted_generation"], replayed["run_id"], replayed["previous_run_id"]) == (2, 2, 1)
@@ -369,7 +369,7 @@ def test_killed_initializer_never_poisons_the_final_path(tmp_path: Path, point: 
     path = home / "state" / "sqlite-local" / "graphs" / f"{GRAPH}.sqlite3"
     barrier = tmp_path / "init-barrier"
     initializer = harness.start(
-        "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH,
         extra_env=harness.paused_env(point, barrier, abrupt=True),
     )
     try:
@@ -384,7 +384,7 @@ def test_killed_initializer_never_poisons_the_final_path(tmp_path: Path, point: 
         assert path.stat().st_nlink == 2  # the orphan is a second link to the complete database
     else:
         assert not os.path.lexists(path)
-    retry = harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH)
+    retry = harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH)
     assert retry["result"] == ("already-current" if installed else "initialized"), retry
     assert _refresh(harness, home, GRAPH)["accepted_generation"] == 1
     status = harness.mcp(home, [initialize(1), tool(2, "cloe_graph_status", {"graph_id": GRAPH})])

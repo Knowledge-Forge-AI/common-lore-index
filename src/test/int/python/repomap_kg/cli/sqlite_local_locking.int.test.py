@@ -70,7 +70,7 @@ def _database(home: Path, graph: str = GRAPH) -> Path:
 
 
 def _json(harness: LocalHarness, home: Path, *args: str) -> dict[str, Any]:
-    completed = harness.run(*args, "--repo-map-home", str(home), "--json")
+    completed = harness.run(*args, "--cloe-home", str(home), "--json")
     assert completed.returncode == 0, completed.stderr
     payload = json.loads(completed.stdout)
     assert isinstance(payload, dict)
@@ -78,7 +78,7 @@ def _json(harness: LocalHarness, home: Path, *args: str) -> dict[str, Any]:
 
 
 def _refused(harness: LocalHarness, home: Path, *args: str) -> None:
-    completed = harness.run(*args, "--repo-map-home", str(home))
+    completed = harness.run(*args, "--cloe-home", str(home))
     assert completed.returncode == 1 and IN_PROGRESS in completed.stderr, (args, completed.stderr)
     assert str(home) not in completed.stderr, completed.stderr
 
@@ -158,7 +158,7 @@ def test_mixed_operations_serialize_on_one_graph_lock(tmp_path: Path) -> None:
     backup = tmp_path / "backup"
     process, barrier = _paused(
         harness, tmp_path, "backup:snapshot-complete",
-        "ops", "sqlite-backup", "--repo-map-home", str(home), *graph, "--output", str(backup),
+        "ops", "sqlite-backup", "--cloe-home", str(home), *graph, "--output", str(backup),
     )
     try:
         _refused(harness, home, "ops", "refresh-graph", *graph)
@@ -175,7 +175,7 @@ def test_mixed_operations_serialize_on_one_graph_lock(tmp_path: Path) -> None:
     remove_database(_database(home))
     process, barrier = _paused(
         harness, tmp_path, "restore:before-install",
-        "ops", "sqlite-restore", "--repo-map-home", str(home), *graph, "--backup", str(backup),
+        "ops", "sqlite-restore", "--cloe-home", str(home), *graph, "--backup", str(backup),
     )
     try:
         _refused(harness, home, "ops", "sqlite-init", *graph)

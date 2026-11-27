@@ -105,7 +105,7 @@ def capture_cli(argv: Sequence[str]) -> tuple[int, str, str]:
 
 
 def _select_args(home: Path, output: Path, aliases: Sequence[str], pin: bool) -> list[str]:
-    args = ["ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID]
+    args = ["ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID]
     for alias in aliases:
         args.extend(["--binding", binding_id_for_alias(alias)])
     if pin:
@@ -115,7 +115,7 @@ def _select_args(home: Path, output: Path, aliases: Sequence[str], pin: bool) ->
 
 def _pack_args(home: Path, selection: Path, spec: PackSpec) -> list[str]:
     args = [
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--mode", spec.mode, "--selection", str(selection),
     ]
     if spec.query is not None:

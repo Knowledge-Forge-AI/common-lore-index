@@ -30,7 +30,7 @@ def _home(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _refresh(home: Path, target: Path) -> list[str]:
-    return ["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH,
+    return ["ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH,
             "--json", "--resource-report", str(target)]
 
 

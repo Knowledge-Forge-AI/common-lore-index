@@ -173,7 +173,7 @@ def record(argv=None, *, prog=None):
 cli.main=record
 os.environ.clear()
 os.environ.update(LANG='C.UTF-8', DATABASE_PASSWORD='xxxxxxxxxxxxxxxx')
-sys.argv=['common_lore_index','ops','coordinator-serve','--repo-map-home','/placeholder/home','--service-package-environment','--json']
+sys.argv=['common_lore_index','ops','coordinator-serve','--cloe-home','/placeholder/home','--service-package-environment','--json']
 runpy.run_module('common_lore_index',run_name='__main__')
 """
     result = launch([sys.executable, "-c", code], env)
@@ -193,8 +193,8 @@ def test_mcp_module_and_console_commands_share_read_only_stdio(tmp_path: Path) -
     before = snapshot(tmp_path)
     entrances = (
         ([sys.executable, "-m", "common_lore_index.server.mcp"], ()),
-        (console_script("cloe_main"), ("mcp", "serve", "--repo-map-home", str(home))),
-        (console_script("long_main"), ("mcp", "serve", "--repo-map-home", str(home))),
+        (console_script("cloe_main"), ("mcp", "serve", "--cloe-home", str(home))),
+        (console_script("long_main"), ("mcp", "serve", "--cloe-home", str(home))),
     )
     responses = []
     for argv, args in entrances:
@@ -221,9 +221,9 @@ def test_system_consumer_accepts_real_canonical_mcp_across_recreated_processes(t
     (source / "calc.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
     home = write_sqlite_home(tmp_path / "explicit home", graph_toml("fixture", source))
     harness = LocalHarness(tmp_path / "guarded processes", block_psycopg=True)
-    initialized = harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "fixture")
+    initialized = harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "fixture")
     assert initialized["result"] == "initialized"
-    harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "fixture")
+    harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", "fixture")
     before = snapshot(home)
     sessions: list[dict[int, dict[str, Any]]] = []
 

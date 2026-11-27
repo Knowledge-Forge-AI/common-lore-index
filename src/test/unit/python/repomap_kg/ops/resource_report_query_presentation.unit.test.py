@@ -59,7 +59,7 @@ def test_cli_budget_relabel_does_not_change_the_service_resource_report(
     envelope = _large_envelope()
     monkeypatch.setattr(lexical_service, "_query_graph_lexical_generation", lambda *_a, **_k: (envelope, False))
     assert main([
-        "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--authorize-body", "--binding", binding_id_for_alias("core"), "--query", "fixture",
         "--limit", "100", "--json", "--resource-report", str(target),
     ]) == 1
@@ -83,7 +83,7 @@ def test_revoke_graph_refusal_precedes_destination_admission(
     target = private_directory(tmp_path / "reports") / "existing.json"
     target.write_bytes(b"foreign-preserved\n")
     assert main([
-        "ops", "lexical-revoke", "--repo-map-home", str(home), "--graph", "absent",
+        "ops", "lexical-revoke", "--cloe-home", str(home), "--graph", "absent",
         "--dry-run", "--resource-report", str(target),
     ]) == 1
     captured = capsys.readouterr()

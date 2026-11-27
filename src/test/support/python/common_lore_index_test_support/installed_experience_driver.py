@@ -336,11 +336,11 @@ def publish_tiny(env: Any, home: Path, log: Path, graph_id: str) -> int | None:
     """Setup used by the mcp and migration owners: init, then one guarded refresh."""
     from common_lore_index_test_support.installed_environment import run_child
 
-    init = run_child(env, (str(env.wrapper("cloe")), "ops", "sqlite-init", "--repo-map-home", str(home),
+    init = run_child(env, (str(env.wrapper("cloe")), "ops", "sqlite-init", "--cloe-home", str(home),
                            "--graph", graph_id, "--json"))
     if init.returncode != 0:
         return None
-    refresh = run_child(env, guarded_argv(env, "ops", "refresh-graph", "--repo-map-home", str(home),
+    refresh = run_child(env, guarded_argv(env, "ops", "refresh-graph", "--cloe-home", str(home),
                                           "--graph", graph_id, "--json"), extra=guard_extra(log))
     payload = json_object(refresh.stdout) if refresh.returncode == 0 else None
     generation = None if payload is None else payload.get("accepted_generation")

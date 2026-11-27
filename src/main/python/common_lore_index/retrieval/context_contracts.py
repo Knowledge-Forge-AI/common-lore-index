@@ -91,6 +91,13 @@ class ContextRequestError(ValueError):
         self.diagnostic = message
 
 
+def context_absence_basis(effective_mode: object, *, scoped: bool) -> str:
+    """Use the same absence basis for delivery and byte reservation."""
+    if scoped or effective_mode == "current_literal_enumeration":
+        return "stored_direct_locatable_metadata_fields_in_selected_scope"
+    return "stored_metadata_fields_in_selected_scope"
+
+
 def valid_source_path_prefix(value: Any) -> bool:
     """Validate a source-relative path prefix using NavigationSearchQuery rules."""
     if not isinstance(value, str) or not value or len(value) > 500:

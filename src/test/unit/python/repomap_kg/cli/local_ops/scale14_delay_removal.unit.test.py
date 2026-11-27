@@ -28,7 +28,7 @@ def test_scale14_removed_delay_flags_are_rejected(removed_flag: str) -> None:
             [
                 "ops",
                 "refresh-graph",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 "--graph",
                 "fixture",

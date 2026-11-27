@@ -93,7 +93,7 @@ def _published(tmp_path: Path, generations: int = 1, graph: str = "zulu") -> Pat
 
 
 def _run(home: Path, command: str, *args: str) -> tuple[int, str, str]:
-    return run_repo_map_in_process("ops", command, "--repo-map-home", str(home), *args)
+    return run_repo_map_in_process("ops", command, "--cloe-home", str(home), *args)
 
 
 def _refused(tmp_path: Path, home: Path, command: str, *args: str) -> str:

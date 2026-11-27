@@ -8,10 +8,10 @@ from common_lore_index_test_support.cli_in_process import run_repo_map_in_proces
 
 @pytest.mark.parametrize(("options", "category"), [
     ([], "coordinator_requires_repo_map_home"),
-    (["--repo-map-home", "HOME"], "coordinator_requires_idempotency_key"),
-    (["--repo-map-home", "HOME", "--idempotency-key", "fixture", "--psql-command", "unused"],
+    (["--cloe-home", "HOME"], "coordinator_requires_idempotency_key"),
+    (["--cloe-home", "HOME", "--idempotency-key", "fixture", "--psql-command", "unused"],
      "coordinator_rejects_psql_command"),
-    (["--repo-map-home", "HOME", "--idempotency-key", "fixture", "--backend-telemetry-fd", "17"],
+    (["--cloe-home", "HOME", "--idempotency-key", "fixture", "--backend-telemetry-fd", "17"],
      "coordinator_rejects_backend_telemetry"),
 ])
 def test_coordinator_cli_refuses_incompatible_launch_authority(tmp_path, options, category):

@@ -354,7 +354,7 @@ def test_cli_restore_all_delegates_json_contract() -> None:
                 "local",
                 "db",
                 "restore-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--from-dump",
                 "backup-id",

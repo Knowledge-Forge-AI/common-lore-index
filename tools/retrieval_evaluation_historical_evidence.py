@@ -20,6 +20,8 @@ _FILES = {
     "source_manifest_sha256": "source-manifest.json",
     "sources_archive_sha256": "sources.zip",
 }
+CONTEXT_CALIBRATION_DECLARATION_SCHEMA = "cloe-context-attempt-declaration-v1"
+CONTEXT_CALIBRATION_REPORT_SCHEMA = "cloe-context-evaluation-summary-v1"
 
 
 def _sha256(value: bytes) -> str:
@@ -43,7 +45,7 @@ def _load_json(value: bytes) -> dict[str, Any]:
 
 
 def verify_completed_attempt(
-    directory: Path, *, expected_terminal_sha256: str | None = None,
+    directory: Path, *, expected_terminal_sha256: str | None = None, context_calibration: bool = False,
 ) -> dict[str, Any]:
     """Verify the original raw chain; a caller supplies any trusted terminal anchor."""
     raw: dict[str, bytes] = {}
@@ -68,7 +70,21 @@ def verify_completed_attempt(
     declaration = _load_json(raw["declaration.json"])
     report = _load_json(raw["report.json"])
     manifest = _load_json(raw["source-manifest.json"])
-    if report.get("status") != "completed" or report.get("attempt_id") != declaration.get("attempt_id"):
+    if report.get("attempt_id") != declaration.get("attempt_id"):
+        raise ValueError("retained report/declaration identity mismatch")
+    if context_calibration:
+        if (
+            expected_terminal_sha256 is None
+            or declaration.get("schema_version") != CONTEXT_CALIBRATION_DECLARATION_SCHEMA
+            or report.get("schema_version") != CONTEXT_CALIBRATION_REPORT_SCHEMA
+            or declaration.get("split") != "calibration" or report.get("split") != "calibration"
+            or report.get("status", "completed") != "completed"
+            or any(type(report.get(field)) is not int or report[field] != 0 for field in (
+                "held_out_context_v1_tasks_executed", "held_out_mixed_v1_tasks_executed",
+            ))
+        ):
+            raise ValueError("retained W4 calibration report is invalid")
+    elif report.get("status") != "completed":
         raise ValueError("retained report/declaration identity mismatch")
     if manifest.get("schema_version") != "cloe-retrieval-attempt-source-manifest-v1":
         raise ValueError("unsupported retained source manifest")

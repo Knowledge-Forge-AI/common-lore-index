@@ -106,7 +106,7 @@ def test_canonical_graph_files_cli_filters_paginates_and_preserves_storage() -> 
         exit_code, stdout, stderr = run_repo_map_in_process(
             "ops",
             "graph-files",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             "public",
@@ -236,7 +236,7 @@ def _run_json(home: Path, *, postgres, extra: tuple[str, ...]):
     exit_code, stdout, stderr = run_repo_map_in_process(
         "ops",
         "graph-files",
-        "--repo-map-home",
+        "--cloe-home",
         str(home),
         "--graph",
         "public",

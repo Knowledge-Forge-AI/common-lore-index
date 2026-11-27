@@ -15,6 +15,7 @@ from common_lore_index.retrieval.query_contracts import (
 )
 from retrieval_evaluation_accounting import (
     ByteLayerAccounting,
+    ExecutionState as ExecutionState,
     TimingSummary,
 )
 from retrieval_evaluation_schema import (
@@ -22,16 +23,6 @@ from retrieval_evaluation_schema import (
     EvaluationTask,
     GoldTarget,
 )
-
-
-class ExecutionState(StrEnum):
-    """Five-value execution state separate from retrieval grading."""
-
-    COMPLETED = "completed"
-    FAILED = "failed"
-    UNAVAILABLE = "unavailable"
-    REFUSED = "refused"
-    NOT_RUN = "not_run"
 
 
 class GradingState(StrEnum):

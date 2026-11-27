@@ -15,16 +15,20 @@ def test_generation_uses_current_import_owner(tmp_path, service_authority, monke
     assert contract.build_service_package_spec(tmp_path).foreground_argv[2] == "common_lore_index"
 
 
-@pytest.fixture(params=[SystemdUserAdapter, LaunchdUserAdapter])
+@pytest.fixture(params=[(adapter, module) for adapter in (SystemdUserAdapter, LaunchdUserAdapter)
+                        for module in ("repomap_kg", "common_lore_index")])
 def installed_legacy(request, tmp_path, service_authority, monkeypatch):
     from common_lore_index.runtime.local import setup_local_runtime
     home = tmp_path / "product-home"
     setup_local_runtime(home)
     config = home / "repomap.local.cloe.toml"
     config.write_text(config.read_text().replace("[runtime]", '[runtime]\ncoordinator_mode = "native"'))
-    monkeypatch.setattr(contract, "_IMPORT_PACKAGE", "repomap_kg")
+    adapter_type, legacy_module = request.param
+    monkeypatch.setattr(contract, "_IMPORT_PACKAGE", legacy_module)
     old_spec = contract.build_service_package_spec(home)
-    adapter = request.param(user_home=tmp_path / "user", uid=501)
+    old_spec = replace(old_spec, foreground_argv=(*old_spec.foreground_argv[:5], "--repo-map-home",
+                                                   *old_spec.foreground_argv[6:]))
+    adapter = adapter_type(user_home=tmp_path / "user", uid=501)
     calls: list[tuple[str, ...]] = []
     def runner(argv: tuple[str, ...]) -> int:
         calls.append(argv)
@@ -114,3 +118,13 @@ def test_malformed_plist_values_are_controlled_refusals(tmp_path, service_author
     assert adapter.module_classification(content) == "unrecognized"
     with pytest.raises(ValueError, match="^service_definition_invalid$"):
         adapter.validate(content, contract.build_service_package_spec(tmp_path / "product-home"))
+
+
+@pytest.mark.parametrize("adapter_type", (SystemdUserAdapter, LaunchdUserAdapter))
+def test_legacy_module_with_new_home_option_is_not_an_installed_definition(tmp_path, service_authority, monkeypatch, adapter_type):
+    adapter = adapter_type(user_home=tmp_path / "user", uid=501)
+    with monkeypatch.context() as fixture:
+        fixture.setattr(contract, "_IMPORT_PACKAGE", "repomap_kg")
+        hybrid = adapter.render(contract.build_service_package_spec(tmp_path))
+    assert not adapter.recognizes(hybrid)
+    assert adapter.module_classification(hybrid) == "unrecognized"

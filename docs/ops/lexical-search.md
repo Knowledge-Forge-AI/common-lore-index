@@ -29,7 +29,7 @@ manage the opt-in derived PostgreSQL lexical search index stored in the dedicate
 ### Build and Activate a Lexical Generation
 
 ```bash
-cloe ops lexical-build --repo-map-home /path/to/cloe-home \
+cloe ops lexical-build --cloe-home /path/to/cloe-home \
   --graph <graph-id> \
   --authorize-body \
   --binding <binding-id> \
@@ -54,7 +54,7 @@ cloe ops lexical-build --repo-map-home /path/to/cloe-home \
 ### Query an Active Lexical Generation
 
 ```bash
-cloe ops lexical-query --repo-map-home /path/to/cloe-home \
+cloe ops lexical-query --cloe-home /path/to/cloe-home \
   --graph <graph-id> \
   --authorize-body \
   --query "RetrievalExecutionPipeline" \
@@ -99,7 +99,7 @@ PostgreSQL credential route; there is no credential override or role fallback.
 ### Revoke Derived Lexical Generations
 
 ```bash
-cloe ops lexical-revoke --repo-map-home /path/to/cloe-home \
+cloe ops lexical-revoke --cloe-home /path/to/cloe-home \
   --graph <graph-id> \
   --yes \
   --reason operator_revoked \

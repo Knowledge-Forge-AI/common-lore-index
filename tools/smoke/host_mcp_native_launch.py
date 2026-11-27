@@ -222,7 +222,7 @@ def run_session(label: str, console: Path, home: Path, layout: ChildLayout, env:
                 requests: Sequence[dict[str, Any]], *, deadline: float = 120,
                 tracker: ChildTracker | None = None) -> SessionRecord:
     """One real ``cloe mcp serve`` process: write all requests, close stdin, read to EOF."""
-    argv = (str(console), "mcp", "serve", "--repo-map-home", str(home))
+    argv = (str(console), "mcp", "serve", "--cloe-home", str(home))
     record = SessionRecord(label=label, argv=argv, cwd=str(layout.cwd), env=dict(env), requests=list(requests))
     tracker = tracker or ChildTracker()
     process = subprocess.Popen(list(argv), cwd=layout.cwd, env=dict(env), stdin=subprocess.PIPE,

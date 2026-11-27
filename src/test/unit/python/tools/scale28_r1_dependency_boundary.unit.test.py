@@ -55,3 +55,7 @@ def test_base_package_import_does_not_require_scale_tools(monkeypatch) -> None:
 # v0.0.3 dynamic target re-attestation.
 
 # Common Lore Index v0.0.4 exact dynamic target re-attestation.
+
+def test_base_package_version_matches_project_metadata() -> None:
+    metadata = tomllib.loads((_REPOSITORY_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert common_lore_index.__version__ == metadata["project"]["version"]

@@ -22,7 +22,7 @@ import subprocess
 import sys
 from typing import Any, Mapping, Sequence
 
-DEFAULT_TARGET_VERSION = "0.0.4"
+DEFAULT_TARGET_VERSION = "0.1.0"
 WITHHELD_DIRECTORIES = ("docs/status", "docs/superpowers")
 
 

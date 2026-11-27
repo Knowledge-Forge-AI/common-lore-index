@@ -101,7 +101,7 @@ def test_real_public_lexical_output_budget_and_cli_transport_boundary(
             [
                 "ops",
                 "lexical-build",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 MIXED_V1_GRAPH_ID,
@@ -144,7 +144,7 @@ def test_real_public_lexical_output_budget_and_cli_transport_boundary(
             [
                 "ops",
                 "lexical-query",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 MIXED_V1_GRAPH_ID,

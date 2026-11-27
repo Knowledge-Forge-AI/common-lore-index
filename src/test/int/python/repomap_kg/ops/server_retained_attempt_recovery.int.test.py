@@ -77,7 +77,7 @@ def test_real_historical_publication_inspect_settle_and_cli_without_reexecution(
         output = io.StringIO()
         with redirect_stdout(output):
             code = main([
-                "ops", "retained-attempt", "inspect", "--repo-map-home", str(fixture.home),
+                "ops", "retained-attempt", "inspect", "--cloe-home", str(fixture.home),
                 "--graph", fixture.graph.id, "--operation-id", "retained-first", "--attempt", "1",
                 "--psql-command", postgres.psql_command, "--json",
             ])
@@ -245,7 +245,7 @@ def test_cli_refuses_sqlite_home_before_server_recovery(tmp_path: Path) -> None:
     output = io.StringIO()
     with redirect_stdout(output):
         code = main([
-            "ops", "retained-attempt", "inspect", "--repo-map-home", str(home),
+            "ops", "retained-attempt", "inspect", "--cloe-home", str(home),
             "--graph", "local", "--operation-id", "unsupported", "--attempt", "1",
             "--json",
         ])

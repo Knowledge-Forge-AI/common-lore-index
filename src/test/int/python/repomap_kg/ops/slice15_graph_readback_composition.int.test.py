@@ -273,7 +273,7 @@ def test_baselines_reports_and_source_generation_edge_contracts(tmp_path: Path) 
     )
     with pytest.raises(OpsRefreshError, match="is disabled"):
         save_graph_baselines(cfg_disabled, disabled_graph.id, kind="stored", dependencies=fail_deps)
-    with pytest.raises(OpsRefreshError, match="requires --repo-map-home"):
+    with pytest.raises(OpsRefreshError, match="requires --cloe-home"):
         save_graph_baselines(replace(config, config_home=None), gid, kind="stored", dependencies=fail_deps)
     with pytest.raises(OpsRefreshError, match="failed; baseline was not saved"):
         save_graph_baselines(config, gid, kind="preflight", dependencies=fail_deps)

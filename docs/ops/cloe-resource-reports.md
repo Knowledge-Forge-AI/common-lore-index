@@ -27,7 +27,7 @@ refuses it with `resource-report-refused: coordinator_mode_unsupported`.
 
 ```zsh
 mkdir -m 700 ~/cloe-reports            # once; the tool never creates directories
-cloe ops refresh-graph --repo-map-home ~/.cloe --graph my-graph --json \
+cloe ops refresh-graph --cloe-home ~/.cloe --graph my-graph --json \
   --resource-report ~/cloe-reports/refresh-$(date +%Y%m%dT%H%M%S).json
 ```
 
@@ -85,7 +85,7 @@ Select schema 3 on a direct PostgreSQL refresh to include the staged writer's
 shared counter samples.
 
 ```sh
-cloe ops refresh-graph --repo-map-home ~/.cloe --graph my-graph \
+cloe ops refresh-graph --cloe-home ~/.cloe --graph my-graph \
   --resource-report ~/cloe-reports/server-staging.json --resource-report-schema 3
 ```
 

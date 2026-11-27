@@ -93,9 +93,9 @@ def test_local_refresh_of_a_nested_tree_still_publishes_with_a_report(
     source = _nested_source(tmp_path / "source")
     home = write_sqlite_home(tmp_path / "home", graph_toml("nested", source))
     reports = private_directory(tmp_path / "reports")
-    assert main(["ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "nested"]) == 0
+    assert main(["ops", "sqlite-init", "--cloe-home", str(home), "--graph", "nested"]) == 0
     capsys.readouterr()
-    assert main(["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "nested", "--json",
+    assert main(["ops", "refresh-graph", "--cloe-home", str(home), "--graph", "nested", "--json",
                  "--resource-report", str(reports / "nested.json")]) == 0
     assert json.loads(capsys.readouterr().out)["accepted_generation"] == 1
     payload = report_payload(reports / "nested.json", operation="local_refresh", backend="sqlite",

@@ -20,7 +20,7 @@ def test_hold_and_spawn_abrupt_kill_settlement_produces_complete_receipt_and_cle
     harness = LocalHarness(tmp_path / "harness_scratch", block_psycopg=True)
     db = home / "graphs" / "vault" / "g.sqlite3"
     db.parent.mkdir(parents=True, exist_ok=True)
-    harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "vault")
+    harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "vault")
 
     session = ChildCoverageSession(coverage_module=coverage, scratch_dir=tmp_path / "cov", suite="int")
     try:
@@ -78,7 +78,7 @@ def test_hold_and_spawn_abrupt_child_unexpectedly_released_invalidates_receipt_a
     harness = LocalHarness(tmp_path / "harness_scratch", block_psycopg=True)
     db = home / "graphs" / "vault" / "g.sqlite3"
     db.parent.mkdir(parents=True, exist_ok=True)
-    harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "vault")
+    harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "vault")
 
     session = ChildCoverageSession(coverage_module=coverage, scratch_dir=tmp_path / "cov", suite="int")
     try:

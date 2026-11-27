@@ -89,7 +89,7 @@ mode = "read_only"
                         [
                             "ops",
                             "refresh-graph",
-                            "--repo-map-home",
+                            "--cloe-home",
                             tmpdir,
                             "--graph",
                             "repo-map",

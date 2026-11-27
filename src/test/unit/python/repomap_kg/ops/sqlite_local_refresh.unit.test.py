@@ -70,10 +70,10 @@ def _cli(*args: str) -> tuple[int, str, str]:
 
 def test_sqlite_init_creates_once_then_reports_current(tmp_path: Path) -> None:
     home = _home(tmp_path)
-    code, stdout, stderr = _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one", "--json")
+    code, stdout, stderr = _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one", "--json")
     assert code == 0, stderr
     assert json.loads(stdout)["result"] == "initialized"
-    code, stdout, _ = _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one", "--json")
+    code, stdout, _ = _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one", "--json")
     assert code == 0 and json.loads(stdout)["result"] == "already-current"
     database = home / "state" / "sqlite-local" / "graphs" / "one.sqlite3"
     assert database.is_file() and (database.stat().st_mode & 0o777) == 0o600
@@ -84,7 +84,7 @@ def test_sqlite_init_refuses_a_postgres_home(tmp_path: Path) -> None:
     home = tmp_path / "pg"
     home.mkdir()
     (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
-    code, _, stderr = _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "host-one")
+    code, _, stderr = _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "host-one")
     assert code == 1 and "sqlite-local-home-required" in stderr, stderr
 
 
@@ -92,7 +92,7 @@ def test_local_refresh_routes_without_postgres_or_admission(tmp_path: Path) -> N
     home = _home(tmp_path)
     fake = LocalRefreshResult("one", 1, 1, None, {"execution_route": "portable-worker-v1"}, {"files": 1})
     with patch("common_lore_index.cli._ops_sqlite_dispatch.refresh_local_graph", return_value=fake) as called:
-        code, stdout, stderr = _cli("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "one", "--json")
+        code, stdout, stderr = _cli("ops", "refresh-graph", "--cloe-home", str(home), "--graph", "one", "--json")
     assert code == 0, stderr
     assert json.loads(stdout)["accepted_generation"] == 1 and called.call_count == 1
 
@@ -110,7 +110,7 @@ def test_local_refresh_refuses_postgres_only_options(
 ) -> None:
     home = _home(tmp_path)
     with patch("common_lore_index.cli._ops_sqlite_dispatch.refresh_local_graph", fail_if_reached):
-        code, _, stderr = _cli("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "one", *extra)
+        code, _, stderr = _cli("ops", "refresh-graph", "--cloe-home", str(home), "--graph", "one", *extra)
     assert code == 1 and code_text in stderr, stderr
 
 
@@ -120,7 +120,7 @@ def test_sqlite_home_config_errors_are_reported_directly(tmp_path: Path) -> None
     (home / "repomap.cloe.toml").write_text(
         sqlite_home_toml('[postgres]\nhost = "h"\n' + graph_toml("one", tmp_path)), encoding="utf-8"
     )
-    code, _, stderr = _cli("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "one")
+    code, _, stderr = _cli("ops", "refresh-graph", "--cloe-home", str(home), "--graph", "one")
     assert code == 1 and "PostgreSQL-only and are not allowed" in stderr, stderr
     assert "requires-local-command" not in stderr and "supports PostgreSQL homes only" not in stderr
 
@@ -162,7 +162,7 @@ def test_refresh_refuses_before_capture_when_uninitialized_disabled_or_rootless(
 
 def test_refresh_refuses_while_another_publisher_holds_the_graph(tmp_path: Path) -> None:
     home = _home(tmp_path)
-    assert _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one")[0] == 0
+    assert _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one")[0] == 0
     config = _local(home)
     database = config.graph_store_root / "one.sqlite3"
     with publisher_lock(database), patch(
@@ -183,7 +183,7 @@ class _Capture:
 
 def test_validation_failure_publishes_nothing(tmp_path: Path) -> None:
     home = _home(tmp_path)
-    assert _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one")[0] == 0
+    assert _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one")[0] == 0
     config = _local(home)
     database = config.graph_store_root / "one.sqlite3"
     before = database.read_bytes()
@@ -212,7 +212,7 @@ def test_postgres_home_with_sqlite_overlay_refuses_both_commands(tmp_path: Path)
         _ops_sqlite_dispatch, "initialize_local_graph", fail_if_reached
     ):
         for command in ("refresh-graph", "sqlite-init"):
-            code, _, stderr = _cli("ops", command, "--repo-map-home", str(home), "--graph", "host-one")
+            code, _, stderr = _cli("ops", command, "--cloe-home", str(home), "--graph", "host-one")
             assert code == 1, (command, code, stderr)
             assert "conflicts with the postgresql backend of repomap.local.cloe.toml" in stderr, (command, stderr)
             assert "storage-backend-conflict: " in stderr, (command, stderr)
@@ -228,7 +228,7 @@ def _terminal_marks(
     expect: type[BaseException] | None = None,
 ) -> tuple[list[bool], list[str]]:
     home = _home(tmp_path)
-    assert _cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one")[0] == 0
+    assert _cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one")[0] == 0
     events: list[str] = []
     capture = MagicMock()
 

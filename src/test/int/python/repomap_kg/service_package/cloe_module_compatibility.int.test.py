@@ -1,4 +1,5 @@
 """Real closed unit definitions and owned files; native commands are recording doubles."""
+from dataclasses import replace
 import os
 
 import pytest
@@ -22,6 +23,8 @@ def test_persisted_legacy_definition_is_inspected_and_removed_without_activation
     with controlled_service_authority(tmp_path / "executables"):
         monkeypatch.setattr(contract, "_IMPORT_PACKAGE", "repomap_kg")
         old_spec = contract.build_service_package_spec(home)
+        old_spec = replace(old_spec, foreground_argv=(*old_spec.foreground_argv[:5], "--repo-map-home",
+                                                       *old_spec.foreground_argv[6:]))
         adapter = adapter_type(user_home=tmp_path / "user", uid=os.getuid())
         calls: list[tuple[str, ...]] = []
         def runner(argv: tuple[str, ...]) -> int:

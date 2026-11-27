@@ -5,14 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 import signal as signal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import psycopg
 
 from common_lore_index.artifacts._bundle_stream_parse import ValidatedBundleDescriptor
 from common_lore_index.artifacts.bundle import PublicationBundle
 from common_lore_index.observations.raw import RawObservation
-from common_lore_index.runtime.maintenance import maintenance_activity
 from common_lore_index.storage._staged_ingestion_authority import (
     IngestionAuthority, new_direct_authority, stage_id_for_authority,
 )
@@ -43,7 +42,10 @@ from common_lore_index.storage.publication_fencing import PublicationHandoff, bu
 from common_lore_index.storage.readback_driver import (
     _psycopg_connection_params_from_psql_args as _psycopg_connection_params_from_psql_args,
 )
-from common_lore_index.storage.staged_connection_telemetry import close_owned_connection, open_owned_connection
+from common_lore_index.storage.staged_connection_telemetry import (
+    close_owned_connection, open_owned_connection, run_with_staged_admission,
+    staged_connection_params,
+)
 from common_lore_index.storage.staged_publication import (
     _execute, execute_final_transaction as execute_final_transaction,
     existing_stage_state, mark_failed_before_publication, reconcile_commit_unknown,
@@ -61,6 +63,10 @@ from common_lore_index.storage.staging_resource_observability import (
     capture_staging_resources, emit_staging_resource_measurements,
 )
 
+if TYPE_CHECKING:
+    from common_lore_index.storage.staged_prepared_refresh import _RustPreparedAuthority
+
+
 __all__ = (
     "IngestionAuthority",
     "build_staged_rows",
@@ -69,29 +75,6 @@ __all__ = (
     "run_staged_portable_refresh",
     "stage_id_for_authority",
 )
-
-def _admit_and_run(
-    psql_args: Sequence[str],
-    authority: IngestionAuthority,
-    backend_telemetry: BackendTelemetry | None,
-    runner: Callable[[], LoadSummary],
-) -> LoadSummary:
-    authority.validate()
-    if backend_telemetry is not None and authority.execution_mode != "direct":
-        raise StorageSchemaError("backend ownership telemetry requires direct mode")
-    params = _psycopg_connection_params_from_psql_args(psql_args)
-    try:
-        with maintenance_activity(
-            lambda: open_owned_connection(
-                psycopg.connect,
-                params,
-                role=ConnectionRole.DIRECT_MAINTENANCE_ADMISSION,
-                telemetry=backend_telemetry,
-            )
-        ):
-            return runner()
-    except psycopg.Error as error:
-        raise StorageSchemaError("staged PostgreSQL connection failed") from error
 
 def run_staged_full_refresh(
     psql_args: Sequence[str],
@@ -111,7 +94,7 @@ def run_staged_full_refresh(
     """Run COPY, set-based merge, and receipt-bearing publication once."""
     if stage_ttl <= timedelta(0):
         raise ValueError("staged ingestion expiry must be positive")
-    return _admit_and_run(
+    return run_with_staged_admission(
         psql_args,
         authority,
         backend_telemetry,
@@ -141,6 +124,7 @@ def run_staged_portable_refresh(
     portable_binding: PortablePublicationBinding,
     repository_identity: str | None = None,
     connect: Callable[..., Any] | None = None,
+    password: str | None = None,
     backend_telemetry: BackendTelemetry | None = None,
     staging_measurements: StagingMeasurements | None = None,
     prepared_override: PreparedStageRows | None = None,
@@ -170,7 +154,7 @@ def run_staged_portable_refresh(
             authority.receipt().generations,
             portable_binding,
         ).validate()
-        return _admit_and_run(
+        return run_with_staged_admission(
             psql_args,
             authority,
             backend_telemetry,
@@ -180,8 +164,9 @@ def run_staged_portable_refresh(
                 connect=connect, backend_telemetry=backend_telemetry,
                 staging_measurements=staging_measurements, prepared_override=prepared,
                 receipt_override=receipt,
-                publication_witness=publication_witness,
+                publication_witness=publication_witness, password=password,
             ),
+            password=password,
         )
     except BaseException as error:
         primary = error
@@ -201,14 +186,20 @@ def _run_staged_full_refresh_admitted(
     stage_id: str | None = None,
     stage_ttl: timedelta = _DEFAULT_STAGE_TTL,
     connect: Callable[..., Any] | None = None,
+    password: str | None = None,
     backend_telemetry: BackendTelemetry | None = None,
     staging_measurements: StagingMeasurements | None = None,
     prepared_override: PreparedStageRows | None = None,
     receipt_override: RunPublicationReceipt | None = None,
     publication_witness: PublicationPhaseWitness | None = None,
+    rust_authority: _RustPreparedAuthority | None = None,
 ) -> LoadSummary:
     """Execute one staged publication after maintenance admission."""
     authority.validate()
+    if rust_authority is not None:
+        if authority.execution_mode != "direct" or prepared_override is None or receipt_override is not None:
+            raise StorageSchemaError("Rust publication requires the prepared direct refresh route")
+        rust_authority.validate_binding(observations, prepared_override)
     if backend_telemetry is not None and authority.execution_mode != "direct":
         raise StorageSchemaError("backend ownership telemetry requires direct mode")
     if stage_ttl <= timedelta(0):
@@ -218,7 +209,7 @@ def _run_staged_full_refresh_admitted(
         prepared_override, observations, repository_name, resolved_stage_id, staging_measurements
     )
     try:
-        params = _psycopg_connection_params_from_psql_args(psql_args)
+        params = staged_connection_params(psql_args, password=password)
     except BaseException as error:
         settle_owned_cleanup(error, (("prepared rows close", prepared.close),))
         raise
@@ -253,10 +244,14 @@ def _run_staged_full_refresh_admitted(
             with staging_measurements.sample_resources():
                 resources_before = capture_staging_resources(connection)
         repository_id = _ensure_repository(connection, repository_name, root_path, repository_identity)
+        if rust_authority is not None:
+            rust_authority.check_repository(connection, repository_id)
         owner = authority.owner(repository_id)
         receipt = receipt_override or authority.receipt()
         existing_state = existing_stage_state(connection, resolved_stage_id, owner)
         if existing_state is not None:
+            if rust_authority is not None:
+                raise StorageSchemaError("Rust publication stage was already used")
             if (
                 publication_witness is not None
                 and existing_state in {"published", "commit_unknown"}
@@ -319,6 +314,8 @@ def _run_staged_full_refresh_admitted(
                 authority.before_publication()
             _run_system_test_post_publication_pause()
             execute_final_transaction(connection, handoff, staging_measurements=staging_measurements)
+            if rust_authority is not None:
+                rust_authority.write(connection, handoff)
         except BaseException as error:
             rollback_succeeded = run_owned_step(error, "publication rollback", connection.rollback)
             if rollback_succeeded:
@@ -360,8 +357,11 @@ def _run_staged_full_refresh_admitted(
             if publication_witness is not None:
                 publication_witness.advance(PublicationPhase.RECONCILING)
             if reconcile_commit_unknown(
-                connection_factory, params, handoff, repository_id, backend_telemetry=backend_telemetry
+                connection_factory, params, handoff, repository_id, backend_telemetry=backend_telemetry,
+                reconcile_guard=None if rust_authority is None else rust_authority.matches_reconciled_publication,
             ):
+                if publication_witness is not None:
+                    publication_witness.advance(PublicationPhase.COMMITTED)
                 return LoadSummary(
                     repository_id=repository_id,
                     run_id=run_id,

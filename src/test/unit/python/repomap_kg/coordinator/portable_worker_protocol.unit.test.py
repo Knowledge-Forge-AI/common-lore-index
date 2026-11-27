@@ -95,6 +95,8 @@ def test_real_worker_negotiates_and_emits_receipt_and_bundle_without_publication
     )
     path = create_portable_capability(private, capability)
 
+    if with_go:
+        monkeypatch.delenv("CLOE_GO_HELPER", raising=False)
     result = run_portable_worker(
         path,
         {"job_id": "job-1", "attempt": 1},

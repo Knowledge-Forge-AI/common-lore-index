@@ -99,7 +99,7 @@ def test_persisted_current_attempt_diagnostic_reaches_supported_cli_and_wait():
                         assert status.get("diagnostic_summary") == expected
                         assert ("diagnostic_summary" in status) == (expected is not None)
                     code, stdout, stderr = run_repo_map_in_process(
-                        "ops", "coordinator-job-status", "--repo-map-home", str(home),
+                        "ops", "coordinator-job-status", "--cloe-home", str(home),
                         "--job-id", job_id, "--json")
                     assert code == 0 and not stderr
                     assert json.loads(stdout)["job"].get("diagnostic_summary") == expected
@@ -184,7 +184,7 @@ def test_real_catch_all_persists_provenance_and_supported_readback(message, priv
                 assert status["state"] == "reconciliation_required"
                 assert status["error_category"] == "worker_crash"
                 code, stdout, stderr = run_repo_map_in_process(
-                    "ops", "coordinator-job-status", "--repo-map-home", str(home),
+                    "ops", "coordinator-job-status", "--cloe-home", str(home),
                     "--job-id", job_id, "--json")
                 assert code == 0 and not stderr
                 assert json.loads(stdout)["job"] == status

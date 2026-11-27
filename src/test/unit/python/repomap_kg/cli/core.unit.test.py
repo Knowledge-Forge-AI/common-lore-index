@@ -26,7 +26,7 @@ class CliCoreUnitTests(unittest.TestCase):
             exit_code = main(["--version"])
 
         self.assertEqual(exit_code, 0)
-        self.assertEqual(__version__, "0.0.4")
+        self.assertEqual(__version__, "0.1.0")
         self.assertEqual(stdout.getvalue().strip(), f"cloe {__version__}")
 
     def test_identity_json_outputs_stable_project_metadata(self):
@@ -121,7 +121,7 @@ class CliCoreUnitTests(unittest.TestCase):
             "repomap-kg",
             "ops",
             "coordinator-serve",
-            "--repo-map-home",
+            "--cloe-home",
             "/placeholder/home",
             "--service-package-environment",
             "--json",

@@ -364,7 +364,7 @@ def test_local_direct_route_control_lifecycle(tmp_path, monkeypatch, credential_
             def command(name):
                 result = subprocess.run(
                     [sys.executable, "-m", "common_lore_index", "ops", name,
-                     "--repo-map-home", str(home), "--json"],
+                     "--cloe-home", str(home), "--json"],
                     env=environment, capture_output=True, text=True, timeout=60,
                 )
                 assert not any(v in result.stdout + result.stderr for k, v in values.items()

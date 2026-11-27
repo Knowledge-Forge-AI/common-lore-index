@@ -132,7 +132,7 @@ def test_in_process_cli_routes_dump_to_recording_runner_and_reports_failure(
             "local",
             "db",
             "dump",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--database",
             "repomap",

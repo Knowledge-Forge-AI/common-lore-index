@@ -15,7 +15,7 @@ def add_ops_control_commands(
         help="run the configured machine-local coordinator in the foreground",
     )
     coordinator_serve.add_argument(
-        "--repo-map-home",
+        "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
         required=True,
         help="CLOE_HOME that owns configuration and the private endpoint",
     )
@@ -54,7 +54,7 @@ def add_ops_control_commands(
             help=command_help,
         )
         release_cluster.add_argument(
-            "--repo-map-home",
+            "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
             required=True,
             help="container-mounted Common Lore Index configuration authority",
         )
@@ -87,7 +87,7 @@ def add_ops_control_commands(
             help=action_help,
         )
         service_action.add_argument(
-            "--repo-map-home",
+            "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
             required=True,
             help="absolute owner-private CLOE_HOME selected by the service",
         )
@@ -116,7 +116,7 @@ def add_ops_control_commands(
             help=command_help,
         )
         control_command.add_argument(
-            "--repo-map-home",
+            "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
             required=True,
             help="owner-private CLOE_HOME that determines control authority",
         )
@@ -130,7 +130,7 @@ def add_ops_control_commands(
         help="adopt an exact pre-ledger control database after verified backup",
     )
     control_upgrade.add_argument(
-        "--repo-map-home",
+        "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
         required=True,
         help="owner-private CLOE_HOME that determines control authority",
     )
@@ -154,7 +154,7 @@ def add_ops_control_commands(
     ):
         job_command = ops_subcommands.add_parser(command_name, help=command_help)
         job_command.add_argument(
-            "--repo-map-home",
+            "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
             required=True,
             help="owner-private CLOE_HOME that determines coordinator authority",
         )
@@ -172,7 +172,7 @@ def add_ops_control_commands(
     jobs_command = ops_subcommands.add_parser(
         "coordinator-jobs", help="list one bounded page of active and recent jobs"
     )
-    jobs_command.add_argument("--repo-map-home", required=True)
+    jobs_command.add_argument("--cloe-home", dest="repo_map_home", metavar="CLOE_HOME", required=True)
     jobs_command.add_argument("--limit", type=int, default=20)
     jobs_command.add_argument("--graph-id")
     jobs_command.add_argument("--cursor")

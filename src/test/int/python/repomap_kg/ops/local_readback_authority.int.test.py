@@ -93,7 +93,7 @@ def test_setup_owned_local_readback_uses_read_role_without_password_export(
         status = invoke(
             "ops",
             "refresh-status",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             GRAPH_ID,
@@ -102,7 +102,7 @@ def test_setup_owned_local_readback_uses_read_role_without_password_export(
         summary = invoke(
             "ops",
             "graph-summary",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             GRAPH_ID,
@@ -111,7 +111,7 @@ def test_setup_owned_local_readback_uses_read_role_without_password_export(
         files = invoke(
             "ops",
             "graph-files",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             GRAPH_ID,
@@ -120,7 +120,7 @@ def test_setup_owned_local_readback_uses_read_role_without_password_export(
         edges = invoke(
             "storage",
             "edges",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             GRAPH_ID,
@@ -132,7 +132,7 @@ def test_setup_owned_local_readback_uses_read_role_without_password_export(
         explanation = invoke(
             "storage",
             "explain-canonical-edge",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             GRAPH_ID,

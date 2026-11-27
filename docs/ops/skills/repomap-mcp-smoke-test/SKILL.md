@@ -101,7 +101,7 @@ extracted operator kit:
 - `--execute`, on macOS only, creates a fresh run-owned PostgreSQL container
   and a setup-owned home. It publishes a tiny non-QUAL12 fixture and removes
   its source roots. It then launches the pinned checkout's own
-  `.venv/bin/cloe mcp serve --repo-map-home <fresh-home>` directly, with
+  `.venv/bin/cloe mcp serve --cloe-home <fresh-home>` directly, with
   a from-scratch environment. It checks the unchanged catalog, the config
   inventory, and positive oracle parity for the canonical, investigation and
   source/feed read stores. Graph and refresh status for the multi-source and

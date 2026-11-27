@@ -8,13 +8,13 @@ from typing import Any
 
 from common_lore_index.storage.context_postgres_identity import (
     format_postgres_accepted_publication,
-    postgres_accepted_json_sql,
     postgres_accepted_run_cte_sql,
+    postgres_expected_publication_sql,
     postgres_repo_predicate_sql,
 )
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.node_locations import NodeLocationsQuery, unavailable
-from common_lore_index.storage.postgres_navigation_sql import transport_budget_sql
+from common_lore_index.storage.postgres_navigation_sql import accepted_publication_transport_sql, transport_budget_sql
 from common_lore_index.storage.readback_driver import execute_json_readback
 from common_lore_index.storage.sql_core import sql_literal
 from common_lore_index.storage.sqlite_local.node_location_queries import (
@@ -53,8 +53,15 @@ def build_postgres_node_locations_sql(
 ) -> str:
     """Build a single-statement CTE query pinning accepted publication and node evidence windows."""
     query.validate()
+    pin = query.expected_publication
+    strict_identity = context_identity or pin is not None
     repo_pred = postgres_repo_predicate_sql(
-        repository_identity, root_path, context_identity=context_identity
+        repository_identity, root_path, context_identity=strict_identity
+    )
+    publication_matches = postgres_expected_publication_sql(pin)
+    pin_status = (
+        f"'expected_publication_matches', EXISTS (SELECT 1 FROM accepted_run acc WHERE {publication_matches}),"
+        if pin is not None else ""
     )
     filtered = query.evidence_role != "all"
     role_filter_sql = (
@@ -77,7 +84,7 @@ def build_postgres_node_locations_sql(
     ORDER BY repo.id DESC
     LIMIT 1
 ),
-{postgres_accepted_run_cte_sql(context_identity=context_identity)},
+{postgres_accepted_run_cte_sql(context_identity=strict_identity)},
 target_node AS MATERIALIZED (
     SELECT
         cn.id,
@@ -88,7 +95,7 @@ target_node AS MATERIALIZED (
         cn.last_seen_run_id
     FROM public.canonical_nodes cn
     JOIN matched_repo mr ON mr.repository_id = cn.repository_id
-    JOIN accepted_run acc ON TRUE
+    JOIN accepted_run acc ON {publication_matches}
     WHERE cn.graph_key_version = 1
       AND cn.canonical_key = {sql_literal(query.canonical_key)}
     LIMIT 1
@@ -186,12 +193,9 @@ historical_window AS MATERIALIZED (
 {transport_budget_sql('target_node', 'current_window', 'historical_window', 'accepted_run')}
 SELECT json_build_object(
     'has_accepted', EXISTS (SELECT 1 FROM accepted_run),
+    {pin_status}
     'transport_overflow', (SELECT exceeded FROM transport_budget),
-    'accepted', (
-        SELECT {postgres_accepted_json_sql(context_identity=context_identity)}
-        FROM accepted_run acc
-        WHERE NOT (SELECT exceeded FROM transport_budget)
-    ),
+    'accepted', {accepted_publication_transport_sql(context_identity=context_identity)},
     'has_node', EXISTS (SELECT 1 FROM target_node),
     'node', (
         SELECT json_build_object(
@@ -273,12 +277,13 @@ def read_postgres_node_locations_with_executor(
     payload = executor(sql)
     if not isinstance(payload, dict):
         raise StorageSchemaError("malformed PostgreSQL node locations readback")
+    if query.expected_publication is not None and payload.get("expected_publication_matches") is not True:
+        return unavailable("stale_expected_publication")
     if not payload.get("has_accepted"):
         return unavailable("publication_absent")
-    if payload.get("transport_overflow"):
-        return unavailable("admission_work_limit")
-    if not payload.get("has_node"):
-        res = unavailable("node_not_found")
+    overflow = payload.get("transport_overflow")
+    if overflow or not payload.get("has_node"):
+        res = unavailable("admission_work_limit" if overflow else "node_not_found")
         if context_identity and isinstance(payload.get("accepted"), Mapping):
             res["accepted_publication"] = format_postgres_accepted_publication(
                 payload["accepted"], context_identity=True

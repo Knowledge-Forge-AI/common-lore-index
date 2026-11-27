@@ -242,7 +242,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-build",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -269,7 +269,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-revoke",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -294,7 +294,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,

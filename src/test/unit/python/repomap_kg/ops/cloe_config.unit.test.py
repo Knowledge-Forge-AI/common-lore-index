@@ -109,7 +109,7 @@ def test_cli_plan_output_exit_and_no_contents(
     body = 'schema_version = 1\n[postgres]\npassword = "not-for-plan-output"\n'
     original = tmp_path / name
     original.write_text(body)
-    args = ["ops", "config-migration-plan", "--repo-map-home", str(tmp_path)]
+    args = ["ops", "config-migration-plan", "--cloe-home", str(tmp_path)]
     code = main(args + (["--json"] if as_json else []))
     rendered = capsys.readouterr()
     assert code == (1 if unsafe else 0)

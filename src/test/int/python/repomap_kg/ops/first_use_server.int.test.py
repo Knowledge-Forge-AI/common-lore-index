@@ -83,7 +83,7 @@ def _pack(
     fallback: str | None = None,
 ) -> dict[str, Any]:
     args = [
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--mode", mode, "--selection", str(selection),
     ]
     if query is not None:
@@ -115,7 +115,7 @@ def _select(
     pin: bool,
 ) -> dict[str, Any]:
     args = [
-        "ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--binding", binding_id_for_alias("core"), "--binding", binding_id_for_alias("companion"),
     ]
     if pin:
@@ -171,12 +171,16 @@ def test_first_use_server_context_and_native_fts_lifecycle(
         )
 
         refresh_observer = ResourceObserver(report_schema="cloe-resource-view-v2")
-        first_refresh = refresh_graph(
-            config,
-            MIXED_V1_GRAPH_ID,
-            psql_command=postgres.psql_command,
-            resource_observer=refresh_observer,
-        )
+        assert config.postgres.password_file is not None
+        with monkeypatch.context() as isolated_auth:
+            isolated_auth.delenv("PGPASSWORD", raising=False)
+            isolated_auth.delenv("PGPASSFILE", raising=False)
+            first_refresh = refresh_graph(
+                config,
+                MIXED_V1_GRAPH_ID,
+                psql_command=postgres.psql_command,
+                resource_observer=refresh_observer,
+            )
         assert first_refresh.result == "success"
         assert first_refresh.publication_state == "committed"
         first_report = _resource_payload(

@@ -169,7 +169,7 @@ mode = "read_only"
                         [
                             "ops",
                             "baseline-save",
-                            "--repo-map-home",
+                            "--cloe-home",
                             str(home),
                             "--graph",
                             "flakes",
@@ -263,7 +263,7 @@ mode = "read_only"
                         [
                             "ops",
                             "baseline-prune",
-                            "--repo-map-home",
+                            "--cloe-home",
                             str(home),
                             "--graph",
                             "flakes",
@@ -297,7 +297,7 @@ mode = "read_only"
                 [
                     "ops",
                     "baseline-prune",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--graph",
                     "flakes",

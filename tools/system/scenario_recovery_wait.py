@@ -122,7 +122,7 @@ def wait_for_recovered_coordinator_job(
         "common_lore_index",
         "ops",
         "coordinator-job-status",
-        "--repo-map-home",
+        "--cloe-home",
         "/repo-map-home",
         "--job-id",
         job_id,

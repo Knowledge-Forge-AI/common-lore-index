@@ -7,6 +7,7 @@ import urllib.request
 from dataclasses import replace
 from pathlib import Path
 
+from common_lore_index import __version__
 from common_lore_index_test_support.source_ingestion_integration import (
     IntFakeGitHubOpener,
     api_fixture_root,
@@ -191,7 +192,6 @@ class ApiGithubBulkSourceIngestionIntegrationTests(unittest.TestCase):
             headers={"content-type": "application/json; charset=utf-8", "x-ratelimit-limit": "60", "x-ratelimit-remaining": "59", "x-ratelimit-used": "1", "x-ratelimit-reset": "1782921600"},
             body=b'{"full_name":"fixture-owner/fixture-repo"}',
         )
-
         response = PublicGitHubRestTransport(opener=opener).fetch(config, manifest.requests[0])
         self.assertEqual(config.acquisition_transport, "github_public_rest")
         self.assertEqual(manifest.transport, "github_public_rest")
@@ -205,7 +205,7 @@ class ApiGithubBulkSourceIngestionIntegrationTests(unittest.TestCase):
         assert isinstance(request, urllib.request.Request)
         self.assertEqual(request.full_url, "https://api.github.com/repos/fixture-owner/fixture-repo")
         headers = {key.lower(): value for key, value in request.header_items()}
-        self.assertIn("user-agent", headers)
+        self.assertEqual(headers["user-agent"], f"common-lore-index/{__version__}")
         self.assertNotIn("authorization", headers)
         self.assertNotIn("cookie", headers)
 

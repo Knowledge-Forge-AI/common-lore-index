@@ -30,7 +30,7 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
 
     def test_ops_config_check_reads_example_without_db_check(self):
         exit_code, stdout, stderr = self.run_module_entrypoint(
-            "ops", "config-check", "--repo-map-home", "docs/examples/repo-map-home", "--json"
+            "ops", "config-check", "--cloe-home", "docs/examples/repo-map-home", "--json"
         )
         self.assertEqual(exit_code, 0)
         payload = json.loads(stdout)
@@ -46,7 +46,7 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
 
     def test_ops_graphs_reads_example_without_db_check(self):
         exit_code, stdout, stderr = self.run_module_entrypoint(
-            "ops", "graphs", "--repo-map-home", "docs/examples/repo-map-home", "--json"
+            "ops", "graphs", "--cloe-home", "docs/examples/repo-map-home", "--json"
         )
         self.assertEqual(exit_code, 0)
         payload = json.loads(stdout)
@@ -66,7 +66,7 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
 
     def test_ops_graphs_table_lists_example_graphs(self):
         exit_code, stdout, stderr = self.run_module_entrypoint(
-            "ops", "graphs", "--repo-map-home", "docs/examples/repo-map-home"
+            "ops", "graphs", "--cloe-home", "docs/examples/repo-map-home"
         )
         self.assertEqual(exit_code, 0)
         self.assertIn("Common Lore Index ops graph registry", stdout)
@@ -178,7 +178,7 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
             self.write_fixture(home / "90-local.local.cloe.toml", l_toml)
             self.write_fixture(home / "ignored.toml", "schema_version = 1\n")
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "ops", "config-check", "--repo-map-home", str(home), "--json"
+                "ops", "config-check", "--cloe-home", str(home), "--json"
             )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -217,9 +217,9 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
             empty_home = base / "empty"
             empty_home.mkdir()
 
-            m_exit, _, m_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(missing_home), "--json")
-            f_exit, _, f_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(file_home), "--json")
-            e_exit, _, e_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(empty_home), "--json")
+            m_exit, _, m_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(missing_home), "--json")
+            f_exit, _, f_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(file_home), "--json")
+            e_exit, _, e_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(empty_home), "--json")
 
         self.assertEqual((m_exit, f_exit, e_exit), (1, 1, 1))
         self.assertIn("CLOE_HOME does not exist", m_err)
@@ -240,9 +240,9 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
             bad_runtime_home.mkdir()
             self.write_fixture(bad_runtime_home / "00-project.cloe.toml", bad_runtime)
 
-            m_exit, _, m_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(missing_schema_home), "--json")
-            u_exit, _, u_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(unsupported_schema_home), "--json")
-            r_exit, _, r_err = self.run_module_entrypoint("ops", "config-check", "--repo-map-home", str(bad_runtime_home), "--json")
+            m_exit, _, m_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(missing_schema_home), "--json")
+            u_exit, _, u_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(unsupported_schema_home), "--json")
+            r_exit, _, r_err = self.run_module_entrypoint("ops", "config-check", "--cloe-home", str(bad_runtime_home), "--json")
 
         self.assertEqual((m_exit, u_exit, r_exit), (1, 1, 1))
         self.assertIn("schema_version is required", m_err)
@@ -263,7 +263,7 @@ class CliOpsConfigIntegrationTests(CliIntegrationTestCase):
                 ),
             )
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "ops", "config-check", "--repo-map-home", str(home), "--json"
+                "ops", "config-check", "--cloe-home", str(home), "--json"
             )
 
         self.assertEqual(exit_code, 1)

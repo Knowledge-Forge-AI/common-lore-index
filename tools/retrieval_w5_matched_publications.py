@@ -1,8 +1,11 @@
 """Bind the matched cohort to independent live SQLite and PostgreSQL publications."""
 
+from __future__ import annotations
+
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from types import MappingProxyType
+from typing import TypedDict, Unpack
 
 from common_lore_index.graph.multi_source import graph_source_binding_id
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy
@@ -12,7 +15,8 @@ from retrieval_evaluation_views import MaterializedNativeView
 from retrieval_semantic_fusion import FileIdentityTuple
 from retrieval_semantic_provenance import VerifiedPublicationPin
 from retrieval_supplement_primitives import digest_json
-from retrieval_w5_matched_design import Arm, Slot, Stratum
+from retrieval_w5_matched_authority import SplitRuntimeAuthority
+from retrieval_w5_matched_design import DRY_COHORT, Arm, Slot, Stratum
 from retrieval_w5_matched_inputs import MatchedInput, TaskInput, digest_value, require_match
 
 _DENIAL = "binding_privacy_not_authorized"
@@ -50,7 +54,59 @@ class CaptureReadback:
     store_configuration_sha256: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class GradeConfigurationBinding:
+    """Externally pinned correspondence for two independent DB configurations."""
+
+    rank_config_sha256: str
+    grade_config_sha256: str
+    ranked_pair_sha256: str
+    split_runtime: SplitRuntimeAuthority | None = None
+
+    def __post_init__(self) -> None:
+        for value in (self.rank_config_sha256, self.grade_config_sha256, self.ranked_pair_sha256):
+            digest_value(value)
+        require_match(self.rank_config_sha256 != self.grade_config_sha256, "grade_config_not_independent")
+        if self.split_runtime is not None:
+            require_match(type(self.split_runtime) is SplitRuntimeAuthority
+                          and self.split_runtime.rank.configuration_sha256 == self.rank_config_sha256
+                          and self.split_runtime.grade.configuration_sha256 == self.grade_config_sha256,
+                          "grade_split_configuration")
+
+
 CaptureReader = Callable[[], CaptureReadback]
+
+
+def publication_pair_sha256(publications: MatchedPublications) -> str:
+    """Bind the publication readbacks under their actual configuration."""
+    return _publication_pair_digest(publications, asdict(publications.postgres_capture))
+
+
+def _publication_pair_digest(publications: MatchedPublications, postgres_capture: dict[str, object]) -> str:
+    return digest_json({
+        "sqlite": publications.sqlite.to_dict(), "postgres": publications.postgres.to_dict(),
+        "full_policy_sha256": publications.policy_sha256,
+        "captures": [asdict(publications.sqlite_capture), postgres_capture],
+    }).removeprefix("sha256:")
+
+
+def grade_publication_pair_sha256(
+    publications: MatchedPublications, binding: GradeConfigurationBinding | None,
+) -> str:
+    """Reconstruct exactly the rank-side digest without replacing the live role."""
+    if binding is None:
+        return publication_pair_sha256(publications)
+    require_match(type(binding) is GradeConfigurationBinding
+                  and (binding.split_runtime is not None or publications.inputs.commitment.cohort == DRY_COHORT),
+                  "grade_configuration_scope")
+    publications.revalidate()
+    capture = asdict(publications.postgres_capture)
+    require_match(capture["store_configuration_sha256"] == "sha256:" + binding.grade_config_sha256,
+                  "grade_config_binding")
+    capture["store_configuration_sha256"] = "sha256:" + binding.rank_config_sha256
+    observed = _publication_pair_digest(publications, capture)
+    require_match(observed == binding.ranked_pair_sha256, "grade_rank_publication_correspondence")
+    return observed
 
 
 def read_native_capture(
@@ -139,6 +195,10 @@ class MatchedPublications:
             _verify_current(self.postgres)
             require_match(self._postgres_read() == self.postgres_capture, "postgres_capture_drift")
 
+    def require_ranking_ready(self) -> None:
+        generation = self.postgres_capture.vector_generation_id
+        require_match(type(generation) is str and bool(generation), "fusion_component_readiness")
+
     def require_postgres_reader(self, reader: CaptureReader) -> None:
         require_match(reader is self._postgres_read, "postgres_capture_reader_drift")
 
@@ -187,7 +247,7 @@ def _verify_inventory(
     pin: VerifiedPublicationPin,
     capture: CaptureReadback,
     policy_sha256: str,
-    expected: Mapping[tuple[str, str], str],
+    expected: Mapping[tuple[str, str], str], *, provisioning: bool = False,
 ) -> None:
     require_match(type(capture) is CaptureReadback and type(capture.files) is tuple
                   and capture.observed_pin_sha256 == _pin_sha(pin)
@@ -206,15 +266,49 @@ def _verify_inventory(
         files[key] = digest_value(row.sha256)
     require_match(files == expected, "capture_bytes")
     if pin.backend == "postgresql":
-        require_match(all(isinstance(value, str) and bool(value)
-                          for value in (capture.lexical_generation_id, capture.vector_generation_id)),
-                      "fusion_component_readiness")
+        lexical, vector = capture.lexical_generation_id, capture.vector_generation_id
+        require_match(type(lexical) is str and bool(lexical), "fusion_component_readiness")
+        if provisioning:
+            require_match(vector is None, "matched_exact_batch_already_bound")
+        else:
+            require_match(type(vector) is str and bool(vector), "fusion_component_readiness")
     else:
         require_match(capture.lexical_generation_id is None and capture.vector_generation_id is None,
                       "sqlite_component_scope")
 
 
+@dataclass(frozen=True, slots=True)
+class ProvisioningPublications:
+    """A verified pair with no vector generation, usable only for provisioning."""
+
+    _pair: MatchedPublications = field(repr=False)
+
+
+class _PublicationSources(TypedDict):
+    sqlite: VerifiedPublicationPin
+    postgres: VerifiedPublicationPin
+    sqlite_policy: BodyProjectionPolicy
+    postgres_policy: BodyProjectionPolicy
+    expected_policy_sha256: str
+    read_sqlite_capture: CaptureReader
+    read_postgres_capture: CaptureReader
+
+
 def bind_matched_publications(
+    inputs: MatchedInput, **sources: Unpack[_PublicationSources],
+) -> MatchedPublications:
+    """Bind both live publications and require completed lexical and vector setup."""
+    return _bind_publication_pair(inputs, provisioning=False, **sources)
+
+
+def bind_matched_provisioning(
+    inputs: MatchedInput, **sources: Unpack[_PublicationSources],
+) -> ProvisioningPublications:
+    """Verify the same publications and inventory before the vector batch exists."""
+    return ProvisioningPublications(_bind_publication_pair(inputs, provisioning=True, **sources))
+
+
+def _bind_publication_pair(
     inputs: MatchedInput,
     *,
     sqlite: VerifiedPublicationPin,
@@ -224,6 +318,7 @@ def bind_matched_publications(
     expected_policy_sha256: str,
     read_sqlite_capture: CaptureReader,
     read_postgres_capture: CaptureReader,
+    provisioning: bool,
 ) -> MatchedPublications:
     """Verify current stores, full configured policy, and both observed file inventories."""
     require_match(type(inputs) is MatchedInput and inputs.is_factory_issued(), "unbound_evaluator_input")
@@ -256,7 +351,7 @@ def bind_matched_publications(
     expected = {(ids[row.binding], row.path): row.sha256 for row in inputs.files}
     sqlite_capture, postgres_capture = read_sqlite_capture(), read_postgres_capture()
     _verify_inventory(sqlite, sqlite_capture, expected_policy, expected)
-    _verify_inventory(postgres, postgres_capture, expected_policy, expected)
+    _verify_inventory(postgres, postgres_capture, expected_policy, expected, provisioning=provisioning)
     pair = MatchedPublications(
         inputs, sqlite, postgres, MappingProxyType(ids), frozenset(expected), expected_policy, sqlite_policy,
         sqlite_capture, postgres_capture, read_sqlite_capture, read_postgres_capture,

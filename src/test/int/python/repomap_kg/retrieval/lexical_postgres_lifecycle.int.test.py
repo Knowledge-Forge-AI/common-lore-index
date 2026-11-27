@@ -288,17 +288,17 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
         assert stale_env.capability_state == CapabilityState.STALE
 
         # 11. CLI lexical-build, lexical-query, lexical-revoke end-to-end (including opt-in flag enforcement)
-        rc_no_auth = cli_main(["ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID])
+        rc_no_auth = cli_main(["ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID])
         assert rc_no_auth == 1 and "body-authorization-required" in capsys.readouterr().err
 
         rc_no_bind = cli_main(
-            ["ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID, "--authorize-body"]
+            ["ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID, "--authorize-body"]
         )
         assert rc_no_bind == 1 and "binding-selection-required" in capsys.readouterr().err
 
         rc_build = cli_main(
             [
-                "ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--authorize-body", "--binding", core_id, "--binding", comp_id, "--json",
             ]
         )
@@ -308,7 +308,7 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
 
         rc_query = cli_main(
             [
-                "ops", "lexical-query", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-query", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--authorize-body", "--query", "RetrievalExecutionPipeline", "--query-style", "ranked_terms",
                 "--binding-id", core_id, "--json",
             ]
@@ -350,13 +350,13 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
             config, MIXED_V1_GRAPH_ID, selected_binding_ids=(core_id, comp_id), authorize_body=True
         )
         rc_rev_unconfirmed = cli_main(
-            ["ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID]
+            ["ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID]
         )
         assert rc_rev_unconfirmed == 1 and "revoke-confirmation-required" in capsys.readouterr().err
 
         rc_rev_dry = cli_main(
             [
-                "ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--dry-run", "--json",
             ]
         )
@@ -366,7 +366,7 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
 
         rc_rev = cli_main(
             [
-                "ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--yes", "--reason", "manual_test_revoke", "--json",
             ]
         )

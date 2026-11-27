@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,14 @@ class PortableRefreshRoutingUnitTests(OpsRefreshUnitTestCase):
             (root / "main.py").write_text("VALUE = 1\n", encoding="utf-8")
             config = self.config_for_roots(root)
 
+            credential = Path(temporary) / "database-password"
+            credential.write_text("fixture-password", encoding="utf-8")
+            credential.chmod(0o600)
+            config = replace(
+                config, postgres=replace(config.postgres, password=None, password_env=None,
+                                         password_file=str(credential)),
+            )
+
             published_stage_ids: list[str] = []
 
             def inspect_publisher(_args, bundle, **_kwargs):
@@ -62,6 +71,7 @@ class PortableRefreshRoutingUnitTests(OpsRefreshUnitTestCase):
         assert outcome.files == 1
         assert outcome.observations >= 1
         bundle = publish.call_args.args[1]
+        assert publish.call_args.kwargs.get("password") == "fixture-password"
         binding = publish.call_args.kwargs["portable_binding"]
         assert bundle.row_stage_contract == "stage-unassigned-v1"
         assert binding.execution_mode == "direct"
@@ -76,6 +86,7 @@ class PortableRefreshRoutingUnitTests(OpsRefreshUnitTestCase):
             root.mkdir()
             (root / "main.py").write_text("VALUE = 1\n", encoding="utf-8")
             config = self.config_for_roots(root)
+            config = replace(config, postgres=replace(config.postgres, password="fixture-direct-only"))
             graph = config.graphs[0]
             scan = scan_multi_source_generations(graph)
             authority = IngestionAuthority(
@@ -116,6 +127,7 @@ class PortableRefreshRoutingUnitTests(OpsRefreshUnitTestCase):
 
         assert first.files == second.files == 1
         assert publish.call_count == 2
+        assert all("password" not in call.kwargs for call in publish.call_args_list)
         assert retention["retention_class"] == "terminal-accepted"
         assert isinstance(retention["expires_at_epoch"], int)
         assert all(

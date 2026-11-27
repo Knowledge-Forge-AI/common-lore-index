@@ -8,6 +8,9 @@ from fractions import Fraction
 from itertools import permutations
 
 
+DRY_COHORT = "synthetic-matched"
+
+
 class Arm(StrEnum):
     NATIVE = "native_tools_baseline"
     LEXICAL = "public-lexical-comparator-v1"

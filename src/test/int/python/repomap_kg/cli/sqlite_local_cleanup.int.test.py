@@ -83,7 +83,7 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    completed = _ok(harness.run(*args, "--repo-map-home", str(home), "--json", extra_env=env))
+    completed = _ok(harness.run(*args, "--cloe-home", str(home), "--json", extra_env=env))
     payload = json.loads(completed.stdout)
     assert isinstance(payload, dict)
     return payload
@@ -154,7 +154,7 @@ def _rewrite_record(attempt: Path, change: dict[str, Any], *, drop: tuple[str, .
 
 def test_attempt_cleanup_dry_run_and_current_durability(tmp_path: Path) -> None:
     home, source, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     for generation in (1, 2):
         assert _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)["accepted_generation"] == generation
     publication = home / "state" / "portable-publication"
@@ -228,7 +228,7 @@ def _killed_at(harness: LocalHarness, tmp_path: Path, point: str, *args: str) ->
 
 def test_orphan_cleanup_beside_live_and_absent_database(tmp_path: Path) -> None:
     home, source, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     assert _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)["accepted_generation"] == 1
     backup = tmp_path / "backup"
     _json(harness, home, "ops", "sqlite-backup", "--graph", GRAPH, "--output", str(backup))
@@ -236,8 +236,8 @@ def test_orphan_cleanup_beside_live_and_absent_database(tmp_path: Path) -> None:
     baseline = _mcp_state(harness, home)
     database = _database(home)
     remove_database(database)
-    init = ("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH)
-    restore = ("ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", GRAPH, "--backup", str(backup))
+    init = ("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH)
+    restore = ("ops", "sqlite-restore", "--cloe-home", str(home), "--graph", GRAPH, "--backup", str(backup))
 
     # 6-7: orphans beside an absent database.
     _killed_at(harness, tmp_path, "init:temporary-created", *init)

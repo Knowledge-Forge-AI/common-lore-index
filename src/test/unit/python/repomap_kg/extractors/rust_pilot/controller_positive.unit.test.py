@@ -56,7 +56,8 @@ def _direct_controller(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple
 def test_runtime_probe_refusal_is_inadmissible_without_inventing_a_crash(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root, info, run = _direct_controller(tmp_path, monkeypatch)
-    def refuse(*_args: object) -> NoReturn:
+    def refuse(*_args: object, python_version: str) -> NoReturn:
+        assert python_version == "3.13.12"
         raise ContractError("runtime_mismatch")
     monkeypatch.setattr(construction, "run_runtime_probe", refuse)
     with run:

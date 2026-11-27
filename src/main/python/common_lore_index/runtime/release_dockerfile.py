@@ -215,7 +215,7 @@ RUN case "$(psql --version)" in "psql (PostgreSQL) {POSTGRES_RELEASE_VERSION}"*)
     && case "$(pg_restore --version)" in "pg_restore (PostgreSQL) {POSTGRES_RELEASE_VERSION}"*) ;; *) exit 1 ;; esac
 RUN ! command -v go
 ENTRYPOINT [\"python\", \"-m\", \"common_lore_index\"]
-CMD [\"server\", \"serve\", \"--repo-map-home\", \"/repo-map-home\"]
+CMD [\"server\", \"serve\", \"--cloe-home\", \"/repo-map-home\"]
 """
 
 

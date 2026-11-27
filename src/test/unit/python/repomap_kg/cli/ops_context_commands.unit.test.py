@@ -106,7 +106,7 @@ def test_cli_context_select_and_context_pack_exit_codes(
     c_sel, out_sel, _ = _run_cli(
         [
             "ops", "context-select",
-            "--repo-map-home", str(tmp_path),
+            "--cloe-home", str(tmp_path),
             "--graph", graph.id,
             "--binding", BINDING_CORE,
             "--path-prefix", f"{BINDING_CORE}=src/billing",
@@ -123,7 +123,7 @@ def test_cli_context_select_and_context_pack_exit_codes(
     c_dup, _, _ = _run_cli(
         [
             "ops", "context-select",
-            "--repo-map-home", str(tmp_path),
+            "--cloe-home", str(tmp_path),
             "--graph", graph.id,
             "--binding", BINDING_CORE,
             "--output", str(sel_path),
@@ -136,7 +136,7 @@ def test_cli_context_select_and_context_pack_exit_codes(
     c_pack, out_pack, _ = _run_cli(
         [
             "ops", "context-pack",
-            "--repo-map-home", str(tmp_path),
+            "--cloe-home", str(tmp_path),
             "--graph", graph.id,
             "--mode", "ranked_discovery",
             "--query", "InvoiceService",
@@ -153,7 +153,7 @@ def test_cli_context_select_and_context_pack_exit_codes(
     c_part, out_part, _ = _run_cli(
         [
             "ops", "context-pack",
-            "--repo-map-home", str(tmp_path),
+            "--cloe-home", str(tmp_path),
             "--graph", graph.id,
             "--mode", "ranked_discovery",
             "--query", "InvoiceService",
@@ -170,7 +170,7 @@ def test_cli_context_select_and_context_pack_exit_codes(
     c_allow, _, _ = _run_cli(
         [
             "ops", "context-pack",
-            "--repo-map-home", str(tmp_path),
+            "--cloe-home", str(tmp_path),
             "--graph", graph.id,
             "--mode", "ranked_discovery",
             "--query", "InvoiceService",

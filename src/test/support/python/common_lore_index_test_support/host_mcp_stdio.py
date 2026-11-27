@@ -164,7 +164,7 @@ class HostMcpHarness:
         home: Path | None = None,
         extra_env: Mapping[str, str] | None = None,
     ) -> HostMcpSession:
-        argv = (str(self.console_script), "mcp", "serve", "--repo-map-home", str(home or self.home))
+        argv = (str(self.console_script), "mcp", "serve", "--cloe-home", str(home or self.home))
         env = self.environment(extra_env)
         payload = "".join(json.dumps(request) + "\n" for request in requests)
         observer = _RecordingObserver()

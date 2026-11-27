@@ -17,7 +17,6 @@ transport = "github_public_rest"
 base_url = "https://api.github.com"
 timeout_seconds = 10
 follow_redirects = false
-user_agent = "repomap-kg-test"
 
 [consent]
 consent_ref = "local_consent_ref:github-public-real-fixture-2026-07"

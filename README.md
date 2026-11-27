@@ -285,8 +285,9 @@ environment with a pyenv-created virtualenv.
 Before replacing an installed distribution, `cloe identity --installation-check --json`
 reports metadata ownership conflicts without loading entrypoints or inspecting
 homes. Ordinary `identity --json` remains unchanged. See
-[installed upgrade compatibility](docs/ops/cloe-installed-upgrade-compatibility.md)
-for its limits and persisted native-service recovery.
+[installed upgrade guide](docs/ops/cloe-installed-upgrade-compatibility.md#upgrade-from-v005)
+for the v0.0.5 recovery baseline, the canonical client settings, and
+persisted native-service recovery.
 
 An explicit home takes precedence over a nonempty `CLOE_HOME`. Without either, Common Lore Index selects `~/.cloe`. Existing legacy homes can be selected explicitly for migration. See [configuration and migration](docs/ops/cloe-config-compatibility.md) for the safety checks and commands.
 
@@ -296,15 +297,15 @@ Use `--dry-run` first to inspect the selected format without writing files
 or credentials.
 
 
-Use `--repo-map-home <dir>` with local and ops commands for an explicit home.
+Use `--cloe-home <dir>` with local and ops commands for an explicit home.
 Home selection creates no files and never moves or merges existing graph data.
 
 Implicit recognition requires a private owned home. Inspect an older home before
-selecting it explicitly through `CLOE_HOME` or `--repo-map-home`. Update shell
+selecting it explicitly through `CLOE_HOME` or `--cloe-home`. Update shell
 startup files and MCP clients that set the old environment variable.
 If fresh setup stopped after creating runtime directories but before creating its
 configuration, inspect the partial home, then resume with
-`local setup --repo-map-home ~/.cloe --config-format cloe`. The explicit format
+`local setup --cloe-home ~/.cloe --config-format cloe`. The explicit format
 preserves CLOE filenames during recovery.
 
 Common Lore Index loads `*.cloe.toml` project files first and
@@ -329,17 +330,17 @@ Common Lore Index's intended local runtime is an isolated container cluster:
 Basic lifecycle for an explicitly selected legacy home:
 
 ```sh
-cloe local setup --repo-map-home ~/.cloe --config-format cloe
-cloe local up --repo-map-home ~/.cloe
-cloe local status --repo-map-home ~/.cloe --json
-cloe local down --repo-map-home ~/.cloe
+cloe local setup --cloe-home ~/.cloe --config-format cloe
+cloe local up --cloe-home ~/.cloe
+cloe local status --cloe-home ~/.cloe --json
+cloe local down --cloe-home ~/.cloe
 ```
 
 `cloe local up` starts the server container in long-running local runtime
 mode. That mode runs:
 
 ```sh
-cloe server serve --repo-map-home /repo-map-home --host 0.0.0.0 --container-internal-bind
+cloe server serve --cloe-home /repo-map-home --host 0.0.0.0 --container-internal-bind
 ```
 
 The generated Compose file maps the server port to localhost only, so the host
@@ -363,7 +364,7 @@ password and points to the local runtime env file instead of printing secrets.
 To check container liveness and the local server health endpoint:
 
 ```sh
-cloe local status --repo-map-home ~/.cloe --check-containers --json
+cloe local status --cloe-home ~/.cloe --check-containers --json
 ```
 
 For local source builds of the server image, run from the Common Lore Index checkout or
@@ -386,9 +387,9 @@ debug exposure off:
 
 ```sh
 export CLOE_HOME=/path/to/repo-map-home
-cloe ops refresh-status --repo-map-home "$CLOE_HOME" --graph repo-map --json
-cloe ops graph-summary --repo-map-home "$CLOE_HOME" --graph repo-map --json
-cloe ops refresh-graph --repo-map-home "$CLOE_HOME" --graph repo-map --json
+cloe ops refresh-status --cloe-home "$CLOE_HOME" --graph repo-map --json
+cloe ops graph-summary --cloe-home "$CLOE_HOME" --graph repo-map --json
+cloe ops refresh-graph --cloe-home "$CLOE_HOME" --graph repo-map --json
 ```
 
 `--psql-command` remains available as an explicit override for development and
@@ -405,13 +406,13 @@ Common Lore Index-owned runtime containers. They do not use a host-installed Pos
 server and do not require direct DB host-port exposure.
 
 ```sh
-cloe local db dump --repo-map-home ~/.cloe --database repomap
-cloe local db dump-all --repo-map-home ~/.cloe
-cloe local db backups --repo-map-home ~/.cloe
-cloe local db backup-info <backup-id-or-path> --repo-map-home ~/.cloe
-cloe local db init --repo-map-home ~/.cloe --database repomap --from-source
-cloe local db init --repo-map-home ~/.cloe --database repomap --from-dump <backup-dir>
-cloe local db drop --repo-map-home ~/.cloe --database repomap --backup-first --yes
+cloe local db dump --cloe-home ~/.cloe --database repomap
+cloe local db dump-all --cloe-home ~/.cloe
+cloe local db backups --cloe-home ~/.cloe
+cloe local db backup-info <backup-id-or-path> --cloe-home ~/.cloe
+cloe local db init --cloe-home ~/.cloe --database repomap --from-source
+cloe local db init --cloe-home ~/.cloe --database repomap --from-dump <backup-dir>
+cloe local db drop --cloe-home ~/.cloe --database repomap --backup-first --yes
 ```
 
 `drop` is backup-first only: Common Lore Index must create and verify a dump, manifest,
@@ -526,13 +527,13 @@ Recommended operating model:
 ```sh
 export CLOE_HOME=/path/to/repo-map-home
 
-cloe local status --repo-map-home "$CLOE_HOME" --check-containers --json
-cloe ops config-check --repo-map-home "$CLOE_HOME" --json
-cloe ops graphs --repo-map-home "$CLOE_HOME" --json
-cloe ops refresh-preflight --repo-map-home "$CLOE_HOME" --graph repo-map --json
-cloe ops refresh-graph --repo-map-home "$CLOE_HOME" --graph repo-map --json
-cloe ops refresh-status --repo-map-home "$CLOE_HOME" --graph repo-map --json
-cloe ops graph-summary --repo-map-home "$CLOE_HOME" --graph repo-map --json
+cloe local status --cloe-home "$CLOE_HOME" --check-containers --json
+cloe ops config-check --cloe-home "$CLOE_HOME" --json
+cloe ops graphs --cloe-home "$CLOE_HOME" --json
+cloe ops refresh-preflight --cloe-home "$CLOE_HOME" --graph repo-map --json
+cloe ops refresh-graph --cloe-home "$CLOE_HOME" --graph repo-map --json
+cloe ops refresh-status --cloe-home "$CLOE_HOME" --graph repo-map --json
+cloe ops graph-summary --cloe-home "$CLOE_HOME" --graph repo-map --json
 ```
 
 For private or large graphs, keep the preflight and drift-check gates from the
@@ -569,12 +570,12 @@ Example commands:
 
 ```sh
 export CLOE_HOME=/path/to/repo-map-home
-cloe local status --repo-map-home "$CLOE_HOME" --check-containers --json
-cloe ops config-check --repo-map-home "$CLOE_HOME" --json
-cloe ops graphs --repo-map-home "$CLOE_HOME" --json
+cloe local status --cloe-home "$CLOE_HOME" --check-containers --json
+cloe ops config-check --cloe-home "$CLOE_HOME" --json
+cloe ops graphs --cloe-home "$CLOE_HOME" --json
 curl -fsS http://127.0.0.1:55880/status
-cloe ops refresh-graph --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
-cloe ops refresh-status --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
+cloe ops refresh-graph --cloe-home "$CLOE_HOME" --graph <graph-id> --json
+cloe ops refresh-status --cloe-home "$CLOE_HOME" --graph <graph-id> --json
 ```
 
 When direct DB host-port exposure is disabled, host-side refreshes automatically
@@ -607,11 +608,11 @@ private graphs are enabled unless you have deliberately reviewed every graph.
 
 ```sh
 export CLOE_HOME=/path/to/repo-map-home
-cloe ops refresh-preflight --repo-map-home "$CLOE_HOME" --graph <private-graph-id> --json
+cloe ops refresh-preflight --cloe-home "$CLOE_HOME" --graph <private-graph-id> --json
 
 # Review counts, configured exclude hit counts, and safety markers.
 # Only with explicit approval:
-# cloe ops refresh-graph --repo-map-home "$CLOE_HOME" --graph <private-graph-id> --json
+# cloe ops refresh-graph --cloe-home "$CLOE_HOME" --graph <private-graph-id> --json
 ```
 
 Refresh exactly one private graph per approval and inspect bounded

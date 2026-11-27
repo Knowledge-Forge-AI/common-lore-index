@@ -5,19 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from retrieval_evaluation_scope import W3_DEFAULT_ARMS as W3_DEFAULT_ARMS
 from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_slots_v2 import upgrade_slot_to_v2
 
 BASELINE_REPORT_SCHEMA_V2 = "cloe-retrieval-baseline-report-v2"
-
-W3_DEFAULT_ARMS: tuple[str, ...] = (
-    "native_tools_baseline",
-    "current_graph_baseline:sqlite",
-    "current_graph_baseline:postgresql",
-    "captured_projection_reference:sqlite",
-    "captured_projection_reference:postgresql",
-    "postgres_native_fts:postgresql",
-)
 
 
 def _fallback_group_key(fb: Mapping[str, Any] | None) -> tuple[str, str, str, bool] | None:

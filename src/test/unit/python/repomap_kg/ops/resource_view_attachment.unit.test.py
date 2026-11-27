@@ -10,7 +10,7 @@ from typing import Any, cast
 import pytest
 
 from common_lore_index.ops import lexical_service, local_refresh, portable_refresh, refresh
-from common_lore_index.ops.config_records import OpsConfig
+from common_lore_index.ops.config_records import OpsConfig, OpsPostgresConfig
 from common_lore_index.ops.local_refresh import LocalRefreshResult
 from common_lore_index.ops.report_records import OpsRefreshGraphResult
 from common_lore_index.ops.resource_view import ResourceObserver, begin
@@ -251,7 +251,9 @@ def test_portable_execute_forwards_observer_only_when_selected(monkeypatch: pyte
     monkeypatch.setattr(portable_refresh, "validate_portable_capture", lambda *_args, **_kwargs: (object(), validated))
     monkeypatch.setattr(portable_refresh, "portable_publication_binding", lambda *_args, **_kwargs: object())
     monkeypatch.setattr(portable_refresh, "run_staged_portable_refresh", publish)
-    config: Any = SimpleNamespace(postgres=object())
+    config: Any = SimpleNamespace(
+        postgres=OpsPostgresConfig(host="localhost", port=5432, database="fixture", user="fixture"),
+    )
     graph: Any = SimpleNamespace(id="fixture", repository_name="fixture")
 
     portable_refresh.execute_portable_refresh(config, graph, "db", authority=None)

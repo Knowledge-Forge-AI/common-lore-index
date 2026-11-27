@@ -8,8 +8,10 @@ import sys
 
 import pytest
 
+from common_lore_index.coordinator import _portable_worker_launch
 from common_lore_index.coordinator._portable_authority import _validate_audit_event
 from common_lore_index.coordinator._worker_environment import build_portable_worker_environment
+from common_lore_index.extractors.languages.go_helper import HELPER_ENV, HELPER_NAME, platform_tag
 
 
 def test_coverage_instrumentation_introduces_sqlite3_positive_control(tmp_path: Path) -> None:
@@ -62,6 +64,37 @@ def test_portable_environment_is_closed_against_database_credentials_and_proxies
     assert set(environment) <= {
         "HOME", "LANG", "LC_ALL", "PATH", "PYTHONPATH", "TMPDIR", "SystemRoot"
     }
+
+
+def test_portable_environment_accepts_only_explicit_go_helper(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("CLOE_GO_HELPER", "/ambient/cloe-go-extract")
+    closed = build_portable_worker_environment(workspace_root=tmp_path)
+    assert "CLOE_GO_HELPER" not in closed
+    helper = str(tmp_path / "cloe-go-extract")
+    configured = build_portable_worker_environment(workspace_root=tmp_path, go_helper=helper)
+    assert configured == {**closed, "CLOE_GO_HELPER": helper}
+
+
+def test_portable_worker_prefers_usable_packaged_go_helper(tmp_path, monkeypatch) -> None:
+    package = tmp_path / "common_lore_index"
+    launch = package / "coordinator" / "_portable_worker_launch.py"
+    helper = package / "_bin" / platform_tag() / HELPER_NAME
+    helper.parent.mkdir(parents=True)
+    monkeypatch.setattr(_portable_worker_launch, "__file__", str(launch))
+    select = _portable_worker_launch._go_helper_override
+    monkeypatch.delenv(HELPER_ENV, raising=False)
+    assert select() is None
+    monkeypatch.setenv(HELPER_ENV, "")
+    assert select() is None
+    configured = str(tmp_path / "configured" / HELPER_NAME)
+    monkeypatch.setenv(HELPER_ENV, configured)
+    assert select() == configured
+    helper.mkdir()
+    assert select() == configured
+    helper.rmdir()
+    helper.write_bytes(b"fixture")
+    helper.chmod(0o700)
+    assert select() is None
 
 
 def test_portable_worker_import_graph_does_not_reach_database_modules() -> None:

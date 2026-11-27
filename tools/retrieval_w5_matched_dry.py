@@ -10,12 +10,11 @@ from retrieval_body_study_files import publish_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_supplement_primitives import canonical_bytes, digest_json
 from retrieval_w5_matched_attempt import ClosedRanking, FitObservation, MatchedAttempt, RankedObservation, SlotPlan
-from retrieval_w5_matched_design import ObservationState, Outcome, Postflight
+from retrieval_w5_matched_design import DRY_COHORT as DRY_COHORT, ObservationState, Outcome, Postflight
 from retrieval_w5_matched_grading import grade_closed_ranking
 from retrieval_w5_matched_inputs import InputCommitment, MatchedInput, digest_value, load_matched_input, require_match
 from retrieval_w5_matched_publications import MatchedPublications
 
-DRY_COHORT = "synthetic-matched"
 EVALUATOR_MEMBER = "dry-evaluator.tar"
 GRADING_MEMBER = "dry-grading.tar"
 _RESERVATION = "dry-reservation.json"

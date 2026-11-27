@@ -80,7 +80,7 @@ class CliOpsServerMemoryPolicyIntegrationTests(CliIntegrationTestCase):
             exit_code, stdout, stderr = self.run_module_entrypoint(
                 "ops",
                 "server-memory-summary",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -266,7 +266,7 @@ mode = "read_only"
             json_exit, json_stdout, json_stderr = self.run_module_entrypoint(
                 "ops",
                 "policy-dogfood",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 "codex-vc",
@@ -275,7 +275,7 @@ mode = "read_only"
             table_exit, table_stdout, table_stderr = self.run_module_entrypoint(
                 "ops",
                 "policy-dogfood",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 "codex-vc",
@@ -310,7 +310,7 @@ mode = "read_only"
         exit_code, stdout, stderr = self.run_module_entrypoint(
             "ops",
             "policy-dogfood",
-            "--repo-map-home",
+            "--cloe-home",
             str(OPS_POLICY_FIXTURES / "repo_map_home"),
             "--graph",
             "codex-vc",

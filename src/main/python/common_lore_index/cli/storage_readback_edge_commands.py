@@ -22,7 +22,7 @@ def _storage_readback_connection(
     graph_id = getattr(args, "graph", None)
     if not home:
         if graph_id:
-            raise StorageSchemaError("--graph requires --repo-map-home")
+            raise StorageSchemaError("--graph requires --cloe-home")
         if not args.root_path:
             raise StorageSchemaError("one of --root-path or --graph is required")
         return commands.psql_args_from_args(args), None, args.root_path, None
@@ -30,7 +30,7 @@ def _storage_readback_connection(
         "pg_host", "pg_port", "pg_user", "pg_database",
     )):
         raise StorageSchemaError(
-            "--repo-map-home cannot be combined with explicit PostgreSQL connection options"
+            "--cloe-home cannot be combined with explicit PostgreSQL connection options"
         )
     try:
         config = load_ops_config_home(home)

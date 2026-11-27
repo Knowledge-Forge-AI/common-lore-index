@@ -25,6 +25,8 @@ from common_lore_index_test_support.semantic_candidate_fixtures import PROFILE
 from common_lore_index_test_support.semantic_seed_publication import (
     SEED_KEY,
     publish_portable_seed_graph,
+    run_mcp_stdio_requests,
+    write_seed_mcp_config,
 )
 
 
@@ -119,6 +121,46 @@ def test_core_public_reads_refuse_absent_extension_without_graph_mutation(
             "extension_absent",
             (),
         )
+
+        config = write_seed_mcp_config(tmp_path / "mcp-ops.local.toml", postgres, context)
+        profile_args = {"graph_id": GRAPH_ID}
+        seed_args = {
+            **profile_args,
+            "canonical_key": SEED_KEY,
+            "rebuild_id": REBUILD_ID,
+            "profile_identity": PROFILE.identity,
+            "dimensions": PROFILE.dimensions,
+        }
+        calls = (
+            ("cloe_embedding_profiles", profile_args),
+            ("cloe_embedding_profiles", {**profile_args, "selected": True}),
+            ("cloe_similar_nodes", seed_args),
+            ("cloe_similar_nodes", {**seed_args, "selected": True}),
+            ("cloe_navigation_search", {"graph_id": GRAPH_ID, "query": "common"}),
+        )
+        responses = run_mcp_stdio_requests(config, postgres.psql_command, [
+            {"jsonrpc": "2.0", "id": index, "method": "tools/call",
+             "params": {"name": name, "arguments": arguments}}
+            for index, (name, arguments) in enumerate(calls, 1)
+        ])
+        assert [response["id"] for response in responses] == [1, 2, 3, 4, 5]
+        results = [response["result"] for response in responses]
+        assert all(not result.get("isError") for result in results)
+        payloads = [result["structuredContent"] for result in results]
+        for payload, reason, field in zip(
+            payloads[:4],
+            ("disabled", "extension_absent", "disabled", "extension_absent"),
+            ("profiles", "profiles", "candidates", "candidates"),
+            strict=True,
+        ):
+            assert payload["server"] == "common-lore-index" and payload["read_only"] is True
+            assert (payload["status"], payload["reason"], payload[field]) == (
+                "capability_unavailable", reason, [],
+            )
+        assert payloads[4]["status"] == "ok" and payloads[4]["results"]
+        assert postgres.psql_scalar(
+            "SELECT count(*) FROM pg_extension WHERE extname = 'vector'"
+        ) == "0"
 
         after_nodes, after_edges = _canonical_state(postgres)
         assert after_nodes == before_nodes

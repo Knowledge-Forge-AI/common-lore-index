@@ -49,14 +49,21 @@ hosted successor qualification.
 
 ## 3. Matched-Repository Accepted PostgreSQL Readback and Projection Inputs
 
-- `read_postgres_matched_accepted_publication` in
-  `retrieval_evaluation_publication_readback.py` (re-exported by
-  `w5_semantic_store_support.py`, and `read_postgres_accepted_publication` in
-  `retrieval_evaluation_publication.py`) derives the current accepted PostgreSQL
-  publication from `postgres_repo_predicate_sql(..., context_identity=True)` and
-  `postgres_accepted_run_cte_sql(context_identity=True)` joined with `public.runs`,
-  validating the paired portable `RunPublicationReceipt` and populating a
-  positive integer `accepted_generation` (`>= 1`, never `None`).
+- `tools/retrieval_w5_publication_readback.py` builds the matched-repository
+  predicate and accepted-run CTE, reads the identity and `public.runs`
+  receipt in one statement through a required observer, and validates
+  the portable receipt and positive accepted generation. The archived
+  evaluation source includes this module. The test-support
+  `retrieval_evaluation_publication_readback.py` supplies the command
+  reader for existing disposable fixtures.
+- Split grade readback requires the rank login and catalog-owner role
+  to have login disabled and no active sessions. Verify both through
+  the bound observer before reading the publication or enrolled batch.
+- Provision the split grade login on a disposable study cluster with
+  effective CONNECT on the study database alone. Remove direct grants
+  to the observer and any PUBLIC CONNECT on other connectable
+  databases in that disposable cluster, including maintenance databases.
+  Verify effective SQL privileges independently of client authentication.
 - Both `make_sqlite_readback_adapter` and `make_postgres_readback_adapter` attach
   `ProjectionInputs` bound to that verified `AcceptedPublicationReference`,
   preserving strict `_verify_projection_inputs` enforcement across both stores.

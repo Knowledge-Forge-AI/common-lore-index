@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -146,3 +148,40 @@ def test_projection_adapter_preserves_requested_mode_and_discloses_literal_fallb
         assert envelope.fallback.to_mode == QueryMode.LITERAL_CAPTURED_TEXT
     import json
     assert accounting.observed_output_payload_bytes == len(json.dumps(envelope.to_dict(), sort_keys=True).encode())
+
+
+
+def test_w2_query_only_adapters_import_without_fixture_or_grading() -> None:
+    child = """
+import importlib.abc
+import sys
+
+class DenyCustody(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if (
+            fullname in {'retrieval_evaluation_schema', 'retrieval_evaluation_grading'}
+            or fullname.startswith('common_lore_index_test_support')
+            or (fullname.startswith('retrieval_evaluation_') and fullname.endswith('_catalog'))
+        ):
+            raise AssertionError(fullname)
+
+sys.path[:0] = sys.argv[1:]
+sys.meta_path.insert(0, DenyCustody())
+from retrieval_evaluation_graph import _execute_graph_baseline_task
+from retrieval_evaluation_fts import execute_postgres_native_fts_task
+from retrieval_evaluation_native import execute_native_baseline_task
+from retrieval_evaluation_reference import execute_projection_reference_task
+from retrieval_evaluation_mixed_policy import MIXED_V1_BINDING_IDS, build_mixed_v1_projection_policy
+assert all(callable(arm) for arm in (
+    _execute_graph_baseline_task, execute_postgres_native_fts_task, execute_native_baseline_task,
+    execute_projection_reference_task,
+))
+policy = build_mixed_v1_projection_policy()
+assert policy.selected_binding_ids == {MIXED_V1_BINDING_IDS['core'], MIXED_V1_BINDING_IDS['companion']}
+"""
+    root = Path(__file__).resolve().parents[5]
+    run = subprocess.run(
+        [sys.executable, "-I", "-c", child, str(root / "tools"), str(root / "src/main/python")],
+        check=False, capture_output=True, text=True, timeout=20,
+    )
+    assert run.returncode == 0, run.stderr

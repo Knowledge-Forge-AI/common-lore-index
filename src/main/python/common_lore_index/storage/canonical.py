@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
-from common_lore_index.storage.errors import StorageSchemaError
+from common_lore_index.storage.errors import StaleExpectedPublication, StorageSchemaError
 from common_lore_index.storage.readback_driver import execute_json_readback
 from common_lore_index.storage.rows import (
     CanonicalEdgeExplanationRecord,
@@ -25,6 +26,9 @@ from common_lore_index.storage.sql import (
     build_canonical_storage_summary_query_sql,
     build_explain_canonical_edge_query_sql,
 )
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 __all__ = (
     "query_canonical_node_records",
@@ -117,6 +121,7 @@ def query_canonical_neighborhood(
     edge_limit: int | None = None,
     edge_offset: int = 0,
     repository_identity: str | None = None,
+    expected_publication: ExpectedPublicationPin | None = None,
     psql_command: str = "psql",
     password: str | None = None,
 ) -> CanonicalNeighborhoodRecord:
@@ -133,6 +138,7 @@ def query_canonical_neighborhood(
             edge_limit=edge_limit,
             edge_offset=edge_offset,
             repository_identity=repository_identity,
+            expected_publication=expected_publication,
         ),
         psql_args=psql_args,
         psql_command=psql_command,
@@ -140,6 +146,11 @@ def query_canonical_neighborhood(
         expected_shape="object",
         **({"password": password} if password is not None else {}),
     )
+    if expected_publication is not None:
+        if not isinstance(payload, dict):
+            raise StorageSchemaError("malformed PostgreSQL neighborhood readback")
+        if payload.get("expected_publication_matches") is not True:
+            raise StaleExpectedPublication("stale_expected_publication")
     return canonical_neighborhood_from_storage_payload(payload)
 
 

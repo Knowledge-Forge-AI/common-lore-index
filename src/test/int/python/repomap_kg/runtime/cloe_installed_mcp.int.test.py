@@ -75,7 +75,7 @@ def test_installed_mcp_canonical_launch_and_legacy_absence(tmp_path_factory, tmp
         if publish_tiny(env, home, owned / "guard.log", GRAPH_ID) != 1:
             return Observed(failure_code="prerequisite-failed")
         state["before"] = _snapshot(home, database)
-        answer = ask((str(env.wrapper("cloe")), "mcp", "serve", "--repo-map-home", str(home)))
+        answer = ask((str(env.wrapper("cloe")), "mcp", "serve", "--cloe-home", str(home)))
         if not answer.complete:
             return Observed(failure_code="protocol-violation")
         state["digests"] = answer.digests
@@ -105,7 +105,7 @@ def test_installed_mcp_canonical_launch_and_legacy_absence(tmp_path_factory, tmp
         return Observed({"wrapper_absent": (not wrapper.exists() and not wrapper.is_symlink(), FS)})
 
     def m06() -> Observed:
-        session = McpSession(env, (str(env.wrapper("cloe")), "mcp", "serve", "--repo-map-home", str(home)))
+        session = McpSession(env, (str(env.wrapper("cloe")), "mcp", "serve", "--cloe-home", str(home)))
         session.request("initialize", {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {},
                                        "clientInfo": {"name": "installed-experience", "version": "1"}})
         session.notify("notifications/initialized")

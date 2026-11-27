@@ -46,7 +46,7 @@ def add_ops_graph_commands(
         ("config-migration-finalize", "discard retained migration backups; rollback ends"),
     ):
         migration = ops_subcommands.add_parser(name, help=summary + " (dry run unless --yes)")
-        migration.add_argument("--repo-map-home", required=True, help="explicit owner-private home to change")
+        migration.add_argument("--cloe-home", dest="repo_map_home", metavar="CLOE_HOME", required=True, help="explicit owner-private home to change")
         mode = migration.add_mutually_exclusive_group()
         mode.add_argument("--dry-run", action="store_true", help="report the outcome without writing (default)")
         mode.add_argument("--yes", action="store_true", help="confirm and perform the operation")

@@ -20,17 +20,35 @@ host. Its build tools and source archive install only from the repository's
 hash locks, without build isolation; Common Lore Index installs no host package. The
 SQLite Local install needs none of this:
 
+Use a fresh environment with Python 3.12 or newer. For an offline wheel
+install, verify the selected Common Lore Index wheel and the locked
+`typing-extensions` wheel against the supplied SHA-256 values. Set
+`cloe_wheel` to the exact application wheel path and `wheel_dir` to the
+directory containing the verified dependency wheel. Use absolute paths.
+
 ```sh
-# SQLite Local, from a directory holding the reviewed wheel or a source checkout
-# (local wheel only; not a PyPI, release or publication claim)
-python -m pip install --find-links ./dist 'common-lore-index==0.0.3'
-python -m pip install .
-# Server Engine (PostgreSQL): hash-locked build tools, then hash-pinned psycopg-c
-# built without isolation, then Common Lore Index without resolving again
+python -m pip install --no-index --find-links "$wheel_dir" "$cloe_wheel"
+python -m pip check
+cloe --version
+```
+
+From a source checkout or an unpacked GitHub source archive, use
+`python -m pip install .` to build and install that source. This route
+may fetch build tools and dependencies from pip's configured indexes.
+The [installed upgrade guide](cloe-installed-upgrade-compatibility.md#upgrade-from-v005)
+covers selecting a predecessor and protecting an existing graph.
+
+For Server Engine, install the locked build tools and build the pinned
+Psycopg C extension from source. Then install the selected Common Lore
+Index wheel without resolving dependencies again, or install the source.
+
+```sh
 python -m pip install --require-hashes --no-deps --only-binary :all: --requirement tools/ci/psycopg_build.lock
 python -m pip install --require-hashes --no-deps --no-build-isolation --check-build-dependencies \
   --requirement tools/ci/project_dependencies.lock
-python -m pip install --no-deps --find-links ./dist 'common-lore-index[postgres]==0.0.3'   # or: --no-deps '.[postgres]'
+python -m pip install --no-index --no-deps "$cloe_wheel"
+# From a source checkout or unpacked source archive, use this instead:
+# python -m pip install --no-deps --no-build-isolation '.[postgres]'
 ```
 
 The README describes the Debian-family `tools/ci/psycopg_bootstrap.py` check
@@ -54,8 +72,11 @@ qualification:
 - Windows: Local mutation is **not yet native-qualified** and currently
   refuses before locking (see Commands).
 
-The wheel carries no Go helper. Go extraction from a wheel install needs
-`CLOE_GO_HELPER`.
+The wheel carries no Go helper. For Go extraction from a wheel install,
+set `CLOE_GO_HELPER` to the absolute path of the trusted
+`cloe-go-extract` executable (`cloe-go-extract.exe` on Windows).
+The refresh worker uses this setting when the installed package has no
+usable helper of its own. Its executable checks still apply.
 
 ### Installed-wheel qualification
 
@@ -145,17 +166,17 @@ These are the exact argument shapes exercised by the containerized loop owner
 # (`graph-database-schema-behind`) and never upgraded here (see Schema upgrade).
 # The database is built in a temporary sibling file and hard-linked into place
 # only when complete; an existing file is never replaced.
-cloe ops sqlite-init --repo-map-home ~/.repo-map-local --graph example --json
+cloe ops sqlite-init --cloe-home ~/.repo-map-local --graph example --json
 
 # Full refresh: capture sources with the portable worker, validate in the
 # parent, and publish one new accepted generation.
-cloe ops refresh-graph --repo-map-home ~/.repo-map-local --graph example --json
+cloe ops refresh-graph --cloe-home ~/.repo-map-local --graph example --json
 
 # A second full refresh publishes generation 2 (previous_run_id 1).
-cloe ops refresh-graph --repo-map-home ~/.repo-map-local --graph example --json
+cloe ops refresh-graph --cloe-home ~/.repo-map-local --graph example --json
 
 # Read-only stdio MCP over the accepted generations.
-cloe mcp serve --repo-map-home ~/.repo-map-local
+cloe mcp serve --cloe-home ~/.repo-map-local
 ```
 
 The ordinary operator workflow
@@ -165,22 +186,22 @@ The ordinary operator workflow
 # Validate the merged home: backend authority, graph registry, source bindings,
 # privacy and visibility, and the SQLite-only refusals. Reads no graph root and
 # opens no database.
-cloe ops config-check --repo-map-home ~/.repo-map-local --json
+cloe ops config-check --cloe-home ~/.repo-map-local --json
 
 # Same, plus a read-only readiness probe of every configured graph's database.
-cloe ops config-check --repo-map-home ~/.repo-map-local --check-db --json
+cloe ops config-check --cloe-home ~/.repo-map-local --check-db --json
 
 # Configured graph inventory in configuration order; --check-db adds per-graph
 # readiness from the same probe.
-cloe ops graphs --repo-map-home ~/.repo-map-local [--check-db] --json
+cloe ops graphs --cloe-home ~/.repo-map-local [--check-db] --json
 
 # Inspect one enabled graph's configured sources and excludes; no database,
 # worker or publication.
-cloe ops refresh-preflight --repo-map-home ~/.repo-map-local --graph example --json
+cloe ops refresh-preflight --cloe-home ~/.repo-map-local --graph example --json
 
 # Refresh every enabled graph, in configuration order, each as a separate direct
 # refresh-graph (own lock, reconciliation and publication).
-cloe ops refresh-enabled --repo-map-home ~/.repo-map-local --json
+cloe ops refresh-enabled --cloe-home ~/.repo-map-local --json
 ```
 
 `config-check` keeps the PostgreSQL envelope (`valid`, `service`, `graphs`,
@@ -295,11 +316,11 @@ before anything is touched.
 ```sh
 # Write a verified backup of one initialized graph (enabled or not) into a new
 # or empty directory. The directory is also the Local export format.
-cloe ops sqlite-backup --repo-map-home ~/.repo-map-local --graph example \
+cloe ops sqlite-backup --cloe-home ~/.repo-map-local --graph example \
   --output ~/repomap-backups/example-2026-09-29 --json
 
 # Restore a verified backup into an ABSENT graph database.
-cloe ops sqlite-restore --repo-map-home ~/.repo-map-local --graph example \
+cloe ops sqlite-restore --cloe-home ~/.repo-map-local --graph example \
   --backup ~/repomap-backups/example-2026-09-29 --json
 ```
 
@@ -454,7 +475,7 @@ a missing or extra object, `user_version` disagreeing with the ledger) is
 
 ```sh
 # Explicitly upgrade one older-schema graph, writing a verified backup first.
-cloe ops sqlite-upgrade --repo-map-home ~/.repo-map-local --graph example \
+cloe ops sqlite-upgrade --cloe-home ~/.repo-map-local --graph example \
   --backup-output ~/repomap-backups/example-pre-v2 --json
 ```
 
@@ -523,10 +544,10 @@ Owned by the containerized cleanup owner
 
 ```sh
 # Inventory one graph's stale Local state. Changes nothing (dry run).
-cloe ops sqlite-cleanup --repo-map-home ~/.repo-map-local --graph example --json
+cloe ops sqlite-cleanup --cloe-home ~/.repo-map-local --graph example --json
 
 # Remove only what is provably safe, then sync state/ and the home.
-cloe ops sqlite-cleanup --repo-map-home ~/.repo-map-local --graph example --yes --json
+cloe ops sqlite-cleanup --cloe-home ~/.repo-map-local --graph example --yes --json
 ```
 
 `sqlite-cleanup` is SQLite-only, source-blind and driver-free; a PostgreSQL

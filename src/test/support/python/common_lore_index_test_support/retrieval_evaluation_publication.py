@@ -60,6 +60,7 @@ from common_lore_index_test_support.retrieval_evaluation_fixture import (
 )
 
 from common_lore_index_test_support.retrieval_evaluation_publication_readback import (
+    PublicationObserver,
     read_postgres_matched_accepted_publication,
 )
 
@@ -132,6 +133,8 @@ def _load_and_validate_retained_attempt(
     attempt_root: Path,
     receipt: RunPublicationReceipt,
     graph_id: str,
+    *,
+    spool_dir: Path | None = None,
 ) -> tuple[
     FileSystemArtifactStore,
     PortableSnapshotManifest,
@@ -205,7 +208,7 @@ def _load_and_validate_retained_attempt(
         receipt_reference=receipt_ref,
         expectation=expectation,
         stage_id=stage_id,
-        spool_dir=attempt_root / "workspace",
+        spool_dir=spool_dir if spool_dir is not None else attempt_root / "workspace",
     )
     validated.close()
     return store, manifest, manifest_ref, extraction_receipt, receipt_ref, bundle, bundle_ref
@@ -307,10 +310,11 @@ def read_postgres_accepted_publication(
     graph_id: str = MIXED_V1_GRAPH_ID,
     *,
     psql_command: str = "psql",
+    observer: PublicationObserver | None = None,
 ) -> tuple[AcceptedPublicationReference, RunPublicationReceipt]:
     """Read current matched-repository accepted publication record and generation from PostgreSQL."""
     accepted_ref, receipt, pub_map = read_postgres_matched_accepted_publication(
-        config, graph_id, psql_command=psql_command
+        config, graph_id, psql_command=psql_command, observer=observer,
     )
     if (
         pub_map.get("publication_bundle_id") != accepted_ref.publication_bundle_id

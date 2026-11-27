@@ -35,7 +35,7 @@ GRAPH = "report-exception-int"
 def _local(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[Path, Path, LocalSqliteConfig]:
     source = write_shell_source(tmp_path / "source")
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source))
-    assert main(["ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH]) == 0
+    assert main(["ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH]) == 0
     capsys.readouterr()
     config = load_graph_registry_config_home(home)
     assert isinstance(config, LocalSqliteConfig)
@@ -50,7 +50,7 @@ def _latest_run(config: LocalSqliteConfig) -> int:
 
 
 def _refresh(home: Path, target: Path) -> list[str]:
-    return ["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH,
+    return ["ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH,
             "--json", "--resource-report", str(target)]
 
 
@@ -177,7 +177,7 @@ def test_server_post_commit_delivery_interrupt_keeps_publication_and_report(
         before = _fd_count()
         with pytest.raises(BaseException) as raised:
             main([
-                "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
                 "--psql-command", postgres.psql_command, "--json", "--resource-report", str(target),
             ])
         captured = capsys.readouterr()
@@ -191,7 +191,7 @@ def test_server_post_commit_delivery_interrupt_keeps_publication_and_report(
         assert report_leftovers(reports) == [] and _fd_count() == before
         monkeypatch.undo()
         assert main([
-            "ops", "graph-summary", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "graph-summary", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--psql-command", postgres.psql_command, "--json",
         ]) == 0
         assert isinstance(json.loads(capsys.readouterr().out), dict)

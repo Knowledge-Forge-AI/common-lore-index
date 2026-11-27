@@ -58,7 +58,7 @@ def _select_local(
     expected_generation: int | None = None,
 ) -> dict[str, Any]:
     args = [
-        "ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
     ]
     for alias in aliases:
         args.extend(["--binding", binding_id_for_alias(alias)])
@@ -91,7 +91,7 @@ def _pack_local(
     intent: str,
 ) -> dict[str, Any]:
     completed = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--mode", "ranked_discovery", "--query", query, "--intent", intent,
         "--selection", str(selection),
     )
@@ -140,7 +140,7 @@ def test_first_use_mixed_context_is_alias_qualified_and_body_blind(
     harness = LocalHarness(work_root / "guarded", block_psycopg=True)
     for command in ("sqlite-init", "refresh-graph"):
         completed = harness.run(
-            "ops", command, "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", command, "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--json",
         )
         assert completed.returncode == 0, completed.stderr
@@ -261,12 +261,12 @@ def test_first_use_mixed_declared_alias_sets_publish_read_and_refuse_empty(
     assert tuple(binding.alias for binding in graph.effective_source_bindings) == one
 
     initialized = harness.run(
-        "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "sqlite-init", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert initialized.returncode == 0, initialized.stderr
     first_refresh = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert first_refresh.returncode == 0, first_refresh.stderr
@@ -300,7 +300,7 @@ def test_first_use_mixed_declared_alias_sets_publish_read_and_refuse_empty(
         sorted(several, key=binding_id_for_alias)
     )
     second_refresh = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert second_refresh.returncode == 0, second_refresh.stderr

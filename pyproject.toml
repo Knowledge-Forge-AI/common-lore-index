@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "common-lore-index"
-version = "0.0.4"
+version = "0.1.0"
 description = "Deterministic knowledge graph builder for polyglot repositories."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -86,6 +86,9 @@ common_lore_index = ["third_party_licenses/*.json", "third_party_licenses/*.txt"
 ]
 "share/common-lore-index/rdbms/2026/10" = [
   "src/main/resources/rdbms/2026/10/*.sql",
+]
+"share/common-lore-index/rdbms/2026/11" = [
+  "src/main/resources/rdbms/2026/11/*.sql",
 ]
 "share/common-lore-index/coordinator-rdbms" = [
   "src/main/resources/coordinator-rdbms/changelog.yaml",

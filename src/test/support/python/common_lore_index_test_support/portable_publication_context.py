@@ -27,7 +27,7 @@ def publication_backend(root: Path, backend: str) -> Iterator[tuple[Path, Path, 
     if backend == "sqlite":
         write_mixed_v1_sqlite_home(home, source)
         initialized = LocalHarness(root / "guarded", block_psycopg=True).run(
-            "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json",
+            "ops", "sqlite-init", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json",
         )
         assert initialized.returncode == 0, initialized.stderr
         local = load_graph_registry_config_home(home)
@@ -50,7 +50,7 @@ def publication_backend(root: Path, backend: str) -> Iterator[tuple[Path, Path, 
 
 def accepted_pin(home: Path, output: Path, capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
     result = cli_main([
-        "ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--binding", binding_id_for_alias("core"), "--binding", binding_id_for_alias("companion"),
         "--pin-publication", "--output", str(output),
     ])

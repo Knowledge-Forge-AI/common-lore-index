@@ -91,14 +91,14 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    completed = _ok(harness.run(*args, "--repo-map-home", str(home), "--json", extra_env=env))
+    completed = _ok(harness.run(*args, "--cloe-home", str(home), "--json", extra_env=env))
     payload = json.loads(completed.stdout)
     assert isinstance(payload, dict) and str(home) not in completed.stdout, completed.stdout
     return payload
 
 
 def _refused(harness: LocalHarness, home: Path, *args: str, env: dict[str, str] | None = None) -> str:
-    completed = harness.run(*args, "--repo-map-home", str(home), extra_env=env)
+    completed = harness.run(*args, "--cloe-home", str(home), extra_env=env)
     assert completed.returncode == 1, completed.stdout
     assert "[redacted-path]" not in completed.stderr and str(home) not in completed.stderr, completed.stderr
     return completed.stderr.strip()
@@ -183,7 +183,7 @@ def test_v1_backup_upgrade_restore_round_trip(tmp_path: Path) -> None:
     live = _database(home)
 
     # 1: a genuine v1 database created and published (two generations) by historical code.
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH, extra_env=v1))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH, extra_env=v1))
     _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH, env=v1)
     (source / "extra.sh").write_text("extra_fn() {\n  echo extra\n}\n", encoding="utf-8")
     second = _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH, env=v1)
@@ -273,7 +273,7 @@ def _published_v1(tmp_path: Path) -> tuple[LocalHarness, Path, str]:
     home = _home(tmp_path, "home", source)
     harness = LocalHarness(tmp_path / "scratch", block_psycopg=True)
     v1 = harness.ceiling_env(1)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH, extra_env=v1))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH, extra_env=v1))
     bundle = _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH, env=v1)["publication"]["publication_bundle_id"]
     _checkpointed(_database(home))
     return harness, home, str(bundle)
@@ -316,7 +316,7 @@ def test_upgrade_refusals_faults_and_contention(tmp_path: Path) -> None:
     # Paused after the verified backup, before COMMIT: contenders are refused; a kill leaves exact v1.
     barrier = tmp_path / "upgrade-barrier"
     paused = harness.start(
-        "ops", "sqlite-upgrade", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "sqlite-upgrade", "--cloe-home", str(home), "--graph", GRAPH,
         "--backup-output", str(tmp_path / "killed-backup"),
         extra_env=harness.paused_env("upgrade:before-commit", barrier, abrupt=True),
     )
@@ -377,7 +377,7 @@ def test_upgrade_proves_backup_before_write_and_reconciles_after_commit(
         monkeypatch.setattr(sqlite_upgrade, "write_backup", corrupt_backup)
     else:
         monkeypatch.setattr(sqlite_upgrade, "_fault_point", raise_after_commit)
-    assert main(["ops", "sqlite-upgrade", "--repo-map-home", str(home), "--graph", GRAPH,
+    assert main(["ops", "sqlite-upgrade", "--cloe-home", str(home), "--graph", GRAPH,
                  "--backup-output", str(output), "--json"]) == expected_exit
     assert injected == [fault]
     stream = capsys.readouterr()

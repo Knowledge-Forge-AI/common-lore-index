@@ -82,7 +82,7 @@ def test_postgres_home_reports_the_bounded_missing_driver_error(tmp_path: Path) 
     home = tmp_path / "pg"
     home.mkdir()
     (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
-    completed = harness.run("ops", "config-check", "--repo-map-home", str(home), "--json")
+    completed = harness.run("ops", "config-check", "--cloe-home", str(home), "--json")
     assert completed.returncode == 1, completed.stderr
     assert "postgresql-driver-unavailable" in completed.stderr, completed.stderr
     assert "Traceback" not in completed.stderr, completed.stderr
@@ -138,24 +138,24 @@ def test_help_and_local_status_commands_start_without_the_driver(tmp_path: Path)
         ("ops", "refresh-preflight", "--graph", "zulu"),
         ("ops", "sqlite-backup", "--graph", "zulu", "--output", str(tmp_path / "backup")),
     ):
-        completed = harness.run(*args, "--repo-map-home", str(home), "--json")
+        completed = harness.run(*args, "--cloe-home", str(home), "--json")
         _assert_driver_free(harness, completed)
         assert json.loads(completed.stdout), args
     remove_database(home / "state" / "sqlite-local" / "graphs" / "zulu.sqlite3")
     restored = harness.run(
-        "ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", "zulu",
+        "ops", "sqlite-restore", "--cloe-home", str(home), "--graph", "zulu",
         "--backup", str(tmp_path / "backup"), "--json",
     )
     _assert_driver_free(harness, restored)
     assert json.loads(restored.stdout)["result"] == "restored", restored.stdout
-    upgrade = ("ops", "sqlite-upgrade", "--repo-map-home", str(home), "--graph", "zulu", "--json")
+    upgrade = ("ops", "sqlite-upgrade", "--cloe-home", str(home), "--graph", "zulu", "--json")
     noop = harness.run(*upgrade, "--backup-output", str(tmp_path / "unused"))
     _assert_driver_free(harness, noop)
     assert json.loads(noop.stdout)["result"] == "already-current", noop.stdout
     assert not (tmp_path / "unused").exists()
     remove_database(home / "state" / "sqlite-local" / "graphs" / "zulu.sqlite3")
     historical = harness.run(
-        "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "zulu", extra_env=harness.ceiling_env(1)
+        "ops", "sqlite-init", "--cloe-home", str(home), "--graph", "zulu", extra_env=harness.ceiling_env(1)
     )
     _assert_driver_free(harness, historical)
     upgraded = harness.run(*upgrade, "--backup-output", str(tmp_path / "pre-upgrade"))
@@ -163,7 +163,7 @@ def test_help_and_local_status_commands_start_without_the_driver(tmp_path: Path)
     assert (json.loads(upgraded.stdout)["result"], json.loads(upgraded.stdout)["from_schema_version"]) == (
         "upgraded", 1,
     ), upgraded.stdout
-    cleanup = ("ops", "sqlite-cleanup", "--repo-map-home", str(home), "--graph", "zulu", "--json")
+    cleanup = ("ops", "sqlite-cleanup", "--cloe-home", str(home), "--graph", "zulu", "--json")
     for extra, result in (((), "dry-run"), (("--yes",), "cleaned")):
         cleaned = harness.run(*cleanup, *extra)
         _assert_driver_free(harness, cleaned)
@@ -174,7 +174,7 @@ def test_help_and_local_status_commands_start_without_the_driver(tmp_path: Path)
 def test_mcp_serve_reads_a_sqlite_home_without_the_driver(tmp_path: Path) -> None:
     harness = LocalHarness(tmp_path / "scratch", block_psycopg=True)
     home = _home(tmp_path)
-    _assert_driver_free(harness, harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "zulu"))
+    _assert_driver_free(harness, harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "zulu"))
     responses = harness.mcp(home, [initialize(), tool(2, "cloe_graph_status", {"graph_id": "zulu"})])
     assert responses[1]["result"]["serverInfo"]["name"] == "common-lore-index", responses[1]
     assert "result" in responses[2], responses[2]
@@ -187,7 +187,7 @@ def test_coordinator_refusal_never_loads_the_coordinator(tmp_path: Path, key: tu
     harness = LocalHarness(tmp_path / "scratch", block_psycopg=True)
     home = _home(tmp_path)
     completed = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
     )
     assert completed.returncode == 1, completed.stderr
     assert "sqlite-local-refresh-rejects-coordinator-mode" in completed.stderr, completed.stderr
@@ -252,12 +252,12 @@ def test_context_pack_and_select_run_without_the_postgres_driver(tmp_path: Path)
     harness = LocalHarness(tmp_path / "context-driver-free", block_psycopg=True)
     sel_out = tmp_path / "sel.json"
     selected = harness.run(
-        "ops", "context-select", "--repo-map-home", str(home),
+        "ops", "context-select", "--cloe-home", str(home),
         "--graph", GRAPH, "--binding", BINDING, "--output", str(sel_out),
     )
     _assert_driver_free(harness, selected)
     packed = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
         "--mode", "ranked_discovery", "--query", "beacon", "--intent", "docs",
         "--selection", str(sel_out), "--allow-partial",
     )

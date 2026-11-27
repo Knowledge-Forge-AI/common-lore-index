@@ -78,7 +78,7 @@ def setup_local_runtime(
                 "info", "setup-dry-run", "config-home",
                 "local setup would create CLOE_HOME runtime files",
             ),),
-            planned_command=("local", "setup", "--repo-map-home", str(home), "--config-format", config_format),
+            planned_command=("local", "setup", "--cloe-home", str(home), "--config-format", config_format),
         )
 
     try:

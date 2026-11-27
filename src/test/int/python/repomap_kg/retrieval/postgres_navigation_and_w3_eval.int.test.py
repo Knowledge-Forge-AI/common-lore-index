@@ -218,6 +218,17 @@ def test_w3_six_arm_functional_evaluation_and_v2_criteria_derivation(
     assert pg_graph_arm["graded_denominator"] == sq_graph_arm["graded_denominator"]
     assert pg_graph_arm["strata"]["metadata"]["mean_recall_at_5"] == sq_graph_arm["strata"]["metadata"]["mean_recall_at_5"]
 
+    # An empty result establishes absence only when the requested scope was searched.
+    for arm_id, arm in report["arms"].items():
+        slot, = (row for row in arm["slots"] if row["grading_rule"] == "absent_answer")
+        assert slot["returned_hit_count"] == 0, arm_id
+        if arm_id == "native_tools_baseline" or arm_id.startswith("current_graph_baseline:"):
+            assert slot["capability_state"] == "available" and slot["scope_complete"], arm_id
+        complete = slot["capability_state"] == "available" and slot["scope_complete"]
+        assert slot["absent_answer_correct"] is complete, arm_id
+        if not complete:
+            assert slot["omission_count"] > 0, arm_id
+
     # Verify postgres_native_fts:postgresql arm completed body and safety refusal tasks cleanly
     fts_arm = report["arms"]["postgres_native_fts:postgresql"]
     assert fts_arm["whole_split_denominator"] == 24

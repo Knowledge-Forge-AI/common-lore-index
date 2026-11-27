@@ -98,13 +98,13 @@ mode = "read_only"
                     "--psql-command", postgres.psql_command, "--json",
                 )
                 baseline_save_exit_code, baseline_save_stdout, baseline_save_stderr = _run(
-                    "baseline-save", "--repo-map-home", str(repo_map_home), "--graph", "codex-memories",
+                    "baseline-save", "--cloe-home", str(repo_map_home), "--graph", "codex-memories",
                     "--kind", "both", "--psql-command", postgres.psql_command, "--json",
                 )
                 saved_stored_latest_path = repo_map_home / "status" / "baselines" / "codex-memories" / "stored" / "latest.json"
                 saved_preflight_latest_path = repo_map_home / "status" / "baselines" / "codex-memories" / "preflight" / "latest.json"
                 saved_no_drift_exit_code, saved_no_drift_stdout, saved_no_drift_stderr = _run(
-                    "drift-check", "--repo-map-home", str(repo_map_home), "--graph", "codex-memories",
+                    "drift-check", "--cloe-home", str(repo_map_home), "--graph", "codex-memories",
                     "--baseline-file", str(saved_stored_latest_path), "--include-preflight",
                     "--preflight-baseline-file", str(saved_preflight_latest_path),
                     "--psql-command", postgres.psql_command, "--json",
@@ -119,12 +119,12 @@ mode = "read_only"
                 old_preflight_baseline_path.write_text(saved_preflight_latest_path.read_text(encoding="utf-8"), encoding="utf-8")
                 ignored_baseline_path.write_text("{}", encoding="utf-8")
                 baseline_prune_dry_exit_code, baseline_prune_dry_stdout, baseline_prune_dry_stderr = _run(
-                    "baseline-prune", "--repo-map-home", str(repo_map_home), "--graph", "codex-memories",
+                    "baseline-prune", "--cloe-home", str(repo_map_home), "--graph", "codex-memories",
                     "--kind", "both", "--keep", "1", "--dry-run", "--json",
                 )
                 old_stored_exists_after_dry_run = old_stored_baseline_path.exists()
                 baseline_prune_yes_exit_code, baseline_prune_yes_stdout, baseline_prune_yes_stderr = _run(
-                    "baseline-prune", "--repo-map-home", str(repo_map_home), "--graph", "codex-memories",
+                    "baseline-prune", "--cloe-home", str(repo_map_home), "--graph", "codex-memories",
                     "--kind", "both", "--keep", "1", "--yes", "--json",
                 )
                 old_stored_exists_after_prune = old_stored_baseline_path.exists()

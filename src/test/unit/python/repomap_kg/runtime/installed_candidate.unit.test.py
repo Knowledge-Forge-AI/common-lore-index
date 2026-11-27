@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from installed_experience_pins import CANDIDATE_VERSION
 
 from common_lore_index_test_support.installed_candidate import (
     DIST_INFO, BuiltWheel, expected_entry_points, expected_inventory, expected_requires, input_digest,
@@ -16,9 +17,9 @@ from common_lore_index_test_support.installed_candidate import (
     rows_sha256, wheel_inventory,
 )
 
-PYPROJECT = """[project]
+PYPROJECT = f"""[project]
 name = "common-lore-index"
-version = "0.0.4"
+version = "{CANDIDATE_VERSION}"
 dependencies = ["typing-extensions==4.16.0"]
 
 [project.scripts]
@@ -94,7 +95,7 @@ def test_expected_inventory_is_derived_from_owners_alone(tmp_path: Path) -> None
     assert "common_lore_index/third_party_licenses/a.json" in expected
     assert not any("__pycache__" in name for name in expected)
     assert not any(name.startswith("repomap_kg/") for name in expected)
-    data = "common_lore_index-0.0.4.data/data/share/common-lore-index/rdbms"
+    data = f"common_lore_index-{CANDIDATE_VERSION}.data/data/share/common-lore-index/rdbms"
     assert f"{data}/changelog.yaml" in expected and f"{data}/2026/06/01.sql" in expected
     assert not any(name.endswith("02.sql") for name in expected)
     assert {f"{DIST_INFO}/licenses/LICENSE", f"{DIST_INFO}/licenses/NOTICE", f"{DIST_INFO}/RECORD"} <= expected
@@ -171,7 +172,7 @@ def test_candidate_pins_follow_current_release_and_keep_incumbent_frozen() -> No
 
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     assert CANDIDATE_DISTRIBUTION == project["name"] == "common-lore-index"
-    assert CANDIDATE_VERSION == project["version"] == "0.0.4"
+    assert CANDIDATE_VERSION == project["version"]
     assert CANDIDATE_WHEEL_PREFIX == f"common_lore_index-{project['version']}-"
     assert INCUMBENT_COMMIT == "6d818ad6d43d38d47c64b8c474c2b64b853f631a"
     assert INCUMBENT_DISTRIBUTION == "repomap-kg"

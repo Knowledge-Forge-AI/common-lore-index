@@ -14,7 +14,7 @@ from common_lore_index.retrieval.context_budget import (
 )
 from common_lore_index.retrieval.context_contracts import (
     ADMISSION_ORDER_POLICY_ID, COMPACT_CONTEXT_SCHEMA_VERSION, ContextRequest,
-    UNAVAILABLE_REASONS,
+    UNAVAILABLE_REASONS, context_absence_basis,
 )
 from common_lore_index.retrieval.context_budget_reservation import (
     empty_packet_size_with_reservation, packet_size_with_reservation,
@@ -115,13 +115,8 @@ def build_packet_skeleton(
     )
     is_ranked = eff_mode_for_target in {"ranked_discovery", "graph_investigation"}
     is_scoped = len(selected_binding_ids) > 0 or len(path_prefixes) > 0
-    absence_basis = (
-        (
-            "stored_direct_locatable_metadata_fields_in_selected_scope"
-            if is_scoped else "stored_metadata_fields_in_selected_scope"
-        )
-        if status in {"complete", "partial"} else None
-    )
+    absence_basis = (context_absence_basis(effective_mode, scoped=is_scoped)
+                     if status in {"complete", "partial"} else None)
     packet: dict[str, Any] = {
         "schema": COMPACT_CONTEXT_SCHEMA_VERSION, "status": status,
         "requested_mode": request.mode, "effective_mode": effective_mode,
@@ -248,6 +243,7 @@ def execute_scans_and_pack(
                 nav_q = NavigationSearchQuery(
                     query=(request.query or "").strip(), kind=k,
                     source_binding_id=b_id, source_path_prefix=pfx,
+                    current_direct_only=effective_mode == "current_literal_enumeration",
                 )
                 scan_res = port.query_candidates_unit(nav_q, ledger=ledger, expected_identity=live_acc)
                 st = scan_res.get("status")

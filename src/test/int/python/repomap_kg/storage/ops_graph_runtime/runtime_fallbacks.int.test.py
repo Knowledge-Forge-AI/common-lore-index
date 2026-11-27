@@ -134,7 +134,7 @@ mode = "read_only"
                     run_repo_map_in_process(
                         "ops",
                         "refresh-status",
-                        "--repo-map-home",
+                        "--cloe-home",
                         str(home),
                         "--graph",
                         "repo-map",
@@ -145,7 +145,7 @@ mode = "read_only"
                     run_repo_map_in_process(
                         "ops",
                         "graph-summary",
-                        "--repo-map-home",
+                        "--cloe-home",
                         str(home),
                         "--graph",
                         "repo-map",
@@ -256,7 +256,7 @@ mode = "read_only"
                 exit_code, stdout, stderr = run_repo_map_in_process(
                     "ops",
                     "refresh-graph",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--graph",
                     "repo-map",
@@ -344,7 +344,7 @@ mode = "read_only"
                 exit_code, stdout, stderr = run_repo_map_in_process(
                     "ops",
                     "refresh-status",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--graph",
                     "repo-map",

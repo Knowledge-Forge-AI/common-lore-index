@@ -241,7 +241,7 @@ def _baseline_timestamp() -> str:
 
 def _baseline_storage_root(config: OpsConfig) -> Path:
     if not config.config_home:
-        raise OpsRefreshError("baseline-save requires --repo-map-home or CLOE_HOME")
+        raise OpsRefreshError("baseline-save requires --cloe-home or CLOE_HOME")
     repo_map_home = Path(config.config_home).expanduser().resolve()
     return repo_map_home / "status" / "baselines"
 

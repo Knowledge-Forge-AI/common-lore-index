@@ -104,7 +104,7 @@ class LocalRuntimeUnitTests(unittest.TestCase):
             home = Path(tmpdir) / "repo-map-home"
             setup_local_runtime(home)
             compose_text = (home / "runtime" / "compose.yaml").read_text(encoding="utf-8")
-            for token in ('command: ["server", "serve"', '"--repo-map-home", "/repo-map-home"',
+            for token in ('command: ["server", "serve"', '"--cloe-home", "/repo-map-home"',
                           '"--port", "55880"', '"--container-internal-bind"', "127.0.0.1:55880:55880",
                           "healthcheck:", "http://127.0.0.1:55880/readyz", 'command: ["mcp", "serve"',
                           'profiles: ["integration"]', 'command: ["ops", "coordinator-serve"'):

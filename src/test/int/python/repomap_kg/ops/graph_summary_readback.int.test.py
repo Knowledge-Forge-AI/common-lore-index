@@ -389,7 +389,7 @@ def _select(connector: str | None, driver: str | None, *, postgres) -> None:
 
 
 def _run_cli(home: Path, command: str, *, psql_command: str | None = None):
-    args = ["ops", command, "--repo-map-home", str(home), "--graph", "public", "--json"]
+    args = ["ops", command, "--cloe-home", str(home), "--graph", "public", "--json"]
     if psql_command is not None:
         args.extend(("--psql-command", psql_command))
     exit_code, stdout, stderr = run_repo_map_in_process(*args)

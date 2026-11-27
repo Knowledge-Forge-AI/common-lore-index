@@ -70,16 +70,18 @@ def members(root: Path) -> tuple[str, ...]:
 
 
 @contextmanager
-def locked(root: Path, expected_root: tuple[int, int]) -> Iterator[None]:
+def locked(root: Path, expected_root: tuple[int, int], *, read_only: bool = False) -> Iterator[None]:
     require(root_identity(root) == expected_root, "journal_root_replaced")
     path = root / ".lock"
     metadata(path)
-    descriptor = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+    access = os.O_RDONLY if read_only else os.O_RDWR
+    descriptor = os.open(path, access | os.O_NOFOLLOW)
     try:
         opened = os.fstat(descriptor)
         require((opened.st_dev, opened.st_ino) == metadata(path)[:2], "journal_lock_replaced")
         try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            operation = fcntl.LOCK_SH if read_only else fcntl.LOCK_EX
+            fcntl.flock(descriptor, operation | fcntl.LOCK_NB)
         except BlockingIOError:
             raise JournalRefusal("journal_busy") from None
         require(root_identity(root) == expected_root, "journal_root_replaced")

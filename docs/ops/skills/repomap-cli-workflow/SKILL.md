@@ -15,7 +15,7 @@ ingestion, and database lifecycle operations happen through this CLI workflow;
 MCP is a separate read-only query surface.
 
 The default home is `~/.cloe`. Select another home with `CLOE_HOME` or
-the explicit `--repo-map-home <dir>` flag.
+the explicit `--cloe-home <dir>` flag.
 
 ## Non-Goals
 
@@ -39,13 +39,13 @@ the explicit `--repo-map-home <dir>` flag.
 
 ```sh
 export CLOE_HOME=/path/to/repo-map-home
-cloe local status --repo-map-home "$CLOE_HOME" --check-containers --json
-cloe ops config-check --repo-map-home "$CLOE_HOME" --json
-cloe ops graphs --repo-map-home "$CLOE_HOME" --json
-cloe ops refresh-preflight --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
-cloe ops refresh-graph --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
-cloe ops refresh-status --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
-cloe ops graph-summary --repo-map-home "$CLOE_HOME" --graph <graph-id> --json
+cloe local status --cloe-home "$CLOE_HOME" --check-containers --json
+cloe ops config-check --cloe-home "$CLOE_HOME" --json
+cloe ops graphs --cloe-home "$CLOE_HOME" --json
+cloe ops refresh-preflight --cloe-home "$CLOE_HOME" --graph <graph-id> --json
+cloe ops refresh-graph --cloe-home "$CLOE_HOME" --graph <graph-id> --json
+cloe ops refresh-status --cloe-home "$CLOE_HOME" --graph <graph-id> --json
+cloe ops graph-summary --cloe-home "$CLOE_HOME" --graph <graph-id> --json
 ```
 
 Refresh one selected graph at a time. Preflight walks the graph root, applies
@@ -66,7 +66,7 @@ any projection. A distinct explicitly selected shareable projection is deferred.
 
 A home with `[storage] backend = "sqlite"` is a SQLite Local home: no
 `[postgres]`, `[runtime]`, credentials, `psql` or Docker. Its supported
-maintenance commands (all `--repo-map-home <home>`) are:
+maintenance commands (all `--cloe-home <home>`) are:
 
 - `ops config-check [--check-db]` and `ops graphs [--check-db]`: validation and
   inventory; `--check-db` adds a read-only per-graph readiness state and never
@@ -120,8 +120,8 @@ Explicit literal/password-file credentials and custom user/password-environment
 configurations retain their configured authority. Remote/custom connections are
 not projected to local runtime secrets.
 
-Use `storage edges --repo-map-home "$CLOE_HOME" --graph <graph-id> --kind sources`
-and `storage explain-canonical-edge --repo-map-home "$CLOE_HOME" --graph <graph-id>`
+Use `storage edges --cloe-home "$CLOE_HOME" --graph <graph-id> --kind sources`
+and `storage explain-canonical-edge --cloe-home "$CLOE_HOME" --graph <graph-id>`
 with the edge identity arguments. Graph selection uses the stable configured
 repository identity, including refresh publications whose root is `graph:<graph-id>`.
 
@@ -133,7 +133,7 @@ last accepted stored summary and preflight candidate set under
 maintenance refresh, compare with:
 
 ```sh
-cloe ops drift-check --repo-map-home "$CLOE_HOME" --graph <graph-id> \
+cloe ops drift-check --cloe-home "$CLOE_HOME" --graph <graph-id> \
   --baseline-file "$CLOE_HOME/status/baselines/<graph-id>/stored/latest.json" \
   --include-preflight \
   --preflight-baseline-file "$CLOE_HOME/status/baselines/<graph-id>/preflight/latest.json" \
@@ -207,15 +207,15 @@ Database lifecycle commands are local administrative operations scoped to
 Common Lore Index-owned runtime containers:
 
 ```sh
-cloe local db dump --repo-map-home <home> --database <database>
-cloe local db dump-all --repo-map-home <home>
-cloe local db backups --repo-map-home <home>
-cloe local db backup-info <backup-id-or-path> --repo-map-home <home>
-cloe local db backup-inspect <backup-id-or-path> --repo-map-home <home>
-cloe local db restore-all --repo-map-home <home> --from-dump <backup-dir>
-cloe local db init --repo-map-home <home> --database <database> --from-source
-cloe local db upgrade-schema --repo-map-home <home> --database <database> --backup-first --yes
-cloe local db drop --repo-map-home <home> --database <database> --backup-first --yes
+cloe local db dump --cloe-home <home> --database <database>
+cloe local db dump-all --cloe-home <home>
+cloe local db backups --cloe-home <home>
+cloe local db backup-info <backup-id-or-path> --cloe-home <home>
+cloe local db backup-inspect <backup-id-or-path> --cloe-home <home>
+cloe local db restore-all --cloe-home <home> --from-dump <backup-dir>
+cloe local db init --cloe-home <home> --database <database> --from-source
+cloe local db upgrade-schema --cloe-home <home> --database <database> --backup-first --yes
+cloe local db drop --cloe-home <home> --database <database> --backup-first --yes
 ```
 
 `drop` is backup-first only: Common Lore Index creates and verifies a dump, manifest,

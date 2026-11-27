@@ -4,7 +4,7 @@ Use the configuration migration commands to convert or recover an explicitly sel
 
 ## Home selection
 
-An explicit `--repo-map-home` wins over a nonempty `CLOE_HOME`. Without either,
+An explicit `--cloe-home` wins over a nonempty `CLOE_HOME`. Without either,
 the default is `~/.cloe`. An empty explicit flag is a usage error. Legacy environment settings such as `REPOMAP_HOME`
 are ignored. Select an older home explicitly for migration. Home selection
 creates no files and refuses unsafe or unrecognized defaults. `CLOE_PATH` is ignored.
@@ -41,8 +41,8 @@ The former Codex-specific default is no longer searched.
 Container-runtime setup supports the same family selection:
 
 ```sh
-cloe local setup --repo-map-home ./new-home --dry-run --json
-cloe local setup --repo-map-home ./new-home --json
+cloe local setup --cloe-home ./new-home --dry-run --json
+cloe local setup --cloe-home ./new-home --json
 ```
 
 Setup creates `repomap.local.cloe.toml` and mounts loaded CLOE files by
@@ -85,7 +85,7 @@ refusals. No malformed home is thereby certified usable.
 ## Read-only filename plan
 
 ```sh
-cloe ops config-migration-plan --repo-map-home ./example-home --json
+cloe ops config-migration-plan --cloe-home ./example-home --json
 ```
 
 The command reads the selected configuration files and validates the existing
@@ -122,7 +122,7 @@ Collision comparisons use NFC normalization and case folding conservatively
 so a plan does not assume a case-sensitive destination.
 
 `--config` is accepted only as a directory alias for this command; it does not
-plan an individual config file. If both options are supplied, `--repo-map-home`
+plan an individual config file. If both options are supplied, `--cloe-home`
 wins, as in existing ops selection. The MCP single-file `CLOE_OPS_CONFIG`
 selector does not select a planner home. Use an explicit home when
 planning a collection different from the current home selection.
@@ -135,13 +135,13 @@ recover from interruptions. They change configuration filenames only. Values,
 graphs, databases, source roots and the default home do not change.
 
 ```sh
-cloe ops config-migration-apply    --repo-map-home ./example-home            # dry run
-cloe ops config-migration-apply    --repo-map-home ./example-home --yes --json
-cloe ops config-migration-rollback --repo-map-home ./example-home --yes
-cloe ops config-migration-finalize --repo-map-home ./example-home --yes
+cloe ops config-migration-apply    --cloe-home ./example-home            # dry run
+cloe ops config-migration-apply    --cloe-home ./example-home --yes --json
+cloe ops config-migration-rollback --cloe-home ./example-home --yes
+cloe ops config-migration-finalize --cloe-home ./example-home --yes
 ```
 
-Each command needs an explicit `--repo-map-home`. There is no `--config` alias
+Each command needs an explicit `--cloe-home`. There is no `--config` alias
 and no `CLOE_HOME` or default fallback. Without `--yes` a command is
 a dry run: it writes nothing, creates no lock or directory, and chmods nothing.
 `--dry-run` and `--yes` cannot be combined.
@@ -254,8 +254,8 @@ output quotes filenames.
 An interrupted apply (crash, power loss or `failed-recovery-required`):
 
 ```sh
-cloe ops config-migration-rollback --repo-map-home ./example-home        # inspect
-cloe ops config-migration-rollback --repo-map-home ./example-home --yes  # restore legacy names
+cloe ops config-migration-rollback --cloe-home ./example-home        # inspect
+cloe ops config-migration-rollback --cloe-home ./example-home --yes  # restore legacy names
 ```
 
 Afterwards you can run apply again. Recovery still works after a reboot. It

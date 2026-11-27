@@ -57,7 +57,7 @@ def test_scale13_parser_keeps_staging_event_descriptor_hidden() -> None:
         [
             "ops",
             "refresh-graph",
-            "--repo-map-home",
+            "--cloe-home",
             "/placeholder/home",
             "--graph",
             "fixture",
@@ -117,7 +117,7 @@ def test_scale13_direct_dispatch_constructs_actual_path_measurements() -> None:
                 [
                     "ops",
                     "refresh-graph",
-                    "--repo-map-home",
+                    "--cloe-home",
                     directory,
                     "--graph",
                     "fixture",

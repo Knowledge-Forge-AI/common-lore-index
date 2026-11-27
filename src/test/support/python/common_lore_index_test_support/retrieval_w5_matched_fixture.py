@@ -1,7 +1,7 @@
 """Unrelated synthetic input, policy and operand builders for the matched adapter."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha1, sha256
 from io import BytesIO
 import json
@@ -13,15 +13,16 @@ from common_lore_index.graph.multi_source_records import graph_source_binding_id
 from common_lore_index.retrieval.lexical_policy import PRODUCTION_MAX_AGGREGATE_INPUT_BYTES, PRODUCTION_MAX_PROJECTED_FILES
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy, ResolvedBindingPolicy
 from common_lore_index.retrieval.query_contracts import QueryMode
+from common_lore_index_test_support.retrieval_body_admission_fixtures import make_body_publication
 from common_lore_index_test_support.retrieval_body_fixtures import GRAPH
 from retrieval_semantic_fusion import FileIdentityTuple
 from retrieval_semantic_provenance import VerifiedPublicationPin
 from retrieval_supplement_primitives import canonical_bytes, digest_json
-from retrieval_w5_matched_attempt import FitObservation, RankCoverage, RankedObservation, publication_pair_sha256
+from retrieval_w5_matched_attempt import FitObservation, RankCoverage, RankedObservation, SlotPlan, publication_pair_sha256
 from retrieval_w5_matched_design import Arm, Case, Slot, Stratum, Wording, plan_slots
-from retrieval_w5_matched_inputs import InputCommitment, MatchedInput, _lexical_for
+from retrieval_w5_matched_inputs import InputCommitment, MatchedInput, _lexical_for, load_matched_input
 from retrieval_w5_matched_publications import (
-    CaptureReadback, MatchedPublications, ObservedPublication, ProjectedFileWitness, full_policy_digest, refusal_for,
+    CaptureReadback, MatchedPublications, ObservedPublication, ProjectedFileWitness, bind_matched_publications, full_policy_digest, refusal_for,
 )
 
 PUBLIC = ("elm", "oak")
@@ -219,3 +220,31 @@ def synthetic_result(pair: MatchedPublications, slot: Slot) -> RankedObservation
                             capture.vector_generation_id if slot.arm is Arm.FUSION else None),
         hits, RankCoverage.COMPLETE, mode, slot.arm is Arm.NATIVE and ordinal < 23,
     )
+
+
+def bind_synthetic_w5(tmp_path: Path, *, cohort: str = "synthetic-matched"):
+    root = tmp_path / "custody"
+    archives = make_synthetic_archives()
+    renamed = cohort != "synthetic-matched"
+    if renamed:
+        content = json.loads(archives.evaluator["cohort.json"])
+        archives.evaluator["cohort.json"] = canonical_bytes(content | {"cohort": cohort})
+    commitment = replace(archives.write(root, include_grade=not renamed), cohort=cohort)
+    inputs = load_matched_input(root, EVALUATOR, commitment)
+    policy, ids = synthetic_policy()
+    sqlite, sqlite_live = make_body_publication(policy=policy)
+    postgres, postgres_live = make_body_publication(policy=policy, backend="postgresql")
+    captures = [captured_fixture(inputs, policy, pin, ids) for pin in (sqlite, postgres)]
+    pair = bind_matched_publications(
+        inputs, sqlite=sqlite, postgres=postgres, sqlite_policy=policy, postgres_policy=policy,
+        expected_policy_sha256=full_policy_digest(policy),
+        read_sqlite_capture=lambda: captures[0], read_postgres_capture=lambda: captures[1],
+    )
+    ledger = tmp_path / "ledger"
+    ledger.mkdir(mode=0o700)
+    return pair, root, ledger, captures, sqlite_live, postgres_live
+
+
+def synthetic_w5_vector_slot(pair: MatchedPublications, ordinal: int = 1, arm: Arm = Arm.FUSION) -> SlotPlan:
+    task = pair.inputs.tasks[ordinal - 1]
+    return SlotPlan(Slot(ordinal, arm), task, None, tuple(pair.binding_ids[alias] for alias in task.bindings))

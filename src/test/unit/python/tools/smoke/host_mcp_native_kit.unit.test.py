@@ -156,7 +156,7 @@ def test_operator_command_verifies_the_exact_delivered_kit_and_checks_before_exe
     assert "inbox" not in command and "Downloads" not in command and "for candidate" not in command
     assert command.count('--checkout "$HOME/projs/repo-map_dev"') == 2
     assert command.index("--check ") < command.index("--execute") and "set -eu" in command
-    assert "mktemp -d" in command and "--repo-map-home" not in command
+    assert "mktemp -d" in command and "--cloe-home" not in command
     assert "zip='/opt/kit $dir'/" in operator_command("0" * 64, Path("/opt/kit $dir"))
 
 

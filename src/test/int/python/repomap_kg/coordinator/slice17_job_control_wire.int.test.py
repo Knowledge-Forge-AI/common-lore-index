@@ -54,7 +54,7 @@ def _cli_peer(command, payload, *, options=(), as_json=True):
             thread = threading.Thread(target=respond)
             thread.start()
             try:
-                args = ["ops", command, "--repo-map-home", str(home), *options]
+                args = ["ops", command, "--cloe-home", str(home), *options]
                 if command.startswith("coordinator-job-"):
                     args += ["--job-id", "wire-job"]
                 if as_json:

@@ -37,6 +37,7 @@ class GitHubApiIngestionTransportContract(GitHubApiIngestionTestSupport):
                 Path(tmpdir),
                 transport_mode="github_public_rest",
                 include_fixture_paths=False,
+                user_agent="explicit-fixture-agent",
             )
             config = load_github_api_source_config(config_path)
             request = build_github_api_plan_from_config(config_path).requests[0]
@@ -77,7 +78,7 @@ class GitHubApiIngestionTransportContract(GitHubApiIngestionTestSupport):
         )
         self.assertEqual(opener.requests[0].get_method(), "GET")
         request_headers = {key.lower(): value for key, value in opener.requests[0].header_items()}
-        self.assertIn("user-agent", request_headers)
+        self.assertEqual(request_headers["user-agent"], "explicit-fixture-agent")
         self.assertNotIn("authorization", request_headers)
         self.assertNotIn("cookie", request_headers)
 

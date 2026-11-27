@@ -121,7 +121,7 @@ mode = "read_only"
             exit_code, stdout, stderr = run_repo_map_in_process(
                 "ops",
                 "graph-files",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 "fixture",
@@ -139,7 +139,7 @@ mode = "read_only"
                 run_repo_map_in_process(
                     "ops",
                     "graph-files",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--graph",
                     "fixture",
@@ -224,7 +224,7 @@ mode = "read_only"
                 exit_code, stdout, stderr = run_repo_map_in_process(
                     "ops",
                     "graph-files",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--graph",
                     "fixture",

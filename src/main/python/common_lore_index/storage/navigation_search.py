@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 # Exactly the producer/subject kinds supported by the direct locator role.
 DOC_KINDS = ("doc.page", "doc.section", "doc.adr", "doc.skill")
@@ -27,6 +30,8 @@ class NavigationSearchQuery:
     limit: int = 20
     offset: int = 0
     member_limit: int = 5
+    expected_publication: ExpectedPublicationPin | None = None
+    current_direct_only: bool = False
 
     def validate(self) -> NavigationSearchQuery:
         if not isinstance(self.query, str) or not self.query.strip() or len(self.query.strip()) > 200:
@@ -52,6 +57,8 @@ class NavigationSearchQuery:
             if (not prefix or prefix.startswith(("/", "~")) or ":" in prefix
                     or any(part in {"", ".", ".."} for part in prefix.split("/"))):
                 raise ValueError("source_path_prefix must be source-relative")
+        if self.expected_publication is not None:
+            self.expected_publication.validate()
         return self
 
 

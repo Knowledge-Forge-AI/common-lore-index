@@ -34,7 +34,7 @@ def _setup(tmp_path: Path) -> tuple[Path, Path, LocalHarness, Path]:
     source = write_shell_source(tmp_path / "sources" / "one")
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source))
     harness = LocalHarness(tmp_path / "harness", block_psycopg=True)
-    _guarded(harness, harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _guarded(harness, harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     return home, source, harness, private_directory(tmp_path / "reports")
 
 
@@ -46,7 +46,7 @@ def _guarded(harness: LocalHarness, completed: Any, *, code: int = 0) -> Any:
 
 
 def _refresh(home: Path, *extra: str) -> tuple[str, ...]:
-    return ("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json", *extra)
+    return ("ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json", *extra)
 
 
 def _source_bytes(source: Path) -> int:
@@ -156,7 +156,7 @@ def test_v1_default_reports_stay_v1_and_conflicts_refuse_before_configuration(tm
         (("--resource-report-schema", "2"), "resource-report-schema-requires-report"),
         (("--sealing-max-opens", "5", "--mode", "coordinator"), "sealing-budget-unsupported-mode"),
     ):
-        completed = harness.run("ops", "refresh-graph", "--repo-map-home", str(missing_home), "--graph", GRAPH,
+        completed = harness.run("ops", "refresh-graph", "--cloe-home", str(missing_home), "--graph", GRAPH,
                                 *extra)
         assert completed.returncode == 2 and code in completed.stderr, completed.stderr
         assert str(missing_home) not in completed.stderr

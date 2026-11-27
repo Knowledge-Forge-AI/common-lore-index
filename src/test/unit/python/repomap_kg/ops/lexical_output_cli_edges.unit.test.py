@@ -176,7 +176,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-build",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -186,7 +186,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-build",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -195,7 +195,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -207,7 +207,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -218,7 +218,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -233,7 +233,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-revoke",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -243,7 +243,7 @@ def test_ops_lexical_cli_rejects_authorization_and_fallback_errors(
         [
             "ops",
             "lexical-revoke",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -288,7 +288,7 @@ def test_ops_lexical_cli_prints_available_query_and_revoke_results(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -326,7 +326,7 @@ def test_ops_lexical_cli_prints_available_query_and_revoke_results(
         [
             "ops",
             "lexical-revoke",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,

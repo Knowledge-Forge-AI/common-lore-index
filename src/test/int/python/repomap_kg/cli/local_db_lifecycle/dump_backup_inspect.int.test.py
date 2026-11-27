@@ -22,12 +22,12 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "db", "dump", "--repo-map-home", str(home), "--database", "repomap",
+                "local", "db", "dump", "--cloe-home", str(home), "--database", "repomap",
                 "--reason", "integration dry run", "--dry-run", "--json",
             )
 
@@ -72,17 +72,17 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
             (later / "manifest.json").write_text(json.dumps(manifest | {"backup_id": "later"}))
 
             list_exit, list_stdout, list_stderr = self.run_module_entrypoint(
-                "local", "db", "backups", "--repo-map-home", str(home), "--json",
+                "local", "db", "backups", "--cloe-home", str(home), "--json",
             )
             list_table_exit, list_table_stdout, list_table_stderr = self.run_module_entrypoint(
-                "local", "db", "backups", "--repo-map-home", str(home),
+                "local", "db", "backups", "--cloe-home", str(home),
             )
             info_exit, info_stdout, info_stderr = self.run_module_entrypoint(
-                "local", "db", "backup-info", "--repo-map-home", str(home),
+                "local", "db", "backup-info", "--cloe-home", str(home),
                 "runtime123--repomap--20260702T010203Z", "--json",
             )
             info_table_exit, info_table_stdout, info_table_stderr = self.run_module_entrypoint(
-                "local", "db", "backup-info", "--repo-map-home", str(home), str(backup_dir / "manifest.json"),
+                "local", "db", "backup-info", "--cloe-home", str(home), str(backup_dir / "manifest.json"),
             )
 
         self.assertEqual(list_exit, 0, list_stderr)
@@ -107,7 +107,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -158,22 +158,22 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner):
                 inspect_exit, inspect_stdout, inspect_stderr = self.run_repo_map_in_process(
-                    "local", "db", "backup-inspect", "--repo-map-home", str(home), manifest["backup_id"], "--json",
+                    "local", "db", "backup-inspect", "--cloe-home", str(home), manifest["backup_id"], "--json",
                 )
                 inspect_table_exit, inspect_table_stdout, inspect_table_stderr = self.run_repo_map_in_process(
-                    "local", "db", "backup-inspect", "--repo-map-home", str(home), manifest["backup_id"],
+                    "local", "db", "backup-inspect", "--cloe-home", str(home), manifest["backup_id"],
                 )
             (backup_dir / "dump.pgcustom").write_bytes(dump_bytes + b"!")
             with patch("common_lore_index.runtime._backup_manifest_records.describe_dump_file") as describe:
                 _, mismatch_stdout, _ = self.run_repo_map_in_process(
-                    "local", "db", "backup-inspect", "--repo-map-home", str(home), manifest["backup_id"], "--json",
+                    "local", "db", "backup-inspect", "--cloe-home", str(home), manifest["backup_id"], "--json",
                 )
                 describe.assert_not_called()
             mismatch = json.loads(mismatch_stdout)
             self.assertFalse(mismatch["checksum_verified"])
             self.assertFalse(mismatch["dump_contents_read"])
             info_exit, info_stdout, info_stderr = self.run_module_entrypoint(
-                "local", "db", "backup-info", "--repo-map-home", str(home), manifest["backup_id"], "--json",
+                "local", "db", "backup-info", "--cloe-home", str(home), manifest["backup_id"], "--json",
             )
 
         self.assertEqual(inspect_exit, 0, inspect_stderr)
@@ -205,7 +205,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -238,7 +238,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner),
             ):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "dump", "--repo-map-home", str(home), "--database", "repomap", "--json",
+                    "local", "db", "dump", "--cloe-home", str(home), "--database", "repomap", "--json",
                 )
 
             self.assertEqual(exit_code, 0, stderr)
@@ -258,7 +258,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -280,7 +280,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner),
             ):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "dump-all", "--repo-map-home", str(home), "--json",
+                    "local", "db", "dump-all", "--cloe-home", str(home), "--json",
                 )
 
             self.assertEqual(exit_code, 0, stderr)
@@ -307,23 +307,23 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
             inspect_payload = json.dumps([{"Id": "container-123", "Config": {"Image": "postgres:16-alpine", "Labels": identity.labels("postgres")}}])
 
             dry_exit, dry_stdout, dry_stderr = self.run_module_entrypoint(
-                "local", "db", "dump-all", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "db", "dump-all", "--cloe-home", str(home), "--dry-run", "--json",
             )
             bad_name_exit, bad_name_stdout, bad_name_stderr = self.run_module_entrypoint(
-                "local", "db", "dump", "--repo-map-home", str(home), "--database", "../repomap", "--dry-run", "--json",
+                "local", "db", "dump", "--cloe-home", str(home), "--database", "../repomap", "--dry-run", "--json",
             )
             bad_live_exit, bad_live_stdout, bad_live_stderr = self.run_repo_map_in_process(
-                "local", "db", "dump", "--repo-map-home", str(home), "--database", "../repomap", "--json",
+                "local", "db", "dump", "--cloe-home", str(home), "--database", "../repomap", "--json",
             )
             unowned_db_exit, unowned_db_stdout, unowned_db_stderr = self.run_repo_map_in_process(
-                "local", "db", "dump", "--repo-map-home", str(home), "--database", "postgres", "--json",
+                "local", "db", "dump", "--cloe-home", str(home), "--database", "postgres", "--json",
             )
 
             def unowned_runner(command, **kwargs):
@@ -339,7 +339,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.backup.subprocess.run", side_effect=unowned_runner),
             ):
                 unowned_exit, unowned_stdout, unowned_stderr = self.run_repo_map_in_process(
-                    "local", "db", "dump", "--repo-map-home", str(home), "--database", "repomap", "--json",
+                    "local", "db", "dump", "--cloe-home", str(home), "--database", "repomap", "--json",
                 )
 
             def failing_runner(command, **kwargs):
@@ -361,7 +361,7 @@ class CliLocalDbDumpBackupInspectIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.backup.subprocess.run", side_effect=failing_runner),
             ):
                 fail_exit, fail_stdout, fail_stderr = self.run_repo_map_in_process(
-                    "local", "db", "dump", "--repo-map-home", str(home), "--database", "repomap", "--json",
+                    "local", "db", "dump", "--cloe-home", str(home), "--database", "repomap", "--json",
                 )
 
         self.assertEqual(dry_exit, 0, dry_stderr)

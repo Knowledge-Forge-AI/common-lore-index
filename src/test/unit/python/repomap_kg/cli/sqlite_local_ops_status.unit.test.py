@@ -92,7 +92,7 @@ def test_config_check_base_form_opens_nothing_and_invents_no_postgres(
 ) -> None:
     home = _home(tmp_path)
     with patch.object(local_readiness, "read_transaction_with_schema", fail_if_reached):
-        payload = _json("ops", "config-check", "--repo-map-home", str(home))
+        payload = _json("ops", "config-check", "--cloe-home", str(home))
     assert payload["valid"] is True and payload["storage"] == {"backend": "sqlite"}, payload
     assert payload["storage_status"] == {"backend": "sqlite", "db_checked": False}, payload
     assert not PG_KEYS & set(payload), "SQLite config-check invented PostgreSQL keys"
@@ -109,11 +109,11 @@ def test_check_db_reports_states_without_creating_then_after_publication(
     tmp_path: Path, pg_tripwires: None
 ) -> None:
     home = _home(tmp_path)
-    before = _json("ops", "config-check", "--repo-map-home", str(home), "--check-db")["storage_status"]
+    before = _json("ops", "config-check", "--cloe-home", str(home), "--check-db")["storage_status"]
     assert before["db_checked"] is True and before["state_counts"] == {"not-initialized": 3}, before
     assert not (home / "state").exists(), "--check-db created the store"
     _publish_zulu(home)
-    after = _json("ops", "config-check", "--repo-map-home", str(home), "--check-db")["storage_status"]
+    after = _json("ops", "config-check", "--cloe-home", str(home), "--check-db")["storage_status"]
     assert [(item["graph_id"], item["state"], item["accepted_generation"]) for item in after["graphs"]] == [
         ("zulu", "current", 1), ("vault", "not-initialized", None), ("off", "not-initialized", None),
     ], after
@@ -125,7 +125,7 @@ def test_graphs_projects_redacted_sqlite_rows_in_configuration_order(
 ) -> None:
     home = _home(tmp_path)
     with patch.object(local_readiness, "read_transaction_with_schema", fail_if_reached):
-        unchecked = _json("ops", "graphs", "--repo-map-home", str(home))
+        unchecked = _json("ops", "graphs", "--cloe-home", str(home))
     assert unchecked["db_checked"] is False and unchecked["storage"] == {"backend": "sqlite"}
     rows = {row["id"]: row for row in unchecked["graphs"]}
     assert list(rows) == ["zulu", "vault", "off"]
@@ -136,7 +136,7 @@ def test_graphs_projects_redacted_sqlite_rows_in_configuration_order(
     assert {row["storage_status"] for row in rows.values()} == {None}
     assert rows["zulu"]["root_path_checked"] is False
     _publish_zulu(home)
-    checked = _json("ops", "graphs", "--repo-map-home", str(home), "--check-db")
+    checked = _json("ops", "graphs", "--cloe-home", str(home), "--check-db")
     states = [row["storage_status"]["state"] for row in checked["graphs"]]
     assert checked["db_checked"] is True and states == ["current", "not-initialized", "not-initialized"]
     assert str(home) not in json.dumps(checked), "a home or database path leaked into graphs"
@@ -146,9 +146,9 @@ def test_graphs_projects_redacted_sqlite_rows_in_configuration_order(
 def test_tables_name_the_sqlite_backend(tmp_path: Path, pg_tripwires: None) -> None:
     home = _home(tmp_path)
     _publish_zulu(home)
-    code, stdout, stderr = run_repo_map_in_process("ops", "graphs", "--repo-map-home", str(home), "--check-db")
+    code, stdout, stderr = run_repo_map_in_process("ops", "graphs", "--cloe-home", str(home), "--check-db")
     assert code == 0 and "storage=sqlite" in stdout and "current(generation=1)" in stdout, stderr + stdout
-    code, stdout, stderr = run_repo_map_in_process("ops", "config-check", "--repo-map-home", str(home))
+    code, stdout, stderr = run_repo_map_in_process("ops", "config-check", "--cloe-home", str(home))
     assert code == 0 and "storage: backend=sqlite db_checked=false" in stdout, stderr + stdout
     assert "postgres:" not in stdout and "runtime:" not in stdout, stdout
 
@@ -160,7 +160,7 @@ def test_psql_command_is_refused_before_config_parse(
     home = _home(tmp_path)
     with patch.object(_ops_sqlite_dispatch, "load_graph_registry_config_home", fail_if_reached):
         code, _, stderr = run_repo_map_in_process(
-            "ops", command, "--repo-map-home", str(home), "--psql-command", "psql"
+            "ops", command, "--cloe-home", str(home), "--psql-command", "psql"
         )
     assert code == 1 and "sqlite-local-rejects-psql-command" in stderr, stderr
 
@@ -174,7 +174,7 @@ def test_sqlite_home_config_errors_are_reported_directly(
     (home / "repomap.cloe.toml").write_text(
         sqlite_home_toml('[postgres]\nhost = "h"\n' + graph_toml("one", tmp_path)), encoding="utf-8"
     )
-    code, _, stderr = run_repo_map_in_process("ops", command, "--repo-map-home", str(home))
+    code, _, stderr = run_repo_map_in_process("ops", command, "--cloe-home", str(home))
     assert code == 1 and "PostgreSQL-only and are not allowed" in stderr, stderr
     assert "requires-local-command" not in stderr, stderr
 
@@ -184,6 +184,6 @@ def test_postgres_home_keeps_the_postgres_projection(tmp_path: Path) -> None:
     home.mkdir()
     (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
     with patch.object(_ops_sqlite_dispatch, "probe_local_graphs", fail_if_reached):
-        payload = _json("ops", "config-check", "--repo-map-home", str(home))
+        payload = _json("ops", "config-check", "--cloe-home", str(home))
     assert PG_KEYS <= set(payload) and "storage" not in payload, sorted(payload)
     assert payload["postgres_status"]["db_checked"] is False

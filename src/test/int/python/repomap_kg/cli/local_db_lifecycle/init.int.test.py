@@ -27,7 +27,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -44,16 +44,16 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
                 raise AssertionError(command)
 
             missing_exit, missing_stdout, missing_stderr = self.run_module_entrypoint(
-                "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap", "--json",
+                "local", "db", "init", "--cloe-home", str(home), "--database", "repomap", "--json",
             )
             both_exit, both_stdout, both_stderr = self.run_module_entrypoint(
-                "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap",
+                "local", "db", "init", "--cloe-home", str(home), "--database", "repomap",
                 "--from-source", "--from-dump", str(home / "backups" / "missing"), "--json",
             )
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap",
+                    "local", "db", "init", "--cloe-home", str(home), "--database", "repomap",
                     "--from-source", "--dry-run", "--json",
                 )
 
@@ -77,7 +77,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -121,7 +121,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap",
+                    "local", "db", "init", "--cloe-home", str(home), "--database", "repomap",
                     "--from-dump", str(backup_dir), "--dry-run", "--json",
                 )
 
@@ -140,7 +140,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -165,7 +165,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=fake_runner):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap", "--from-source",
+                    "local", "db", "init", "--cloe-home", str(home), "--database", "repomap", "--from-source",
                 )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -188,7 +188,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
@@ -248,7 +248,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=success_runner):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap",
+                    "local", "db", "init", "--cloe-home", str(home), "--database", "repomap",
                     "--from-dump", str(backup_dir / "manifest.json"), "--json",
                 )
 
@@ -267,7 +267,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
 
             with patch("common_lore_index.runtime.backup.subprocess.run", side_effect=existing_runner):
                 exists_exit, exists_stdout, exists_stderr = self.run_repo_map_in_process(
-                    "local", "db", "init", "--repo-map-home", str(home), "--database", "repomap",
+                    "local", "db", "init", "--cloe-home", str(home), "--database", "repomap",
                     "--from-dump", f"{identity.home_hash}--repomap--20260702T010203Z", "--json",
                 )
 
@@ -298,7 +298,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
                 "local",
                 "setup",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -335,7 +335,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
                     "local",
                     "db",
                     "init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--database",
                     "repomap",
@@ -349,7 +349,7 @@ class CliLocalDbInitIntegrationTests(CliIntegrationTestCase):
                 "local",
                 "db",
                 "init",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--database",
                 "repomap",

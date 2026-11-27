@@ -85,7 +85,7 @@ def _build_json(
 ) -> dict[str, Any]:
     rc = cli_main(
         [
-            "ops", "lexical-build", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-build", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--binding", core_id, "--binding", companion_id, "--json",
         ]
     )
@@ -106,7 +106,7 @@ def _ranked_table(
 ) -> None:
     rc = cli_main(
         [
-            "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--query", "RetrievalExecutionPipeline", "--query-style", "ranked_terms",
             "--binding", core_id,
         ]
@@ -127,7 +127,7 @@ def _literal_fallback_json(
 ) -> None:
     rc = cli_main(
         [
-            "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--query", "RetrievalExecutionPipeline", "--query-style", "literal_captured_text",
             "--binding", core_id, "--fallback-from-mode", "graph_investigation",
             "--fallback-reason", "cli_fallback_contract", "--json",
@@ -152,7 +152,7 @@ def _partial_companion_json(
 ) -> None:
     rc = cli_main(
         [
-            "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--query", "TRUNCATABLE_PROSE_PREFIX_MARKER_V1",
             "--query-style", "literal_captured_text", "--binding", companion_id,
             "--path-prefix", "generated/truncatable_prose.md", "--json",
@@ -177,7 +177,7 @@ def _revoke_and_check_unavailable(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     dry_rc = cli_main(
-        ["ops", "lexical-revoke", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--dry-run"]
+        ["ops", "lexical-revoke", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--dry-run"]
     )
     dry_capture = capsys.readouterr()
     _assert_no_fixture_values(dry_capture, home, password)
@@ -187,7 +187,7 @@ def _revoke_and_check_unavailable(
 
     revoke_rc = cli_main(
         [
-            "ops", "lexical-revoke", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-revoke", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--yes", "--reason", "cli_roundtrip", "--json",
         ]
     )
@@ -200,7 +200,7 @@ def _revoke_and_check_unavailable(
 
     query_rc = cli_main(
         [
-            "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--query", "RetrievalExecutionPipeline", "--binding", core_id, "--json",
         ]
     )
@@ -218,7 +218,7 @@ def _assert_cli_pre_io_errors(
 ) -> None:
     missing_rc = cli_main(
         [
-            "ops", "lexical-query", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-query", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--authorize-body", "--query", "pipeline", "--binding", core_id,
             "--fallback-from-mode", "graph_investigation",
         ]
@@ -232,7 +232,7 @@ def _assert_cli_pre_io_errors(
 
     conflict_rc = cli_main(
         [
-            "ops", "lexical-revoke", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "lexical-revoke", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--dry-run", "--yes",
         ]
     )

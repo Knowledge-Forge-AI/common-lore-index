@@ -289,14 +289,16 @@ def test_audit_keeps_observed_stderr_hash_and_nullable_memory_cost() -> None:
         outcome="succeeded", completeness="complete", achieved=("syntax.tree",),
         timings={"construction": 1.0, "readback": 2.0, "parse": 3.0, "settlement": 4.0},
     )
-    receipt, report = attempted_file(RUN, record, "d" * 64, constructed=True)
+    receipt, report = attempted_file(RUN, record, "d" * 64, constructed=True, python_version="3.13.12")
     assert report["diagnostic"] == "diagnostic_present"
     assert report["diagnostic_sha256"] == stderr_digest
     assert report["cost"]["memory_peak_bytes"] is None
     assert report["cost"]["memory_peak_reason"] == "cgroup_peak_unavailable"
     assert receipt.run_id == f"{RUN}.1"
 
-    probe_receipt, probe_report = attempted_file(RUN, record, "d" * 64, constructed=True, probe=True)
+    probe_receipt, probe_report = attempted_file(
+        RUN, record, "d" * 64, constructed=True, probe=True, python_version="3.13.12",
+    )
     assert probe_report["invocation_role"] == "probe"
     assert probe_receipt.run_id == f"{RUN}.probe.1"
 

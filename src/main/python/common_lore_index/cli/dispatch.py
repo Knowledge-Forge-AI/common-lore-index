@@ -20,6 +20,7 @@ from common_lore_index.cli._ops_baselines_dispatch import dispatch_ops_baselines
 from common_lore_index.cli._ops_control_dispatch import dispatch_ops_control_command
 from common_lore_index.cli._ops_refresh_dispatch import dispatch_ops_refresh_command
 from common_lore_index.cli.ops_retained_attempt_commands import dispatch_ops_retained_attempt_command
+from common_lore_index.cli.ops_rust_commands import dispatch_ops_rust_command
 from common_lore_index.cli.coordinator_runtime_commands import (
     dispatch_coordinator_runtime_command,
 )
@@ -82,6 +83,10 @@ def dispatch_command(
     if args.version:
         print(f"{parser.prog} {commands.__version__}")
         return 0
+
+    rust_result = dispatch_ops_rust_command(args, commands, _print_cli_error)
+    if rust_result is not None:
+        return rust_result
 
     obs_result = dispatch_observation_commands(
         args,

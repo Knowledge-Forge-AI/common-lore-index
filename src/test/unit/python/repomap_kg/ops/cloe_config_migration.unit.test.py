@@ -249,10 +249,10 @@ def test_limits_refuse_before_reading_values(tmp_path: Path, monkeypatch: pytest
 def test_cli_dry_run_default_json_contract_and_redaction(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     home = make_home(tmp_path)
     before = tree(home)
-    assert main(["ops", "config-migration-apply", "--repo-map-home", str(home), "--json"]) == 0
+    assert main(["ops", "config-migration-apply", "--cloe-home", str(home), "--json"]) == 0
     dry = json.loads(capsys.readouterr().out)
     assert dry["result"] == "would-apply" and dry["dry_run"] and tree(home) == before
-    assert main(["ops", "config-migration-apply", "--repo-map-home", str(home), "--yes", "--json"]) == 0
+    assert main(["ops", "config-migration-apply", "--cloe-home", str(home), "--yes", "--json"]) == 0
     rendered = capsys.readouterr()
     applied = json.loads(rendered.out)
     assert set(applied) == RESULT_KEYS and applied["schema"] == "cloe-config-migration-result-v1"
@@ -260,19 +260,19 @@ def test_cli_dry_run_default_json_contract_and_redaction(tmp_path: Path, capsys:
     for text in (rendered.out, rendered.err, journal):
         assert SECRET not in text and str(tmp_path) not in text
     assert set(json.loads(journal)) >= {"entries", "effective_sha256"}
-    assert main(["ops", "config-migration-finalize", "--repo-map-home", str(home), "--yes"]) == 0
+    assert main(["ops", "config-migration-finalize", "--cloe-home", str(home), "--yes"]) == 0
     text = capsys.readouterr().out
     assert "finalize: finalized" in text and SECRET not in text and str(tmp_path) not in text
 
 
 def test_cli_text_escapes_names_and_refusals_use_stderr(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     home = make_home(tmp_path, {"a\x1bb.rp.toml": OVERLAY})
-    assert main(["ops", "config-migration-apply", "--repo-map-home", str(home)]) == 0
+    assert main(["ops", "config-migration-apply", "--cloe-home", str(home)]) == 0
     out = capsys.readouterr().out
     assert "\x1b" not in out and "'a\\x1bb.rp.toml' -> 'a\\x1bb.cloe.toml' (base)" in out
     assert "Dry run; no files or data changed" in out
     (home / "b.cloe.toml").write_text(OVERLAY)
-    assert main(["ops", "config-migration-apply", "--repo-map-home", str(home), "--yes"]) == 1
+    assert main(["ops", "config-migration-apply", "--cloe-home", str(home), "--yes"]) == 1
     rendered = capsys.readouterr()
     assert "configuration migration apply refused: config-home-mixed-format" in rendered.err
     assert str(tmp_path) not in rendered.out + rendered.err
@@ -281,7 +281,7 @@ def test_cli_text_escapes_names_and_refusals_use_stderr(tmp_path: Path, capsys: 
 @pytest.mark.parametrize("argv", [
     ["ops", "config-migration-apply", "--yes"],
     ["ops", "config-migration-rollback", "--config", "x", "--yes"],
-    ["ops", "config-migration-finalize", "--repo-map-home", "h", "--dry-run", "--yes"],
+    ["ops", "config-migration-finalize", "--cloe-home", "h", "--dry-run", "--yes"],
 ])
 def test_cli_usage_requires_explicit_home_and_one_mode(argv: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLOE_HOME", "/nonexistent-ambient")

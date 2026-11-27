@@ -156,7 +156,7 @@ def test_runner_exercises_fixture_and_stdio_mechanics_in_the_linux_harness(
         ("33", "34", "35", "36", "37"), "positive_ok")
     assert set(statuses.values()) == {"protocol_ok", "positive_ok", "expected_refusal_ok"}
     assert main["exec_env_keys"] == list(ALLOWED_CHILD_KEYS) and " " in Path(main["cwd"]).name
-    assert main["argv"][1:4] == ["mcp", "serve", "--repo-map-home"] and main["exit"] == 0
+    assert main["argv"][1:4] == ["mcp", "serve", "--cloe-home"] and main["exit"] == 0
     outage = json.loads(members["session-outage.json"])
     assert outage["classification"]["ok"] and outage["exit"] == 0
     assert json.loads(members["session-restart.json"])["pid"] != main["pid"]

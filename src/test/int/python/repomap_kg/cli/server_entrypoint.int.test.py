@@ -62,7 +62,7 @@ class CliServerEntrypointIntegrationTests(CliIntegrationTestCase):
                     "common_lore_index",
                     "server",
                     "serve",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--host",
                     "127.0.0.1",

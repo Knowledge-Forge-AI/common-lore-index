@@ -68,12 +68,12 @@ def _orphan(home: Path, name: str = ".zulu.sqlite3.init-0123456789abcdef") -> Pa
 
 
 def _run(home: Path, *args: str) -> tuple[int, str, str]:
-    return run_repo_map_in_process("ops", "sqlite-cleanup", "--repo-map-home", str(home), "--graph", "zulu", *args)
+    return run_repo_map_in_process("ops", "sqlite-cleanup", "--cloe-home", str(home), "--graph", "zulu", *args)
 
 
 def test_parser_defaults_to_a_dry_run() -> None:
     parser = build_parser()
-    dry = parser.parse_args(["ops", "sqlite-cleanup", "--repo-map-home", "h", "--graph", "g"])
+    dry = parser.parse_args(["ops", "sqlite-cleanup", "--cloe-home", "h", "--graph", "g"])
     assert (dry.ops_command, dry.graph, dry.yes, dry.json) == ("sqlite-cleanup", "g", False, False)
     execute = parser.parse_args(["ops", "sqlite-cleanup", "--graph", "g", "--yes", "--json"])
     assert (execute.yes, execute.json) == (True, True)
@@ -128,13 +128,13 @@ def test_postgres_home_and_unknown_graph_refuse_before_any_action(tmp_path: Path
     (pg / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
     before = sorted(path.name for path in pg.rglob("*"))
     code, stdout, stderr = run_repo_map_in_process(
-        "ops", "sqlite-cleanup", "--repo-map-home", str(pg), "--graph", "host-one", "--yes"
+        "ops", "sqlite-cleanup", "--cloe-home", str(pg), "--graph", "host-one", "--yes"
     )
     assert (code, stdout) == (1, "") and "sqlite-local-home-required" in stderr, stderr
     assert sorted(path.name for path in pg.rglob("*")) == before
     home = _home(tmp_path)
     code, stdout, stderr = run_repo_map_in_process(
-        "ops", "sqlite-cleanup", "--repo-map-home", str(home), "--graph", "nope", "--yes"
+        "ops", "sqlite-cleanup", "--cloe-home", str(home), "--graph", "nope", "--yes"
     )
     assert (code, stdout, stderr.strip()) == (1, "", "ERROR: unknown graph_id: nope")
 

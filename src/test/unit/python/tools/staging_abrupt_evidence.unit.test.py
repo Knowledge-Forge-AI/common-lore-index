@@ -252,9 +252,9 @@ def test_sqlite_local_guard_abrupt_kill_settlement_produces_complete_receipt_and
             runner.start()
             # Stop the owned collector on every path so cleanup never masks a child failure.
             try:
-                harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "vault")
+                harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "vault")
                 child = harness.start(
-                    "ops", "sqlite-backup", "--repo-map-home", str(home), "--graph", "vault", "--output", str(output),
+                    "ops", "sqlite-backup", "--cloe-home", str(home), "--graph", "vault", "--output", str(output),
                     extra_env=harness.paused_env("backup:before-manifest-link", barrier, abrupt=True),
                     family="cli_module",
                 )
@@ -312,9 +312,9 @@ def test_abrupt_child_unexpectedly_released_invalidates_receipt_and_raises(tmp_p
             runner = session.create_coverage(coverage)
             runner.start()
             try:
-                harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "vault")
+                harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "vault")
                 child = harness.start(
-                    "ops", "sqlite-backup", "--repo-map-home", str(home), "--graph", "vault", "--output", str(output),
+                    "ops", "sqlite-backup", "--cloe-home", str(home), "--graph", "vault", "--output", str(output),
                     extra_env=harness.paused_env("backup:before-manifest-link", barrier, abrupt=True),
                     family="cli_module",
                 )

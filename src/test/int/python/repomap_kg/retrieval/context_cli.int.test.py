@@ -65,7 +65,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-select",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -89,7 +89,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -115,7 +115,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -137,7 +137,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -284,7 +284,7 @@ def test_cli_context_pack_refuses_unsupported_modes_and_target_combinations(
     build_sqlite_context_fixture(home)
     rc, raw, _err = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", mode,
             *extra,
         ],
@@ -307,7 +307,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
     selected = tmp_path / "selected.json"
     rc, raw, err = _invoke_cli(
         [
-            "ops", "context-select", "--repo-map-home", str(home),
+            "ops", "context-select", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--binding", BINDING_CORE,
             "--binding", BINDING_CORE, "--path-prefix", f"{BINDING_CORE}=src",
             "--path-prefix", f"{BINDING_CORE}=src", "--output", str(selected),
@@ -322,7 +322,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
 
     rc_exists, _raw_exists, err_exists = _invoke_cli(
         [
-            "ops", "context-select", "--repo-map-home", str(home),
+            "ops", "context-select", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--binding", BINDING_CORE,
             "--output", str(selected),
         ],
@@ -346,7 +346,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
         output = tmp_path / ("invalid-" + str(len(list(tmp_path.iterdir()))) + ".json")
         rc_bad, _raw_bad, err_bad = _invoke_cli(
             [
-                "ops", "context-select", "--repo-map-home", str(home),
+                "ops", "context-select", "--cloe-home", str(home),
                 "--graph", CTX_GRAPH_ID, *args, "--output",
                 str(output),
             ],
@@ -368,7 +368,7 @@ def test_cli_context_pack_freshness_scope_and_graph_fallback_are_real_boundary_p
 
     rc, raw, err = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", "ranked_discovery",
             "--query", "InvoiceService", "--intent", "implementation",
             "--binding", BINDING_CORE, "--path-prefix", f"{BINDING_CORE}=src",
@@ -385,7 +385,7 @@ def test_cli_context_pack_freshness_scope_and_graph_fallback_are_real_boundary_p
 
     rc_graph, raw_graph, err_graph = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", "graph_investigation",
             "--canonical-key", "py:pkg.billing.InvoiceService", "--allow-partial",
         ],

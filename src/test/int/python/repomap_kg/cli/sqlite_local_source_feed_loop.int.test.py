@@ -189,7 +189,7 @@ def test_sqlite_local_source_feed_tools_read_source_blind_over_stdio(tmp_path: P
     home = write_sqlite_home(tmp_path / "home", graphs)
     harness = LocalHarness(tmp_path / "harness")
     for graph in (FEEDS, EMPTY):
-        init = harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", graph)
+        init = harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", graph)
         assert init["result"] == "initialized", init
     config = load_graph_registry_config_home(home)
     assert isinstance(config, LocalSqliteConfig)

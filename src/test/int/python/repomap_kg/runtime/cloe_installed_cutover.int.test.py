@@ -11,6 +11,7 @@ import venv
 import zipfile
 
 import pytest
+from installed_experience_pins import CANDIDATE_VERSION, CANDIDATE_WHEEL_PREFIX
 
 from runner_coverage_bootstrap import resolve_bootstrap_capability
 from runner_coverage_execution import prepare_child_coverage_environment
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[6]
 INCUMBENT = "6d818ad6d43d38d47c64b8c474c2b64b853f631a"
 CATALOGS = ("rdbms", "coordinator-rdbms")
 W3_APPEND_ONLY = {"rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql"}
+W6_APPEND_ONLY = {"rdbms/2026/11/27-001-cloe-rust-direct-authority.sql"}
 
 
 def run(args: tuple[str, ...], cwd: Path, *, pip: bool = False) -> subprocess.CompletedProcess[str]:
@@ -54,7 +56,7 @@ def wheels(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     built = [old_build.wheel, new_build.wheel]
     old, new = built
     assert old.name.startswith("repomap_kg-0.0.3-")
-    assert new.name.startswith("common_lore_index-0.0.4-")
+    assert new.name.startswith(CANDIDATE_WHEEL_PREFIX)
     old_catalog = catalog_bytes(old, "repomap-kg")
     new_catalog = catalog_bytes(new, "common-lore-index")
     old_expected = {path.relative_to(incumbent / "src/main/resources").as_posix():
@@ -75,9 +77,9 @@ def wheels(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     assert old_catalog == old_expected and old_expected
     assert new_catalog == new_expected and new_expected
     assert old_expected.items() <= new_expected.items()
-    assert set(new_expected) - set(old_expected) == W3_APPEND_ONLY
+    assert set(new_expected) - set(old_expected) == W3_APPEND_ONLY | W6_APPEND_ONLY
     dated_rdbms = [k for k in sorted(new_expected) if k.startswith("rdbms/202")]
-    assert dated_rdbms and dated_rdbms[-1] == "rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql"
+    assert dated_rdbms[-2:] == sorted(W3_APPEND_ONLY | W6_APPEND_ONLY)
     with zipfile.ZipFile(new) as wheel:
         names = wheel.namelist()
         assert not any(".data/data/share/repomap-kg/" in name for name in names)
@@ -140,7 +142,7 @@ def test_fresh_candidate_commands_resources_and_legacy_absence(wheels, tmp_path:
     for name in ("cloe", "common-lore-index"):
         wrapper = python.parent / name
         result = run((str(wrapper), "--version"), tmp_path)
-        assert result.returncode == 0 and result.stdout == name + " 0.0.4\n"
+        assert result.returncode == 0 and result.stdout == f"{name} {CANDIDATE_VERSION}\n"
         assert result.stderr == ""
         identity = run((str(wrapper), "identity", "--json"), tmp_path)
         payload = json.loads(identity.stdout)

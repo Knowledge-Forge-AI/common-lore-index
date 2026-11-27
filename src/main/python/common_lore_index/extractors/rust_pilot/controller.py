@@ -47,6 +47,8 @@ from common_lore_index.extractors.rust_pilot.probe_material import (
     probe_source,
 )
 from common_lore_index.extractors.rust_pilot.selection import SelectionRecord, select_inputs
+from common_lore_index.extractors.rust_pilot.server_docker import LocalDockerSocket, server_docker_boundary
+from common_lore_index.extractors.rust_pilot.server_guest import QUALIFICATION_PYTHON_VERSION, SERVER_GUEST_PYTHON_VERSION
 from common_lore_index.extractors.rust_pilot.witness_state import Admission, FileRecord, RunState, Unserializable
 from common_lore_index.graph.discovery_records import FileInfo
 
@@ -70,14 +72,17 @@ class RustPilotController(Unserializable):
 
     __slots__ = ("_boundary", "_image_id", "_profile_dir", "_cpu", "_audit_dir", "_clock", "_nonce",
                  "_run_id", "_state", "_owned", "_receipts", "_report_files", "_processed", "_closed",
-                 "_start_snapshot", "_residue", "_runtime", "_server", "_timings")
+                 "_start_snapshot", "_residue", "_runtime", "_server", "_timings", "_python_version")
 
     def __init__(self, *, docker_cli: str, sdk_image_id: str, profile_dir: Path | str, platform: str,
-                 audit_dir: Path | str | None = None) -> None:
+                 audit_dir: Path | str | None = None, local_socket: LocalDockerSocket | None = None) -> None:
         if platform not in PLATFORMS:
             raise ContractError("unsupported_platform")
-        self._boundary = _new_boundary(docker_cli)
-        self._image_id = sdk_image_id
+        if local_socket is None:
+            self._boundary, self._image_id = _new_boundary(docker_cli), sdk_image_id
+        else:
+            self._boundary, self._image_id = server_docker_boundary(docker_cli, local_socket, sdk_image_id, platform)
+        self._python_version = QUALIFICATION_PYTHON_VERSION if local_socket is None else SERVER_GUEST_PYTHON_VERSION
         self._profile_dir = profile_dir
         self._cpu = PLATFORMS[platform]
         self._audit_dir = audit_dir
@@ -88,8 +93,7 @@ class RustPilotController(Unserializable):
         self._owned: list[str] = []
         self._receipts: list[Receipt] = []
         self._report_files: list[dict[str, Any]] = []
-        self._processed = False
-        self._closed = False
+        self._processed = self._closed = False
         self._start_snapshot: ResidueSnapshot | None = None
         self._residue: dict[str, Any] = {}
         self._runtime: dict[str, Any] = {}
@@ -139,8 +143,6 @@ class RustPilotController(Unserializable):
         if not cleanup_ok:
             raise ContractError("cleanup_incomplete")
 
-    # -- run-level refusals -------------------------------------------------------------------
-
     def _finish(self, outcome: str, refusal: str | None, selections: Sequence[SelectionRecord]) -> RunSummary:
         profile_sha = None if self._state is None else self._state.profile.profile_sha256
         report = receipts.run_report(
@@ -159,7 +161,7 @@ class RustPilotController(Unserializable):
     def _unavailable(self, selections: Sequence[SelectionRecord]) -> RunSummary:
         digests = [item.input_sha256 or item.discovery_sha256 for item in selections]
         self._receipts.append(receipts.unavailable_receipt(
-            run_id=self._run_id, source_sha256=receipts.run_source_sha256(digests)))
+            run_id=self._run_id, source_sha256=receipts.run_source_sha256(digests), python_version=self._python_version))
         return self._finish("dependency_unavailable", "dependency_unavailable", selections)
 
     def _refuse_run(self, code: str, selections: Sequence[SelectionRecord], cleanup: str) -> RunSummary:
@@ -167,10 +169,8 @@ class RustPilotController(Unserializable):
         profile_sha = None if self._state is None else self._state.profile.profile_sha256
         self._receipts.append(receipts.refusal_receipt(
             run_id=self._run_id, seq=0, source_sha256=receipts.run_source_sha256(digests),
-            profile_sha256=profile_sha, code=code, cleanup=cleanup))
+            profile_sha256=profile_sha, code=code, cleanup=cleanup, python_version=self._python_version))
         return self._finish("inadmissible" if cleanup != "incomplete" else "cleanup_incomplete", code, selections)
-
-    # -- process ------------------------------------------------------------------------------
 
     def process(self, root: Path | str, file_infos: Sequence[FileInfo]) -> RunSummary:
         """Select, construct, parse, settle and attribute residue; once per run."""
@@ -248,7 +248,8 @@ class RustPilotController(Unserializable):
 
     def _refuse_selection(self, seq: int, selection: SelectionRecord) -> None:
         receipt, report = controller_audit.refused_selection(
-            self._run_id, seq, selection, None if self._state is None else self._state.profile.profile_sha256)
+            self._run_id, seq, selection, None if self._state is None else self._state.profile.profile_sha256,
+            python_version=self._python_version)
         self._receipts.append(receipt)
         self._report_files.append(report)
 
@@ -279,7 +280,8 @@ class RustPilotController(Unserializable):
             record.timings.update(construction=built.elapsed, readback=built.readback_elapsed)
             constructed = True
             if probe:
-                self._runtime = construction.run_runtime_probe(self._boundary, built.container_id, material, self._cpu)
+                self._runtime = construction.run_runtime_probe(
+                    self._boundary, built.container_id, material, self._cpu, python_version=self._python_version)
             started = self._clock()
             result = construction.parse_exec(self._boundary, built.container_id, data, nonce)
             record.timings["parse"] = self._clock() - started
@@ -349,7 +351,7 @@ class RustPilotController(Unserializable):
     def _record_attempt(self, record: FileRecord, constructed: bool, *, probe: bool = False) -> None:
         assert self._state is not None
         receipt, report = controller_audit.attempted_file(
-            self._run_id, record, self._state.profile.profile_sha256, constructed=constructed, probe=probe)
+            self._run_id, record, self._state.profile.profile_sha256, constructed=constructed, probe=probe, python_version=self._python_version)
         self._receipts.append(receipt)
         self._report_files.append(report)
 
@@ -362,8 +364,6 @@ class RustPilotController(Unserializable):
         self._state.residue_settled = settled
         if not settled:
             self._state.halt("cleanup_incomplete")
-
-    # -- live admission -----------------------------------------------------------------------
 
     def verify_live(self) -> bool:
         """Recompute the pre-publication condition, including exact owned-container absence."""

@@ -54,11 +54,11 @@ def _home(root: Path, name: str, *, generation: int = 1) -> tuple[Path, Path]:
 
 def _init_and_refresh(harness: LocalHarness, home: Path) -> dict[str, Any]:
     init = harness.run(
-        "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"
+        "ops", "sqlite-init", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"
     )
     assert _json(init)["result"] == "initialized"
     return _json(harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"
     ))
 
 def _assert_private_report(payload: dict[str, Any], *roots: Path) -> None:
@@ -213,7 +213,7 @@ def test_observed_local_refresh_matches_unobserved_family_counts(tmp_path: Path)
     harness = LocalHarness(tmp_path / "guarded", block_psycopg=True)
     unobserved = _init_and_refresh(harness, unobserved_home)
     init = harness.run(
-        "ops", "sqlite-init", "--repo-map-home", str(observed_home),
+        "ops", "sqlite-init", "--cloe-home", str(observed_home),
         "--graph", MIXED_V1_GRAPH_ID, "--json",
     )
     assert _json(init)["result"] == "initialized"
@@ -231,7 +231,7 @@ def test_observed_local_refresh_matches_unobserved_family_counts(tmp_path: Path)
     }
     assert {row["reason"] for row in worker_rows.values()} == {"not_observed"}
     assert _json(harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(observed_home),
+        "ops", "refresh-graph", "--cloe-home", str(observed_home),
         "--graph", MIXED_V1_GRAPH_ID, "--json",
     ))["accepted_generation"] == 2
     _assert_private_report(payload, observed_home, observed_working)
@@ -244,7 +244,7 @@ def test_concurrent_guarded_observed_local_refreshes_serialize_on_graph_lock(
     harness = LocalHarness(tmp_path / "guarded", block_psycopg=True)
     assert _json(
         harness.run(
-            "ops", "sqlite-init", "--repo-map-home", str(home),
+            "ops", "sqlite-init", "--cloe-home", str(home),
             "--graph", MIXED_V1_GRAPH_ID, "--json",
         )
     )["result"] == "initialized"
@@ -302,7 +302,7 @@ def test_local_replay_report_and_refused_report_preserve_readback(tmp_path: Path
     materialize_mixed_v1_working_copy(working, generation=2)
     barrier = tmp_path / "after-commit"
     child = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json", extra_env=harness.paused_env("after_commit", barrier, abrupt=True),
     )
     try:
@@ -343,7 +343,7 @@ def test_local_replay_report_and_refused_report_preserve_readback(tmp_path: Path
     )
     assert structured(status, 2)["storage"]["latest_run_id"] == replay.run_id
     recovered = _json(harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home),
+        "ops", "refresh-graph", "--cloe-home", str(home),
         "--graph", MIXED_V1_GRAPH_ID, "--json",
     ))
     assert recovered["accepted_generation"] == 3
@@ -382,7 +382,7 @@ def test_local_sigint_owned_child_reports_unrecorded_after_commit(tmp_path: Path
     assert accepted_storage["latest_run_status"] == "complete"
     assert accepted_storage["latest_run_id"] != first["run_id"]
     reconciled = _json(harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home),
+        "ops", "refresh-graph", "--cloe-home", str(home),
         "--graph", MIXED_V1_GRAPH_ID, "--json",
     ))
     assert reconciled["accepted_generation"] == 2

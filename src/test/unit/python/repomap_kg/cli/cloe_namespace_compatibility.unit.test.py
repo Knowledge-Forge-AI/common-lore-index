@@ -8,6 +8,7 @@ import tomllib
 from unittest.mock import patch
 
 import pytest
+from installed_experience_pins import CANDIDATE_VERSION
 
 import common_lore_index
 from common_lore_index import cli, entrypoints
@@ -85,12 +86,33 @@ def test_installable_entrypoints_publish_only_canonical_commands() -> None:
     assert not hasattr(entrypoints, "legacy_main")
 
 
-def test_preview004_identity_matches_packaging_and_root_lock_entry() -> None:
+@pytest.mark.parametrize("command", [
+    ("local", "setup"),
+    ("mcp", "serve"),
+    ("ops", "coordinator-serve"),
+    ("ops", "coordinator-service", "status"),
+    ("ops", "config-migration-plan"),
+    ("ops", "config-migration-apply"),
+    ("ops", "config-migration-rollback"),
+    ("ops", "config-migration-finalize"),
+    ("server", "serve"),
+    ("storage", "edges", "--graph", "fixture"),
+])
+def test_home_option_accepts_only_canonical_spelling(command: tuple[str, ...]) -> None:
+    parser = build_parser()
+    home = "/public/test home"
+    assert parser.parse_args([*command, "--cloe-home", home]).repo_map_home == home
+    with pytest.raises(SystemExit) as error:
+        parser.parse_args([*command, "--cloe-home", home, "--repo-map-home", home])
+    assert error.value.code == 2
+
+
+def test_candidate_identity_matches_packaging_and_root_lock_entry() -> None:
     root = Path(__file__).resolve().parents[6]
     project = tomllib.loads((root / "pyproject.toml").read_text())["project"]
     lock = tomllib.loads((root / "uv.lock").read_text())
     editable = [row for row in lock["package"] if row.get("source") == {"editable": "."}]
-    assert common_lore_index.__version__ == "0.0.4"
+    assert common_lore_index.__version__ == CANDIDATE_VERSION
     assert project["name"] == common_lore_index.DISTRIBUTION_NAME == "common-lore-index"
     assert project["version"] == common_lore_index.__version__
     assert [(row["name"], row["version"]) for row in editable] == [(project["name"], project["version"])]

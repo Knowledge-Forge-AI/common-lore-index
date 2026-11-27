@@ -10,7 +10,7 @@ from pathlib import Path
 from common_lore_index.extractors.shared.scanner import iter_text_lines
 from common_lore_index.service_package.contract import (
     ServicePackageSpec,
-    _foreground_module_class,
+    _foreground_entrypoint_class,
     is_recognizable_psql_reference,
     is_recognizable_python_reference,
     service_semantics,
@@ -92,7 +92,8 @@ class SystemdUserAdapter:
     def module_classification(self, content: bytes) -> str:
         if not self.recognizes(content):
             return "unrecognized"
-        return _foreground_module_class(decode_systemd_exec_argv(content)[2])
+        argv = decode_systemd_exec_argv(content)
+        return _foreground_entrypoint_class(argv[2], argv[5])
 
     def semantic_values(self, spec: ServicePackageSpec) -> dict[str, object]:
         return service_semantics(spec)
@@ -270,13 +271,12 @@ def _recognized_foreground_argv(
     if any("\x00" in item or "\n" in item or "\r" in item for item in value):
         return False
     return (
-        _foreground_module_class(value[2]) != "unrecognized" and value[1:6]
+        _foreground_entrypoint_class(value[2], value[5]) != "unrecognized" and value[1:5]
         == (
             "-m",
             value[2],
             "ops",
             "coordinator-serve",
-            "--repo-map-home",
         )
         and os.path.isabs(value[6])
         and value[7:9]

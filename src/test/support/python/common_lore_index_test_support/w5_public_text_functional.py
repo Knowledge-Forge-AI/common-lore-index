@@ -75,7 +75,7 @@ class SyntheticDelivery:
         self._admitted: dict[str, bytes] = {}
         self._answered: set[str] = set()
 
-    def admit(self, exchange: ComponentExchange) -> str:
+    def admit(self, exchange: ComponentExchange, *, admission_raw: bytes | None = None) -> str:
         """Write payload then marker for this nonce; returns the synthetic admission digest."""
         if type(exchange) is not ComponentExchange or exchange.admission_raw is not None:
             raise FunctionalDeliveryRefusal("functional_admission_state")
@@ -83,7 +83,8 @@ class SyntheticDelivery:
             raise FunctionalDeliveryRefusal("functional_admission_repeated")
         if dict(exchange.expected_source_closure) != dict(self._worker.digests):
             raise FunctionalDeliveryRefusal("functional_worker_closure_mismatch")
-        admission_raw = synthetic_admission(exchange.request_raw, self._worker.digests)
+        if admission_raw is None:
+            admission_raw = synthetic_admission(exchange.request_raw, self._worker.digests)
         marker = encode_admission_marker(admission_raw, nonce=exchange.nonce, attempt_id=exchange.attempt_id,
                                          request_sha256=exchange.ready.request_sha256)
         _write_exclusive(exchange.directory / CONTROLLER_ADMISSION_NAME, admission_raw)

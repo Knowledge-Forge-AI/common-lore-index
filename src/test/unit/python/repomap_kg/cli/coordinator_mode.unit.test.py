@@ -51,7 +51,7 @@ def test_explicit_coordinator_mode_emits_durable_terminal_result():
                     "refresh-graph",
                     "--mode",
                     "coordinator",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--graph",
                     "repo-map",
@@ -77,10 +77,10 @@ def test_explicit_coordinator_mode_emits_durable_terminal_result():
     "extra, category",
     [
         (["--config", "ops.toml"], "coordinator_requires_repo_map_home"),
-        (["--repo-map-home", "/placeholder/home"], "coordinator_requires_idempotency_key"),
+        (["--cloe-home", "/placeholder/home"], "coordinator_requires_idempotency_key"),
         (
             [
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 "--idempotency-key",
                 "manual-refresh-001",
@@ -119,7 +119,7 @@ def test_unavailable_coordinator_never_falls_back_to_direct_refresh():
                 "refresh-graph",
                 "--mode",
                 "coordinator",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 "--graph",
                 "repo-map",
@@ -151,7 +151,7 @@ def test_foreground_coordinator_launch_emits_ready_json():
                 [
                     "ops",
                     "coordinator-serve",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--json",
                 ]

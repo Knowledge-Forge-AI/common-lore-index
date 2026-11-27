@@ -202,7 +202,7 @@ def run_mcp_session(
         stdin_handle.flush()
         stdin_handle.seek(0)
         raw_process = actual_popen(
-            harness.argv("mcp", "serve", "--repo-map-home", str(home)),
+            harness.argv("mcp", "serve", "--cloe-home", str(home)),
             family="cli_module",
             cwd=harness.cwd,
             env=harness.environment(extra_env),

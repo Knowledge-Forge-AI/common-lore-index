@@ -40,7 +40,7 @@ def _setup(tmp_path: Path) -> tuple[Path, Path, Path, LocalHarness, Path]:
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source) + graph_toml(OTHER, other))
     harness = LocalHarness(tmp_path / "harness", block_psycopg=True)
     for graph in (GRAPH, OTHER):
-        _driver_free(harness, harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", graph))
+        _driver_free(harness, harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", graph))
     return home, source, other, harness, private_directory(tmp_path / "reports")
 
 
@@ -52,7 +52,7 @@ def _driver_free(harness: LocalHarness, completed: Any) -> Any:
 
 
 def _refresh(home: Path, *extra: str) -> tuple[str, ...]:
-    return ("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json", *extra)
+    return ("ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json", *extra)
 
 
 def test_local_refresh_report_and_offline_inspection_stay_driver_free(tmp_path: Path) -> None:
@@ -107,7 +107,7 @@ def test_context_pack_report_projects_the_returned_packet(tmp_path: Path) -> Non
     _driver_free(harness, harness.run(*_refresh(home)))
     target = reports / "context.json"
     completed = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
         "--mode", "ranked_discovery", "--query", "greet", "--resource-report", str(target),
     )
     assert completed.returncode in {0, 1, 3}, completed.stderr
@@ -124,7 +124,7 @@ def test_context_pack_report_projects_the_returned_packet(tmp_path: Path) -> Non
 
     early = reports / "early.json"
     refused = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
         "--mode", "literal_captured_text", "--query", "greet", "--resource-report", str(early),
     )
     assert refused.returncode == 1 and json.loads(refused.stdout)["status"] == "unavailable"

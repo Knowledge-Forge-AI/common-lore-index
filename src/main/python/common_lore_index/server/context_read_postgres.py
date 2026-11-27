@@ -181,7 +181,7 @@ class PostgresContextReadAdapter:
 
         admits = (
             source_scope_admission(query, self.private_markers)
-            if query.source_binding_id is not None
+            if query.source_binding_id is not None or query.current_direct_only
             else None
         )
         try:
@@ -205,8 +205,10 @@ class PostgresContextReadAdapter:
         ledger.evidence_rows_scanned += int(scan_meta.get("evidence", 0))
 
         actual_acc = res.get("accepted_publication")
+        if res.get("reason") in {"publication_absent", "stale_expected_publication"}:
+            return {"status": "stale", "reason": "publication_advanced_during_assembly"}
         matched, malformed = _compare_postgres_accepted_identities(expected_identity, actual_acc)
-        if malformed:
+        if malformed or actual_acc is None:
             return {"status": "unavailable", "reason": "accepted_publication_unverified"}
         if not matched:
             return {"status": "stale", "reason": "publication_advanced_during_assembly"}
@@ -244,15 +246,20 @@ class PostgresContextReadAdapter:
 
         ledger.scan_units_executed += 1
         actual_acc = res.get("accepted_publication")
+        reason = res.get("reason")
+        if reason in {"publication_absent", "stale_expected_publication"}:
+            return {"status": "stale", "reason": "publication_advanced_during_assembly"}
         matched, malformed = _compare_postgres_accepted_identities(expected_identity, actual_acc)
-        if malformed:
+        if malformed or actual_acc is None:
             return {"status": "unavailable", "reason": "accepted_publication_unverified"}
-        if actual_acc is not None and not matched:
+        if not matched:
             return {"status": "stale", "reason": "publication_advanced_during_assembly"}
         if res.get("status") != "ok":
-            if res.get("reason") == "publication_absent":
-                return {"status": "stale", "reason": "publication_advanced_during_assembly"}
-            return {"status": "ok", "node": None}
+            if reason == "admission_work_limit":
+                return {"status": "exhausted", "reason": "admission_work_limit"}
+            if reason == "node_not_found":
+                return {"status": "ok", "node": None}
+            return {"status": "unavailable", "reason": "accepted_publication_unverified"}
 
         vec = expected_identity.get("snapshot_vector") or ()
         locs = [_attach_pg_vector_status(loc, vec) for loc in res.get("locations", ())]

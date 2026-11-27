@@ -162,7 +162,7 @@ def test_cli_dump_all_holds_window_through_atomic_operation() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--json",
             ]
@@ -205,7 +205,7 @@ def test_cli_dump_all_failure_releases_window() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--json",
             ]
@@ -235,7 +235,7 @@ def test_cli_dump_all_dry_run_does_not_open_window() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--dry-run",
                 "--json",

@@ -32,6 +32,7 @@ from common_lore_index_test_support.retrieval_evaluation_publication import (
     read_sqlite_accepted_publication,
 )
 from common_lore_index_test_support.retrieval_evaluation_publication_readback import (
+    PublicationObserver,
     read_postgres_matched_accepted_publication,
     sqlite_publication_mapping,
 )
@@ -234,6 +235,7 @@ def make_postgres_readback_adapter(
     psql_command: str = "psql",
     receipt_getter: Callable[[], RunPublicationReceipt] | None = None,
     projection_inputs: ProjectionInputs | None = None,
+    observer: PublicationObserver | None = None,
 ) -> PublicationReadbackAdapter:
     """Create a live PostgreSQL store readback adapter for a published local graph."""
     config = load_graph_registry_config_home(published.home_root)
@@ -244,7 +246,7 @@ def make_postgres_readback_adapter(
 
     def _adapter() -> AcceptedStoreReadback:
         accepted_ref, live_receipt, pub_map = read_postgres_matched_accepted_publication(
-            config, published.graph_id, psql_command=psql_command
+            config, published.graph_id, psql_command=psql_command, observer=observer,
         )
         proj = projection_inputs
         if receipt_getter is not None:

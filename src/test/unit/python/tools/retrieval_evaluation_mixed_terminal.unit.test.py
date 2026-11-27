@@ -1,0 +1,155 @@
+"""Exercise bound slot identity with a generated observation stream."""
+from dataclasses import replace
+from itertools import product
+from pathlib import Path
+
+import pytest
+
+from common_lore_index.retrieval.query_contracts import (
+    DEFAULT_ORDERING_POLICY_VERSION, QUERY_CONTRACT_VERSION, CapabilityState, EvaluationLocator, MatchSurface, QueryEnvelope, QueryHit,
+    QueryMode, QueryScope,
+)
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
+from retrieval_evaluation_attempts import admit_attempt
+from retrieval_evaluation_mixed_observation import capture_scheduled_mixed_observation
+from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, MixedExecutionRequest
+from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
+from retrieval_evaluation_mixed_terminal import NATIVE_STDOUT_DELIVERY_LIMIT_BYTES, verify_mixed_observation_stream
+from retrieval_evaluation_repetitions import TaskOutcome
+from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
+
+
+@pytest.mark.parametrize("extra_bytes", (0, 1))
+def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, extra_bytes: int) -> None:
+    destination_by_arm = {arm: digest_bytes(arm.encode()) for arm in W3_DEFAULT_ARMS}
+    cases = tuple((f"generated-{index:02d}", 2) for index in range(12))
+    entries = []
+    requests = []
+    expected_destinations = []
+    for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3)):
+        slot = {"task_id": task_id, "arm": arm, "generation": generation, "repetition": repetition}
+        destination = destination_by_arm[arm]
+        expected_destinations.append(destination)
+        key = "native_view_sha256" if arm == "native_tools_baseline" else "publication_sha256"
+        request = canonical_bytes({
+            **slot, "schema": REQUEST_SCHEMA, "graph_id": "mixed-v1", "selected_bindings": ["core"],
+            "source_path_prefix": None, "requested_mode": "literal_captured_text", "intended_match_surface": "captured_text",
+            "question": "Find the generated marker.", "query_plan": {"query": "generated keyword"},
+            "destination": {key: destination},
+        })
+        requests.append(request)
+        entries.append({**slot, "request_sha256": digest_bytes(request)})
+    attempt = "generated-observations"
+    manifest = canonical_bytes({"schema": SCHEMA, "attempt_id": attempt, "entries": entries})
+    schedule = decode_mixed_execution_schedule(
+        manifest, expected_sha256=digest_bytes(manifest), expected_attempt_id=attempt, expected_cases=cases,
+    )
+    calls: list[int] = []
+
+    def execute(request: MixedExecutionRequest) -> TaskOutcome:
+        calls.append(request.repetition)
+        mode = QueryMode(request.requested_mode)
+        result = QueryEnvelope(
+            contract_version=QUERY_CONTRACT_VERSION, requested_mode=mode, effective_mode=mode,
+            match_surface=MatchSurface.CAPTURED_TEXT, scope=QueryScope(graph_id=request.graph_id, backend="native_filesystem"),
+            ordering_policy_version=DEFAULT_ORDERING_POLICY_VERSION, capability_state=CapabilityState.AVAILABLE,
+            scope_complete=True,
+        ).validate()
+        if request.arm == "native_tools_baseline" and request.task_id == cases[0][0] and request.repetition == 1:
+            result = replace(result, provenance={"padding": ""})
+            prefix = canonical_bytes(result.to_dict(), ascii_only=True) + b"\n"
+            target = NATIVE_STDOUT_DELIVERY_LIMIT_BYTES + extra_bytes
+            result = replace(result, provenance={"padding": "x" * (target - len(prefix))})
+        return ExecutionState.COMPLETED, result, 4, ByteLayerAccounting()
+
+
+    journal = admit_attempt(tmp_path, {"attempt_id": attempt, "candidate_closure_digests": {}}, {})
+    for raw, destination in zip(requests, expected_destinations, strict=True):
+        capture_scheduled_mixed_observation(
+            schedule, raw, destination_sha256=destination, declaration_sha256=journal.declaration_sha256,
+            journal=journal, execute=execute, validate_envelope=lambda _envelope: None,
+        )
+    assert calls == [1, 2, 3] * 72 and journal.record_count == 432
+    journal.finish("completed")
+    raw_journal = (journal.directory / "observations.jsonl").read_bytes()
+    terminal = strict_json((journal.directory / "terminal.json").read_bytes())
+    lines = raw_journal.splitlines(keepends=True)
+    destinations = tuple(expected_destinations)
+    evidence = verify_mixed_observation_stream(
+        lines, schedule, expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations,
+    )
+    assert evidence.attempt_id == attempt
+    assert evidence.observation_count == 216 and evidence.journal_sha256 == digest_bytes(raw_journal)
+    frames = [
+        canonical_bytes(strict_json(line)["envelope"], ascii_only=True) + b"\n"
+        for line in lines[1::2] if strict_json(line)["arm_id"] == "native_tools_baseline"
+    ]
+    capture_sha256 = digest_bytes(b"".join(frames))
+
+    def verify_stdout(received, expected):
+        return verify_mixed_observation_stream(
+            lines, schedule, expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations,
+            native_stdout_frames=received, expected_native_stdout_sha256=expected,
+        ).native_stdout
+
+    delivery = verify_stdout(frames, capture_sha256)
+    assert delivery is not None and delivery.delivered_frames == 36
+    assert delivery.maximum_delivered_bytes == NATIVE_STDOUT_DELIVERY_LIMIT_BYTES + extra_bytes
+    assert delivery.over_limit_frames == extra_bytes and delivery.incomplete_executions == 0
+    assert delivery.meets_limit is (extra_bytes == 0)
+    for received, expected, reason in (
+        (frames[:-1], capture_sha256, "native_stdout_frame"),
+        ([frames[0].rstrip(b"\n"), *frames[1:]], capture_sha256, "native_stdout_frame"),
+        ([*frames, frames[0]], capture_sha256, "extra_native_stdout"),
+        (frames, digest_bytes(b"wrong capture"), "native_stdout_digest"),
+        (frames, None, "native_stdout_binding"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            verify_stdout(received, expected)
+
+    first_observation = strict_json(lines[1])
+    forged_grade = canonical_bytes(first_observation | {"grade": "correct"}, ascii_only=True) + b"\n"
+    forged_outcome = canonical_bytes(
+        first_observation | {"outcome_sha256": digest_bytes(b"other outcome")}, ascii_only=True,
+    ) + b"\n"
+    hit = QueryHit(
+        locator=EvaluationLocator(binding_id="synthetic", source_relative_path="public/example.py"),
+        match_surface=MatchSurface.CAPTURED_TEXT, rank=1, score=1.0,
+    ).to_dict()
+    hit["score"] = 2**4096
+    overflow = canonical_bytes(
+        first_observation | {"envelope": first_observation["envelope"] | {"hits": [hit]}}, ascii_only=True,
+    ) + b"\n"
+    for damaged, reason, expected in (
+        (lines[:-1], "missing_event", terminal["journal_sha256"]),
+        ([lines[2], *lines[1:]], "slot_identity", terminal["journal_sha256"]),
+        ([*lines, lines[-1]], "extra_event", terminal["journal_sha256"]),
+        ([lines[0].rstrip(b"\n"), *lines[1:]], "record_framing", terminal["journal_sha256"]),
+        ([b" " + lines[0], *lines[1:]], "mixed_terminal:noncanonical", terminal["journal_sha256"]),
+        ([lines[0], forged_grade, *lines[2:]], "unknown_fields", terminal["journal_sha256"]),
+        ([lines[0], forged_outcome, *lines[2:]], "mixed_terminal:outcome", terminal["journal_sha256"]),
+        ([lines[0], overflow, *lines[2:]], "mixed_terminal:envelope", terminal["journal_sha256"]),
+        (lines, "mixed_terminal:journal", digest_bytes(b"wrong journal bytes")),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            verify_mixed_observation_stream(
+                damaged, schedule, expected_journal_sha256=expected, expected_destinations=destinations,
+            )
+    with pytest.raises(ValueError, match="mixed_terminal:slot_identity"):
+        verify_mixed_observation_stream(
+            lines, schedule, expected_journal_sha256=terminal["journal_sha256"],
+            expected_destinations=(digest_bytes(b"other destination"), *destinations[1:]),
+        )
+
+    with pytest.raises(ValueError, match="mixed_terminal:schedule_size"):
+        verify_mixed_observation_stream(
+            lines, replace(schedule, entries=schedule.entries[:-1]),
+            expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations[:-1],
+        )
+    wrong_ordinal = replace(schedule.entries[0], ordinal=1)
+    with pytest.raises(ValueError, match="mixed_terminal:schedule_ordinal"):
+        verify_mixed_observation_stream(
+            lines, replace(schedule, entries=(wrong_ordinal, *schedule.entries[1:])),
+            expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations,
+        )

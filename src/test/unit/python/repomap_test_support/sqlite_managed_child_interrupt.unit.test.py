@@ -100,11 +100,11 @@ def test_observed_guard_sigint_settles_authentic_receipt_and_owned_group(tmp_pat
         coverage_module=coverage, scratch_dir=tmp_path / "coverage",
         source_root=Path(sqlite_local_guard.__file__).parent,
     ) as session:
-        assert harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home),
+        assert harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home),
                                 "--graph", "interrupt-proof")["result"] == "initialized"
         barrier = tmp_path / "barrier"
         child = harness.start(
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "interrupt-proof",
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", "interrupt-proof",
             extra_env=harness.paused_env("after_commit", barrier),
         )
         try:

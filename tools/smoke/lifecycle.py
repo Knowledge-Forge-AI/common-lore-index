@@ -220,7 +220,7 @@ def run_lifecycle(
         smoke_root.mkdir(mode=0o700)
         with budget.step("initialize-home"):
             _run_cli(
-                budget, home, "local", "setup", "--repo-map-home", str(home), "--json"
+                budget, home, "local", "setup", "--cloe-home", str(home), "--json"
             )
             assert home.stat().st_mode & 0o777 == 0o700
             _write_fixture(target_fixture, "target")
@@ -269,7 +269,7 @@ def run_lifecycle(
         ):
             with budget.step(f"initialize-{graph}-database"):
                 _run_cli(
-                    budget, home, "local", "db", "init", "--repo-map-home",
+                    budget, home, "local", "db", "init", "--cloe-home",
                     str(home), "--database", database, "--from-source", "--json",
                 )
 
@@ -279,7 +279,7 @@ def run_lifecycle(
                 home,
                 "ops",
                 "coordinator-control-init",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -287,17 +287,17 @@ def run_lifecycle(
         for graph in ("target", "control"):
             with budget.step(f"refresh-{graph}"):
                 _run_cli(
-                    budget, home, "ops", "refresh-graph", "--repo-map-home",
+                    budget, home, "ops", "refresh-graph", "--cloe-home",
                     str(home), "--graph", graph, "--json",
                 )
 
         with budget.step("product-readback"):
             target_summary = _run_cli(
-                budget, home, "ops", "graph-summary", "--repo-map-home", str(home),
+                budget, home, "ops", "graph-summary", "--cloe-home", str(home),
                 "--graph", "target", "--json",
             )
             target_files = _run_cli(
-                budget, home, "ops", "graph-files", "--repo-map-home", str(home),
+                budget, home, "ops", "graph-files", "--cloe-home", str(home),
                 "--graph", "target", "--limit", "10", "--json",
             )
             if not target_summary or not target_files:
@@ -306,7 +306,7 @@ def run_lifecycle(
 
         with budget.step("backup-first-drop"):
             drop = _run_cli(
-                budget, home, "local", "db", "drop", "--repo-map-home", str(home),
+                budget, home, "local", "db", "drop", "--cloe-home", str(home),
                 "--database", "repomap_smoke_target", "--backup-first", "--yes",
                 "--reason", "bounded smoke lifecycle", "--json",
             )
@@ -315,11 +315,11 @@ def run_lifecycle(
 
         with budget.step("post-drop-readback"):
             _run_cli(
-                budget, home, "ops", "graph-summary", "--repo-map-home", str(home),
+                budget, home, "ops", "graph-summary", "--cloe-home", str(home),
                 "--graph", "target", "--json", expect_success=False,
             )
             control = _run_cli(
-                budget, home, "ops", "graph-summary", "--repo-map-home", str(home),
+                budget, home, "ops", "graph-summary", "--cloe-home", str(home),
                 "--graph", "control", "--json",
             )
             validate_control_graph_readback(control)
@@ -327,7 +327,7 @@ def run_lifecycle(
 
         with budget.step("backup-inspection"):
             inspection = _run_cli(
-                budget, home, "local", "db", "backup-inspect", "--repo-map-home",
+                budget, home, "local", "db", "backup-inspect", "--cloe-home",
                 str(home), str(drop["backup_id"]), "--json",
             )
             dumps = tuple((home / "backups").rglob("dump.pgcustom"))

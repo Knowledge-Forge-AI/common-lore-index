@@ -72,7 +72,7 @@ def _context_payload(
     intent: str = "implementation",
 ) -> dict[str, Any]:
     completed = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--mode", "ranked_discovery", "--query", query, "--intent", intent,
         "--selection", str(selection),
     )
@@ -99,7 +99,7 @@ def _select_all(
     expected_generation: int = 1,
 ) -> dict[str, Any]:
     completed = harness.run(
-        "ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         *sum((["--binding", binding_id_for_alias(alias)] for alias in MIXED_V1_BINDINGS), []),
         "--pin-publication", "--output", str(output),
     )
@@ -131,8 +131,8 @@ def test_first_use_local_mixed_v1_context_pin_stale_recovery_and_reports(tmp_pat
     harness = LocalHarness(work_root / "guarded", block_psycopg=True)
 
     # LOCAL6 owns the generic init/refresh mechanics; use them as setup.
-    _json(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"))
-    _json(harness.run("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"))
+    _json(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"))
+    _json(harness.run("ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json"))
     selection = work_root / "selection-v1.json"
     record = _select_all(harness, home, selection)
     assert all(item["snapshot_id"] for item in record["bindings"])
@@ -197,7 +197,7 @@ def test_first_use_local_mixed_v1_context_pin_stale_recovery_and_reports(tmp_pat
     # outside every configured root, then offline inspection validates it.
     reports = private_directory(work_root / "reports")
     recovered = _json(harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json",
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json",
         "--resource-report", str(reports / "recovery.json"), "--resource-report-schema", "2",
     ))
     assert recovered["accepted_generation"] == 3
@@ -216,7 +216,7 @@ def test_first_use_local_mixed_v1_context_pin_stale_recovery_and_reports(tmp_pat
     assert_v2_sealing_counts(report, inventory, manifest, manifest_bytes)
     total = sum(size for _digest, size in inventory.values())
     refused = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json", "--sealing-max-read-bytes", str(4 * total),
         "--resource-report", str(reports / "planned-refusal.json"), "--resource-report-schema", "2",
     )

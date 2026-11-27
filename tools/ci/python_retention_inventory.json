@@ -408,6 +408,106 @@
     },
     {
       "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w2_mixed_policy.tools",
+      "members": [
+        "tools/retrieval_evaluation_mixed_policy.py"
+      ],
+      "rationale": "Share unchanged mixed-v1 binding identities and capture policy without loading fixture materialization.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w2_repetitions.tools",
+      "members": [
+        "tools/retrieval_evaluation_repetitions.py"
+      ],
+      "rationale": "Keep exact W2 repetition measurements and journal receipts independent of grading.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w4_execution.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_graph_execution.py",
+        "tools/retrieval_evaluation_git_grep.py"
+      ],
+      "rationale": "Separate graph and native execution evidence from catalog and scoring ownership under ADR0133.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "cloe.rc010.w4_observation.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_context_observation.unit.test.py"
+      ],
+      "rationale": "Exercise native observation custody and reject typed graph or grading claims.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w4_observation.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_observation.py"
+      ],
+      "rationale": "Preserve scoring-free context observations with exact request and slot custody.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w4_request.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_request.py"
+      ],
+      "rationale": "Bind the projected context execution request and selected destination without scoring or catalog imports.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w4_schedule.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_schedule.py"
+      ],
+      "rationale": "Validate the complete ordered W4 request digest census before opening any request.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w4_terminal.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_terminal.py"
+      ],
+      "rationale": "Reconcile every ordered W4 scheduled slot with a digest-bound terminal observation index.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010.w5_execution.tools",
+      "members": [
+        "tools/retrieval_public_text_study_entries.py",
+        "tools/retrieval_w5_matched_custody.py",
+        "tools/retrieval_w5_matched_exact.py",
+        "tools/retrieval_w5_matched_grade_process.py",
+        "tools/retrieval_w5_matched_grading_handoff.py",
+        "tools/retrieval_w5_matched_launch.py",
+        "tools/retrieval_w5_matched_ranking_readback.py",
+        "tools/retrieval_w5_matched_synthetic_vector.py",
+        "tools/retrieval_w5_matched_vector_read.py",
+        "tools/retrieval_w5_matched_worker_queries.py"
+      ],
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
       "governing_profile": "clean_test_owners",
       "id": "cloe.resource-experience1.test_owners",
       "members": [
@@ -796,6 +896,7 @@
         "src/test/int/python/repomap_kg/retrieval/component_dossier_cli.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/context_identity_status.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/jsonb_evidence_workload.int.test.py",
+        "src/test/int/python/repomap_kg/retrieval/projected_mixed_request.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/semantic_foundations.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/semantic_generator_admission.int.test.py",
         "src/test/int/python/repomap_kg/retrieval/semantic_observed_ann.int.test.py",
@@ -815,6 +916,7 @@
         "src/test/unit/python/tools/retrieval_evaluation_correspondence_validation_policy_query.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_current_matching.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_graph.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_mixed_terminal.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_scope_correspondence.unit.test.py",
         "src/test/unit/python/tools/retrieval_jsonb_evidence.unit.test.py",
         "src/test/unit/python/tools/retrieval_semantic_ann.unit.test.py",
@@ -912,6 +1014,10 @@
         "tools/retrieval_evaluation_graph_records.py",
         "tools/retrieval_evaluation_graph_traversal.py",
         "tools/retrieval_evaluation_matching.py",
+        "tools/retrieval_evaluation_mixed_observation.py",
+        "tools/retrieval_evaluation_mixed_request.py",
+        "tools/retrieval_evaluation_mixed_schedule.py",
+        "tools/retrieval_evaluation_mixed_terminal.py",
         "tools/retrieval_evaluation_scope.py",
         "tools/retrieval_jsonb_contracts.py",
         "tools/retrieval_jsonb_evidence.py",
@@ -19560,6 +19666,155 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_publication_point_read.test_owners",
+      "members": [
+        "src/test/unit/python/repomap_kg/retrieval/publication_point_read.unit.test.py"
+      ],
+      "rationale": "Existing SQLite and PostgreSQL point-read checks under the current clean test profile.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
+        "src/test/int/python/repomap_kg/retrieval/context_postgres_transport_limit.int.test.py",
+        "src/test/int/python/repomap_kg/retrieval/context_projection_scope.int.test.py",
+        "src/test/int/python/repomap_kg/retrieval/context_retention.int.test.py",
+        "src/test/unit/python/repomap_kg/retrieval/context_postgres_transport_limit.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_context_admission.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_context_assessment.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_context_grade_projection.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_context_grade_readback.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_context_retention.unit.test.py"
+      ],
+      "rationale": "CLOE v0.1.0 W4 context and CLI recovery evidence under the existing clean root profile.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/config_migration_fixture.py",
+        "src/test/support/python/common_lore_index_test_support/context_grade_fixture.py",
+        "src/test/support/python/common_lore_index_test_support/context_projection_fixture.py"
+      ],
+      "rationale": "CLOE v0.1.0 W4 context and CLI recovery evidence under the existing clean root profile.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.tools",
+      "members": [
+        "tools/retrieval_evaluation_context_admission.py",
+        "tools/retrieval_evaluation_context_arm_request.py",
+        "tools/retrieval_evaluation_context_assessment.py",
+        "tools/retrieval_evaluation_context_calibration_custody.py",
+        "tools/retrieval_evaluation_context_custodian_catalog.py",
+        "tools/retrieval_evaluation_context_grade_projection.py",
+        "tools/retrieval_evaluation_context_grade_readback.py",
+        "tools/retrieval_evaluation_context_grade_release.py",
+        "tools/retrieval_evaluation_context_projection_manifest.py",
+        "tools/retrieval_evaluation_context_request_projection.py",
+        "tools/retrieval_evaluation_context_retention.py",
+        "tools/retrieval_evaluation_context_retention_outcome.py"
+      ],
+      "rationale": "CLOE v0.1.0 W4 context and CLI recovery evidence under the existing clean root profile.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_accepted_readback.tools",
+      "members": [
+        "tools/retrieval_w5_publication_readback.py"
+      ],
+      "rationale": "W5 accepted PostgreSQL publication and portable receipt readback through an explicitly supplied observer, with no test-support imports.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_matched_integration_split.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/retrieval_w5_matched_integration.py"
+      ],
+      "rationale": "Existing matched W5 synthetic vector and grade-custody checks under the current clean support profile.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_matched_unit_split.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_w5_matched_grade_custody.unit.test.py",
+        "src/test/unit/python/tools/retrieval_w5_matched_input_boundaries.unit.test.py"
+      ],
+      "rationale": "Current synthetic W5 unit cases under the existing zero-debt test profile.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_restricted_configuration.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_w5_matched_configuration_custody.unit.test.py"
+      ],
+      "rationale": "Synthetic W5 restricted PostgreSQL configuration custody under the existing zero-debt profile.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_restricted_configuration.tools",
+      "members": [
+        "tools/retrieval_w5_matched_observer.py"
+      ],
+      "rationale": "Synthetic W5 restricted PostgreSQL configuration custody under the existing zero-debt profile.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_split_authority.test_owners",
+      "members": [
+        "src/test/int/python/tools/retrieval_w5_matched_authority.int.test.py",
+        "src/test/unit/python/tools/retrieval_w5_matched_authority.unit.test.py"
+      ],
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5_split_authority.tools",
+      "members": [
+        "tools/retrieval_w5_matched_authority.py",
+        "tools/retrieval_w5_matched_grade_plan.py",
+        "tools/retrieval_w5_matched_rank_plan.py"
+      ],
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w6_production_guest.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/ops/rust_server_cli.int.test.py",
+        "src/test/int/python/repomap_kg/storage/rust_direct_authority.int.test.py",
+        "src/test/unit/python/repomap_kg/extractors/rust_pilot/server_docker.unit.test.py",
+        "src/test/unit/python/repomap_kg/storage/rust_direct_authority.unit.test.py"
+      ],
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_resource_governance8.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/coordinator/materialization_custody.int.test.py",
@@ -34610,6 +34865,364 @@
       ],
       "test": "src/test/unit/python/repomap_test_support/test_cov5k_r2_fix2_dynamic_targets.unit.test.py",
       "test_sha256": "cb57883fc40795c8a6176762dbd5d682cbe244234290aded252f7d3edff92da1"
+    },
+    {
+      "fingerprint": "4dab36f56016f6963401c5769ec80dec5ddea132166d5644dbf14107e6f6463c",
+      "id": "cloe.rc010.home_option.test_module_entrypoint_returns_cli_exit_status",
+      "kind": "run_module",
+      "owner": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "owner_sha256": "0c5cf0959c256fbc136b0ba31f21708b664fcc223194c9d17a365d952f122b93",
+      "parameters": {
+        "module": "common_lore_index",
+        "run_name": "__main__"
+      },
+      "recipe": "literal_module_entry",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.fix10.core.unit.test.py.CliCoreUnitTests.test_module_entrypoint_returns_cli_exit_status.cloe-support",
+      "symbol": "CliCoreUnitTests.test_module_entrypoint_returns_cli_exit_status",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "65d9e4be80d5ffb58ad887c1cd60f52fa89e70b05dbdcbab6157e49e080f8114",
+          "symbol": ""
+        },
+        {
+          "module": "common_lore_index.__main__",
+          "path": "src/main/python/common_lore_index/__main__.py",
+          "sha256": "62aa9eb8cc38fe4d7a926ef5353ba4799ed147ccdd3de9f9fcb843fc1f4ab94b",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "test_sha256": "0c5cf0959c256fbc136b0ba31f21708b664fcc223194c9d17a365d952f122b93"
+    },
+    {
+      "fingerprint": "4dab36f56016f6963401c5769ec80dec5ddea132166d5644dbf14107e6f6463c",
+      "id": "cloe.rc010.home_option.test_packaged_module_entrypoint_scrubs_environment_before_cli_main",
+      "kind": "run_module",
+      "owner": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "owner_sha256": "0c5cf0959c256fbc136b0ba31f21708b664fcc223194c9d17a365d952f122b93",
+      "parameters": {
+        "module": "common_lore_index",
+        "run_name": "__main__"
+      },
+      "recipe": "literal_module_entry",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.fix10.core.unit.test.py.CliCoreUnitTests.test_packaged_module_entrypoint_scrubs_environment_before_cli_main.cloe-support",
+      "symbol": "CliCoreUnitTests.test_packaged_module_entrypoint_scrubs_environment_before_cli_main",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "65d9e4be80d5ffb58ad887c1cd60f52fa89e70b05dbdcbab6157e49e080f8114",
+          "symbol": ""
+        },
+        {
+          "module": "common_lore_index.__main__",
+          "path": "src/main/python/common_lore_index/__main__.py",
+          "sha256": "62aa9eb8cc38fe4d7a926ef5353ba4799ed147ccdd3de9f9fcb843fc1f4ab94b",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "test_sha256": "0c5cf0959c256fbc136b0ba31f21708b664fcc223194c9d17a365d952f122b93"
+    },
+    {
+      "fingerprint": "4dab36f56016f6963401c5769ec80dec5ddea132166d5644dbf14107e6f6463c",
+      "id": "cloe.preview004.cloe.ci99repair1.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise39.cli.py.run_module_entrypoint.cloe-support.v010",
+      "kind": "run_module",
+      "owner": "src/test/support/python/common_lore_index_test_support/cli.py",
+      "owner_sha256": "ecdb6edae76a67495cf96a87287c53f9803f9b13d4df23b698b2d00a9b0cbc6e",
+      "parameters": {
+        "module": "common_lore_index",
+        "run_name": "__main__"
+      },
+      "recipe": "literal_module_entry",
+      "supersedes": "cloe.preview004.cloe.ci99repair1.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise39.cli.py.run_module_entrypoint.cloe-support",
+      "symbol": "run_module_entrypoint",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        },
+        {
+          "module": "common_lore_index.__main__",
+          "path": "src/main/python/common_lore_index/__main__.py",
+          "sha256": "62aa9eb8cc38fe4d7a926ef5353ba4799ed147ccdd3de9f9fcb843fc1f4ab94b",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/repomap_test_support/cli.unit.test.py",
+      "test_sha256": "4790cd9aadc09b523192b65b0143a5d4958f2fd33791263b9264e5388ad3def3"
+    },
+    {
+      "fingerprint": "bcafb836f6be49c970c055124993283331aa034c4ac29c366871c112735be8b9",
+      "id": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.0.hosted_ci_repair1.v010",
+      "kind": "spec_from_file_location",
+      "owner": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "owner_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c",
+      "parameters": {
+        "alternate_names": [
+          "_repomap_without_scale_tools"
+        ],
+        "blocked_domain": [
+          "docker",
+          "psutil"
+        ],
+        "case": "base_package_import",
+        "chain": [
+          {
+            "fingerprint": "bcafb836f6be49c970c055124993283331aa034c4ac29c366871c112735be8b9",
+            "kind": "spec_from_file_location"
+          },
+          {
+            "fingerprint": "b8560ea5f644ac429cad53f4fe3c8ffa21facd2ad00b0051cdeb4e7d08b04cf6",
+            "kind": "module_from_spec"
+          },
+          {
+            "fingerprint": "372b5a7d03476b30a52b22fa9a1b1298582d87ad711132aa333290bcf2f527d1",
+            "kind": "modules"
+          },
+          {
+            "fingerprint": "5ed13ded0a198fa824de741f3dfa032188d5f5dddfc12247f40c6d7746d89c20",
+            "kind": "exec_module"
+          }
+        ],
+        "schema": "optional-import-substitution-v1",
+        "target_module": "common_lore_index",
+        "target_path": "src/main/python/common_lore_index/__init__.py",
+        "target_sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00"
+      },
+      "recipe": "optional_import_substitution",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.0.hosted_ci_repair1",
+      "symbol": "test_base_package_import_does_not_require_scale_tools",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "test_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c"
+    },
+    {
+      "fingerprint": "b8560ea5f644ac429cad53f4fe3c8ffa21facd2ad00b0051cdeb4e7d08b04cf6",
+      "id": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.1.hosted_ci_repair1.v010",
+      "kind": "module_from_spec",
+      "owner": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "owner_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c",
+      "parameters": {
+        "alternate_names": [
+          "_repomap_without_scale_tools"
+        ],
+        "blocked_domain": [
+          "docker",
+          "psutil"
+        ],
+        "case": "base_package_import",
+        "chain": [
+          {
+            "fingerprint": "bcafb836f6be49c970c055124993283331aa034c4ac29c366871c112735be8b9",
+            "kind": "spec_from_file_location"
+          },
+          {
+            "fingerprint": "b8560ea5f644ac429cad53f4fe3c8ffa21facd2ad00b0051cdeb4e7d08b04cf6",
+            "kind": "module_from_spec"
+          },
+          {
+            "fingerprint": "372b5a7d03476b30a52b22fa9a1b1298582d87ad711132aa333290bcf2f527d1",
+            "kind": "modules"
+          },
+          {
+            "fingerprint": "5ed13ded0a198fa824de741f3dfa032188d5f5dddfc12247f40c6d7746d89c20",
+            "kind": "exec_module"
+          }
+        ],
+        "schema": "optional-import-substitution-v1",
+        "target_module": "common_lore_index",
+        "target_path": "src/main/python/common_lore_index/__init__.py",
+        "target_sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00"
+      },
+      "recipe": "optional_import_substitution",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.1.hosted_ci_repair1",
+      "symbol": "test_base_package_import_does_not_require_scale_tools",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "test_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c"
+    },
+    {
+      "fingerprint": "372b5a7d03476b30a52b22fa9a1b1298582d87ad711132aa333290bcf2f527d1",
+      "id": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.2.hosted_ci_repair1.v010",
+      "kind": "modules",
+      "owner": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "owner_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c",
+      "parameters": {
+        "alternate_names": [
+          "_repomap_without_scale_tools"
+        ],
+        "blocked_domain": [
+          "docker",
+          "psutil"
+        ],
+        "case": "base_package_import",
+        "chain": [
+          {
+            "fingerprint": "bcafb836f6be49c970c055124993283331aa034c4ac29c366871c112735be8b9",
+            "kind": "spec_from_file_location"
+          },
+          {
+            "fingerprint": "b8560ea5f644ac429cad53f4fe3c8ffa21facd2ad00b0051cdeb4e7d08b04cf6",
+            "kind": "module_from_spec"
+          },
+          {
+            "fingerprint": "372b5a7d03476b30a52b22fa9a1b1298582d87ad711132aa333290bcf2f527d1",
+            "kind": "modules"
+          },
+          {
+            "fingerprint": "5ed13ded0a198fa824de741f3dfa032188d5f5dddfc12247f40c6d7746d89c20",
+            "kind": "exec_module"
+          }
+        ],
+        "schema": "optional-import-substitution-v1",
+        "target_module": "common_lore_index",
+        "target_path": "src/main/python/common_lore_index/__init__.py",
+        "target_sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00"
+      },
+      "recipe": "optional_import_substitution",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.2.hosted_ci_repair1",
+      "symbol": "test_base_package_import_does_not_require_scale_tools",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "test_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c"
+    },
+    {
+      "fingerprint": "5ed13ded0a198fa824de741f3dfa032188d5f5dddfc12247f40c6d7746d89c20",
+      "id": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.3.hosted_ci_repair1.v010",
+      "kind": "exec_module",
+      "owner": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "owner_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c",
+      "parameters": {
+        "alternate_names": [
+          "_repomap_without_scale_tools"
+        ],
+        "blocked_domain": [
+          "docker",
+          "psutil"
+        ],
+        "case": "base_package_import",
+        "chain": [
+          {
+            "fingerprint": "bcafb836f6be49c970c055124993283331aa034c4ac29c366871c112735be8b9",
+            "kind": "spec_from_file_location"
+          },
+          {
+            "fingerprint": "b8560ea5f644ac429cad53f4fe3c8ffa21facd2ad00b0051cdeb4e7d08b04cf6",
+            "kind": "module_from_spec"
+          },
+          {
+            "fingerprint": "372b5a7d03476b30a52b22fa9a1b1298582d87ad711132aa333290bcf2f527d1",
+            "kind": "modules"
+          },
+          {
+            "fingerprint": "5ed13ded0a198fa824de741f3dfa032188d5f5dddfc12247f40c6d7746d89c20",
+            "kind": "exec_module"
+          }
+        ],
+        "schema": "optional-import-substitution-v1",
+        "target_module": "common_lore_index",
+        "target_path": "src/main/python/common_lore_index/__init__.py",
+        "target_sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00"
+      },
+      "recipe": "optional_import_substitution",
+      "supersedes": "cloe.preview004.cloe.cutover1.cloe.ownership1.navigation40.ci57.preview003.v002.revise41.base_package_import.3.hosted_ci_repair1",
+      "symbol": "test_base_package_import_does_not_require_scale_tools",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/tools/scale28_r1_dependency_boundary.unit.test.py",
+      "test_sha256": "3f5a5aa78b2797f6b0d09cf9ce67fe99293521d2d03cc453068449e1d43a367c"
+    },
+    {
+      "fingerprint": "4dab36f56016f6963401c5769ec80dec5ddea132166d5644dbf14107e6f6463c",
+      "id": "cloe.rc010.home_option.test_module_entrypoint_returns_cli_exit_status.v010",
+      "kind": "run_module",
+      "owner": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "owner_sha256": "19728ab279179eea6b20b545dcd25806a88f0757c33b0c0a97fd0ca4faf3605f",
+      "parameters": {
+        "module": "common_lore_index",
+        "run_name": "__main__"
+      },
+      "recipe": "literal_module_entry",
+      "supersedes": "cloe.rc010.home_option.test_module_entrypoint_returns_cli_exit_status",
+      "symbol": "CliCoreUnitTests.test_module_entrypoint_returns_cli_exit_status",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        },
+        {
+          "module": "common_lore_index.__main__",
+          "path": "src/main/python/common_lore_index/__main__.py",
+          "sha256": "62aa9eb8cc38fe4d7a926ef5353ba4799ed147ccdd3de9f9fcb843fc1f4ab94b",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "test_sha256": "19728ab279179eea6b20b545dcd25806a88f0757c33b0c0a97fd0ca4faf3605f"
+    },
+    {
+      "fingerprint": "4dab36f56016f6963401c5769ec80dec5ddea132166d5644dbf14107e6f6463c",
+      "id": "cloe.rc010.home_option.test_packaged_module_entrypoint_scrubs_environment_before_cli_main.v010",
+      "kind": "run_module",
+      "owner": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "owner_sha256": "19728ab279179eea6b20b545dcd25806a88f0757c33b0c0a97fd0ca4faf3605f",
+      "parameters": {
+        "module": "common_lore_index",
+        "run_name": "__main__"
+      },
+      "recipe": "literal_module_entry",
+      "supersedes": "cloe.rc010.home_option.test_packaged_module_entrypoint_scrubs_environment_before_cli_main",
+      "symbol": "CliCoreUnitTests.test_packaged_module_entrypoint_scrubs_environment_before_cli_main",
+      "targets": [
+        {
+          "module": "common_lore_index",
+          "path": "src/main/python/common_lore_index/__init__.py",
+          "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00",
+          "symbol": ""
+        },
+        {
+          "module": "common_lore_index.__main__",
+          "path": "src/main/python/common_lore_index/__main__.py",
+          "sha256": "62aa9eb8cc38fe4d7a926ef5353ba4799ed147ccdd3de9f9fcb843fc1f4ab94b",
+          "symbol": ""
+        }
+      ],
+      "test": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
+      "test_sha256": "19728ab279179eea6b20b545dcd25806a88f0757c33b0c0a97fd0ca4faf3605f"
     }
   ],
   "dynamic_schema": "repomap-python-retention-dynamic-v1",
@@ -35691,6 +36304,15 @@
       "maintained_executable": true,
       "path": "src/main/python/common_lore_index/cli/ops_retained_attempt_commands.py",
       "rationale": "ADRs 0168 and 0169 bounded Server context, truthful refresh outcomes and positive retained-attempt recovery; clean exact admission with inherited history and debt ceilings preserved.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/cli/ops_rust_commands.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "product",
       "status": "retained_ratchet"
     },
@@ -37615,6 +38237,24 @@
       "confidence": 0.95,
       "governing_profile": "retained_python_ratchets",
       "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_docker.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_guest.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
       "path": "src/main/python/common_lore_index/extractors/rust_pilot/witness_state.py",
       "rationale": "ADR0155 bounded isolated Rust pilot; mandatory clean source enforcement, no new debt allocation.",
       "root": "product",
@@ -39505,8 +40145,26 @@
       "confidence": 0.95,
       "governing_profile": "retained_python_ratchets",
       "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/ops/rust_graph_target.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
       "path": "src/main/python/common_lore_index/ops/rust_pilot_publication.py",
       "rationale": "ADR0155 bounded isolated Rust pilot; mandatory clean source enforcement, no new debt allocation.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/ops/rust_server_refresh.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "product",
       "status": "retained_ratchet"
     },
@@ -40618,6 +41276,15 @@
       "status": "retained_ratchet"
     },
     {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/server/postgres_rust_read_store.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
       "confidence": 0.85,
       "governing_profile": "retained_python_ratchets",
       "maintained_executable": true,
@@ -40812,6 +41479,24 @@
       "maintained_executable": true,
       "path": "src/main/python/common_lore_index/storage/_repository_publication_lock.py",
       "rationale": "ADR0162 existing-policy sealing admission, descriptor streams and BIGINT publication with admission guards; existing adjacent ownership and every inherited quality ceiling preserved, zero new debt.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/storage/_rust_direct_authority_records.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/storage/_rust_direct_authority_sql.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "product",
       "status": "retained_ratchet"
     },
@@ -41275,6 +41960,15 @@
       "status": "retained_ratchet"
     },
     {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/storage/postgres_rust_locations.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
       "confidence": 0.85,
       "governing_profile": "retained_python_ratchets",
       "maintained_executable": true,
@@ -41406,6 +42100,15 @@
       "maintained_executable": true,
       "path": "src/main/python/common_lore_index/storage/run_authority.py",
       "rationale": "Current maintained product implementation; existing 85% retention assessment preserved. Admission requires clean typing, lint, length and import-direction checks.",
+      "root": "product",
+      "status": "retained_ratchet"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "retained_python_ratchets",
+      "maintained_executable": true,
+      "path": "src/main/python/common_lore_index/storage/rust_direct_authority.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "product",
       "status": "retained_ratchet"
     },
@@ -44205,6 +44908,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/ops/rust_server_cli.int.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_integration_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/int/python/repomap_kg/ops/sealing_plan_boundary_witness.int.test.py",
       "rationale": "ADR0173 real Local/Server plan CLI witnesses for source-body opens, DB/worker/lock effects and exact independent multi-binding metadata counts; zero new debt.",
       "root": "test_owners",
@@ -44371,6 +45083,15 @@
       "rationale": "ADR0136/0137 bounded W5 evaluator provenance, generator, fusion, ANN and JSONB evidence owners; clean admission with all predecessor profiles and debt ceilings unchanged.",
       "root": "test_owners",
       "status": "active_integration_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/projected_mixed_request.int.test.py",
+      "rationale": "ADR 0235 generated mixed-v1 projected requests through existing retrieval adapters.",
+      "root": "test_owners",
+      "status": "active_int_test"
     },
     {
       "confidence": 0.95,
@@ -46005,6 +46726,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/storage/rust_direct_authority.int.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_integration_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/int/python/repomap_kg/storage/scale11_normalized_pipeline_profile.int.test.py",
       "rationale": "First-party integration test owner (gated in CI Staging Gate).",
       "root": "test_owners",
@@ -46900,6 +47630,24 @@
       "rationale": "REVISE33 native batch protocol and canonicalization integration scenario, authored/static.",
       "root": "test_owners",
       "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/extractors/rust_pilot/server_docker.unit.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/storage/rust_direct_authority.unit.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     },
     {
       "confidence": 0.95,
@@ -61962,6 +62710,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_observation.unit.test.py",
+      "rationale": "Exercise native observation custody and reject typed graph or grading claims.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_context_boundaries.unit.test.py",
       "rationale": "ADR0133 explicit intent, compact context, source selection and structural advisory freshness; exact clean admission with predecessor debt unchanged.",
       "root": "test_owners",
@@ -62126,6 +62883,15 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_schema.unit.test.py",
       "rationale": "ADR0127 retrieval contracts, captured-text projection reference, mixed-v1 corpus, and evaluation harness unit owners.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_mixed_terminal.unit.test.py",
+      "rationale": "ADR 0236 exact complete mixed-v1 observation stream correspondence.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -66327,6 +67093,24 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_exact.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_grade_process.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/retrieval_w5_matched_archive.py",
       "rationale": "ADR0218 sealed matched-study admission, evidence custody and source-only proof.",
       "root": "tools",
@@ -66354,8 +67138,26 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_custody.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/retrieval_w5_matched_grading.py",
       "rationale": "ADR0218 sealed matched-study admission, evidence custody and source-only proof.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_grading_handoff.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -66381,6 +67183,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_launch.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/retrieval_w5_matched_postgres.py",
       "rationale": "ADR0218 sealed matched-study admission, evidence custody and source-only proof.",
       "root": "tools",
@@ -66392,6 +67203,42 @@
       "maintained_executable": true,
       "path": "tools/retrieval_w5_matched_publications.py",
       "rationale": "ADR0218 sealed matched-study admission, evidence custody and source-only proof.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_ranking_readback.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_synthetic_vector.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_vector_read.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_worker_queries.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -67263,8 +68110,35 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_observation.py",
+      "rationale": "ADR 0235 verified mixed-v1 slot identity in ungraded observation events.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_request.py",
+      "rationale": "ADR 0235 query-only mixed-v1 request codec for one execution slot.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/retrieval_evaluation_context_grading.py",
       "rationale": "ADR0133 explicit intent, compact context, source selection and structural advisory freshness; exact clean admission with predecessor debt unchanged.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_graph_execution.py",
+      "rationale": "Separate compact-context graph execution evidence from catalog and scoring ownership under ADR0133.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -67292,6 +68166,60 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_context_prepare.py",
       "rationale": "ADR0133 explicit intent, compact context, source selection and structural advisory freshness; exact clean admission with predecessor debt unchanged.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_observation.py",
+      "rationale": "Preserve scoring-free context observations with exact request and slot custody.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_request.py",
+      "rationale": "Bind the projected context execution request and selected destination without scoring or catalog imports.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_policy.py",
+      "rationale": "Share unchanged mixed-v1 binding identities and capture policy without loading fixture materialization.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_repetitions.py",
+      "rationale": "Keep exact W2 repetition measurements and journal receipts independent of grading.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_schedule.py",
+      "rationale": "Validate the complete ordered W4 request digest census before opening any request.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_terminal.py",
+      "rationale": "Reconcile every ordered W4 scheduled slot with a digest-bound terminal observation index.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -67364,6 +68292,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_fts.py",
       "rationale": "ADR0129 evaluation v2 slots, summaries, criteria, attempt-7 reprojection, FTS adapter, held-out gate, and W3 calibration recipe tools.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_git_grep.py",
+      "rationale": "Separate graph and native execution evidence from catalog and scoring ownership under ADR0133.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -67481,6 +68418,24 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_reprojection.py",
       "rationale": "ADR0129 evaluation v2 slots, summaries, criteria, attempt-7 reprojection, FTS adapter, held-out gate, and W3 calibration recipe tools.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_schedule.py",
+      "rationale": "ADR 0235 mixed-v1 exact schedule and query request correspondence.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_terminal.py",
+      "rationale": "ADR 0236 exact complete mixed-v1 observation stream correspondence.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -67814,6 +68769,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_public_text_study_catalog.py",
       "rationale": "ADR0182/0183 bounded public-text calibration and host-only runner ownership; clean additive owner, existing profiles and all debt ceilings preserved.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_public_text_study_entries.py",
+      "rationale": "Record exact public-text and matched-study execution, ranking, and grading owners under ADR0218.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -71011,6 +71975,339 @@
       "rationale": "ADR0223 maintains the exact forward test-support lineage contract.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/context_postgres_transport_limit.int.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/context_projection_scope.int.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/context_retention.int.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/config_migration_fixture.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/context_grade_fixture.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/context_projection_fixture.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/retrieval/context_postgres_transport_limit.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_admission.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_assessment.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_grade_projection.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_grade_readback.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_context_retention.unit.test.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_admission.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_publication_readback.py",
+      "rationale": "W5 accepted PostgreSQL publication and portable receipt readback through an explicitly supplied observer, with no test-support imports.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_arm_request.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_assessment.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_calibration_custody.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_custodian_catalog.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_grade_projection.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_grade_readback.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_grade_release.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_projection_manifest.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_request_projection.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_retention.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_context_retention_outcome.py",
+      "rationale": "CLOE v0.1.0 release readiness: active source or test owner under the existing root profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/retrieval/publication_point_read.unit.test.py",
+      "rationale": "CLOE v0.1.0 publication-pinned point readback tests split from the lexical lifecycle owner.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_grade_custody.unit.test.py",
+      "rationale": "Existing synthetic matched W5 custody and input checks split into independent source owners.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_input_boundaries.unit.test.py",
+      "rationale": "Existing synthetic matched W5 custody and input checks split into independent source owners.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/retrieval_w5_matched_integration.py",
+      "rationale": "CLOE v0.1.0 synthetic matched-study integration helpers moved from the existing test owner.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_configuration_custody.unit.test.py",
+      "rationale": "Synthetic W5 restricted PostgreSQL configuration custody under the existing zero-debt profile.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_observer.py",
+      "rationale": "Synthetic W5 restricted PostgreSQL configuration custody under the existing zero-debt profile.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_authority.py",
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_rank_plan.py",
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_w5_matched_grade_plan.py",
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_authority.unit.test.py",
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 1.0,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/tools/retrieval_w5_matched_authority.int.test.py",
+      "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
+      "root": "test_owners",
+      "status": "active_int_test"
     }
   ],
   "historical_revise10_counts": {

@@ -11,7 +11,7 @@ from xml.parsers.expat import ExpatError as _ExpatError
 
 from common_lore_index.service_package.contract import (
     ServicePackageSpec,
-    _foreground_module_class,
+    _foreground_entrypoint_class,
     is_recognizable_psql_reference,
     is_recognizable_python_reference,
     service_semantics,
@@ -131,7 +131,8 @@ class LaunchdUserAdapter:
     def module_classification(self, content: bytes) -> str:
         if not self.recognizes(content):
             return "unrecognized"
-        return _foreground_module_class(plistlib.loads(content)["ProgramArguments"][2])
+        argv = plistlib.loads(content)["ProgramArguments"]
+        return _foreground_entrypoint_class(argv[2], argv[5])
 
     def semantic_values(self, spec: ServicePackageSpec) -> dict[str, object]:
         return service_semantics(spec)
@@ -184,12 +185,11 @@ def _recognized_foreground_argv(
         or not is_recognizable_python_reference(value[0], python_sha256)
     ):
         return False
-    if _foreground_module_class(value[2]) == "unrecognized" or value[1:6] != [
+    if _foreground_entrypoint_class(value[2], value[5]) == "unrecognized" or value[1:5] != [
         "-m",
         value[2],
         "ops",
         "coordinator-serve",
-        "--repo-map-home",
     ]:
         return False
     return (

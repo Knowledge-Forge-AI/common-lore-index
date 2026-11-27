@@ -64,15 +64,22 @@ def prepare_synthetic_profile(base: Path, monkeypatch: pytest.MonkeyPatch) -> Pa
 
 
 @contextmanager
-def live_pilot(base: Path, monkeypatch: pytest.MonkeyPatch,
-               guest_executor: Callable[..., ExecResult] | None = None) -> Iterator[LivePilot]:
+def live_pilot(
+    base: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    guest_executor: Callable[..., ExecResult] | None = None,
+    *,
+    source: tuple[str, bytes] = ("src/lib.rs", b"pub mod nested { pub fn f() {} }\n"),
+) -> Iterator[LivePilot]:
     base.mkdir(parents=True, exist_ok=True)
     root = base / "repository"
     root.mkdir()
-    data = b"pub mod nested { pub fn f() {} }\n"
-    (root / "src").mkdir()
-    (root / "src" / "lib.rs").write_bytes(data)
-    info = FileInfo("src/lib.rs", "unknown", "source", hashlib.sha256(data).hexdigest(), False, False)
+    relative, data = source
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    language = "python" if path.suffix == ".py" else "unknown"
+    info = FileInfo(relative, language, "source", hashlib.sha256(data).hexdigest(), False, False)
     profile = prepare_synthetic_profile(base, monkeypatch)
     boundary = FakeDockerBridge(base / "fake-docker", guest_executor=guest_executor)
     def make_boundary(docker_cli: str) -> DockerBoundary:

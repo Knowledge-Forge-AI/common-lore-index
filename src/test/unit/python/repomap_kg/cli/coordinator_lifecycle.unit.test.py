@@ -22,7 +22,7 @@ def test_coordinator_control_status_returns_nonzero_when_absent():
                 [
                     "ops",
                     "coordinator-control-status",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--json",
                 ]
@@ -46,7 +46,7 @@ def test_coordinator_control_init_is_explicit_and_reports_ready():
                 [
                     "ops",
                     "coordinator-control-init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--json",
                 ]
@@ -71,7 +71,7 @@ def test_coordinator_control_upgrade_delegates_backup_confirmation_and_dry_run()
                 [
                     "ops",
                     "coordinator-control-upgrade",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--backup-first",
                     "--yes",
@@ -104,7 +104,7 @@ def test_coordinator_control_failure_is_bounded():
                 [
                     "ops",
                     "coordinator-control-init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                 ]
             )

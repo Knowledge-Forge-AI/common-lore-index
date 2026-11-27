@@ -90,13 +90,14 @@ def _node_tuple_from_json(raw: Mapping[str, Any]) -> tuple[Any, ...]:
 def _admit_scoped_candidates(
     candidate_nodes: Sequence[tuple[Any, ...]],
     evidence_tuples: Sequence[tuple[Any, ...]],
-    admission: _Admission,
+    admission: _Admission, *, filter_locations: bool = False,
 ) -> tuple[list[tuple[Any, ...]], list[tuple[Any, ...]]]:
     ev_by_node: dict[int, list[tuple[Any, ...]]] = {}
     for ev in evidence_tuples:
         ev_by_node.setdefault(int(ev[20]), []).append(ev)
 
     admitted_nodes: list[tuple[Any, ...]] = []
+    matched_evidence: list[tuple[Any, ...]] = []
     for node in candidate_nodes:
         node_id = int(node[0])
         node_ev = ev_by_node.get(node_id, ())
@@ -107,7 +108,11 @@ def _admit_scoped_candidates(
             try:
                 if admission.matches(int(ev[2]), ev[7], str(ev[13]), str(ev[18])):
                     matched = True
-                    break
+                    if not filter_locations:
+                        break
+                    matched_evidence.append(ev)
+                    if len(matched_evidence) > EVIDENCE_SCAN_LIMIT:
+                        return [*admitted_nodes, node], matched_evidence
             except ValueError:
                 if admission.exhausted:
                     return admitted_nodes, []
@@ -119,6 +124,8 @@ def _admit_scoped_candidates(
 
     if len(admitted_nodes) > NODE_SCAN_LIMIT:
         return admitted_nodes, []
+    if filter_locations:
+        return admitted_nodes, matched_evidence
 
     admitted_ids = {int(n[0]) for n in admitted_nodes}
     admitted_evidence: list[tuple[Any, ...]] = []
@@ -144,7 +151,7 @@ def read_postgres_navigation_search_with_executor(
     query.validate()
     read_context_vector = _context_vector_reader() if context_identity else None
     admission: _Admission | None = None
-    if query.source_binding_id is not None:
+    if query.source_binding_id is not None or query.current_direct_only:
         if admits_location is None:
             return unavailable("source_scope_predicate_unavailable")
         admission = _Admission(admits_location, read_context_vector=read_context_vector)
@@ -159,11 +166,19 @@ def read_postgres_navigation_search_with_executor(
     payload = executor(sql)
     if not isinstance(payload, dict):
         raise StorageSchemaError("malformed PostgreSQL navigation search readback")
+    if query.expected_publication is not None and payload.get("expected_publication_matches") is not True:
+        return unavailable("stale_expected_publication")
     if not payload.get("has_accepted"):
         return unavailable("publication_absent")
     if payload.get("transport_overflow"):
+        accepted = payload.get("accepted")
+        identity = (
+            format_postgres_accepted_publication(accepted, context_identity=True)
+            if context_identity and isinstance(accepted, Mapping)
+            else None
+        )
         return {"status": "incomplete", "reason": "admission_work_limit",
-                "nodes": [], "accepted_publication": None,
+                "nodes": [], "accepted_publication": identity,
                 "scan": {"complete": False, "transport_overflow": True}}
 
     accepted = payload["accepted"]
@@ -185,7 +200,9 @@ def read_postgres_navigation_search_with_executor(
             raw_evidence.append(_evidence_tuple_from_json(raw, vector))
 
     if admission is not None:
-        rows, evidence = _admit_scoped_candidates(raw_nodes, raw_evidence, admission)
+        rows, evidence = _admit_scoped_candidates(
+            raw_nodes, raw_evidence, admission, filter_locations=query.current_direct_only,
+        )
     else:
         rows = raw_nodes[: NODE_SCAN_LIMIT + 1]
         evidence = raw_evidence[: EVIDENCE_SCAN_LIMIT + 1] if len(rows) <= NODE_SCAN_LIMIT else []

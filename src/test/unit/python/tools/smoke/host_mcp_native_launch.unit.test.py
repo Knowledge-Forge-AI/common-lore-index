@@ -198,7 +198,7 @@ def test_unrelated_cwd_contains_a_space_and_restart_is_a_fresh_process(console: 
     first, second = (_run(console, layout, [_call(1, "env")]) for _ in range(2))
     payload = first.responses[1]["result"]["structuredContent"]
     assert " " in Path(payload["cwd"]).name and Path(payload["cwd"]).resolve() == layout.cwd.resolve()
-    assert payload["argv"] == ["mcp", "serve", "--repo-map-home", str(layout.root / "home")]
+    assert payload["argv"] == ["mcp", "serve", "--cloe-home", str(layout.root / "home")]
     assert first.pid != second.pid and first.argv[0] == str(console)
 
 

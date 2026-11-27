@@ -35,7 +35,7 @@ class CliLocalOpsMcpServeUnitTests(unittest.TestCase):
                     return 0
 
                 with patch("common_lore_index.server.mcp.serve_stdio", side_effect=serve) as serve_stdio:
-                    exit_code = main(["mcp", "serve", "--repo-map-home", str(repo_map_home)])
+                    exit_code = main(["mcp", "serve", "--cloe-home", str(repo_map_home)])
 
                 self.assertEqual(exit_code, 0)
                 self.assertNotIn("CLOE_HOME", os.environ)

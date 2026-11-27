@@ -116,7 +116,7 @@ def test_cli_dump_validates_target_before_outer_maintenance_window(tmp_path: Pat
             redirect_stdout(io.StringIO()),
             redirect_stderr(stderr),
         ):
-            code = main(["local", "db", "dump", "--repo-map-home", str(home), "--database", bad_db])
+            code = main(["local", "db", "dump", "--cloe-home", str(home), "--database", bad_db])
         assert code == 1
         assert expected_msg in stderr.getvalue()
 

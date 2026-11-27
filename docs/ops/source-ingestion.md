@@ -139,7 +139,9 @@ cloe github acquire --config <github-source.toml> --root-path <repo-root> --json
 
 Plans and acquires one explicitly configured GitHub REST fixture source under
 the same fixture-only, credential-shape-only policy as documented API
-acquisition.
+acquisition. For an explicitly configured public REST transport, the
+default User-Agent is `common-lore-index/<version>`. Set
+`acquisition.user_agent` to supply a different value.
 
 ## Readback After Ingestion
 

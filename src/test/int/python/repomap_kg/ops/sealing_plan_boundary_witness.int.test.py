@@ -120,7 +120,7 @@ def test_plan_cli_never_opens_source_bodies_or_operational_boundaries(
         patch.setattr(psycopg.Connection, "connect", no_database)
         patch.setattr(fcntl, "flock", no_lock)
         code = main([
-            "ops", "sealing-plan", "--repo-map-home", str(home), "--graph", GRAPH, "--json",
+            "ops", "sealing-plan", "--cloe-home", str(home), "--graph", GRAPH, "--json",
         ], prog="cloe")
     captured = capsys.readouterr()
     assert code == 0 and captured.err == "" and forbidden == []

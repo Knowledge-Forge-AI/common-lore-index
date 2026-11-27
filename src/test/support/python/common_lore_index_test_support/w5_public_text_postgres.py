@@ -34,6 +34,7 @@ from retrieval_public_text_study_catalog import (
     StudyCatalog, absence_sql, build_cleanup_sql, build_create_sql, build_index_sql, cleanup_objects, parse_absence,
     parse_index_catalog, parse_relation_state, relation_state_sql,
 )
+from retrieval_public_text_study_entries import v2_entries as v2_entries
 from retrieval_public_text_study_queries import (
     ANN_STATUSES, EXACT_STATUSES, StudyBatch, StudyEntry, StudyQuery, build_ann_statement, build_import_sql,
     candidate_payload, exact_sql, plan_selects_index,
@@ -115,26 +116,6 @@ def v1_entries(seal: ArmSeal, v1_input: PublicGenerationInput, pin: VerifiedPubl
                                   None, False, record.vector))
     if not entries or len(entries) != len(documents):
         raise StudySchemaRefusal("study_entry_mismatch")
-    return tuple(entries)
-
-
-def v2_entries(seal: ArmSeal, preparation: PublicTextPreparation, pin: VerifiedPublicationPin) -> tuple[StudyEntry, ...]:
-    """v2 entries equal the sealed descriptors one-to-one in preparation order, bound to the pin."""
-    if not (type(seal) is ArmSeal and seal.arm == ARM_PTX and seal.capability in ("complete", "token_partial")
-            and type(preparation) is PublicTextPreparation
-            and preparation.publication_identity == str(digest_json(pin.to_dict()))):
-        raise StudySchemaRefusal("study_entry_mismatch")
-    sealed = [record for record in seal.records if record.mode is SemanticMode.DOCUMENT]
-    if not sealed or [r.source_identity for r in sealed] != [doc.identity for doc in preparation.documents]:
-        raise StudySchemaRefusal("study_entry_mismatch")
-    snapshots = pin.snapshot_by_binding()
-    entries = []
-    for record, document in zip(sealed, preparation.documents, strict=True):
-        d = document.descriptor
-        if snapshots.get(d["source_binding_id"], (0, None))[1] != d["snapshot_id"]:
-            raise StudySchemaRefusal("study_entry_mismatch")
-        entries.append(StudyEntry(d["canonical_key"], d["source_binding_id"], d["snapshot_id"], d["input_digest"],
-                                  document.identity, record.truncated, record.vector))
     return tuple(entries)
 
 

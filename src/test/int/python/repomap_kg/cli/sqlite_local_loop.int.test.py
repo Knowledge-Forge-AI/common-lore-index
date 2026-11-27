@@ -167,10 +167,10 @@ def test_sqlite_local_loop_indexes_and_serves_database_tools_without_postgres(tm
     harness = LocalHarness(tmp_path / "harness")
     store = home / "state" / "sqlite-local" / "graphs"
     for graph in (ONE, MULTI):
-        init = harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", graph)
+        init = harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", graph)
         assert init["result"] == "initialized", init
     gen1 = {
-        graph: harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", graph)
+        graph: harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", graph)
         for graph in (ONE, MULTI)
     }
     assert {graph: result["accepted_generation"] for graph, result in gen1.items()} == {ONE: 1, MULTI: 1}
@@ -260,7 +260,7 @@ def test_sqlite_local_loop_indexes_and_serves_database_tools_without_postgres(tm
     assert after == before, "reads changed a main file or a logical row"
 
     _write_sources(sources, extra=True)
-    gen2 = harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE)
+    gen2 = harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE)
     assert (gen2["accepted_generation"], gen2["previous_run_id"]) == (2, 1), gen2
     third = harness.mcp(home, [initialize(1), tool(2, "cloe_graph_status", {"graph_id": ONE}),
                                tool(3, "cloe_search_files", {"graph_id": ONE, "query": "extra"}),
@@ -289,8 +289,8 @@ def _retention(record: Path) -> str:
 def _one_home(tmp_path: Path) -> tuple[Path, LocalHarness, Path]:
     home, _ = _home(tmp_path)
     harness = LocalHarness(tmp_path / "harness")
-    harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", ONE)
-    assert harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE)[
+    harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home), "--graph", ONE)
+    assert harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE)[
         "accepted_generation"] == 1
     return home, harness, home / "state" / "sqlite-local" / "graphs" / f"{ONE}.sqlite3"
 
@@ -305,7 +305,7 @@ def test_publisher_write_error_is_bounded_and_keeps_the_accepted_generation(tmp_
     holder = sqlite3.connect(path, autocommit=True)
     try:
         holder.execute("BEGIN IMMEDIATE")  # a real competing writer: the publisher's BEGIN IMMEDIATE is busy
-        blocked = harness.run("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE, "--json")
+        blocked = harness.run("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE, "--json")
     finally:
         holder.close()
     assert blocked.returncode == 1 and blocked.stdout == "", (blocked.returncode, blocked.stdout)
@@ -314,7 +314,7 @@ def test_publisher_write_error_is_bounded_and_keeps_the_accepted_generation(tmp_
     assert _dump(path) == before
     failed = {name: _retention(record) for name, record in _records(home, ONE).items() if name not in earlier}
     assert list(failed.values()) == ["terminal-failed"], failed
-    after = harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE)
+    after = harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE)
     assert (after["accepted_generation"], after["previous_run_id"]) == (2, 1), after
     assert harness.forbidden_events() == [] and harness.shim_invocations() == ""
     remove_database(path)
@@ -334,7 +334,7 @@ def test_unreadable_or_conflicting_state_refuses_and_preserves_the_pending_attem
     home, harness, path = _one_home(tmp_path)
     barrier = tmp_path / "after-commit-barrier"
     writer = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE,
         extra_env=harness.paused_env("after_commit", barrier, abrupt=True),
     )
     try:
@@ -349,7 +349,7 @@ def test_unreadable_or_conflicting_state_refuses_and_preserves_the_pending_attem
 
     def refused(reason: str) -> None:
         expected = record.read_bytes()
-        completed = harness.run("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE)
+        completed = harness.run("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE)
         assert completed.returncode == 1, completed.stdout
         assert completed.stderr.strip().splitlines()[-1] == (
             f"ERROR: graph-publication-reconciliation-required: {reason}"), completed.stderr
@@ -375,7 +375,7 @@ def test_unreadable_or_conflicting_state_refuses_and_preserves_the_pending_attem
     assert structured(status, 2)["storage"]["latest_run_id"] == 2  # the committed generation is intact
 
     _replace_owner_only(record, pristine)  # the operator restores the true record
-    replay = harness.cli_json("ops", "refresh-graph", "--repo-map-home", str(home), "--graph", ONE)
+    replay = harness.cli_json("ops", "refresh-graph", "--cloe-home", str(home), "--graph", ONE)
     assert (replay["accepted_generation"], replay["previous_run_id"]) == (2, 1), replay
     assert _retention(record) == "terminal-accepted" and set(_records(home, ONE)) == names
     assert harness.forbidden_events() == [] and harness.shim_invocations() == ""
@@ -389,7 +389,7 @@ def test_implicit_postgres_home_with_sqlite_overlay_refuses_both_commands_direct
     (home / "zz-local.local.cloe.toml").write_text('schema_version = 1\n[storage]\nbackend = "sqlite"\n', encoding="utf-8")
     harness = LocalHarness(tmp_path / "harness")
     for command in ("sqlite-init", "refresh-graph"):
-        completed = harness.run("ops", command, "--repo-map-home", str(home), "--graph", "host-one")
+        completed = harness.run("ops", command, "--cloe-home", str(home), "--graph", "host-one")
         assert completed.returncode == 1 and completed.stdout == "", (command, completed.returncode, completed.stdout)
         assert "storage-backend-conflict: " in completed.stderr, (command, completed.stderr)
         assert "conflicts with the postgresql backend of repomap.local.cloe.toml" in completed.stderr, completed.stderr

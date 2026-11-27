@@ -119,6 +119,12 @@ def _vector(values: Sequence[float]) -> str:
 def build_import_sql(catalog: StudyCatalog, batch: StudyBatch, publication: CandidatePublication,
                      pin: VerifiedPublicationPin) -> str:
     """One REPEATABLE READ transaction mirroring production import, with an exact-count rollback."""
+    return "BEGIN ISOLATION LEVEL REPEATABLE READ;\n" + build_import_body(catalog, batch, publication, pin) + "\nCOMMIT;"
+
+
+def build_import_body(catalog: StudyCatalog, batch: StudyBatch, publication: CandidatePublication,
+                      pin: VerifiedPublicationPin) -> str:
+    """Return the same guarded import statements for a caller-owned transaction."""
     validate_batch(catalog, batch, publication, pin)
     identity, profile = profile_fields(batch.profile, batch.arm)
     accepted = accepted_candidate_publication_sql(publication)
@@ -141,8 +147,7 @@ def build_import_sql(catalog: StudyCatalog, batch: StudyBatch, publication: Cand
                          "true" if e.truncated else "false", _vector(e.vector) + "::repomap_vector.vector")) + ")"
         for e in batch.entries)
     count = len(batch.entries)
-    return f"""BEGIN ISOLATION LEVEL REPEATABLE READ;
-DO $ptx_import$
+    return f"""DO $ptx_import$
 BEGIN
     IF current_user <> {sql_literal(names.owner)} OR NOT {catalog.fence_sql()} THEN
         RAISE EXCEPTION 'study relation identity changed';
@@ -177,8 +182,7 @@ BEGIN
         RAISE EXCEPTION 'study batch contains a node without accepted source evidence';
     END IF;
 END;
-$ptx_count$;
-COMMIT;"""
+$ptx_count$;"""
 
 
 @dataclass(frozen=True)
@@ -264,7 +268,6 @@ def _expanded(alias: str, query: StudyQuery, *, graph_key: bool) -> str:
             f" AND evidence.metadata_json->>'binding_id' = {alias}.source_binding_id"
             f" AND evidence.metadata_json->>'snapshot_id' = {alias}.snapshot_id AND {_LINK}"
             f' ORDER BY evidence.evidence_key COLLATE "C" LIMIT {query.evidence_limit}) items) AS evidence FROM {alias}')
-
 
 _SELECTED = ("node.id AS node_id, node.canonical_key, node.kind, node.display_name, node.confidence, node.conflict,"
              " entry.source_binding_id, entry.input_digest, entry.snapshot_id, entry.descriptor_identity")
@@ -392,6 +395,6 @@ def candidate_payload(payload: object, *, statuses: frozenset[str], limit: int) 
 
 __all__ = [
     "ANN_STATUSES", "EXACT_STATUSES", "StudyBatch", "StudyEntry", "StudyQuery", "build_ann_statement",
-    "build_exact_statement", "build_import_sql", "candidate_payload", "exact_sql", "plan_selects_index",
+    "build_exact_statement", "build_import_body", "build_import_sql", "candidate_payload", "exact_sql", "plan_selects_index",
     "publication_snapshots", "validate_batch",
 ]

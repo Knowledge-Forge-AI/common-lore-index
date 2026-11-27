@@ -89,7 +89,7 @@ def snapshot(publication: HostPublication) -> tuple[dict[str, str], dict[str, tu
 
 def cli(home: Path, graph_id: str, command: str, *args: str) -> Any:
     code, stdout, stderr = run_repo_map_in_process(
-        "storage", command, "--repo-map-home", str(home), "--graph", graph_id, *args, "--json")
+        "storage", command, "--cloe-home", str(home), "--graph", graph_id, *args, "--json")
     assert code == 0, stderr
     return json.loads(stdout)
 

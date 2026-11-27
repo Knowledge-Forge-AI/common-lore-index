@@ -33,10 +33,10 @@ def test_cloe_home_real_cli_layering_and_no_mutation(tmp_path: Path, backend: st
     (home / "90-project.cloe.toml").write_text(content)
     (home / "00-private.local.cloe.toml").write_text('schema_version = 1\n[service]\nlog_level = "debug"\n')
     before = _snapshot(tmp_path)
-    checked = run_cli_module("ops", "config-check", "--repo-map-home", str(home), "--json")
+    checked = run_cli_module("ops", "config-check", "--cloe-home", str(home), "--json")
     assert checked.returncode == 0, checked.stderr
     assert json.loads(checked.stdout)["valid"] is True
-    planned = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(home), "--json")
+    planned = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(home), "--json")
     assert planned.returncode == 0, planned.stderr
     payload = json.loads(planned.stdout)
     assert payload["source_order"] == ["90-project.cloe.toml", "00-private.local.cloe.toml"]
@@ -55,7 +55,7 @@ def test_real_cli_plans_legacy_names_and_refuses_unsafe_conversion(tmp_path: Pat
     ))
     (tmp_path / names[1]).write_text("schema_version = 1\n")
     before = _snapshot(tmp_path)
-    result = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(tmp_path), "--json")
+    result = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(tmp_path), "--json")
     assert result.returncode == (1 if unsafe else 0), result.stderr
     payload = json.loads(result.stdout)
     assert payload["filename_conversion_ready"] is not unsafe
@@ -69,12 +69,12 @@ def test_real_cli_refuses_mixed_formats_and_invalid_schema(tmp_path: Path) -> No
     (tmp_path / "legacy.rp.toml").write_text("schema_version = 1\n")
     new = tmp_path / "new.cloe.toml"
     new.write_text("schema_version = 1\n")
-    result = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(tmp_path), "--json")
+    result = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(tmp_path), "--json")
     assert result.returncode == 1 and not result.stdout
     assert "config-home-mixed-format" in result.stderr
     new.unlink()
     (tmp_path / "legacy.rp.toml").write_text("schema_version = 999\n")
-    result = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(tmp_path), "--json")
+    result = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(tmp_path), "--json")
     assert result.returncode == 1 and not result.stdout
     assert "schema" in result.stderr
 
@@ -223,7 +223,7 @@ def test_mcp_refuses_retired_connection_selectors_before_configuration_access(tm
 @pytest.mark.parametrize("suffix", [".rp.toml", ".cloe.toml"])
 def test_invalid_input_stderr_never_echoes_values_or_home(tmp_path: Path, invalid: str, suffix: str) -> None:
     (tmp_path / ("00" + suffix)).write_text(invalid)
-    result = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(tmp_path), "--json")
+    result = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(tmp_path), "--json")
     assert result.returncode == 1 and result.stdout == ""
     assert "private-error-sentinel" not in result.stderr
     assert str(tmp_path) not in result.stderr
@@ -238,7 +238,7 @@ def test_existing_non_file_target_is_refused(tmp_path: Path, kind: str) -> None:
         target.mkdir()
     else:
         target.symlink_to(tmp_path / "absent")
-    result = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(tmp_path), "--json")
+    result = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(tmp_path), "--json")
     assert result.returncode == 1, result.stderr
     assert "target-already-exists" in {item["code"] for item in json.loads(result.stdout)["refusals"]}
     assert target.is_dir() if kind == "directory" else target.is_symlink()
@@ -272,7 +272,7 @@ def test_runtime_setup_refusal_preserves_cloe_home(tmp_path: Path) -> None:
     (home / "00.cloe.toml").write_text(sqlite_home_toml(graph_toml("one", "/not-read/source")))
     before = _snapshot(home)
     harness = LocalHarness(tmp_path / "guarded")
-    result = harness.run("local", "setup", "--repo-map-home", str(home), "--json")
+    result = harness.run("local", "setup", "--cloe-home", str(home), "--json")
     assert result.returncode == 1, result.stderr
     assert "sqlite-local-home-requires-local-command" in result.stderr, result.stderr
     assert _snapshot(home) == before
@@ -290,7 +290,7 @@ def test_legacy_home_requires_migration_before_ordinary_config_readback(
     home.mkdir(mode=0o700)
     (home / "old.rp.toml").write_text(OPS_CONFIG_TEMPLATE)
     before = _snapshot(tmp_path)
-    flags = ("--repo-map-home", str(home), "--json") if explicit else ("--json",)
+    flags = ("--cloe-home", str(home), "--json") if explicit else ("--json",)
     checked = run_cli_module("ops", "config-check", *flags)
     assert checked.returncode == 1 and "config-migration-plan" in checked.stderr
     planned = run_cli_module("ops", "config-migration-plan", *flags)

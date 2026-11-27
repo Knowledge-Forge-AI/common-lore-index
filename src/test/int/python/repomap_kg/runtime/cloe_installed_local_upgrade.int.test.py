@@ -15,7 +15,7 @@ import pytest
 from common_lore_index.server._mcp_dispatch import MCP_PROTOCOL_VERSION
 from installed_experience_pins import (
     CODE_KIND, GRAPH_ID, PREVIEW005_BASE_CONFIG, PREVIEW005_GRAPH_PARSER_SHA256,
-    PREVIEW005_PACKAGE_INPUTS, RELEASED_CLOE_COMMIT,
+    PREVIEW005_PACKAGE_INPUTS, RELEASED_CLOE_COMMIT, RELEASED_CLOE_WHEEL_PREFIX,
 )
 from common_lore_index_test_support.installed_candidate import (
     ROOT, BuiltWheel, candidate_wheel, installed_graph_parser_digest, preview005_predecessor_wheel,
@@ -40,8 +40,11 @@ def _installed_digest(env: InstalledEnvironment, wheel: BuiltWheel, *, legacy_fa
     return installed_graph_parser_digest(wheel, env.purelib)
 
 
-def _cli(env: InstalledEnvironment, home: Path, command: str, *args: str) -> dict[str, Any]:
-    result = run_child(env, (str(env.wrapper("cloe")), "ops", command, "--repo-map-home",
+def _cli(
+    env: InstalledEnvironment, home: Path, command: str, *args: str, predecessor: bool = False,
+) -> dict[str, Any]:
+    home_option = "--repo-map-home" if predecessor else "--cloe-home"
+    result = run_child(env, (str(env.wrapper("cloe")), "ops", command, home_option,
                              str(home), "--graph", GRAPH_ID, *args, "--json"))
     assert result.exit == 0, (command, result.exit)
     parsed = json_object(result.stdout)
@@ -55,7 +58,8 @@ def _answer(
     extra: dict[str, str] | None = None,
 ) -> tuple[str, str, int, str]:
     expected = expectations()
-    answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", "--repo-map-home", str(home)),
+    home_option = "--repo-map-home" if tool_prefix == "repomap" else "--cloe-home"
+    answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", home_option, str(home)),
                              graph_id=GRAPH_ID, code_query=code_query or expected.code_query,
                              code_kind=CODE_KIND, docs_query=expected.docs_query, protocol=MCP_PROTOCOL_VERSION,
                              tool_prefix=tool_prefix, extra=extra)
@@ -87,12 +91,12 @@ def test_released_local_home_upgrade_and_backup_recovery(
     recovery = tiny_home(tmp_path / "candidate recovery home", material, config_name=current_config_name())
     rollback = tiny_home(tmp_path / "released recovery home", material, config_name=current_config_name())
     backup = tmp_path / "before upgrade backup"
-    _cli(previous, primary, "sqlite-init")
-    first = _cli(previous, primary, "refresh-graph")["accepted_generation"]
+    _cli(previous, primary, "sqlite-init", predecessor=True)
+    first = _cli(previous, primary, "refresh-graph", predecessor=True)["accepted_generation"]
     assert first == 1
     original = _answer(previous, primary, tool_prefix="repomap")
     assert original[2] == expectations().code_line
-    assert _cli(previous, primary, "sqlite-backup", "--output", str(backup))["result"] == "created"
+    assert _cli(previous, primary, "sqlite-backup", "--output", str(backup), predecessor=True)["result"] == "created"
     assert {path.name for path in backup.iterdir()} == {"graph.sqlite3", "manifest.json"}
     bundle = backup / "graph.sqlite3", backup / "manifest.json"
     pre_upgrade = _files_digest(bundle)
@@ -117,7 +121,7 @@ def test_released_local_home_upgrade_and_backup_recovery(
     material.rename(hidden)
     assert _cli(current, recovery, "sqlite-restore", "--backup", str(backup))["result"] == "restored"
     assert _answer(current, recovery) == original
-    assert _cli(previous, rollback, "sqlite-restore", "--backup", str(backup))["result"] == "restored"
+    assert _cli(previous, rollback, "sqlite-restore", "--backup", str(backup), predecessor=True)["result"] == "restored"
     assert _answer(previous, rollback, tool_prefix="repomap") == original
     assert _files_digest(bundle) == pre_upgrade
     print(json.dumps({"event": "released-local-upgrade-proof", "baseline_commit": RELEASED_CLOE_COMMIT,
@@ -131,7 +135,8 @@ def test_preview005_predecessor_preserves_source_blind_local_recovery(
 ) -> None:
     preview = preview005_predecessor_wheel(tmp_path_factory)
     assert (preview.input_sha256, preview.input_count) == PREVIEW005_PACKAGE_INPUTS
-    assert wheel_inventory(preview.wheel).record_valid
+    preview_dist_info = f"{RELEASED_CLOE_WHEEL_PREFIX.removesuffix('-')}.dist-info"
+    assert wheel_inventory(preview.wheel, dist_info=preview_dist_info).record_valid
     installed = pure_environment(tmp_path / "preview005 environment", preview)
     assert _installed_digest(installed, preview, legacy_facade=True) == PREVIEW005_GRAPH_PARSER_SHA256
 
@@ -139,19 +144,19 @@ def test_preview005_predecessor_preserves_source_blind_local_recovery(
     home = tiny_home(tmp_path / "preview005 home", material, config_name=PREVIEW005_BASE_CONFIG)
     recovered = tiny_home(tmp_path / "preview005 recovery", material, config_name=PREVIEW005_BASE_CONFIG)
     backup = tmp_path / "preview005 backup"
-    _cli(installed, home, "sqlite-init")
-    assert _cli(installed, home, "refresh-graph")["accepted_generation"] == 1
+    _cli(installed, home, "sqlite-init", predecessor=True)
+    assert _cli(installed, home, "refresh-graph", predecessor=True)["accepted_generation"] == 1
     before = _answer(installed, home, tool_prefix="repomap")
-    assert _cli(installed, home, "sqlite-backup", "--output", str(backup))["result"] == "created"
+    assert _cli(installed, home, "sqlite-backup", "--output", str(backup), predecessor=True)["result"] == "created"
     frozen = _files_digest((backup / "graph.sqlite3", backup / "manifest.json"))
     material.rename(material.with_name("hidden public material"))
-    assert _cli(installed, recovered, "sqlite-restore", "--backup", str(backup))["result"] == "restored"
+    assert _cli(installed, recovered, "sqlite-restore", "--backup", str(backup), predecessor=True)["result"] == "restored"
     assert _answer(installed, recovered, tool_prefix="repomap") == before
     assert _files_digest((backup / "graph.sqlite3", backup / "manifest.json")) == frozen
 
 def _migration(env: InstalledEnvironment, home: Path, action: str) -> dict[str, Any]:
     result = run_child(env, (str(env.wrapper("cloe")), "ops", f"config-migration-{action}",
-                             "--repo-map-home", str(home), "--yes", "--json"))
+                             "--cloe-home", str(home), "--yes", "--json"))
     assert result.exit == 0 and result.stderr == "", (action, result.exit)
     assert str(home) not in result.stdout
     payload = json_object(result.stdout)
@@ -206,10 +211,10 @@ def test_preview005_local_conversion_and_coherent_rollback(
     choose_explicit = {"CLOE_HOME": str(decoy)}
 
     backup = tmp_path / "preconversion backup"
-    _cli(previous, home, "sqlite-init")
-    assert _cli(previous, home, "refresh-graph")["accepted_generation"] == 1
+    _cli(previous, home, "sqlite-init", predecessor=True)
+    assert _cli(previous, home, "refresh-graph", predecessor=True)["accepted_generation"] == 1
     expected = _answer(previous, home, tool_prefix="repomap")
-    assert _cli(previous, home, "sqlite-backup", "--output", str(backup))["result"] == "created"
+    assert _cli(previous, home, "sqlite-backup", "--output", str(backup), predecessor=True)["result"] == "created"
     retained = _owned_home_snapshot(backup)
     assert set(retained) == {".", "graph.sqlite3", "manifest.json"}
     before = _owned_home_snapshot(home)
@@ -250,7 +255,7 @@ def test_preview005_local_conversion_and_coherent_rollback(
     assert _owned_home_snapshot(home) == before
     assert _answer(previous, home, tool_prefix="repomap") == expected
     assert _owned_home_snapshot(home) == before
-    assert _cli(previous, old_recovery, "sqlite-restore", "--backup", str(backup))["result"] == "restored"
+    assert _cli(previous, old_recovery, "sqlite-restore", "--backup", str(backup), predecessor=True)["result"] == "restored"
     assert _answer(previous, old_recovery, tool_prefix="repomap") == expected
     assert _owned_home_snapshot(backup) == retained
     assert _owned_home_snapshot(decoy) == decoy_snapshot

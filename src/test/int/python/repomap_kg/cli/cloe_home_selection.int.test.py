@@ -32,19 +32,19 @@ def test_explicit_legacy_plan_and_mcp_readback_preserve_existing_sqlite_state(tm
     home = harness.user_home / ".repo-map"
     home.mkdir(mode=0o700)
     (home / "00.cloe.toml").write_text(sqlite_home_toml(graph_toml("one", "/not-read/source")))
-    initialized = harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one", "--json")
+    initialized = harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one", "--json")
     assert initialized.returncode == 0, initialized.stderr
     current = harness.user_home / ".cloe"
     if foreign_new:
         current.mkdir()
         (current / "language-state").write_text("foreign opaque sentinel")
     cold = snapshot(harness.user_home)
-    planned = harness.run("ops", "config-migration-plan", "--repo-map-home", str(home), "--json")
+    planned = harness.run("ops", "config-migration-plan", "--cloe-home", str(home), "--json")
     assert planned.returncode == 0, planned.stderr
     assert json.loads(planned.stdout)["writes_performed"] == 0
     assert snapshot(harness.user_home) == cold  # Selection/configuration does not open SQLite.
     # Establish ordinary SQLite reader sidecars with the explicit incumbent route.
-    warm = harness.run("ops", "graphs", "--repo-map-home", str(home), "--check-db", "--json")
+    warm = harness.run("ops", "graphs", "--cloe-home", str(home), "--check-db", "--json")
     assert warm.returncode == 0, warm.stderr
     before = snapshot(harness.user_home)
     implicit = harness.run("ops", "config-migration-plan", "--json", extra_env={"REPOMAP_HOME": str(home)})
@@ -54,7 +54,7 @@ def test_explicit_legacy_plan_and_mcp_readback_preserve_existing_sqlite_state(tm
     assert canonical.returncode == 0, canonical.stderr
     assert json.loads(canonical.stdout)["writes_performed"] == 0
     assert snapshot(harness.user_home) == before
-    explicit = harness.run("ops", "graphs", "--repo-map-home", str(home), "--check-db", "--json")
+    explicit = harness.run("ops", "graphs", "--cloe-home", str(home), "--check-db", "--json")
     assert explicit.returncode == 0, explicit.stderr
     status = json.loads(explicit.stdout)["graphs"][0]["storage_status"]
     assert status["state"] == "current" and status["accepted_generation"] is None
@@ -62,7 +62,7 @@ def test_explicit_legacy_plan_and_mcp_readback_preserve_existing_sqlite_state(tm
     payload = "".join(json.dumps(item) + "\n" for item in (
         initialize(), tool(2, "cloe_graph_status", {"graph_id": "one"}),
     ))
-    served = harness.run("mcp", "serve", "--repo-map-home", str(home), input_text=payload)
+    served = harness.run("mcp", "serve", "--cloe-home", str(home), input_text=payload)
     assert served.returncode == 0, served.stderr
     responses = [json.loads(line) for line in served.stdout.splitlines() if line.strip()]
     assert [item["id"] for item in responses] == [1, 2]
@@ -83,7 +83,7 @@ def test_empty_explicit_home_refuses_before_touching_cwd_or_environment(tmp_path
     (harness.cwd / "unrelated.txt").write_text("unchanged")
     selected = tmp_path / "unselected-home"
     before = snapshot(harness.cwd)
-    result = harness.run(*command, "--repo-map-home", "", extra_env={"CLOE_HOME": str(selected)})
+    result = harness.run(*command, "--cloe-home", "", extra_env={"CLOE_HOME": str(selected)})
     assert result.returncode == 1 and "explicit-home-empty" in result.stderr and not result.stdout
     assert snapshot(harness.cwd) == before and not selected.exists()
     assert not (harness.user_home / ".cloe").exists() and not harness.shim_invocations()
@@ -200,7 +200,7 @@ def test_mcp_explicit_config_environment_survives_foreign_default(tmp_path: Path
     home.mkdir(mode=0o700)
     config = home / "00.cloe.toml"
     config.write_text(sqlite_home_toml(graph_toml("one", "/not-read/source")))
-    initialized = harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "one", "--json")
+    initialized = harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", "one", "--json")
     assert initialized.returncode == 0, initialized.stderr
     current = harness.user_home / ".cloe"
     current.mkdir(mode=0o700)
@@ -246,6 +246,6 @@ def test_config_and_runtime_share_canonical_defaults_and_explicit_legacy_selecti
     with pytest.raises(config.OpsConfigError) as refused:
         config.load_ops_config_home(legacy)
     assert refused.value.diagnostics[0].code == "legacy-config-filenames"
-    plan = run_cli_module("ops", "config-migration-plan", "--repo-map-home", str(legacy), "--json")
+    plan = run_cli_module("ops", "config-migration-plan", "--cloe-home", str(legacy), "--json")
     assert plan.returncode == 0 and json.loads(plan.stdout)["conversion_required"]
     assert snapshot(legacy) == before and not current.exists()

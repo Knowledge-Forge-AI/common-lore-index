@@ -33,10 +33,12 @@ from common_lore_index.extractors.rust_pilot.component_lock import (
     digest_json,
 )
 
+from common_lore_index.extractors.rust_pilot.server_guest import PILOT_PYTHON_VERSIONS, QUALIFICATION_PYTHON_VERSION
+
 PRODUCER = "rust-pilot-helper"
 CONSUMER_BOUNDARY = "rust-pilot-parent-v1"
 INVOCATION_MODE = "container-exec-v1"
-RUNTIME_IDENTITY = "cpython-3.13.12"
+RUNTIME_IDENTITY = f"cpython-{QUALIFICATION_PYTHON_VERSION}"
 CAPABILITIES = ("syntax.error_tolerant", "syntax.tree")
 RUN_REPORT_SCHEMA = "cloe-rust-pilot-run-report-v1"
 MAX_REPORT_BYTES = 1_048_576
@@ -45,8 +47,10 @@ EFFECTS = EffectVector(target_code_evaluated="none", execution_boundary="subproc
                        network="none")
 
 
-def declaration(profile_sha256: str | None) -> Declaration:
-    return Declaration(stage="S3", language_dialect=DIALECT, runtime_identity=RUNTIME_IDENTITY,
+def declaration(profile_sha256: str | None, *, python_version: str = QUALIFICATION_PYTHON_VERSION) -> Declaration:
+    if python_version not in PILOT_PYTHON_VERSIONS:
+        raise ValueError("unsupported Rust guest Python")
+    return Declaration(stage="S3", language_dialect=DIALECT, runtime_identity=f"cpython-{python_version}",
                        capabilities=CAPABILITIES, effects=EFFECTS, provenance="python-distribution",
                        invocation_mode=INVOCATION_MODE, dependency_sha256=LOCK_SHA256,
                        profile_sha256=profile_sha256 or EMPTY_SHA256)
@@ -59,7 +63,8 @@ def _exit(status: int | None) -> int | None:
 def attempt_receipt(*, run_id: str, seq: int, input_sha256: str, profile_sha256: str,
                     artifact_sha256: str | None, outcome: str, completeness: str,
                     achieved: Sequence[str], resource_events: Sequence[str],
-                    exit_status: int | None, cleanup_proven: bool) -> Receipt:
+                    exit_status: int | None, cleanup_proven: bool,
+                    python_version: str = QUALIFICATION_PYTHON_VERSION) -> Receipt:
     """Receipt for one executed container invocation; it can never carry success."""
 
     attempt = Attempt(input_sha256=input_sha256, outcome=outcome, exercised=CAPABILITIES,
@@ -72,11 +77,12 @@ def attempt_receipt(*, run_id: str, seq: int, input_sha256: str, profile_sha256:
     state = "complete" if cleanup_proven and status is not None else "incomplete"
     return Receipt(state=state, producer=PRODUCER, consumer_boundary=CONSUMER_BOUNDARY,
                    run_id=f"{run_id}.{seq}", source_sha256=input_sha256,
-                   declared=declaration(profile_sha256), observed=observed, refusal=None)
+                   declared=declaration(profile_sha256, python_version=python_version), observed=observed, refusal=None)
 
 
 def refusal_receipt(*, run_id: str, seq: int, source_sha256: str, profile_sha256: str | None,
-                    code: str, resource_events: Sequence[str] = (), cleanup: str = "not_applicable") -> Receipt:
+                    code: str, resource_events: Sequence[str] = (), cleanup: str = "not_applicable",
+                    python_version: str = QUALIFICATION_PYTHON_VERSION) -> Receipt:
     """Receipt for an input or run refused before any parse exec."""
 
     observed = ObservedFacts(installed="installed", admitted="refused", artifact_sha256=None,
@@ -85,17 +91,18 @@ def refusal_receipt(*, run_id: str, seq: int, source_sha256: str, profile_sha256
                              cleanup=cleanup, verification="refused")
     return Receipt(state="refused", producer=PRODUCER, consumer_boundary=CONSUMER_BOUNDARY,
                    run_id=f"{run_id}.{seq}", source_sha256=source_sha256,
-                   declared=declaration(profile_sha256), observed=observed, refusal=code)
+                   declared=declaration(profile_sha256, python_version=python_version), observed=observed, refusal=code)
 
 
-def unavailable_receipt(*, run_id: str, source_sha256: str) -> Receipt:
+def unavailable_receipt(*, run_id: str, source_sha256: str,
+                        python_version: str = QUALIFICATION_PYTHON_VERSION) -> Receipt:
     """The single run-level ``dependency_unavailable`` receipt."""
 
     observed = ObservedFacts(installed="unavailable", admitted="refused", artifact_sha256=None,
                              invocation_mode=None, attempts=(), resource_events=(), exit_status=None,
                              cleanup="not_applicable", verification="refused")
     return Receipt(state="unavailable", producer=PRODUCER, consumer_boundary=CONSUMER_BOUNDARY,
-                   run_id=f"{run_id}.0", source_sha256=source_sha256, declared=declaration(None),
+                   run_id=f"{run_id}.0", source_sha256=source_sha256, declared=declaration(None, python_version=python_version),
                    observed=observed, refusal="dependency_unavailable")
 
 
@@ -110,7 +117,7 @@ def _runtime_report(runtime: dict[str, Any]) -> dict[str, Any]:
 
     allowed = {
         "t": {"probe"}, "import": {"ok", "failed"},
-        "executable": {"/usr/local/bin/python3.13"}, "version": {"3.13.12"},
+        "executable": {"/usr/local/bin/python3.13"}, "version": PILOT_PYTHON_VERSIONS,
         "cache_tag": {"cpython-313"}, "abiflags": {""},
         "soabi": {"cpython-313-aarch64-linux-gnu", "cpython-313-x86_64-linux-gnu"},
         "machine": {"aarch64", "x86_64"}, "ts_version": {"0.26.0"},

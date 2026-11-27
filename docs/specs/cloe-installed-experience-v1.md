@@ -32,7 +32,7 @@ are disposed below; no new dependency, runner, image or native authority.
 | `server/_mcp_navigation.py` | `repomap_navigation_search` requires `graph_id` and `query`. `scope` is `all\|code\|docs`, `limit` is 1–50, and the server field is `"repomap-kg"`. Members resolve through `repomap_node_locations` |
 | `common_lore_index/ops/config_migration.py` | `apply_`, `rollback_` and `finalize_cloe_config_migration(home, *, confirmed=False, dry_run=False)` return `cloe-config-migration-result-v1`. Refusals include `repo-map-home-required`, `confirmation-required`, `confirmation-conflict`, `config-entry-unsafe` and `config-home-mixed-format`. `repomap_kg.ops.config_migration` re-exports the identical function objects |
 | `runtime/installation_ownership.py` | `inspect_installation_ownership()` returns `single-owner`, `conflicting`, `owner-mismatch` or `unverified`, and reads metadata only |
-| `docs/ops/sqlite-local.md` | Argument shapes for `ops config-check`, `graphs [--check-db]`, `sqlite-init`, `refresh-preflight`, `refresh-graph`, `sqlite-backup` and `sqlite-restore`, and `mcp serve --repo-map-home`. Backup output holds exactly `graph.sqlite3` and `manifest.json`. Restore refuses with `sqlite-restore-target-exists`. A PostgreSQL home without the driver fails with `postgresql-driver-unavailable` |
+| `docs/ops/sqlite-local.md` | Argument shapes for `ops config-check`, `graphs [--check-db]`, `sqlite-init`, `refresh-preflight`, `refresh-graph`, `sqlite-backup` and `sqlite-restore`, and `mcp serve --cloe-home`. Backup output holds exactly `graph.sqlite3` and `manifest.json`. Restore refuses with `sqlite-restore-target-exists`. A PostgreSQL home without the driver fails with `postgresql-driver-unavailable` |
 | `repomap_test_support/sqlite_local_guard.py` | A stdlib-only launcher, executed by path, that imports `common_lore_index.cli.main` after installing socket, spawn and psycopg guards. `REPOMAP_TEST_SQLITE_BLOCK_PSYCOPG=1` blocks the driver family |
 | `repomap_test_support/sqlite_local_fixtures.py` | Defines `graph_toml`, `multi_graph_toml` and `write_sqlite_home(home, graphs, name=…)` |
 | `docs/specs/cloe-first-use-workload-v1.md` §1, §3 | Facts about `ops/first_use_local` (`context-select --pin-publication` and `context-pack` shapes) and `ops/first_use_server` (`temporary_postgres()`, `apply_migrations`, `refresh_graph`). `INNER_REPORT_ROOT` is `/sandbox-report/report`. The repository mount is read-only. Owners include `tools/first_use_workload_bundle.py` (exclusive writer and bounded reader) and the census |
@@ -330,7 +330,7 @@ test process from current source before any child runs.
 | L10 | pure | `sqlite-restore` again onto the existing database | `sqlite-restore-target-exists`, exit 1; database SHA-256 unchanged |
 | L11 | pure | `ops config-check --check-db` on a PostgreSQL home | Exit 1 with `postgresql-driver-unavailable`; no psycopg in the environment |
 | M00 | pure | Before M01, origin and closure witness for this owner's fresh environment | The same §6 pure-local closure, false system-site flag, absent driver, own wrappers and base-interpreter refusal |
-| M01 | pure | `cloe mcp serve --repo-map-home H` | Protocol version equals source; `tools/list` digest equals the source `tool_definitions()` digest; stderr `empty` |
+| M01 | pure | `cloe mcp serve --cloe-home H` | Protocol version equals source; `tools/list` digest equals the source `tool_definitions()` digest; stderr `empty` |
 | M02 | pure | `python -m common_lore_index.server.mcp` with `CLOE_HOME=H` | Same `tools/list` digest and call digests as M01 |
 | M03 | pure | `python -m repomap_kg.server.mcp` with `CLOE_HOME=H` | stderr is exactly the `LEGACY_MCP_NOTICE` line; stdout digests equal M01 |
 | M04 | pure | `repomap-kg mcp serve --repo-map-home H` | stderr is exactly the `LEGACY_COMMAND_NOTICE` line; digests equal M01 |
@@ -345,7 +345,7 @@ test process from current source before any child runs.
 | R05 | pure+incumbent | Legacy-path `rollback(H, confirmed=True)`; incumbent `config-check` | `rolled-back`; names and bytes equal the R01 snapshot; incumbent valid; identity unchanged |
 | R06 | pure | `apply` confirmed, `finalize` confirmed, then `rollback` confirmed | `applied`, `finalized` with no operation directory retained, then `nothing-to-recover` and zero writes |
 | R07 | pure | `apply(None)`; `apply(H)` unconfirmed; `apply` on a home with a symlinked config | `repo-map-home-required`; `confirmation-required`; `config-entry-unsafe`; zero writes each |
-| R08 | pure | `cloe ops graphs --json` with `CLOE_HOME=H` and no flag | Output digest equals the `--repo-map-home H` output |
+| R08 | pure | `cloe ops graphs --json` with `CLOE_HOME=H` and no flag | Output digest equals the `--cloe-home H` output |
 | S01 | prov | Install and origin probe | Product, resources and data are environment classes; psycopg is `system-site`, 3.3.6, `c` |
 | S02 | prov | Installed catalog discovery | Graph and control triples equal source discovery |
 | S03 | prov | Installed probe: `apply_migrations`, then `refresh_graph` against parent-owned `temporary_postgres` | Generation 1 accepted; the declared `python.function` key is present |

@@ -94,7 +94,7 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str) -> dict[str, Any]:
-    payload = json.loads(_ok(harness.run(*args, "--repo-map-home", str(home), "--json")).stdout)
+    payload = json.loads(_ok(harness.run(*args, "--cloe-home", str(home), "--json")).stdout)
     assert isinstance(payload, dict)
     return payload
 
@@ -162,7 +162,7 @@ def test_sqlite_local_operator_workflow_without_postgres(tmp_path: Path) -> None
     before = _tree(home)
     for key in ((), ("--idempotency-key", "local6-key")):
         refused = harness.run(
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
         )
         assert refused.returncode == 1, refused.stderr
         assert "sqlite-local-refresh-rejects-coordinator-mode" in refused.stderr, refused.stderr
@@ -189,7 +189,7 @@ def test_sqlite_local_operator_workflow_without_postgres(tmp_path: Path) -> None
 
     # 12: a real source-root refusal yields partial without harming the success.
     shutil.rmtree(sources / "right")
-    mixed = harness.run("ops", "refresh-enabled", "--repo-map-home", str(home), "--json")
+    mixed = harness.run("ops", "refresh-enabled", "--cloe-home", str(home), "--json")
     assert mixed.returncode == 1, mixed.stderr
     payload = json.loads(mixed.stdout)
     assert payload["result"] == "partial", payload
@@ -219,7 +219,7 @@ def test_blocker_engages_on_the_real_postgres_path(tmp_path: Path) -> None:
     home = tmp_path / "pg"
     home.mkdir()
     (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
-    completed = harness.run("ops", "graphs", "--repo-map-home", str(home))
+    completed = harness.run("ops", "graphs", "--cloe-home", str(home))
     assert completed.returncode == 1, completed.stderr
     assert "postgresql-driver-unavailable" in completed.stderr, completed.stderr
     assert any(event["kind"] == "import-blocked" for event in harness.guard_events())

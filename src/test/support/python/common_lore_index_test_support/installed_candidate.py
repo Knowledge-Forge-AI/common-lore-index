@@ -285,8 +285,8 @@ class WheelInventory:
     license_bytes: dict[str, str]
 
 
-def _record_valid(archive: zipfile.ZipFile, names: set[str]) -> bool:
-    record = f"{DIST_INFO}/RECORD"
+def _record_valid(archive: zipfile.ZipFile, names: set[str], dist_info: str) -> bool:
+    record = f"{dist_info}/RECORD"
     if record not in names:
         return False
     rows = list(csv.reader(io.StringIO(archive.read(record).decode("utf-8"))))
@@ -305,11 +305,11 @@ def _record_valid(archive: zipfile.ZipFile, names: set[str]) -> bool:
     return True
 
 
-def wheel_inventory(wheel: Path) -> WheelInventory:
+def wheel_inventory(wheel: Path, *, dist_info: str = DIST_INFO) -> WheelInventory:
     """Read the built wheel only; every claim comes from its bytes."""
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
-        entry_text = archive.read(f"{DIST_INFO}/entry_points.txt").decode("utf-8")
+        entry_text = archive.read(f"{dist_info}/entry_points.txt").decode("utf-8")
         groups: list[str] = []
         entries: list[str] = []
         for line in entry_text.splitlines():
@@ -319,16 +319,16 @@ def wheel_inventory(wheel: Path) -> WheelInventory:
             elif line:
                 key, _sep, value = line.partition("=")
                 entries.append(f"{key.strip()}={value.strip()}")
-        metadata = BytesParser().parsebytes(archive.read(f"{DIST_INFO}/METADATA"))
+        metadata = BytesParser().parsebytes(archive.read(f"{dist_info}/METADATA"))
         requires = sorted(item.replace(" ", "") for item in metadata.get_all("Requires-Dist") or []
                           if ";" not in item)
         licenses = sorted(name.rsplit("/", 1)[1] for name in names
-                          if name.startswith(f"{DIST_INFO}/licenses/"))
-        license_bytes = {name: hashlib.sha256(archive.read(f"{DIST_INFO}/licenses/{name}")).hexdigest()
+                          if name.startswith(f"{dist_info}/licenses/"))
+        license_bytes = {name: hashlib.sha256(archive.read(f"{dist_info}/licenses/{name}")).hexdigest()
                          for name in licenses}
         return WheelInventory(
             frozenset(names), tuple(sorted(entries)), tuple(groups), tuple(requires),
-            _record_valid(archive, names), sum(name.endswith(".pth") for name in names),
+            _record_valid(archive, names, dist_info), sum(name.endswith(".pth") for name in names),
             sum(name.startswith(FORBIDDEN_PREFIXES) for name in names), tuple(licenses),
             license_bytes)
 

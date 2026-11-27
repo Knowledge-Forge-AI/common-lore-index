@@ -90,7 +90,7 @@ class LocalSession:
         return self.require_harness().run(*args)
 
     def init(self) -> bool:
-        completed = self.cli("ops", "sqlite-init", "--repo-map-home", str(self.home),
+        completed = self.cli("ops", "sqlite-init", "--cloe-home", str(self.home),
                              "--graph", MIXED_V1_GRAPH_ID, "--json")
         if completed.returncode != 0:
             raise AssertionError("first-use-sqlite-init-failed")
@@ -102,7 +102,7 @@ class LocalSession:
         """One guarded CLI refresh delivering a v2 report to a new owner-only file."""
         report = self.reports / Path(report_name(step.step, step.sub)).name
         completed = self.cli(
-            "ops", "refresh-graph", "--repo-map-home", str(self.home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "refresh-graph", "--cloe-home", str(self.home), "--graph", MIXED_V1_GRAPH_ID,
             "--json", *extra, "--resource-report", str(report), "--resource-report-schema", "2",
         )
         if completed.returncode == 0:
@@ -126,7 +126,7 @@ class LocalSession:
 
     def plan(self) -> tuple[dict[str, Any], bytes]:
         """``ops sealing-plan --json`` through the guarded child; a canonical member."""
-        completed = self.cli("ops", "sealing-plan", "--repo-map-home", str(self.home),
+        completed = self.cli("ops", "sealing-plan", "--cloe-home", str(self.home),
                              "--graph", MIXED_V1_GRAPH_ID, "--json")
         if completed.returncode != 0:
             raise AssertionError("first-use-sealing-plan-failed")
@@ -151,7 +151,7 @@ def arm_after_commit(session: LocalSession) -> None:
     harness = session.require_harness()
     barrier = session.context.work / "after-commit"
     child = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(session.home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(session.home), "--graph", MIXED_V1_GRAPH_ID,
         "--json", extra_env=harness.paused_env("after_commit", barrier, abrupt=True),
     )
     try:

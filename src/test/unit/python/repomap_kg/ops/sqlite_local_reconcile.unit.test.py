@@ -157,7 +157,7 @@ def test_cli_replay_keeps_the_stdout_shape_and_notes_the_reconciliation(tmp_path
     shutil.rmtree(tmp_path / "src")
     with patch.object(local_refresh, "capture_portable_candidate", fail_if_reached):
         code, stdout, stderr = run_repo_map_in_process(
-            "ops", "refresh-graph", "--repo-map-home", str(config.config_home), "--graph", GRAPH, "--json"
+            "ops", "refresh-graph", "--cloe-home", str(config.config_home), "--graph", GRAPH, "--json"
         )
     assert code == 0, stderr
     payload = json.loads(stdout)

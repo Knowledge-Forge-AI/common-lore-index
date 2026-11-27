@@ -17,15 +17,14 @@ from common_lore_index.ops.config_migration import (
     apply_cloe_config_migration, finalize_cloe_config_migration, rollback_cloe_config_migration,
 )
 from common_lore_index.ops.config_migration_fs import Home, MAX_CONFIG_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES
-from common_lore_index_test_support.cli_integration import OPS_CONFIG_TEMPLATE, run_cli_module
+from common_lore_index_test_support.cli_integration import run_cli_module
 from common_lore_index_test_support.cli_in_process import REPO_ROOT, module_process_environment
 from runner_coverage_observer import launch_observed_process
-from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, sqlite_home_toml
 from common_lore_index_test_support.sqlite_local_harness import LocalHarness
 
-SECRET = "migration-int-secret-sentinel"
-OVERLAY = 'schema_version = 1\n[service]\nlog_level = "debug"\n'
-OPERATION = ".cloe-config-migration"
+from common_lore_index_test_support.config_migration_fixture import (
+    OPERATION, OVERLAY, SECRET, cli, graphs, make_home, tree,
+)
 
 
 def test_cli_import_defers_fcntl_and_migration_refuses_before_home_writes(tmp_path: Path) -> None:
@@ -110,44 +109,6 @@ def test_cli_preserves_restore_scratch_when_required_backup_has_drifted(
     assert result["writes_performed"] == 0
 
 
-def make_home(tmp_path: Path, backend: str, source: Path | None = None) -> Path:
-    home = tmp_path / "home with spaces"
-    home.mkdir()
-    base = OPS_CONFIG_TEMPLATE.replace('password_env = "REPOMAP_PG_PASSWORD"', f'password = "{SECRET}"')
-    if backend == "sqlite":
-        base = sqlite_home_toml(graph_toml("one", source or "/not-read/source"))
-    (home / "00-project.rp.toml").write_text(base)
-    (home / "90-machine.rpl.toml").write_text(OVERLAY)
-    for path in home.iterdir():
-        path.chmod(0o644)
-    home.chmod(0o700)
-    return home
-
-
-def tree(root: Path) -> dict[str, tuple[int, bytes | None]]:
-    found: dict[str, tuple[int, bytes | None]] = {".": (root.lstat().st_mode, None)}
-    for path in sorted(root.rglob("*")):
-        info = path.lstat()
-        found[str(path.relative_to(root))] = (info.st_mode, path.read_bytes() if stat.S_ISREG(info.st_mode) else None)
-    return found
-
-
-def cli(home: Path, command: str, *flags: str, code: int = 0) -> dict[str, Any]:
-    result = run_cli_module("ops", f"config-migration-{command}", "--repo-map-home", str(home), *flags, "--json")
-    assert result.returncode == code, result.stderr
-    assert SECRET not in result.stdout + result.stderr and str(home) not in result.stdout + result.stderr
-    payload: dict[str, Any] = json.loads(result.stdout)
-    assert payload["schema"] == "cloe-config-migration-result-v1" and payload["operation"] == command
-    return payload
-
-
-def graphs(home: Path) -> list[str]:
-    checked = run_cli_module("ops", "config-check", "--repo-map-home", str(home), "--json")
-    assert checked.returncode == 0, checked.stderr
-    payload = json.loads(checked.stdout)
-    assert payload["valid"] is True and SECRET not in checked.stdout
-    return sorted(graph["id"] for graph in payload["graphs"])
-
 
 @pytest.mark.parametrize("backend", ["postgresql", "sqlite"])
 def test_real_cli_apply_load_rollback_reapply_finalize_lifecycle(tmp_path: Path, backend: str) -> None:
@@ -161,7 +122,7 @@ def test_real_cli_apply_load_rollback_reapply_finalize_lifecycle(tmp_path: Path,
     assert graphs(home) == configured
     assert cli(home, "apply", "--yes")["result"] == "already-applied"
     assert cli(home, "rollback", "--yes")["result"] == "rolled-back" and tree(home) == original
-    check = run_cli_module("ops", "config-check", "--repo-map-home", str(home), "--json")
+    check = run_cli_module("ops", "config-check", "--cloe-home", str(home), "--json")
     assert check.returncode == 1 and "config-migration-plan" in check.stderr
     assert cli(home, "apply", "--yes")["result"] == "applied"
     assert cli(home, "finalize", "--dry-run")["result"] == "would-finalize"
@@ -182,7 +143,7 @@ def test_guarded_driver_free_cli_apply_and_rollback(tmp_path: Path) -> None:
     harness = LocalHarness(tmp_path / "guarded", block_psycopg=True)
     for command in ("apply", "rollback"):
         result = harness.run(
-            "ops", f"config-migration-{command}", "--repo-map-home", str(home), "--yes", "--json",
+            "ops", f"config-migration-{command}", "--cloe-home", str(home), "--yes", "--json",
             extra_env={"CLOE_HOME": str(tmp_path / "wrong"), "REPOMAP_HOME": str(tmp_path / "wrong")},
         )
         assert result.returncode == 0, result.stderr
@@ -247,7 +208,7 @@ def test_edited_after_apply_refuses_with_json_exit_and_retained_bytes(tmp_path: 
         refused = cli(home, command, "--yes", code=1)
         assert refused["result"] == "refused" and refused["journal_state"] == "applied"
         assert refused["refusals"] == [{"code": "config-migration-drift", "file": "90-machine.rpl.toml"}]
-    text = run_cli_module("ops", "config-migration-rollback", "--repo-map-home", str(home), "--yes")
+    text = run_cli_module("ops", "config-migration-rollback", "--cloe-home", str(home), "--yes")
     assert text.returncode == 1 and "configuration migration rollback refused: config-migration-drift" in text.stderr
     assert "'90-machine.rpl.toml'" in text.stdout and str(home) not in text.stdout + text.stderr
     assert tree(home) == edited
@@ -256,7 +217,7 @@ def test_edited_after_apply_refuses_with_json_exit_and_retained_bytes(tmp_path: 
 def test_cli_usage_and_unsafe_home_contracts(tmp_path: Path) -> None:
     home = make_home(tmp_path, "postgresql")
     assert run_cli_module("ops", "config-migration-apply", "--yes").returncode == 2
-    assert run_cli_module("ops", "config-migration-apply", "--repo-map-home", str(home), "--yes", "--dry-run").returncode == 2
+    assert run_cli_module("ops", "config-migration-apply", "--cloe-home", str(home), "--yes", "--dry-run").returncode == 2
     home.chmod(0o755)
     before = tree(home)
     refused = cli(home, "apply", "--yes", code=1)

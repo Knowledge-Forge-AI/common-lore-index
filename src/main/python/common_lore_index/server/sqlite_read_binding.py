@@ -52,7 +52,7 @@ from common_lore_index.storage.canonical_readback_rows import (
     CanonicalNeighborhoodRecord,
     CanonicalNodeRecord,
 )
-from common_lore_index.storage.errors import StorageSchemaError
+from common_lore_index.storage.errors import StaleExpectedPublication, StorageSchemaError
 from common_lore_index.storage.node_locations import NodeLocationsQuery
 from common_lore_index.storage.navigation_search import NavigationSearchQuery
 from common_lore_index.storage.sqlite_local.navigation_queries import navigation_candidates
@@ -338,9 +338,11 @@ class SqliteInvestigationReadStore:
         graph = checked_graph(self.config, query.graph_id)
         if query.direction not in {"both", "in", "out"}:
             raise StorageSchemaError("neighborhood direction must be one of both, in, out")
-        with read_transaction(
-            _database(self.config, graph), local_graph_binding(graph)
-        ) as connection:
+        with read_transaction(_database(self.config, graph), local_graph_binding(graph)) as connection:
+            if query.expected_publication is not None and not investigation_queries.sqlite_publication_matches(
+                connection, query.expected_publication,
+            ):
+                raise StaleExpectedPublication("stale_expected_publication")
             return configured_neighborhood(
                 connection, node=query.node, direction=query.direction, depth=query.depth,
                 graph_key_version=query.graph_key_version,
@@ -360,7 +362,6 @@ class SqliteInvestigationReadStore:
 @dataclass(frozen=True)
 class SqliteInvestigationStores:
     """Investigation binding: the SQLite adapter over one parsed Local home."""
-
     config: LocalSqliteConfig
 
     def storage_label(self, selection: GraphSelection) -> str:
@@ -373,7 +374,6 @@ class SqliteInvestigationStores:
 @dataclass(frozen=True)
 class SqliteGraphStores:
     """Canonical and source binding for one Local home."""
-
     config: LocalSqliteConfig
 
     def canonical_store(self, selection: GraphSelection) -> SqliteCanonicalReadStore:

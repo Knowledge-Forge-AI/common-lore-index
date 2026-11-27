@@ -2,7 +2,7 @@
 
 This runbook is also the `README.md` of the operator kit. It prepares and
 runs the Product step 3 proof: the pinned macOS checkout's own
-`.venv/bin/cloe mcp serve --repo-map-home <fresh-home>` serving real
+`.venv/bin/cloe mcp serve --cloe-home <fresh-home>` serving real
 stdio JSON-RPC reads from a disposable PostgreSQL fixture.
 
 A completed run means **evidence is ready for manager review**. It is not
@@ -233,7 +233,7 @@ generated `OPERATOR-COMMAND.zsh`, which already contains them:
 ```
 
 `--check` exits nonzero on NOT RUN, and `set -e` then stops before
-`--execute`. The runner generates the `--repo-map-home` itself; never supply
+`--execute`. The runner generates the `--cloe-home` itself; never supply
 one.
 
 Return both outbox run folders (`check-…` and `native1-…`) for manager review.

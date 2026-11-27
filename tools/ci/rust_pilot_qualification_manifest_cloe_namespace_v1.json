@@ -27,7 +27,7 @@
     "python_digests": [
       {
         "path": "src/main/python/common_lore_index/__init__.py",
-        "sha256": "65d9e4be80d5ffb58ad887c1cd60f52fa89e70b05dbdcbab6157e49e080f8114"
+        "sha256": "87a6e6f9981209f6cf35776a0cf0469f0cd67d0fb4f2ff7e7ba593b018a5bc00"
       },
       {
         "path": "src/main/python/common_lore_index/_utf8.py",
@@ -643,7 +643,7 @@
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/bounded_exec.py",
-        "sha256": "55535cfabe654a8e114ada69b540aef3cd9c3b62abb127564b90fd9b26dc5c89"
+        "sha256": "16229a10dfda6406e6f22ea6d10b0206c3afda94232e2d326c5fe4e0b8adcb4e"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/component_lock.py",
@@ -651,7 +651,7 @@
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/construction.py",
-        "sha256": "7f3e87dd7d02b832408786f77a2eed532d183f66eb02b597d5ac4fa15118a4d2"
+        "sha256": "8f1223da42c62ad01e007d6711df8309b58b63b264770aa13d31a4000072820d"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/containment.py",
@@ -659,11 +659,11 @@
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/controller.py",
-        "sha256": "ac5892eaed76dae0590c55d7e1d07c17a55608a1703b1360cdd6275c1c42fb0b"
+        "sha256": "5e9e4266ac27ffbb8a8c043258cf0de24e4777f6cec52c0d8ecc3bb227a5ecbc"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/controller_audit.py",
-        "sha256": "91f613b78563a5d278abe5bf9033107e3236b03b715d51abd174cd09066ec159"
+        "sha256": "44ffca8dd68a1b1d4084f7db5b5613b42188fbea14617b49a7d08838c87f7c36"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/docker_boundary.py",
@@ -719,11 +719,19 @@
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/receipts.py",
-        "sha256": "9fc27e186bb5101302a0b79101381e55a7c156e5211d4ff6afd0f5e1a58b429a"
+        "sha256": "2dde687badbfc08723ca9b4634ce3c837eebdfc3e378257bcd1f0f99252112e7"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/selection.py",
-        "sha256": "a41ae047afc278e9b5005e0b2e4872b6f7e6e0ae6c904488d19c8df0b007cd32"
+        "sha256": "a9f8835bce5dff305a8589962afa4387d172cfd96258f8329db00eb882484b9f"
+      },
+      {
+        "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_docker.py",
+        "sha256": "e691121367fbf523ed254ba0bb4ab66096d05526786a7c69f2e08a84c927e251"
+      },
+      {
+        "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_guest.py",
+        "sha256": "f32d8bc478bd09c76278b276beea363f5b0e38fe4515e725a254004056fb28fe"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/witness_state.py",
@@ -987,7 +995,7 @@
       },
       {
         "path": "src/main/python/common_lore_index/runtime/release_dockerfile.py",
-        "sha256": "2b74ac76f4e7794a1a56e83ef1f347e1ae9c5bb70089f1766bd0f8d9cf6533d3"
+        "sha256": "3fc281238f574468e66983d9c6d3a70caa0c00ad8661007d2d3e9701f2ef7f59"
       },
       {
         "path": "src/main/python/common_lore_index/runtime/release_manifest.py",
@@ -1298,6 +1306,8 @@
       "src/main/python/common_lore_index/extractors/rust_pilot/readback.py",
       "src/main/python/common_lore_index/extractors/rust_pilot/receipts.py",
       "src/main/python/common_lore_index/extractors/rust_pilot/selection.py",
+      "src/main/python/common_lore_index/extractors/rust_pilot/server_docker.py",
+      "src/main/python/common_lore_index/extractors/rust_pilot/server_guest.py",
       "src/main/python/common_lore_index/extractors/rust_pilot/witness_state.py",
       "src/main/python/common_lore_index/extractors/shared/__init__.py",
       "src/main/python/common_lore_index/extractors/shared/observations.py",

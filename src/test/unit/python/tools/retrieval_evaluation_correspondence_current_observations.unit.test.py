@@ -6,11 +6,16 @@ from collections.abc import Iterator, Sequence
 import ast
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
 from common_lore_index.retrieval.query_contracts import OmissionRecord
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
+    MIXED_V1_GRAPH_ID, write_mixed_v1_postgres_home, write_mixed_v1_sqlite_home,
+)
+import retrieval_evaluation_current_observations as current
 from retrieval_evaluation_correspondence_observation_records import (
     CurrentObservationQuery,
     _page_rows,
@@ -179,6 +184,20 @@ def test_sqlite_scan_refuses_late_matching_metadata_after_page_window(
         _scan_sqlite_observations(cursor, request, snapshots, {"core"}, fetch_limit=2)
     assert cursor.closed
 
+@pytest.mark.parametrize(("backend", "write_home"), (
+    ("sqlite", write_mixed_v1_sqlite_home), ("postgresql", write_mixed_v1_postgres_home),
+))
+def test_wrong_observation_repository_refuses_before_io(tmp_path, monkeypatch, backend, write_home) -> None:
+    working = tmp_path / "working"
+    (working / "core").mkdir(parents=True)
+    home = write_home(tmp_path / "home", working, declared_aliases=("core",))
+    pin = SimpleNamespace(graph_id=MIXED_V1_GRAPH_ID, backend=backend, repository_identity="foreign")
+    monkeypatch.setattr(current, "read_transaction", lambda *_a, **_kw: pytest.fail("opened SQLite store"))
+    monkeypatch.setattr(current, "_postgres_marker", lambda *_a, **_kw: pytest.fail("opened PostgreSQL store"))
+    with pytest.raises(CurrentObservationReadError, match="fenced_observation_pin_mismatch"):
+        current.query_fenced_current_observations(home, graph_id=MIXED_V1_GRAPH_ID, query="synthetic", expected_pin=pin)
+
+
 def test_candidate_archive_binds_current_reader_and_publication_dependencies() -> None:
     """The archive-before-query closure includes all new executed evaluator owners."""
     from retrieval_evaluation_admission import candidate_source_files
@@ -189,7 +208,13 @@ def test_candidate_archive_binds_current_reader_and_publication_dependencies() -
         "tools/retrieval_evaluation_current_observations.py",
         "tools/retrieval_evaluation_correspondence_observation_records.py",
         "tools/retrieval_evaluation_correspondence_graph_scope.py",
+        "src/main/python/common_lore_index/server/sqlite_read_binding.py",
+        "src/main/python/common_lore_index/storage/canonical.py",
+        "src/main/python/common_lore_index/storage/sql_canonical.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/navigation_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/node_location_queries.py",
         "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_publication_readback.py",
+        "tools/retrieval_w5_publication_readback.py",
     ):
         assert captured[relative] == (root / relative).read_bytes()
     # Protect direct runtime imports of the current-read boundary, including

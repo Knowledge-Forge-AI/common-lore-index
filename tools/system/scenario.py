@@ -203,7 +203,7 @@ def step_1_packaged_cluster_readiness(
 
     health = compose(
         ["exec", "-T", "coordinator", "python", "-m", "common_lore_index", "ops",
-         "coordinator-health", "--repo-map-home", "/repo-map-home", "--json"],
+         "coordinator-health", "--cloe-home", "/repo-map-home", "--json"],
         timeout=30.0,
     )
     try:

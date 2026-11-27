@@ -343,7 +343,7 @@ def test_context_pack_refuses_an_unstable_selection_file(
     home.mkdir()
     build_sqlite_context_fixture(home)
     path = tmp_path / "selected.json"
-    cli_scope = ["--repo-map-home", str(home), "--graph", CTX_GRAPH_ID]
+    cli_scope = ["--cloe-home", str(home), "--graph", CTX_GRAPH_ID]
     assert main(["ops", "context-select", *cli_scope, "--binding", BINDING_CORE, "--output", str(path)]) == 0
     capsysbinary.readouterr()
 

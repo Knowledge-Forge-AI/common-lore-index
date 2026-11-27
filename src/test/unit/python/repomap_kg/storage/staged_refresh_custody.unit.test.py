@@ -81,8 +81,8 @@ def _configure_staged_entry(
     )
     monkeypatch.setattr(
         staged_ingestion,
-        "_psycopg_connection_params_from_psql_args",
-        lambda _args: {},
+        "staged_connection_params",
+        lambda _args, *, password: {},
     )
     monkeypatch.setattr(
         staged_ingestion,

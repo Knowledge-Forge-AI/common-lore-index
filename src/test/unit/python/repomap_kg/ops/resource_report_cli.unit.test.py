@@ -53,7 +53,7 @@ def _fake_refresh(calls: list[dict[str, Any]], *, raises: BaseException | None =
 
 
 def _refresh(home: Path, *extra: str) -> list[str]:
-    return ["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json", *extra]
+    return ["ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json", *extra]
 
 
 def _fd_count() -> int:
@@ -257,7 +257,7 @@ def test_context_pack_projects_the_returned_packet_without_injecting_a_ledger(
 
     monkeypatch.setattr(context_commands, "SqliteContextReadAdapter", _Adapter)
     monkeypatch.setattr(context_commands, "build_compact_context", build)
-    argv = ["ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+    argv = ["ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
             "--mode", "ranked_discovery", "--query", "q"]
     assert main(argv) == 0
     plain = capsys.readouterr()
@@ -276,7 +276,7 @@ def test_context_early_placeholder_packets_never_attach_a_report(
 ) -> None:
     home, source, _reports = _home(tmp_path)
     inside_source = private_directory(source / "out") / "r.json"
-    code = main(["ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+    code = main(["ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
                  "--mode", "literal_captured_text", "--query", "q", "--resource-report", str(inside_source)])
     assert code == 1
     assert '"capability_not_admitted"' in capsys.readouterr().out
@@ -293,7 +293,7 @@ def test_context_owner_failure_after_admission_reports_no_guessed_backend(
 
     monkeypatch.setattr(context_commands, "SqliteContextReadAdapter", failing)
     target = reports / "context.json"
-    assert main(["ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH,
+    assert main(["ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH,
                  "--mode", "ranked_discovery", "--query", "q", "--resource-report", str(target)]) == 1
     assert capsys.readouterr().err.startswith("ERROR: adapter-unavailable")
     payload = report_payload(target, operation="compact_context", backend=None, outcome="not_recorded")

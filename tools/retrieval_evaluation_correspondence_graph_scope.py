@@ -12,12 +12,12 @@ from time import perf_counter_ns
 from typing import Any
 
 from common_lore_index.retrieval.query_contracts import CapabilityState
-from common_lore_index_test_support.retrieval_evaluation_fixture import binding_id_for_alias
+from retrieval_evaluation_mixed_policy import binding_id_for_alias
 from retrieval_evaluation_current_observations import (
     FencedObservationResult,
     query_fenced_current_observations as _query,
 )
-from retrieval_evaluation_schema import EvaluationTask
+from retrieval_evaluation_scope import EvaluationQueryRequest
 from retrieval_evaluation_observation_contracts import ObservationPublicationPin
 
 
@@ -80,7 +80,7 @@ def collect_graph_execution_work() -> Iterator[list[GraphExecutionWork]]:
 def query_fenced_current_observations(
     config_or_home: Any,
     *,
-    task_scope: EvaluationTask | None = None,
+    task_scope: EvaluationQueryRequest | None = None,
     **kwargs: Any,
 ) -> FencedObservationResult:
     """Apply the actual task scope before the backend's bounded result page."""
@@ -127,7 +127,7 @@ def bind_graph_execution(execute: Callable[..., tuple[Any, Any, int, Any]]) -> C
     """Preserve the four-tuple API while recording scope omissions and query work."""
     @wraps(execute)
     def run(
-        task: EvaluationTask,
+        task: EvaluationQueryRequest,
         home_root: Path,
         *,
         psql_command: str = "psql",

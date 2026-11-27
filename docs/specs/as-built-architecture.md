@@ -840,7 +840,7 @@ exposes no SQL, callback, or command argument. Its only production adapter,
 `PostgresCanonicalReadStore`, delegates to the maintained
 `storage/canonical.py` query owners. For configured graphs it resolves
 `runtime/postgres_route.py::readback_postgres_authority`, which is the owner
-the storage CLI already uses. A setup-owned `--repo-map-home` home therefore
+the storage CLI already uses. A setup-owned `--cloe-home` home therefore
 reads as `repomap_read_status` with an in-memory credential; custom configs
 keep their configured credential. The adapter never uses the `docker` or
 `podman exec psql` fallback. The graph resolution and visibility refusals in

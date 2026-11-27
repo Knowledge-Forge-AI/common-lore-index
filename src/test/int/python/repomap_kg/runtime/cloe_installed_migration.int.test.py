@@ -93,8 +93,9 @@ def test_installed_config_migration_lifecycle(tmp_path_factory, tmp_path: Path) 
         return (json_object(result.stdout) or {}) if result.returncode == 0 else {}
 
     def generation(environment: Any, wrapper: str) -> Any:
+        home_option = "--repo-map-home" if wrapper == "repomap-kg" else "--cloe-home"
         result = run_child(environment, (str(environment.wrapper(wrapper)), "ops", "graphs",
-                                          "--repo-map-home", str(home), "--check-db", "--json"))
+                                          home_option, str(home), "--check-db", "--json"))
         listing = json_object(result.stdout) if result.returncode == 0 else None
         row: dict[str, Any] = next((item for item in (listing or {}).get("graphs") or []
                     if item.get("graph_id", item.get("id")) == GRAPH_ID), {})
@@ -104,14 +105,15 @@ def test_installed_config_migration_lifecycle(tmp_path_factory, tmp_path: Path) 
         return hashlib.sha256(database.read_bytes()).hexdigest(), generation(environment, wrapper)
 
     def digests() -> Any:
-        answer = useful_question(env, (cloe, "mcp", "serve", "--repo-map-home", str(home)), graph_id=GRAPH_ID,
+        answer = useful_question(env, (cloe, "mcp", "serve", "--cloe-home", str(home)), graph_id=GRAPH_ID,
                                  code_query=expect.code_query, code_kind=CODE_KIND,
                                  docs_query=expect.docs_query, protocol=MCP_PROTOCOL_VERSION)
         return answer.digests if answer.complete else None
 
     def valid(environment: Any, wrapper: str) -> Any:
+        home_option = "--repo-map-home" if wrapper == "repomap-kg" else "--cloe-home"
         result = run_child(environment, (str(environment.wrapper(wrapper)), "ops", "config-check",
-                                          "--repo-map-home", str(home), "--json"))
+                                          home_option, str(home), "--json"))
         return (json_object(result.stdout) or {}).get("valid") if result.returncode == 0 else None
 
     def r01() -> Observed:
@@ -121,10 +123,10 @@ def test_installed_config_migration_lifecycle(tmp_path_factory, tmp_path: Path) 
         for legacy, canonical in layers.items():
             (home / legacy).rename(home / canonical)
         try:
-            init = run_child(env, (cloe, "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH_ID, "--json"))
+            init = run_child(env, (cloe, "ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH_ID, "--json"))
             if init.exit != 0:
                 return Observed(failure_code="prerequisite-failed")
-            refreshed = run_child(env, (cloe, "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+            refreshed = run_child(env, (cloe, "ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH_ID,
                                         "--json"))
             state.update(identity=identity(), mcp=digests())
         finally:
@@ -203,7 +205,7 @@ def test_installed_config_migration_lifecycle(tmp_path_factory, tmp_path: Path) 
                          "writes": (sum(int(item.get("writes_performed") or 0) for item in results), OUT)})
 
     def r08() -> Observed:
-        explicit = run_child(env, (cloe, "ops", "graphs", "--repo-map-home", str(home), "--json"))
+        explicit = run_child(env, (cloe, "ops", "graphs", "--cloe-home", str(home), "--json"))
         selected = run_child(env, (cloe, "ops", "graphs", "--json"), extra={"CLOE_HOME": str(home)})
         same = explicit.exit == 0 and selected.exit == 0 and hashlib.sha256(
             explicit.stdout.encode()).digest() == hashlib.sha256(selected.stdout.encode()).digest()

@@ -352,7 +352,7 @@ class LocalServerUnitTests(unittest.TestCase):
             with session:
                 runner = session.create_coverage(coverage); runner.start()
                 cmd = [sys.executable, "-m", "common_lore_index", "server", "serve",
-                       "--repo-map-home", str(home), "--host", "127.0.0.1", "--port", str(port)]
+                       "--cloe-home", str(home), "--host", "127.0.0.1", "--port", str(port)]
                 env = os.environ.copy()
                 env["PYTHONPATH"] = os.pathsep.join((env["PYTHONPATH"], str(session.source_root)))
                 process = subprocess.Popen(

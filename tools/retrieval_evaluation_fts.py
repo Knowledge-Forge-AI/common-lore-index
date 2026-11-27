@@ -20,6 +20,7 @@ from common_lore_index.retrieval.projection_policy import (
     _is_email_role_or_path,
     _is_feed_role_or_path,
 )
+from common_lore_index.retrieval.publication_binding import AcceptedPublicationReference
 from common_lore_index.retrieval.query_contracts import (
     CapabilityState,
     FallbackDisclosure,
@@ -30,13 +31,12 @@ from common_lore_index.retrieval.query_contracts import (
     refused_envelope,
     unavailable_envelope,
 )
-from common_lore_index_test_support.retrieval_evaluation_fixture import (
+from retrieval_evaluation_mixed_policy import (
     binding_id_for_alias,
     build_mixed_v1_projection_policy,
 )
-from retrieval_evaluation_accounting import ByteLayerAccounting
-from retrieval_evaluation_grading import ExecutionState
-from retrieval_evaluation_schema import EvaluationTask
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
+from retrieval_evaluation_scope import EvaluationQueryRequest
 
 
 def _outcome(
@@ -139,8 +139,10 @@ def _evaluate_resolved_binding(resolved: ResolvedBindingPolicy) -> ExclusionReas
 
 
 def execute_postgres_native_fts_task(
-    task: EvaluationTask,
+    task: EvaluationQueryRequest,
     postgres_home: Path,
+    *,
+    expected_publication: AcceptedPublicationReference | None = None,
 ) -> tuple[ExecutionState, QueryEnvelope, int, ByteLayerAccounting]:
     """Execute one evaluation task against the PostgreSQL-native cloe_lexical arm."""
     config = load_graph_registry_config_home(postgres_home)
@@ -256,7 +258,9 @@ def execute_postgres_native_fts_task(
     )
 
     t0 = time.perf_counter_ns()
-    env = query_graph_lexical_generation(config, task.graph_id, req, authorize_body=True)
+    env = query_graph_lexical_generation(
+        config, task.graph_id, req, authorize_body=True, expected_publication=expected_publication,
+    )
     elapsed = time.perf_counter_ns() - t0
     precheck_omissions = tuple(
         OmissionRecord(binding_id, None, reason, "binding excluded by frozen evaluator policy").validate()

@@ -35,7 +35,7 @@ the interpreter's console script explicitly. From a checkout virtual
 environment (not a wheel or installed-package qualification):
 
 ```sh
-<checkout>/.venv/bin/cloe mcp serve --repo-map-home <CLOE_HOME>
+<checkout>/.venv/bin/cloe mcp serve --cloe-home <CLOE_HOME>
 ```
 
 Client-neutral stdio entry; map the fields onto the client's own format, and
@@ -44,7 +44,7 @@ point `CLOE_MCP_CONFIG` at a file containing `{"projects": {}}`:
 ```json
 {
   "command": "/abs/checkout/.venv/bin/cloe",
-  "args": ["mcp", "serve", "--repo-map-home", "/abs/repo-map-home"],
+  "args": ["mcp", "serve", "--cloe-home", "/abs/repo-map-home"],
   "env": {"CLOE_MCP_CONFIG": "/abs/repo-map-home/empty-mcp-registry.json"}
 }
 ```
@@ -54,12 +54,12 @@ Tool calls pass `project: "<graph_id>"`. The entry needs no `PYTHONPATH`,
 Prerequisites: a setup-owned home with `runtime/.env`,
 `[runtime.postgres] direct_host_port_enabled = true` with a reachable
 `host_port`, and an already published graph. The database may run in a
-container. For that default setup-owned configuration, `--repo-map-home`
+container. For that default setup-owned configuration, `--cloe-home`
 reads as the least-privilege `repomap_read_status` role; the credential is
 loaded in memory from `runtime/.env` and never exported. Custom PostgreSQL
 users or credentials, and `--config <file>`, keep their own configured
 credential. For the home's default file loaded through `--config`, that is the
-admin `REPOMAP_PG_PASSWORD` if it is exported. Prefer `--repo-map-home`.
+admin `REPOMAP_PG_PASSWORD` if it is exported. Prefer `--cloe-home`.
 
 Twenty-three baseline database-reading tools and one optional PostgreSQL tool
 use host-only named read-store seams:
@@ -138,7 +138,7 @@ detailed diagnosis.
 
 ## SQLite Local Homes
 
-`mcp serve --repo-map-home <home>` also serves a `[storage] backend = "sqlite"`
+`mcp serve --cloe-home <home>` also serves a `[storage] backend = "sqlite"`
 home. It needs no PostgreSQL settings, password, `psql` or container; each
 graph is read from its own accepted database under
 `<home>/state/sqlite-local/graphs/`, opened read-only per tool call. The server
@@ -151,7 +151,7 @@ The optional similarity tool remains advertised on SQLite and returns explicit
 
 ### Graph registry (preferred)
 
-`mcp serve` accepts `--repo-map-home <dir>` and reads the same TOML
+`mcp serve` accepts `--cloe-home <dir>` and reads the same TOML
 configuration as local ops (`CLOE_HOME`, default `~/.cloe`). Each
 `[[graphs]]` entry with `enabled = true` and `mcp_visible = true` becomes
 visible to the graph-registry MCP tools (`cloe_list_graphs`,

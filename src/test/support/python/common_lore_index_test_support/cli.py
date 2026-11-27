@@ -43,7 +43,7 @@ def run_repo_map_in_process(*args: str) -> tuple[int, str, str]:
 
 
 def run_module_entrypoint(*args: str) -> tuple[int, str, str]:
-    original_argv = sys.argv[:]
+    original_argv = sys.argv
     stdout = StringIO()
     stderr = StringIO()
 
