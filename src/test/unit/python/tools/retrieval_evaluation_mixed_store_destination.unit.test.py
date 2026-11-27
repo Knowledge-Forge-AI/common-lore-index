@@ -46,3 +46,10 @@ def test_mixed_destination_refuses_unissued_or_foreign_pin() -> None:
         resolve_mixed_store_destination(ARM, 1, foreign)
     with pytest.raises(ValueError, match="mixed_store_destination:unverified_publication"):
         resolve_mixed_store_destination(ARM, 1, replace(foreign, graph_id=MIXED_V1_GRAPH_ID))
+
+
+def test_mixed_destination_fts_requires_separate_lexical_state() -> None:
+    live = make_w5_readback_adapter(graph_id=MIXED_V1_GRAPH_ID, backend="postgresql")
+    pin = make_w5_verified_pin(graph_id=MIXED_V1_GRAPH_ID, readback_adapter=live)
+    with pytest.raises(ValueError, match="mixed_store_destination:lexical_configuration"):
+        resolve_mixed_store_destination("postgres_native_fts:postgresql", 1, pin)

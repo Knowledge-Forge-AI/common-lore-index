@@ -12,7 +12,7 @@ import pytest
 
 from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.config_records import OpsConfig
-from common_lore_index.ops.lexical_service import build_graph_lexical_generation
+from common_lore_index.ops.lexical_service import build_graph_lexical_generation, revoke_graph_lexical_generation
 from common_lore_index.retrieval.projection_build import build_captured_text_projection
 from common_lore_index_test_support.postgres_harness import temporary_postgres
 from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
@@ -23,11 +23,12 @@ from common_lore_index_test_support.retrieval_evaluation_generated_grade import 
 from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
-from common_lore_index_test_support.retrieval_evaluation_store_destination_assertions import prove_mixed_store_refusals
+from common_lore_index_test_support.retrieval_evaluation_store_destination_assertions import (
+    execute_bound_fts, native_fixture_destination, prove_mixed_store_refusals,
+)
 from common_lore_index_test_support.w5_generator_support import GeneratorFixtureReader
 from retrieval_body_study_files import publish_member
 from retrieval_evaluation_attempts import admit_attempt
-from retrieval_evaluation_fts import execute_postgres_native_fts_task
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
 from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
@@ -39,9 +40,7 @@ from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
 from retrieval_evaluation_repetitions import TaskOutcome, capture_task_repetitions
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
-from retrieval_evaluation_views import (
-    MaterializedNativeView, materialize_native_search_view, verify_native_materialization_witness,
-)
+from retrieval_evaluation_views import MaterializedNativeView, materialize_native_search_view
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
@@ -317,13 +316,15 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
 
             reference_arm = f"captured_projection_reference:{backend}"
             projection = build_captured_text_projection(published.projection_inputs(), single_binding_policy)
+            projection_sha256 = digest_bytes(canonical_bytes(projection.to_dict()))
             store_destinations[reference_arm] = partial(
                 resolve_mixed_store_destination, reference_arm, pin=pin, projection=projection,
+                expected_projection_sha256=projection_sha256,
             )
             reference = store_destinations[reference_arm](1)
             assert reference.accepted_reference == resolved.accepted_reference
             assert reference.sha256 != resolved.sha256
-            prove_mixed_store_refusals(arm, reference_arm, pin, projection, reference.sha256)
+            prove_mixed_store_refusals(arm, reference_arm, pin, projection, projection_sha256)
             routes[reference_arm] = (
                 reference.sha256, "literal_captured_text", "captured_text", common,
                 partial(execute_projection_reference_task, projection=projection,
@@ -362,16 +363,18 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             postgres, replace(postgres.policy, bindings={binding: postgres.policy.bindings[binding]}),
             "postgresql", pg.psql_command,
         )
-        store_destinations[fts_arm] = partial(resolve_mixed_store_destination, fts_arm, pin=postgres_reader.read_pin())
+        postgres_pin = postgres_reader.read_pin()
+        store_destinations[fts_arm] = partial(
+            resolve_mixed_store_destination, fts_arm, pin=postgres_pin, lexical_config=config,
+        )
         fts_destination = store_destinations[fts_arm](1)
         fts = _project(fts_arm, fts_destination.sha256,
                        "literal_captured_text", "captured_text",
                        {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"})
         journal = admit_attempt(tmp_path, {"attempt_id": "synthetic-w2-projected", "candidate_closure_digests": {}}, {})
         observation = capture_task_repetitions(
-            fts, fts.arm, fts.repetition, lambda: execute_postgres_native_fts_task(
-                fts, pg_home, expected_publication=fts_destination.accepted_reference,
-            ), journal, validate_envelope=assert_canary_free,
+            fts, fts.arm, fts.repetition, lambda: execute_bound_fts(fts, home=pg_home, destination=fts_destination),
+            journal, validate_envelope=assert_canary_free,
         )
         assert observation.state == "completed" and not observation.divergent
         assert observation.envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
@@ -380,16 +383,16 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         routes[fts_arm] = (
             fts_destination.sha256, "literal_captured_text", "captured_text",
             {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"},
-            partial(execute_postgres_native_fts_task, postgres_home=pg_home, expected_publication=postgres.accepted_reference),
+            partial(execute_bound_fts, home=pg_home, destination=fts_destination),
         )
 
         def resolve(entry: ScheduledMixedRequest) -> str:
             if entry.arm != "native_tools_baseline":
                 return store_destinations[entry.arm](entry.generation).sha256
-            observed, _, _ = verify_native_materialization_witness(
-                view, manifest=postgres.manifest, bundle=postgres.bundle, store=postgres.store,
-                policy=postgres.policy, selected_aliases=alias,
-            )
-            return observed.witness_digest
+            return native_fixture_destination(entry, view, postgres, postgres_pin, alias)
 
         _prove_scheduled_mixed_observations(tmp_path, routes, view, resolve)
+        revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
+        postgres_pin.revalidate_current()
+        with pytest.raises(ValueError, match="mixed_store_destination:lexical_authority"):
+            store_destinations[fts_arm](1)
