@@ -11,6 +11,7 @@ from common_lore_index.retrieval.query_contracts import (
 )
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_attempts import admit_attempt
+from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
 from retrieval_evaluation_mixed_observation import capture_scheduled_mixed_observation
 from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, MixedExecutionRequest
 from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
@@ -152,4 +153,62 @@ def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, e
         verify_mixed_observation_stream(
             lines, replace(schedule, entries=(wrong_ordinal, *schedule.entries[1:])),
             expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations,
+        )
+
+
+def test_admission_consumes_failed_request_and_refuses_source_substitution(tmp_path: Path) -> None:
+    cases = tuple((f"generated-{index:02d}", 1) for index in range(12))
+    slots = [
+        {"arm": arm, "task_id": task_id, "generation": generation, "repetition": repetition,
+         "request_sha256": digest_bytes(f"{arm}/{task_id}/{repetition}".encode())}
+        for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3))
+    ]
+    attempt = "w2-mixed-refused-input"
+    schedule = canonical_bytes({"schema": SCHEMA, "attempt_id": attempt, "entries": slots})
+    source = {"tools/controller.py": b"frozen synthetic controller"}
+    declaration = canonical_bytes({
+        "schema": "cloe-mixed-held-out-admission-v1", "attempt_id": attempt,
+        "schedule_sha256": digest_bytes(schedule),
+        "candidate_closure_digests": {key: digest_bytes(raw) for key, raw in source.items()},
+    })
+    requests = tmp_path / "requests"
+    requests.mkdir(mode=0o700)
+    (requests / "requests").mkdir()
+    attempts = tmp_path / "attempts"
+    attempts.mkdir(mode=0o700)
+
+    def unexpected(*_args):
+        pytest.fail("a refused request must not resolve destinations or execute")
+
+    def run(anchor: str, files: dict[str, bytes]) -> Path:
+        return run_claimed_mixed_attempt(
+            attempts, requests, declaration, schedule, files, MixedAdmission(anchor, cases),
+            resolve_destination=unexpected, execute=unexpected, validate_envelope=unexpected,
+        )
+
+    anchor = digest_bytes(declaration)
+    with pytest.raises(ValueError, match="mixed_admission:digest"):
+        run(digest_bytes(b"wrong authority"), source)
+    with pytest.raises(ValueError, match="source digest mismatch"):
+        run(anchor, {"tools/controller.py": b"wrong source"})
+    with pytest.raises(ValueError, match="overlapping_roots"):
+        run_claimed_mixed_attempt(
+            attempts, attempts, declaration, schedule, source, MixedAdmission(anchor, cases),
+            resolve_destination=unexpected, execute=unexpected, validate_envelope=unexpected,
+        )
+    assert not list(attempts.iterdir())
+    with pytest.raises(ValueError, match="io:member_missing"):
+        run(anchor, source)
+    directory = attempts / attempt
+    report = strict_json((directory / "report.json").read_bytes())
+    assert report == {"attempt_id": attempt, "status": "failed", "phase": "request"}
+    terminal = (directory / "terminal.json").read_bytes()
+    assert strict_json(terminal)["observation_count"] == 0
+    with pytest.raises(FileExistsError):
+        run(anchor, source)
+    assert (directory / "terminal.json").read_bytes() == terminal
+    with pytest.raises(ValueError, match="attempt_not_completed"):
+        read_completed_mixed_attempt(
+            directory, declaration, schedule, MixedAdmission(anchor, cases),
+            expected_terminal_sha256=digest_bytes(terminal), expected_destinations=(),
         )

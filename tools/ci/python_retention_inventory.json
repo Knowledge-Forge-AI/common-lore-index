@@ -1014,6 +1014,7 @@
         "tools/retrieval_evaluation_graph_records.py",
         "tools/retrieval_evaluation_graph_traversal.py",
         "tools/retrieval_evaluation_matching.py",
+        "tools/retrieval_evaluation_mixed_admission.py",
         "tools/retrieval_evaluation_mixed_observation.py",
         "tools/retrieval_evaluation_mixed_request.py",
         "tools/retrieval_evaluation_mixed_schedule.py",
@@ -68418,6 +68419,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_reprojection.py",
       "rationale": "ADR0129 evaluation v2 slots, summaries, criteria, attempt-7 reprojection, FTS adapter, held-out gate, and W3 calibration recipe tools.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_admission.py",
+      "rationale": "ADRs 0235 and 0236 generated-only mixed-v1 attempt and terminal custody.",
       "root": "tools",
       "status": "active_tool"
     },

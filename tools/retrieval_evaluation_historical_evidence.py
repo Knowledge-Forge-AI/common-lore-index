@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 import hashlib
 import io
 import json
@@ -46,15 +46,19 @@ def _load_json(value: bytes) -> dict[str, Any]:
 
 def verify_completed_attempt(
     directory: Path, *, expected_terminal_sha256: str | None = None, context_calibration: bool = False,
+    read_file: Callable[[str, int], bytes] | None = None,
 ) -> dict[str, Any]:
     """Verify the original raw chain; a caller supplies any trusted terminal anchor."""
     raw: dict[str, bytes] = {}
     for name in (*_FILES.values(), "terminal.json"):
-        path = directory / name
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("retained attempt requires six regular evidence files")
-        with path.open("rb") as stream:
-            value = stream.read(_MAX_FILE_BYTES + 1)
+        if read_file is None:
+            path = directory / name
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("retained attempt requires six regular evidence files")
+            with path.open("rb") as stream:
+                value = stream.read(_MAX_FILE_BYTES + 1)
+        else:
+            value = read_file(name, _MAX_FILE_BYTES)
         if len(value) > _MAX_FILE_BYTES:
             raise ValueError("retained evidence exceeds the verification byte bound")
         raw[name] = value
