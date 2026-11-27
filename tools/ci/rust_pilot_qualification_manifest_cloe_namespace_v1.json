@@ -727,7 +727,7 @@
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_docker.py",
-        "sha256": "e691121367fbf523ed254ba0bb4ab66096d05526786a7c69f2e08a84c927e251"
+        "sha256": "ca949e147b62756270fbf2f24bf46ddfd97880cd5b1bc76d79d4a11561315d5a"
       },
       {
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_guest.py",

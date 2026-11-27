@@ -4,9 +4,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import grp
 import os
+import platform
 from pathlib import Path
 import stat
-import sys
 from tempfile import TemporaryDirectory
 
 from common_lore_index.extractors.rust_pilot.bounded_exec import ExecResult, run_bounded
@@ -26,7 +26,7 @@ def _trusted_owner(metadata: os.stat_result) -> bool:
 def _trusted_group_directory(path: Path, metadata: os.stat_result) -> bool:
     # The native macOS application and runtime roots are managed by
     # root and the system's administrator groups.
-    if sys.platform != "darwin" or metadata.st_uid != 0:
+    if platform.system() != "Darwin" or metadata.st_uid != 0:
         return False
     group = grp.getgrgid(metadata.st_gid).gr_name
     return group in {"admin", "wheel"} or (
