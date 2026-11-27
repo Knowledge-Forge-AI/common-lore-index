@@ -6,7 +6,6 @@ from functools import partial
 from inspect import getfile
 from itertools import product
 from pathlib import Path
-import subprocess
 import sys
 
 import pytest
@@ -29,6 +28,7 @@ from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_fts import execute_postgres_native_fts_task
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
+from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_delivery
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
 from retrieval_evaluation_native import execute_native_baseline_task
@@ -36,7 +36,7 @@ from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
 from retrieval_evaluation_repetitions import TaskOutcome, capture_task_repetitions
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
-from retrieval_evaluation_views import materialize_native_search_view
+from retrieval_evaluation_views import MaterializedNativeView, materialize_native_search_view
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json, strict_json
 
 
@@ -63,11 +63,45 @@ def _project(
 Route = tuple[str, str, str, dict[str, object], Callable[[MixedExecutionRequest], TaskOutcome]]
 
 
-def _prove_scheduled_mixed_observations(tmp_path: Path, routes: dict[str, Route]) -> None:
+_GENERATED_NATIVE_CHILD = """
+from pathlib import Path
+import sys
+source = Path(sys.argv[1])
+sys.path[:0] = [str(source / "tools"), str(source / "src/main/python")]
+from retrieval_evaluation_mixed_request import decode_mixed_execution_request
+from retrieval_evaluation_native import execute_native_baseline_task
+from retrieval_evaluation_views import MaterializedNativeView
+from retrieval_supplement_primitives import canonical_bytes, strict_json
+
+document = strict_json(bytes.fromhex(sys.argv[2]))
+view = MaterializedNativeView(
+    Path(document["root"]), tuple(document["paths"]),
+    {key: tuple(value) for key, value in document["bindings"].items()},
+    document["surfaces"], document["excluded"],
+)
+request = decode_mixed_execution_request(
+    bytes.fromhex(sys.argv[3]), expected_sha256=sys.argv[4], destination_sha256=sys.argv[5],
+)
+state, envelope, _, _ = execute_native_baseline_task(request, view)
+assert state == "completed"
+sys.stdout.buffer.write(canonical_bytes(envelope.to_dict(), ascii_only=True) + bytes((10,)))
+"""
+
+
+def _prove_scheduled_mixed_observations(
+    tmp_path: Path, routes: dict[str, Route], native_view: MaterializedNativeView,
+) -> None:
     cases = tuple((f"generated-{index:02d}", 1) for index in range(12))
     entries = []
     payloads = []
     destinations = []
+    request_payloads: dict[tuple[str, str, int], bytes] = {}
+    view_payload = canonical_bytes({
+        "root": str(native_view.view_root), "paths": native_view.selected_relative_paths,
+        "bindings": dict(native_view.path_to_binding), "surfaces": dict(native_view.path_to_surface),
+        "excluded": dict(native_view.excluded_bindings),
+    }).hex()
+    source_root = Path(__file__).resolve().parents[6]
     for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3)):
         destination, mode, surface, plan, _ = routes[arm]
         raw = _request_bytes(arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition)
@@ -75,6 +109,7 @@ def _prove_scheduled_mixed_observations(tmp_path: Path, routes: dict[str, Route]
                         "request_sha256": digest_bytes(raw)})
         payloads.append(raw)
         destinations.append(destination)
+        request_payloads[arm, task_id, repetition] = raw
     attempt = "synthetic-w2-scheduled-adapters"
     sources = {
         "integration.py": Path(__file__).read_bytes(),
@@ -111,12 +146,16 @@ def _prove_scheduled_mixed_observations(tmp_path: Path, routes: dict[str, Route]
         assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
         if request.arm != "native_tools_baseline":
             return outcome, None
-        frame = canonical_bytes(envelope.to_dict(), ascii_only=True) + b"\n"
-        received = subprocess.run(
-            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
-            input=frame, capture_output=True, check=True, timeout=5,
-        ).stdout
-        return outcome, received
+        raw = request_payloads[request.arm, request.task_id, request.repetition]
+        argv = (
+            sys.executable, "-I", "-B", "-c", _GENERATED_NATIVE_CHILD, str(source_root),
+            view_payload, raw.hex(), digest_bytes(raw), request.destination_sha256,
+        )
+        delivery = receive_native_delivery(
+            argv, tmp_path, expected_command_sha256=native_command_sha256(argv, tmp_path), timeout_seconds=10,
+        )
+        assert delivery.within_limit
+        return outcome, delivery.stdout
 
     def run():
         return run_claimed_mixed_attempt(
@@ -309,4 +348,4 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"},
             partial(execute_postgres_native_fts_task, postgres_home=pg_home, expected_publication=postgres.accepted_reference),
         )
-        _prove_scheduled_mixed_observations(tmp_path, routes)
+        _prove_scheduled_mixed_observations(tmp_path, routes, view)

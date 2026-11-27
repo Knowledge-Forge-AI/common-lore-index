@@ -1,7 +1,10 @@
 """Exercise bound slot identity with a generated observation stream."""
 from dataclasses import replace
 from itertools import product
+import os
 from pathlib import Path
+import sys
+import time
 
 import pytest
 
@@ -12,6 +15,7 @@ from common_lore_index.retrieval.query_contracts import (
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
+from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_delivery
 from retrieval_evaluation_mixed_observation import capture_scheduled_mixed_observation
 from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, MixedExecutionRequest
 from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
@@ -212,3 +216,119 @@ def test_admission_consumes_failed_request_and_refuses_source_substitution(tmp_p
             directory, declaration, schedule, MixedAdmission(anchor, cases),
             expected_terminal_sha256=digest_bytes(terminal), expected_destinations=(),
         )
+
+
+@pytest.mark.parametrize("size", (NATIVE_STDOUT_DELIVERY_LIMIT_BYTES, NATIVE_STDOUT_DELIVERY_LIMIT_BYTES + 1, 65536, 65537))
+def test_native_receiver_measures_the_emitted_frame(tmp_path: Path, size: int) -> None:
+    mode = QueryMode.LITERAL_CAPTURED_TEXT
+    packet = QueryEnvelope(
+        contract_version=QUERY_CONTRACT_VERSION, requested_mode=mode, effective_mode=mode,
+        match_surface=MatchSurface.CAPTURED_TEXT, scope=QueryScope(graph_id="mixed-v1", backend="native_filesystem"),
+        ordering_policy_version=DEFAULT_ORDERING_POLICY_VERSION, capability_state=CapabilityState.AVAILABLE,
+        scope_complete=True, provenance={"padding": ""},
+    ).validate()
+    frame = canonical_bytes(packet.to_dict(), ascii_only=True) + b"\n"
+    padded = replace(packet, provenance={"padding": "x" * (size - len(frame))})
+    expected = canonical_bytes(padded.to_dict(), ascii_only=True) + b"\n"
+    (tmp_path / "frame").write_bytes(expected)
+    argv = (sys.executable, "-c", "import sys; from pathlib import Path; sys.stdout.buffer.write(Path('frame').read_bytes())")
+    grant = native_command_sha256(argv, tmp_path)
+    if size > 65536:
+        with pytest.raises(ValueError, match="truncated"):
+            receive_native_delivery(argv, tmp_path, expected_command_sha256=grant, timeout_seconds=5)
+        return
+    result = receive_native_delivery(argv, tmp_path, expected_command_sha256=grant, timeout_seconds=5)
+    assert result.command_sha256 == grant
+    assert result.stdout == expected
+    assert result.stdout_sha256 == digest_bytes(expected)
+    assert len(result.stdout) == size
+    assert result.within_limit is (size <= NATIVE_STDOUT_DELIVERY_LIMIT_BYTES)
+
+
+@pytest.mark.parametrize(("program", "reason"), (
+    ("pass", "framing"),
+    ("print('[]')", "envelope"),
+    ("print('{}'); print('{}')", "framing"),
+    ("print('{}', end='')", "framing"),
+    ("print('{}')", "envelope"),
+    ("print('x' * 65537)", "truncated"),
+    ("raise SystemExit(1)", "producer_failed"),
+))
+def test_native_receiver_rejects_incomplete_transport(tmp_path: Path, program: str, reason: str) -> None:
+    argv = (sys.executable, "-c", program)
+    grant = native_command_sha256(argv, tmp_path)
+    with pytest.raises(ValueError, match=reason):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=grant, timeout_seconds=5)
+
+
+def test_native_receiver_rejects_changed_command_and_times_out(tmp_path: Path) -> None:
+    argv = (sys.executable, "-c", "import time; time.sleep(30)")
+    with pytest.raises(ValueError, match="delivery:command"):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=digest_bytes(b"other"), timeout_seconds=5)
+    with pytest.raises(ValueError, match="delivery:timeout"):
+        receive_native_delivery(
+            argv, tmp_path, expected_command_sha256=native_command_sha256(argv, tmp_path), timeout_seconds=0.1,
+        )
+
+
+def test_native_receiver_binds_cwd_before_launch_and_reaps_after_eof(tmp_path: Path) -> None:
+    pid_path = tmp_path / "pid"
+    program = (
+        "import os, time; from pathlib import Path; "
+        "Path('pid').write_text(str(os.getpid())); os.close(1); time.sleep(30)"
+    )
+    argv = (sys.executable, "-c", program)
+    other = tmp_path / "other"
+    other.mkdir()
+    with pytest.raises(ValueError, match="delivery:command"):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=native_command_sha256(argv, other),
+                                timeout_seconds=2)
+    assert not pid_path.exists()
+    with pytest.raises(ValueError, match="delivery:timeout"):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=native_command_sha256(argv, tmp_path),
+                                timeout_seconds=1)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid_path.read_text()), 0)
+
+
+def test_native_receiver_rejects_noncanonical_valid_envelope(tmp_path: Path) -> None:
+    mode = QueryMode.LITERAL_CAPTURED_TEXT
+    packet = QueryEnvelope(
+        contract_version=QUERY_CONTRACT_VERSION, requested_mode=mode, effective_mode=mode,
+        match_surface=MatchSurface.CAPTURED_TEXT, scope=QueryScope(graph_id="mixed-v1", backend="native_filesystem"),
+        ordering_policy_version=DEFAULT_ORDERING_POLICY_VERSION, capability_state=CapabilityState.AVAILABLE,
+        scope_complete=True,
+    ).validate()
+    raw = canonical_bytes(packet.to_dict(), ascii_only=True) + b" \n"
+    argv = (sys.executable, "-c", f"import sys; sys.stdout.buffer.write({raw!r})")
+    with pytest.raises(ValueError, match="native_stdout_frame"):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=native_command_sha256(argv, tmp_path),
+                                timeout_seconds=5)
+
+
+def test_native_receiver_closes_descendants_after_leader_exit(tmp_path: Path) -> None:
+    child = "from pathlib import Path; import time; time.sleep(0.5); Path('survived').touch()"
+    program = (
+        "import subprocess, sys; "
+        f"subprocess.Popen([sys.executable, '-c', {child!r}], stdout=subprocess.DEVNULL)"
+    )
+    argv = (sys.executable, "-c", program)
+    with pytest.raises(ValueError, match="delivery:framing"):
+        receive_native_delivery(argv, tmp_path, expected_command_sha256=native_command_sha256(argv, tmp_path),
+                                timeout_seconds=5)
+    time.sleep(0.65)
+    assert not (tmp_path / "survived").exists()
+
+
+def test_native_receiver_checks_launch_shape_before_starting(tmp_path: Path) -> None:
+    argv = (sys.executable, "-c", "from pathlib import Path; Path('started').touch()")
+    command = native_command_sha256(argv, tmp_path)
+    for arguments, directory, timeout, reason in (
+        (("relative-program",), tmp_path, 5, "executable"),
+        ((sys.executable, "\0"), tmp_path, 5, "argv"),
+        (argv, tmp_path / "missing", 5, "cwd"),
+        (argv, tmp_path, True, "timeout_bound"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            receive_native_delivery(arguments, directory, expected_command_sha256=command, timeout_seconds=timeout)
+    assert not (tmp_path / "started").exists()
