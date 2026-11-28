@@ -183,6 +183,20 @@ serialized evaluator envelope was 4,715 bytes, also the largest across
 the 72 native observations. Neither archive byte count measures delivery
 through an installed user-facing command.
 
+The W2 bounded stdout receiver separately measured all 72 native
+responses for the 24 frozen public cases on native ARM64. The largest
+complete canonical JSON frame with non-ASCII characters escaped,
+including its line feed, was 4,716 bytes.
+Rounding that measurement up to a 1 KiB boundary gives the prospective
+5,120-byte limit for this exact interface. Raw process output remains
+separate diagnostic evidence. The held-out scorecard binds the receiver
+and public receipt before the reserved inputs are opened. A complete
+frame may report refusal, unavailability, or another execution outcome.
+Report those outcomes independently of the delivered-byte limit.
+Missing or malformed native frames produce a failed terminal, consume
+the reserved attempt ID, and keep grading closed. Retain the partial
+journal under its originally admitted census.
+
 A current six-arm functional check completed all 144 calibration queries.
 Both SQLite and PostgreSQL correctly abstained on the prior absent-answer
 case. The historical PostgreSQL 0/1 and SQLite 1/1 results remain part of
@@ -239,8 +253,8 @@ The 12 compact packets at a 4,096-byte budget and the 108 at a 16,384-byte
 budget stayed within their request limits. The native arm has 60 raw
 stdout measurements and no packet-byte measurements. Keep the native
 raw layer, evaluator envelopes and measured installed delivery separate.
-Acceptance of a delivery-cost rule needs a successor protocol and
-retained calibration of that delivery layer. The mixed-v1 guard
+Acceptance of a delivered-byte rule for context-v1 needs a successor
+protocol and retained calibration of its delivery layer. The mixed-v1 guard
 requires exact re-derivation of the archived criteria, so the original
 artifact remains immutable.
 

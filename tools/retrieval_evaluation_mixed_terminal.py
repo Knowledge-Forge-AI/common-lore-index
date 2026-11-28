@@ -1,5 +1,6 @@
 """Verify an exact, complete ungraded mixed-v1 observation stream."""
 
+from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -33,10 +34,12 @@ class NativeStdoutDelivery:
     maximum_delivered_bytes: int
     over_limit_frames: int
     incomplete_executions: int
+    execution_counts: tuple[tuple[str, int], ...]
 
     @property
     def meets_limit(self) -> bool:
-        return self.delivered_frames > 0 and self.over_limit_frames == self.incomplete_executions == 0
+        """Evaluate verified frame lengths separately from query outcomes."""
+        return self.delivered_frames > 0 and self.over_limit_frames == 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,7 +130,8 @@ def verify_mixed_observation_stream(
     journal = hashlib.sha256()
     delivery = hashlib.sha256()
     frames = None if native_stdout_frames is None else iter(native_stdout_frames)
-    delivered = maximum_bytes = over_limit = incomplete = 0
+    delivered = maximum_bytes = over_limit = 0
+    execution_counts: Counter[str] = Counter()
     lines: Iterator[bytes] = iter(journal_lines)
     for ordinal, (entry, destination) in enumerate(zip(schedule.entries, expected_destinations, strict=True)):
         require(entry.ordinal == ordinal, "mixed_terminal:schedule_ordinal")
@@ -146,7 +150,7 @@ def verify_mixed_observation_stream(
                     delivered += 1
                     maximum_bytes = max(maximum_bytes, frame_bytes)
                     over_limit += frame_bytes > NATIVE_STDOUT_DELIVERY_LIMIT_BYTES
-                    incomplete += data["execution_state"] != ExecutionState.COMPLETED
+                    execution_counts[data["execution_state"]] += 1
     sentinel = object()
     require(next(lines, sentinel) is sentinel, "mixed_terminal:extra_event")
     actual = "sha256:" + journal.hexdigest()
@@ -156,5 +160,12 @@ def verify_mixed_observation_stream(
         require(next(frames, sentinel) is sentinel, "mixed_terminal:extra_native_stdout")
         delivery_sha256 = "sha256:" + delivery.hexdigest()
         require(delivery_sha256 == expected_native_stdout_sha256, "mixed_terminal:native_stdout_digest")
-        native_stdout = NativeStdoutDelivery(delivery_sha256, delivered, maximum_bytes, over_limit, incomplete)
+        native_stdout = NativeStdoutDelivery(
+            sha256=delivery_sha256,
+            delivered_frames=delivered,
+            maximum_delivered_bytes=maximum_bytes,
+            over_limit_frames=over_limit,
+            incomplete_executions=delivered - execution_counts[ExecutionState.COMPLETED],
+            execution_counts=tuple((state.value, execution_counts[state]) for state in ExecutionState),
+        )
     return VerifiedMixedObservationStream(schedule.attempt_id, actual, len(schedule.entries), native_stdout)

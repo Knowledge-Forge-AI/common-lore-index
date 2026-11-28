@@ -10,7 +10,7 @@ import pytest
 
 from common_lore_index.retrieval.query_contracts import (
     DEFAULT_ORDERING_POLICY_VERSION, QUERY_CONTRACT_VERSION, CapabilityState, EvaluationLocator, MatchSurface, QueryEnvelope, QueryHit,
-    QueryMode, QueryScope,
+    QueryMode, QueryScope, refused_envelope, unavailable_envelope,
 )
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_attempts import admit_attempt
@@ -28,7 +28,10 @@ from retrieval_supplement_primitives import canonical_bytes, digest_bytes, stric
 
 
 @pytest.mark.parametrize("extra_bytes", (0, 1))
-def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, extra_bytes: int) -> None:
+@pytest.mark.parametrize("mixed_native_outcomes", (False, True))
+def test_terminal_revalidates_all_exact_generated_observations(
+    tmp_path: Path, extra_bytes: int, mixed_native_outcomes: bool,
+) -> None:
     destination_by_arm = {arm: digest_bytes(arm.encode()) for arm in W3_DEFAULT_ARMS}
     cases = tuple((f"generated-{index:02d}", 2) for index in range(12))
     entries = []
@@ -68,8 +71,13 @@ def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, e
             prefix = canonical_bytes(result.to_dict(), ascii_only=True) + b"\n"
             target = NATIVE_STDOUT_DELIVERY_LIMIT_BYTES + extra_bytes
             result = replace(result, provenance={"padding": "x" * (target - len(prefix))})
+        if mixed_native_outcomes and request.arm == "native_tools_baseline" and request.task_id == cases[1][0]:
+            if request.repetition == 1:
+                refusal = refused_envelope(requested_mode=mode, scope=result.scope, refusal_code="generated_refusal")
+                return ExecutionState.REFUSED, refusal, 4, ByteLayerAccounting()
+            state = ExecutionState.UNAVAILABLE if request.repetition == 2 else ExecutionState.FAILED
+            return state, unavailable_envelope(requested_mode=mode, scope=result.scope), 4, ByteLayerAccounting()
         return ExecutionState.COMPLETED, result, 4, ByteLayerAccounting()
-
 
     journal = admit_attempt(tmp_path, {"attempt_id": attempt, "candidate_closure_digests": {}}, {})
     for raw, destination in zip(requests, expected_destinations, strict=True):
@@ -93,7 +101,6 @@ def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, e
         for line in lines[1::2] if strict_json(line)["arm_id"] == "native_tools_baseline"
     ]
     capture_sha256 = digest_bytes(b"".join(frames))
-
     def verify_stdout(received, expected):
         return verify_mixed_observation_stream(
             lines, schedule, expected_journal_sha256=terminal["journal_sha256"], expected_destinations=destinations,
@@ -103,7 +110,13 @@ def test_terminal_revalidates_all_exact_generated_observations(tmp_path: Path, e
     delivery = verify_stdout(frames, capture_sha256)
     assert delivery is not None and delivery.delivered_frames == 36
     assert delivery.maximum_delivered_bytes == NATIVE_STDOUT_DELIVERY_LIMIT_BYTES + extra_bytes
-    assert delivery.over_limit_frames == extra_bytes and delivery.incomplete_executions == 0
+    noncompleted = int(mixed_native_outcomes)
+    assert delivery.over_limit_frames == extra_bytes
+    assert delivery.incomplete_executions == 3 * noncompleted
+    assert dict(delivery.execution_counts) == {
+        "completed": 36 - 3 * noncompleted, "failed": noncompleted, "unavailable": noncompleted,
+        "refused": noncompleted, "not_run": 0,
+    }
     assert delivery.meets_limit is (extra_bytes == 0)
     for received, expected, reason in (
         (frames[:-1], capture_sha256, "native_stdout_frame"),

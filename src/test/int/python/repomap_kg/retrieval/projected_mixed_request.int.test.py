@@ -161,6 +161,9 @@ def _prove_scheduled_mixed_observations(
     assert evidence.observation_count == 216
     assert evidence.native_stdout is not None
     assert evidence.native_stdout.delivered_frames == 36 and evidence.native_stdout.meets_limit
+    assert dict(evidence.native_stdout.execution_counts) == {
+        "completed": 36, "failed": 0, "unavailable": 0, "refused": 0, "not_run": 0,
+    }
 
     def unapproved_launch(entry: ScheduledMixedRequest, raw: bytes) -> NativeLaunch:
         launch = fixture_native_launch(tmp_path / "native-rejected", native_routes[1].view, raw, destinations[entry.ordinal])
@@ -342,10 +345,17 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             expected_surface = (MatchSurface.CAPTURED_TEXT if mode == "ranked_discovery" else MatchSurface.DIRECT_HANDOFF)
             assert envelope.match_surface is expected_surface
             assert all(hit.match_surface is expected_surface for hit in envelope.hits)
-        graph = _project("native_tools_baseline", witness.witness_digest, "graph_investigation",
-                         "canonical_graph", {"query": "SyntheticInvoice"})
-        state, envelope, _, _ = execute_native_baseline_task(graph, view)
+        graph_bytes = _request_bytes("native_tools_baseline", witness.witness_digest, "graph_investigation",
+                               "canonical_graph", {"query": "SyntheticInvoice"})
+        graph_launch = fixture_native_launch(tmp_path / "native-unavailable", view, graph_bytes, witness.witness_digest)
+        graph_launch.metadata_root.mkdir(mode=0o700)
+        (state, envelope, _, _), stdout = receive_native_execution(
+            graph_launch.argv, graph_launch.cwd, graph_launch.metadata_root,
+            expected_command_sha256=native_command_sha256(graph_launch.argv, graph_launch.cwd),
+            request_sha256=digest_bytes(graph_bytes), destination_sha256=witness.witness_digest, timeout_seconds=10,
+        )
         assert state == "unavailable" and envelope.match_surface is MatchSurface.NONE and not envelope.hits
+        assert stdout == canonical_bytes(envelope.to_dict(), ascii_only=True) + b"\n"
         fts_arm = "postgres_native_fts:postgresql"
         postgres_reader = GeneratorFixtureReader(
             postgres, replace(postgres.policy, bindings={binding: postgres.policy.bindings[binding]}),

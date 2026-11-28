@@ -131,6 +131,7 @@ def grade_heldout_mixed_attempt(
                 "maximum_delivered_bytes": native.maximum_delivered_bytes,
                 "over_limit_frames": native.over_limit_frames,
                 "incomplete_executions": native.incomplete_executions,
+                "execution_counts": dict(native.execution_counts),
                 "meets_limit": native.meets_limit,
             },
         }
