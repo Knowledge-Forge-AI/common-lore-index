@@ -34,7 +34,10 @@ def _read_catalog(catalog_raw: bytes, expected_catalog_sha256: str) -> TaskCatal
             and digest_bytes(catalog_raw) == trusted_catalog, "mixed_projection:catalog_digest")
     record = strict_json(catalog_raw)
     require(type(record) is dict, "mixed_projection:catalog_object")
-    catalog = TaskCatalog.from_mapping(record)
+    try:
+        catalog = TaskCatalog.from_mapping(record)
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        raise ValueError("mixed_projection:catalog_schema") from None
     require(catalog_raw == canonical_bytes(catalog.to_dict(), ascii_only=True), "mixed_projection:catalog_encoding")
     return catalog
 
@@ -106,30 +109,32 @@ class MixedAdmissionBundle:
 def bind_mixed_admission(
     *,
     attempt_id: str,
-    schedule_raw: bytes,
+    projection: MixedRequestProjection,
     expected_schedule_sha256: str,
-    cases: tuple[tuple[str, int], ...],
-    destinations: tuple[str, ...],
     command_digests: Mapping[int, str],
     candidate_source_digests: Mapping[str, str],
 ) -> MixedAdmissionBundle:
     """Bind exact native ordinals and independently measured commands to admission."""
     schedule = decode_mixed_execution_schedule(
-        schedule_raw, expected_sha256=expected_schedule_sha256,
-        expected_attempt_id=attempt_id, expected_cases=cases,
+        projection.schedule, expected_sha256=expected_schedule_sha256,
+        expected_attempt_id=attempt_id, expected_cases=projection.cases,
     )
     native_slots = tuple(entry for entry in schedule.entries if entry.arm == "native_tools_baseline")
     commands = dict(command_digests)
     require(all(type(ordinal) is int for ordinal in commands) and set(commands) == {s.ordinal for s in native_slots},
             "mixed_projection:native_command_census")
-    require(len(destinations) == len(schedule.entries), "mixed_projection:destination_census")
+    require(len(projection.destinations) == len(projection.members) == len(schedule.entries),
+            "mixed_projection:destination_census")
+    for entry, (name, raw), destination in zip(schedule.entries, projection.members, projection.destinations, strict=True):
+        require(name == entry.member, "mixed_projection:member_name")
+        decode_scheduled_mixed_request(entry, raw, destination_sha256=destination)
     closure_digests = {name: digest_value(value, "mixed_projection_source") for name, value in candidate_source_digests.items()}
     require(NATIVE_LAUNCH_PLAN_MEMBER not in closure_digests, "mixed_projection:native_plan_collision")
     native_plan = canonical_bytes({
         "schema": NATIVE_LAUNCH_PLAN_SCHEMA,
         "slots": [{
             "ordinal": slot.ordinal, "request_sha256": slot.request_sha256,
-            "destination_sha256": digest_value(destinations[slot.ordinal], "mixed_projection_native_destination"),
+            "destination_sha256": projection.destinations[slot.ordinal],
             "command_sha256": digest_value(commands[slot.ordinal], "mixed_projection_native_command"),
         } for slot in native_slots],
     })
@@ -139,4 +144,4 @@ def bind_mixed_admission(
         "schedule_sha256": expected_schedule_sha256,
         "candidate_closure_digests": closure_digests,
     })
-    return MixedAdmissionBundle(declaration, MixedAdmission(digest_bytes(declaration), cases), native_plan)
+    return MixedAdmissionBundle(declaration, MixedAdmission(digest_bytes(declaration), projection.cases), native_plan)

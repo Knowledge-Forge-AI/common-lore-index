@@ -1,10 +1,8 @@
 """Projected mixed-v1 slots reach real adapters with generated public data."""
 
-from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
 from inspect import getfile
-from itertools import product
 from pathlib import Path
 
 import pytest
@@ -17,7 +15,7 @@ from common_lore_index_test_support.retrieval_evaluation_canaries import assert_
 from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID, binding_id_for_alias, write_mixed_v1_postgres_home, write_mixed_v1_sqlite_home,
 )
-from common_lore_index_test_support.retrieval_evaluation_generated_grade import prove_generated_grading
+from common_lore_index_test_support.retrieval_evaluation_generated_grade import generated_positive_catalog, prove_generated_grading
 from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
@@ -32,16 +30,16 @@ from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_mixed_admission import MixedAdmission, read_completed_mixed_attempt, run_claimed_mixed_attempt
 from retrieval_evaluation_mixed_native_delivery import native_command_sha256, receive_native_execution
 from retrieval_evaluation_mixed_ranking import (
-    NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, MixedNativeRoute, NativeLaunch, run_bound_mixed_attempt,
+    NATIVE_LAUNCH_PLAN_MEMBER, MixedNativeRoute, NativeLaunch, run_bound_mixed_attempt,
 )
 from retrieval_evaluation_mixed_request import SCHEMA, MixedExecutionRequest, decode_mixed_execution_request
-from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest
+from retrieval_evaluation_mixed_request_projection import bind_mixed_admission, project_mixed_requests
+from retrieval_evaluation_mixed_schedule import ScheduledMixedRequest
 from retrieval_evaluation_mixed_store_route import MixedStoreRoute
 from retrieval_evaluation_native import execute_native_baseline_task
 from retrieval_evaluation_observation_contracts import expected_publication_pin
 from retrieval_evaluation_reference import execute_projection_reference_task
 from retrieval_evaluation_repetitions import TaskOutcome, capture_task_repetitions
-from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_views import materialize_native_search_view
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
@@ -66,64 +64,50 @@ def _project(
     return decode_mixed_execution_request(raw, expected_sha256=digest_bytes(raw), destination_sha256=destination)
 
 
-Route = tuple[str, str, str, dict[str, object], Callable[[MixedExecutionRequest], TaskOutcome]]
-
-
 def _prove_scheduled_mixed_observations(
-    tmp_path: Path, routes: dict[str, Route],
+    tmp_path: Path,
     store_routes: dict[tuple[str, int], MixedStoreRoute], native_routes: dict[int, MixedNativeRoute],
 ) -> None:
     cases = tuple((f"generated-{index:02d}", 1 + index % 2) for index in range(12))
-    entries: list[dict[str, str | int]] = []
-    payloads: list[bytes] = []
-    destinations: list[str] = []
-    native_plans: list[dict[str, str | int]] = []
     request_payloads: dict[tuple[str, str, int], bytes] = {}
     bound = {(arm, gen): route.destination(gen).sha256 for (arm, gen), route in store_routes.items()}
     bound.update({("native_tools_baseline", gen): route.destination(gen) for gen, route in native_routes.items()})
-    for arm, (task_id, generation), repetition in product(W3_DEFAULT_ARMS, cases, (1, 2, 3)):
-        _, mode, surface, plan, _ = routes[arm]
-        destination = bound[arm, generation]
-        raw = _request_bytes(
-            arm, destination, mode, surface, plan, task_id=task_id, repetition=repetition, generation=generation,
-        )
-        if arm == "native_tools_baseline":
-            ordinal = len(entries)
-            expected = fixture_native_launch(
-                tmp_path / f"native-positive-{ordinal:03d}", native_routes[generation].view, raw, destination,
-            )
-            native_plans.append({
-                "ordinal": ordinal, "request_sha256": digest_bytes(raw), "destination_sha256": destination,
-                "command_sha256": native_command_sha256(expected.argv, expected.cwd),
-            })
-        entries.append({"arm": arm, "task_id": task_id, "generation": generation, "repetition": repetition,
-                        "request_sha256": digest_bytes(raw)})
-        payloads.append(raw)
-        destinations.append(destination)
-        request_payloads[arm, task_id, repetition] = raw
     attempt = "synthetic-w2-scheduled-adapters"
-    sources = {
-        "integration.py": Path(__file__).read_bytes(),
-        "controller.py": Path(getfile(run_claimed_mixed_attempt)).read_bytes(),
-        NATIVE_LAUNCH_PLAN_MEMBER: canonical_bytes({"schema": NATIVE_LAUNCH_PLAN_SCHEMA, "slots": native_plans}),
-    }
+    catalog = generated_positive_catalog(cases)
+    projection = project_mixed_requests(
+        catalog, expected_catalog_sha256=digest_bytes(catalog), expected_cases=cases,
+        attempt_id=attempt, destination_digests=bound,
+    )
+    destinations = projection.destinations
+    projected = strict_json(projection.schedule)
+    commands = {}
+    for ordinal, (_, raw) in enumerate(projection.members):
+        row = projected["entries"][ordinal]
+        request_payloads[row["arm"], row["task_id"], row["repetition"]] = raw
+        if row["arm"] == "native_tools_baseline":
+            expected = fixture_native_launch(
+                tmp_path / f"native-positive-{ordinal:03d}", native_routes[row["generation"]].view, raw, destinations[ordinal],
+            )
+            commands[ordinal] = native_command_sha256(expected.argv, expected.cwd)
+    sources = {"integration.py": Path(__file__).read_bytes(), "controller.py": Path(getfile(run_claimed_mixed_attempt)).read_bytes()}
+    closure = {key: digest_bytes(raw) for key, raw in sources.items()}
 
     def admit(name: str) -> tuple[bytes, bytes, MixedAdmission]:
-        schedule_raw = canonical_bytes({"schema": SCHEDULE_SCHEMA, "attempt_id": name, "entries": entries})
-        declaration_raw = canonical_bytes({
-            "schema": "cloe-mixed-held-out-admission-v1", "attempt_id": name,
-            "schedule_sha256": digest_bytes(schedule_raw),
-            "candidate_closure_digests": {key: digest_bytes(raw) for key, raw in sources.items()},
-        })
-        return declaration_raw, schedule_raw, MixedAdmission(digest_bytes(declaration_raw), cases)
+        schedule = canonical_bytes(projected | {"attempt_id": name})
+        bundle = bind_mixed_admission(
+            attempt_id=name, projection=replace(projection, schedule=schedule),
+            expected_schedule_sha256=digest_bytes(schedule), command_digests=commands, candidate_source_digests=closure,
+        )
+        sources[NATIVE_LAUNCH_PLAN_MEMBER] = bundle.native_launch_plan
+        return bundle.declaration, schedule, bundle.authority
 
     declaration, schedule_bytes, authority = admit(attempt)
     request_root = tmp_path / "generated-w2"
     request_root.mkdir(mode=0o700)
     attempts_root = tmp_path / "w2-attempts"
     attempts_root.mkdir(mode=0o700)
-    for ordinal, payload in enumerate(payloads):
-        publish_member(request_root, f"requests/{ordinal:03d}.json", payload)
+    for name, payload in projection.members:
+        publish_member(request_root, name, payload)
 
     calls = 0
 
@@ -276,7 +260,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             config, MIXED_V1_GRAPH_ID, selected_binding_ids=(binding,), authorize_body=True,
         ).result == "published"
 
-        routes: dict[str, Route] = {}
         store_routes: dict[str, MixedStoreRoute] = {}
         for backend, published in (("sqlite", sqlite), ("postgresql", postgres)):
             single_binding_policy = replace(published.policy, bindings={binding: published.policy.bindings[binding]})
@@ -288,10 +271,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert resolved.graph_pin == expected_publication_pin(pin)
             assert resolved.accepted_reference == published.accepted_reference
             common: dict[str, object] = {"query": "SyntheticInvoice", "limit": 5}
-            routes[arm] = (
-                destination, "ranked_discovery", "stored_metadata", common,
-                store_routes[arm].execute,
-            )
             direct_key = None
             for mode, surface, plan in (
                 ("ranked_discovery", "stored_metadata", common),
@@ -325,10 +304,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert reference.accepted_reference == resolved.accepted_reference
             assert reference.sha256 != resolved.sha256
             prove_mixed_store_refusals(arm, reference_arm, pin, projection, projection_sha256)
-            routes[reference_arm] = (
-                reference.sha256, "literal_captured_text", "captured_text", common,
-                store_routes[reference_arm].execute,
-            )
             task = _project(reference_arm, reference.sha256, "literal_captured_text",
                             "captured_text", common)
             state, envelope, _, _ = execute_projection_reference_task(
@@ -342,10 +317,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         )
         witness = view.materialization_witness
         assert witness is not None
-        routes["native_tools_baseline"] = (
-            witness.witness_digest, "literal_captured_text", "captured_text", {"query": "SyntheticInvoice"},
-            partial(execute_native_baseline_task, view=view),
-        )
         native_plans: tuple[tuple[str, str, dict[str, object]], ...] = (
             ("literal_captured_text", "captured_text", {"query": "SyntheticInvoice", "patterns": ["SyntheticInvoice"]}),
             ("exact_identity", "direct_handoff",
@@ -377,11 +348,6 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         assert observation.envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
         assert journal.observation_count == 2
         assert b"task_graded" not in (journal.directory / "observations.jsonl").read_bytes()
-        routes[fts_arm] = (
-            fts_destination.sha256, "literal_captured_text", "captured_text",
-            {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"},
-            store_routes[fts_arm].execute,
-        )
 
         def launch(entry: ScheduledMixedRequest, raw: bytes):
             launch = fixture_native_launch(tmp_path / f"native-positive-{entry.ordinal:03d}", view, raw, witness.witness_digest)
@@ -392,7 +358,7 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         with second_generation_routes(tmp_path, work, public_source, pg) as (next_routes, next_native):
             all_stores = {(arm, 1): route for arm, route in store_routes.items()}
             all_stores.update({(arm, 2): route for arm, route in next_routes.items()})
-            _prove_scheduled_mixed_observations(tmp_path, routes, all_stores, {1: native_route, 2: next_native})
+            _prove_scheduled_mixed_observations(tmp_path, all_stores, {1: native_route, 2: next_native})
         revoke_graph_lexical_generation(config, MIXED_V1_GRAPH_ID)
         postgres_pin.revalidate_current()
         with pytest.raises(ValueError, match="mixed_store_destination:lexical_authority"):

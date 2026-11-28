@@ -1026,6 +1026,7 @@
         "tools/retrieval_evaluation_mixed_heldout_grade.py",
         "tools/retrieval_evaluation_mixed_native_delivery.py",
         "tools/retrieval_evaluation_mixed_native_destination.py",
+        "tools/retrieval_evaluation_mixed_native_worker.py",
         "tools/retrieval_evaluation_mixed_observation.py",
         "tools/retrieval_evaluation_mixed_ranking.py",
         "tools/retrieval_evaluation_mixed_request.py",
@@ -68580,6 +68581,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_native_destination.py",
       "rationale": "ADRs 0235 and 0236 mixed-v1 native materialization and publication correspondence.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_native_worker.py",
+      "rationale": "ADRs 0235 and 0236 bound native query files and receipts without placing request bytes in argv.",
       "root": "tools",
       "status": "active_tool"
     },

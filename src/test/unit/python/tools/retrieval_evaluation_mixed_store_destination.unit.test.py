@@ -3,11 +3,14 @@
 from collections.abc import Callable
 from dataclasses import replace
 from itertools import product
+from pathlib import Path
 
 import pytest
 
 from common_lore_index_test_support.w5_semantic_support import make_w5_readback_adapter, make_w5_verified_pin
 from retrieval_evaluation_mixed_policy import MIXED_V1_GRAPH_ID
+from retrieval_evaluation_mixed_request_projection import project_mixed_requests
+from retrieval_evaluation_mixed_native_worker import execute_native_query_file
 from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, _native_grants
 from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
 from retrieval_evaluation_mixed_store_destination import resolve_mixed_store_destination
@@ -121,3 +124,29 @@ def test_native_plan_requires_an_exact_canonical_schedule(change: str, reason: s
 
     with pytest.raises(ValueError, match=f"mixed_ranking:{reason}"):
         _native_grants(declaration, schedule, source_files)
+
+
+
+def test_bound_native_worker_refuses_writable_request_mount(tmp_path: Path) -> None:
+    inputs, view, receipt = (tmp_path / name for name in ("inputs", "view", "receipt"))
+    for root in (inputs, view, receipt):
+        root.mkdir(mode=0o700)
+    digest = digest_bytes(b"generated digest")
+    with pytest.raises(ValueError, match="mixed_native_worker:input_mount_writable"):
+        execute_native_query_file(
+            inputs, view, receipt, request_sha256=digest,
+            destination_sha256=digest, view_descriptor_sha256=digest,
+        )
+    assert not any(receipt.iterdir())
+
+
+
+def test_custodian_projection_sanitizes_malformed_catalog_rows() -> None:
+    raw = canonical_bytes({
+        "schema_version": "cloe-retrieval-task-catalog-v1", "fixture_id": "generated", "tasks": [42],
+    }, ascii_only=True)
+    with pytest.raises(ValueError, match="mixed_projection:catalog_schema"):
+        project_mixed_requests(
+            raw, expected_catalog_sha256=digest_bytes(raw), expected_cases=(),
+            attempt_id="generated", destination_digests={},
+        )

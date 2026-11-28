@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
+from common_lore_index_test_support.retrieval_evaluation_fixture import binding_id_for_alias
 from common_lore_index_test_support.retrieval_evaluation_retained_fixture import proposal, receipt, retained_attempt
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
@@ -44,6 +45,22 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
                 gold_targets=tuple(replace(target, rationale="GRADE_SENTINEL") for target in task.gold_targets))
         for task in catalog.tasks
     ))
+    direct, graph_seed = cases[0][0], cases[1][0]
+    overrides = {
+        direct: replace(
+            ready.held_out_tasks()[0], requested_mode="exact_identity", intended_match_surface="direct_handoff",
+            permitted_query_plan={
+                "workflow": "direct_handoff", "binding_alias": "core", "binding_id": binding_id_for_alias("core"),
+                "source_relative_path": "shared/caller.py", "start_line": 1, "end_line": 2,
+                "expected_substring": "caller-authored check", "canonical_key": "source:caller-key",
+            },
+        ),
+        graph_seed: replace(
+            ready.held_out_tasks()[1], requested_mode="graph_investigation",
+            permitted_query_plan={"query": "Generated", "seed_node": "file:core/shared/caller.py"},
+        ),
+    }
+    ready = replace(ready, tasks=tuple(overrides.get(task.task_id, task) for task in ready.tasks))
     raw = canonical_bytes(ready.to_dict(), ascii_only=True)
     pins = {(arm, generation): digest_bytes(f"{arm}/{generation}".encode())
             for arm in W3_DEFAULT_ARMS for _, generation in cases}
@@ -53,20 +70,41 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
     )
     assert len(plan.members) == 216
     assert all(b"GRADE_SENTINEL" not in raw and b"gold_targets" not in raw for _, raw in plan.members)
+    for _, member in plan.members:
+        parsed = strict_json(member)
+        graph_arm = parsed["arm"].startswith("current_graph_baseline:")
+        if parsed["task_id"] == direct:
+            handoff = parsed["query_plan"]
+            if parsed["arm"] == "native_tools_baseline":
+                assert handoff["source_relative_path"] == "shared/caller.py"
+                assert handoff["expected_substring"] == "caller-authored check" and "canonical_key" not in handoff
+            elif graph_arm:
+                assert handoff == {"canonical_key": "source:caller-key", "workflow": "direct_handoff"}
+            else:
+                assert handoff == {"workflow": "direct_handoff"}
+        if parsed["task_id"] == graph_seed:
+            assert ("seed_node" in parsed["query_plan"]) is graph_arm
     rows = strict_json(plan.schedule)["entries"]
     commands = {ordinal: digest_bytes(f"command:{ordinal}".encode())
                 for ordinal, row in enumerate(rows) if row["arm"] == "native_tools_baseline"}
     provenance = {"runtime.py": digest_bytes(b"generated runtime")}
     bundle = bind_mixed_admission(
         attempt_id="synthetic-graded-projection",
-        schedule_raw=plan.schedule, expected_schedule_sha256=digest_bytes(plan.schedule),
-        cases=plan.cases, destinations=plan.destinations, command_digests=commands,
+        projection=plan, expected_schedule_sha256=digest_bytes(plan.schedule), command_digests=commands,
         candidate_source_digests=provenance,
     )
     declaration, schedule = _decode_admission(bundle.declaration, plan.schedule, bundle.authority)
     grants = _native_grants(declaration, schedule, {NATIVE_LAUNCH_PLAN_MEMBER: bundle.native_launch_plan})
     assert len(grants) == 36
-    assert all(grants[index].command_sha256 == digest for index, digest in commands.items())
+    assert all(grants[index].command_sha256 == digest and grants[index].destination_sha256 == plan.destinations[index]
+               for index, digest in commands.items())
+    altered = replace(plan, destinations=(digest_bytes(b"swapped native destination"), *plan.destinations[1:]))
+    with pytest.raises(ValueError, match="mixed_destination:mismatch"):
+        bind_mixed_admission(
+            attempt_id="synthetic-graded-projection", projection=altered,
+            expected_schedule_sha256=digest_bytes(plan.schedule), command_digests=commands,
+            candidate_source_digests=provenance,
+        )
 
 
 def prove_heldout_grade(

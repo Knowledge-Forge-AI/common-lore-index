@@ -36,6 +36,13 @@ before spawning a process. The controller revalidates the verified
 native destination before and after capture. The completed source
 archive and terminal retain the launch-plan binding for grade readback.
 
+The custodian's admission builder revalidates the exact projected
+request bytes and their destination digests before issuing native
+grants. The native worker opens a single digest-bound request and view
+descriptor through read-only mounts. Its command line carries paths
+and digest anchors. It writes execution metadata to a separate receipt
+root before returning the canonical response frame.
+
 ## Runtime obligations
 
 Before requesting stream verification, the caller authenticates the

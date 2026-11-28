@@ -8,7 +8,7 @@ import pytest
 
 from common_lore_index.retrieval.query_contracts import EvaluationLocator
 from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1_GRAPH_ID, binding_id_for_alias
-from common_lore_index_test_support.retrieval_evaluation_heldout_grade import prove_heldout_grade
+from common_lore_index_test_support.retrieval_evaluation_heldout_grade import _generated_catalog, prove_heldout_grade
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_mixed_admission import MixedAdmission
@@ -17,6 +17,32 @@ from retrieval_evaluation_mixed_terminal import VerifiedMixedObservationStream
 from retrieval_evaluation_schema import EvaluationTask, GoldTarget
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
+
+
+def _generated_positive_tasks(cases: tuple[tuple[str, int], ...]) -> tuple[EvaluationTask, ...]:
+    binding = binding_id_for_alias("core")
+    return tuple(
+        EvaluationTask(
+            task_id=task_id, family="exact_symbol_and_partial_name", split="calibration",
+            question="Find the generated invoice.",
+            permitted_query_plan={
+                "query": "SyntheticInvoice", "limit": 5, "patterns": ["SyntheticInvoice"],
+                "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical",
+            },
+            graph_id=MIXED_V1_GRAPH_ID, generation=generation, selected_bindings=("core",),
+            source_path_prefix="shared/", requested_mode="ranked_discovery", intended_match_surface="captured_text",
+            comparability_stratum="body", comparator_exposure={},
+            gold_targets=(GoldTarget(EvaluationLocator(binding, "shared/invoice.py"), 1, "Generated invoice"),),
+            expected_capability_state="supported", expected_refusal_code=None, grading_rule="ranked_positive",
+        )
+        for task_id, generation in cases
+    )
+
+
+def generated_positive_catalog(cases: tuple[tuple[str, int], ...]) -> bytes:
+    """Use the same synthetic task source for custodian projection and grade."""
+    gold = canonical_bytes([task.to_dict() for task in _generated_positive_tasks(cases)])
+    return canonical_bytes(_generated_catalog(gold).to_dict(), ascii_only=True)
 
 
 def prove_generated_grading(
@@ -30,22 +56,10 @@ def prove_generated_grading(
     failed_root = directory.parent.parent / "generated-grade-failure"
     held_gold_root = directory.parent.parent / "generated-held-out-gold"
     held_grade_root = directory.parent.parent / "generated-held-out-refusal"
-    binding = binding_id_for_alias("core")
     orphan_grade_root = directory.parent.parent / "generated-orphan-terminal"
     for root in (gold_root, grade_root, failed_root, held_gold_root, held_grade_root, orphan_grade_root):
         root.mkdir(mode=0o700)
-    gold = canonical_bytes([
-        EvaluationTask(
-            task_id=task_id, family="exact_symbol_and_partial_name", split="calibration",
-            question="Find the generated invoice.", permitted_query_plan={"fixture": "invoice"},
-            graph_id=MIXED_V1_GRAPH_ID, generation=generation, selected_bindings=("core",),
-            source_path_prefix="shared/", requested_mode="ranked", intended_match_surface="body",
-            comparability_stratum="body", comparator_exposure={},
-            gold_targets=(GoldTarget(EvaluationLocator(binding, "shared/invoice.py"), 1, "Generated invoice"),),
-            expected_capability_state="supported", expected_refusal_code=None, grading_rule="ranked_positive",
-        ).to_dict()
-        for task_id, generation in authority.cases
-    ])
+    gold = canonical_bytes([task.to_dict() for task in _generated_positive_tasks(authority.cases)])
     publish_member(gold_root, "gold.json", gold)
     release = {
         "schema": RELEASE_SCHEMA, "attempt_id": directory.name,
