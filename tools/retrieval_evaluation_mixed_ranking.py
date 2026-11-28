@@ -7,11 +7,12 @@ from typing import Any
 
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy
 from common_lore_index.retrieval.publication_binding import ProjectionInputs
-from retrieval_body_study_files import read_member
+from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_mixed_admission import MixedAdmission, _decode_admission, run_claimed_mixed_attempt
 from retrieval_evaluation_mixed_native_delivery import receive_native_execution
 from retrieval_evaluation_mixed_native_destination import resolve_mixed_native_destination
+from retrieval_evaluation_mixed_native_worker import encode_native_view_descriptor, native_file_worker_argv
 from retrieval_evaluation_mixed_request import MAX_REQUEST_BYTES, MixedExecutionRequest
 from retrieval_evaluation_mixed_schedule import MixedExecutionSchedule, ScheduledMixedRequest
 from retrieval_evaluation_mixed_store_route import MixedStoreRoute
@@ -34,6 +35,60 @@ class NativeLaunch:
     cwd: Path = field(repr=False)
     metadata_root: Path = field(repr=False)
     timeout_seconds: float
+
+
+def _native_slot_name(entry: ScheduledMixedRequest) -> str:
+    require(entry.arm == _NATIVE_ARM and type(entry.ordinal) is int and 0 <= entry.ordinal < 216,
+            "mixed_ranking:native_file_slot")
+    return f"slot-{entry.ordinal:03d}"
+
+
+def stage_native_file_input(
+    staging_root: Path, entry: ScheduledMixedRequest, raw: bytes, view: MaterializedNativeView,
+) -> None:
+    """Publish the checked query and witness before mounting the fixture read-only."""
+    identity = root_identity(staging_root)
+    require(digest_bytes(raw) == entry.request_sha256, "mixed_ranking:native_file_request")
+    descriptor = encode_native_view_descriptor(view)
+    slot = staging_root / _native_slot_name(entry)
+    slot.mkdir(mode=0o700)
+    publish_member(slot, "request.json", raw)
+    publish_member(slot, "view.json", descriptor)
+    require(root_identity(staging_root) == identity, "mixed_ranking:native_file_input_replaced")
+
+
+@dataclass(frozen=True, slots=True)
+class NativeFileLaunchLayout:
+    """One mounted native route, with stable per-slot query and receipt paths."""
+
+    interpreter: Path
+    source_root: Path
+    input_root: Path
+    receipt_root: Path
+    view: MaterializedNativeView = field(repr=False)
+    timeout_seconds: float
+
+    def plan(self, entry: ScheduledMixedRequest) -> NativeLaunch:
+        name = _native_slot_name(entry)
+        witness = self.view.materialization_witness
+        require(witness is not None, "mixed_ranking:native_file_witness")
+        assert witness is not None
+        metadata_root = self.receipt_root / name
+        argv = native_file_worker_argv(
+            self.interpreter, self.source_root, self.input_root / name, self.view.view_root, metadata_root,
+            request_sha256=entry.request_sha256, destination_sha256=witness.witness_digest,
+            view_descriptor_sha256=digest_bytes(encode_native_view_descriptor(self.view)),
+        )
+        return NativeLaunch(argv, self.source_root, metadata_root, self.timeout_seconds)
+
+    def __call__(self, entry: ScheduledMixedRequest, raw: bytes) -> NativeLaunch:
+        """Provide one fresh receipt directory for the exact planned worker."""
+        plan = self.plan(entry)
+        require(digest_bytes(raw) == entry.request_sha256, "mixed_ranking:native_file_request")
+        identity = root_identity(self.receipt_root)
+        plan.metadata_root.mkdir(mode=0o700)
+        require(root_identity(self.receipt_root) == identity, "mixed_ranking:native_file_receipt_replaced")
+        return plan
 
 
 @dataclass(frozen=True, slots=True)

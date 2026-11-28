@@ -3,7 +3,9 @@
 from collections.abc import Callable
 from dataclasses import replace
 from itertools import product
+import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,8 +16,11 @@ from common_lore_index.retrieval.query_contracts import MatchSurface
 from retrieval_evaluation_mixed_native_worker import (
     _read_verified_view, encode_native_view_descriptor, execute_native_query_file, native_file_worker_argv,
 )
-from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, _native_grants
-from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
+from retrieval_evaluation_mixed_ranking import (
+    NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, NativeFileLaunchLayout,
+    _native_grants, stage_native_file_input,
+)
+from retrieval_evaluation_mixed_schedule import SCHEMA, ScheduledMixedRequest, decode_mixed_execution_schedule
 from retrieval_evaluation_mixed_store_destination import resolve_mixed_store_destination
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_views import (
@@ -202,7 +207,9 @@ def test_native_file_invocation_binds_only_paths_and_digests() -> None:
 
 
 
-def test_native_worker_verifies_mounted_bytes_against_destination(tmp_path: Path) -> None:
+def test_native_worker_verifies_mounted_bytes_against_destination(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     view = _witnessed_view(tmp_path, b"expected")
     witness = view.materialization_witness
     assert witness is not None
@@ -210,13 +217,48 @@ def test_native_worker_verifies_mounted_bytes_against_destination(tmp_path: Path
     source = tmp_path / view.selected_relative_paths[0]
     source.parent.mkdir()
     source.write_bytes(b"expected")
+    with pytest.raises(ValueError, match="mixed_native_worker:view_mount_writable"):
+        _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
+                            destination_sha256=witness.witness_digest)
+    monkeypatch.setattr(os, "fstatvfs", lambda _: SimpleNamespace(f_flag=os.ST_RDONLY))
     checked = _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
                                   destination_sha256=witness.witness_digest)
     assert checked.path_to_binding == view.path_to_binding and checked.path_to_surface == view.path_to_surface
     with pytest.raises(ValueError, match="mixed_native_worker:view_destination"):
         _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
                             destination_sha256=digest_bytes(b"unrelated witness"))
+    unexpected = tmp_path / "unexpected"
+    unexpected.write_bytes(b"extra")
+    with pytest.raises(ValueError, match="mixed_native_worker:view_census"):
+        _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
+                            destination_sha256=witness.witness_digest)
+    unexpected.unlink()
     source.write_bytes(b"modified")
     with pytest.raises(ValueError, match="mixed_native_worker:file_digest"):
         _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
                             destination_sha256=witness.witness_digest)
+
+
+
+def test_native_route_binds_staged_files_and_one_receipt_directory(tmp_path: Path) -> None:
+    stage, receipts = tmp_path / "stage", tmp_path / "receipts"
+    stage.mkdir(mode=0o700)
+    receipts.mkdir(mode=0o700)
+    raw = b"generated scheduled query"
+    view = _witnessed_view(tmp_path / "materialized", b"generated content")
+    entry = ScheduledMixedRequest(0, "generated", 1, "native_tools_baseline", 1, digest_bytes(raw))
+    layout = NativeFileLaunchLayout(Path("/usr/local/bin/python3"), tmp_path, stage, receipts, view, 10)
+    metadata_root = receipts / "slot-000"
+    planned = layout.plan(entry)
+    assert planned.metadata_root == metadata_root and planned.argv[-4] == str(metadata_root)
+    assert not metadata_root.exists()
+
+    stage_native_file_input(stage, entry, raw, view)
+    assert (stage / "slot-000/request.json").read_bytes() == raw
+    assert (stage / "slot-000/view.json").read_bytes() == encode_native_view_descriptor(view)
+    with pytest.raises(ValueError, match="mixed_ranking:native_file_request"):
+        layout(entry, b"substitution")
+    assert not metadata_root.exists()
+    assert layout(entry, raw) == planned and metadata_root.is_dir()
+    with pytest.raises(FileExistsError):
+        layout(entry, raw)

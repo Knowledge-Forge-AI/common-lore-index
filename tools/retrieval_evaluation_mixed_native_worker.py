@@ -20,11 +20,16 @@ from retrieval_supplement_primitives import (
 
 
 _NATIVE_FILE_BOOTSTRAP = """\
+import os
 from pathlib import Path
-import stat
 import sys
 
 source = Path(sys.argv.pop(1))
+if source.resolve() != source or not (os.statvfs(source).f_flag & os.ST_RDONLY):
+    raise ValueError("mixed_native_worker:source_mount")
+for target in map(Path, sys.argv[1:4]):
+    if source.is_relative_to(target) or target.is_relative_to(source):
+        raise ValueError("mixed_native_worker:source_overlap")
 sys.path[:0] = [str(source / "tools"), str(source / "src/main/python")]
 from retrieval_evaluation_mixed_native_worker import main
 
@@ -82,6 +87,7 @@ def _verify_file(path: Path, expected: NativeMaterializedFileWitness) -> None:
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     with os.fdopen(os.open(path, flags), "rb") as stream:
         before = os.fstat(stream.fileno())
+        require(bool(os.fstatvfs(stream.fileno()).f_flag & os.ST_RDONLY), "mixed_native_worker:view_mount_writable")
         require(stat.S_ISREG(before.st_mode) and before.st_size == expected.byte_length,
                 "mixed_native_worker:file_size")
         digest = hashlib.sha256()
@@ -115,17 +121,24 @@ def _read_verified_view(raw: bytes, root: Path, *, graph_id: str, destination_sh
         name = safe_relative_path(item.view_relative_path)
         require(name not in entries, "mixed_native_worker:view_paths")
         entries[name] = item
-    require(sum(item.byte_length for item in entries.values()) == witness["total_bytes"],
+    total_bytes = witness["total_bytes"]
+    require(type(total_bytes) is int and sum(item.byte_length for item in entries.values()) == total_bytes,
             "mixed_native_worker:view_total_bytes")
+
+    def refuse_unreadable(error: OSError) -> None:
+        raise ValueError("mixed_native_worker:view_unreadable") from error
+
     seen = set()
-    for path in root.rglob("*"):
-        require(not path.is_symlink(), "mixed_native_worker:view_symlink")
-        if path.is_dir():
-            continue
-        name = path.relative_to(root).as_posix()
-        require(name in entries, "mixed_native_worker:view_census")
-        _verify_file(path, entries[name])
-        seen.add(name)
+    for directory, dirs, filenames in os.walk(root, onerror=refuse_unreadable):
+        parent = Path(directory)
+        require(not any((parent / name).is_symlink() for name in (*dirs, *filenames)),
+                "mixed_native_worker:view_symlink")
+        for filename in filenames:
+            path = parent / filename
+            name = path.relative_to(root).as_posix()
+            require(name in entries, "mixed_native_worker:view_census")
+            _verify_file(path, entries[name])
+            seen.add(name)
     require(seen == entries.keys(), "mixed_native_worker:view_census")
     return MaterializedNativeView(
         root, tuple(entries), {name: (item.binding_id, item.source_relative_path) for name, item in entries.items()},
@@ -149,6 +162,8 @@ def execute_native_query_file(
     require(all(os.statvfs(root).f_flag & os.ST_RDONLY for root in (input_root, view_root)),
             "mixed_native_worker:input_mount_writable")
     require(not any(receipt_root.iterdir()), "mixed_native_worker:receipt_root_not_empty")
+    require({path.name for path in input_root.iterdir()} == {"request.json", "view.json"},
+            "mixed_native_worker:input_census")
     raw = read_member(input_root, "request.json", max_bytes=MAX_REQUEST_BYTES, expected_sha256=request_sha256)
     request = decode_mixed_execution_request(
         raw, expected_sha256=request_sha256, destination_sha256=destination_sha256,
