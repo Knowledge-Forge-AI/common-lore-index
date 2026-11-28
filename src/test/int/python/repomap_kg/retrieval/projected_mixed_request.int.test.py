@@ -96,7 +96,7 @@ def _prove_scheduled_mixed_observations(
         schedule = canonical_bytes(projected | {"attempt_id": name})
         bundle = bind_mixed_admission(
             attempt_id=name, projection=replace(projection, schedule=schedule),
-            expected_schedule_sha256=digest_bytes(schedule), command_digests=commands, candidate_source_digests=closure,
+            expected_schedule_sha256=digest_bytes(schedule), expected_cases=cases, command_digests=commands, candidate_source_digests=closure,
         )
         sources[NATIVE_LAUNCH_PLAN_MEMBER] = bundle.native_launch_plan
         return bundle.declaration, schedule, bundle.authority

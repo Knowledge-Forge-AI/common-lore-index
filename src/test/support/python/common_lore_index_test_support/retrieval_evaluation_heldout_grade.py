@@ -90,7 +90,7 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
     provenance = {"runtime.py": digest_bytes(b"generated runtime")}
     bundle = bind_mixed_admission(
         attempt_id="synthetic-graded-projection",
-        projection=plan, expected_schedule_sha256=digest_bytes(plan.schedule), command_digests=commands,
+        projection=plan, expected_schedule_sha256=digest_bytes(plan.schedule), expected_cases=cases, command_digests=commands,
         candidate_source_digests=provenance,
     )
     declaration, schedule = _decode_admission(bundle.declaration, plan.schedule, bundle.authority)
@@ -98,11 +98,17 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
     assert len(grants) == 36
     assert all(grants[index].command_sha256 == digest and grants[index].destination_sha256 == plan.destinations[index]
                for index, digest in commands.items())
+    with pytest.raises(ValueError, match="mixed_projection:admission_case_census"):
+        bind_mixed_admission(
+            attempt_id="synthetic-graded-projection", projection=plan, expected_cases=cases[::-1],
+            expected_schedule_sha256=digest_bytes(plan.schedule), command_digests=commands,
+            candidate_source_digests=provenance,
+        )
     altered = replace(plan, destinations=(digest_bytes(b"swapped native destination"), *plan.destinations[1:]))
     with pytest.raises(ValueError, match="mixed_destination:mismatch"):
         bind_mixed_admission(
             attempt_id="synthetic-graded-projection", projection=altered,
-            expected_schedule_sha256=digest_bytes(plan.schedule), command_digests=commands,
+            expected_schedule_sha256=digest_bytes(plan.schedule), expected_cases=cases, command_digests=commands,
             candidate_source_digests=provenance,
         )
 

@@ -111,13 +111,15 @@ def bind_mixed_admission(
     attempt_id: str,
     projection: MixedRequestProjection,
     expected_schedule_sha256: str,
+    expected_cases: tuple[tuple[str, int], ...],
     command_digests: Mapping[int, str],
     candidate_source_digests: Mapping[str, str],
 ) -> MixedAdmissionBundle:
     """Bind exact native ordinals and independently measured commands to admission."""
+    require(projection.cases == expected_cases, "mixed_projection:admission_case_census")
     schedule = decode_mixed_execution_schedule(
         projection.schedule, expected_sha256=expected_schedule_sha256,
-        expected_attempt_id=attempt_id, expected_cases=projection.cases,
+        expected_attempt_id=attempt_id, expected_cases=expected_cases,
     )
     native_slots = tuple(entry for entry in schedule.entries if entry.arm == "native_tools_baseline")
     commands = dict(command_digests)
@@ -144,4 +146,4 @@ def bind_mixed_admission(
         "schedule_sha256": expected_schedule_sha256,
         "candidate_closure_digests": closure_digests,
     })
-    return MixedAdmissionBundle(declaration, MixedAdmission(digest_bytes(declaration), projection.cases), native_plan)
+    return MixedAdmissionBundle(declaration, MixedAdmission(digest_bytes(declaration), expected_cases), native_plan)

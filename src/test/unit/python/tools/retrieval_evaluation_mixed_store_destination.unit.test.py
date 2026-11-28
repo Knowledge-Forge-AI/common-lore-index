@@ -10,11 +10,18 @@ import pytest
 from common_lore_index_test_support.w5_semantic_support import make_w5_readback_adapter, make_w5_verified_pin
 from retrieval_evaluation_mixed_policy import MIXED_V1_GRAPH_ID
 from retrieval_evaluation_mixed_request_projection import project_mixed_requests
-from retrieval_evaluation_mixed_native_worker import execute_native_query_file
+from common_lore_index.retrieval.query_contracts import MatchSurface
+from retrieval_evaluation_mixed_native_worker import (
+    _read_verified_view, encode_native_view_descriptor, execute_native_query_file, native_file_worker_argv,
+)
 from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA, _native_grants
 from retrieval_evaluation_mixed_schedule import SCHEMA, decode_mixed_execution_schedule
 from retrieval_evaluation_mixed_store_destination import resolve_mixed_store_destination
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+from retrieval_evaluation_views import (
+    MaterializedNativeView, NATIVE_MATERIALIZATION_WITNESS_SCHEMA_V1, NativeMaterializationWitness,
+    NativeMaterializedFileWitness, _compute_witness_digest,
+)
 from retrieval_semantic_provenance import AcceptedStoreReadback
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 
@@ -150,3 +157,66 @@ def test_custodian_projection_sanitizes_malformed_catalog_rows() -> None:
             raw, expected_catalog_sha256=digest_bytes(raw), expected_cases=(),
             attempt_id="generated", destination_digests={},
         )
+
+
+
+def _witnessed_view(root: Path, content: bytes) -> MaterializedNativeView:
+    name = "core/example.py"
+    entry = NativeMaterializedFileWitness(
+        "generated-binding", "core", "generated-snapshot", "example.py", name,
+        "captured_text", len(content), digest_bytes(content),
+    )
+    draft = NativeMaterializationWitness(
+        NATIVE_MATERIALIZATION_WITNESS_SCHEMA_V1, MIXED_V1_GRAPH_ID, "bundle", "manifest",
+        "candidate", "policy", (("generated-binding", 1, "generated-snapshot"),),
+        ("core",), False, {}, (entry,), len(content), "sha256:" + "0" * 64,
+    )
+    witness = replace(draft, witness_digest=_compute_witness_digest(draft._payload_without_digest()))
+    return MaterializedNativeView(
+        root, (name,), {name: ("generated-binding", "example.py")},
+        {name: MatchSurface.CAPTURED_TEXT}, {}, witness,
+    )
+
+
+def test_native_file_invocation_binds_only_paths_and_digests() -> None:
+    view = _witnessed_view(Path("/materialized"), b"generated content")
+    witness = view.materialization_witness
+    assert witness is not None
+    descriptor = encode_native_view_descriptor(view)
+    assert descriptor == canonical_bytes(witness.to_dict(), ascii_only=True)
+    request = digest_bytes(b"generated query")
+    destination = witness.witness_digest
+    descriptor_sha256 = digest_bytes(descriptor)
+    paths = (Path("/usr/local/bin/python3"), Path("/source"), Path("/request"), view.view_root, Path("/receipt"))
+    argv = native_file_worker_argv(
+        *paths, request_sha256=request, destination_sha256=destination, view_descriptor_sha256=descriptor_sha256,
+    )
+    assert argv[:4] == (str(paths[0]), "-I", "-B", "-c")
+    assert argv[5:] == (*map(str, paths[1:]), request, destination, descriptor_sha256)
+    assert all("generated query" not in arg for arg in argv)
+    with pytest.raises(ValueError, match="mixed_native_worker:launch_path"):
+        native_file_worker_argv(
+            *paths[:-1], Path("../receipt"), request_sha256=request,
+            destination_sha256=destination, view_descriptor_sha256=descriptor_sha256,
+        )
+
+
+
+def test_native_worker_verifies_mounted_bytes_against_destination(tmp_path: Path) -> None:
+    view = _witnessed_view(tmp_path, b"expected")
+    witness = view.materialization_witness
+    assert witness is not None
+    raw = encode_native_view_descriptor(view)
+    source = tmp_path / view.selected_relative_paths[0]
+    source.parent.mkdir()
+    source.write_bytes(b"expected")
+    checked = _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
+                                  destination_sha256=witness.witness_digest)
+    assert checked.path_to_binding == view.path_to_binding and checked.path_to_surface == view.path_to_surface
+    with pytest.raises(ValueError, match="mixed_native_worker:view_destination"):
+        _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
+                            destination_sha256=digest_bytes(b"unrelated witness"))
+    source.write_bytes(b"modified")
+    with pytest.raises(ValueError, match="mixed_native_worker:file_digest"):
+        _read_verified_view(raw, tmp_path, graph_id=MIXED_V1_GRAPH_ID,
+                            destination_sha256=witness.witness_digest)
