@@ -34,7 +34,9 @@ _PLAN_CHOICES = {
 _NATIVE_ARM = "native_tools_baseline"
 _FTS_ARM = "postgres_native_fts:postgresql"
 _QUERY_FIELDS = frozenset({"query", "limit"})
-_SURFACES = ({surface.value for surface in MatchSurface} - {"none"}) | {"extracted_metadata"}
+# Catalog intent names describe the requested evaluation surface. Adapters
+# independently report the observed product MatchSurface in their envelope.
+_SURFACES = ({surface.value for surface in MatchSurface} - {"none"}) | {"canonical_graph", "extracted_metadata"}
 _MODES = {mode.value for mode in QueryMode}
 
 

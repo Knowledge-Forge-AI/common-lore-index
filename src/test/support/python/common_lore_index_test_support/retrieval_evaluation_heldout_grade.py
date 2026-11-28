@@ -56,7 +56,7 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
             },
         ),
         graph_seed: replace(
-            ready.held_out_tasks()[1], requested_mode="graph_investigation",
+            ready.held_out_tasks()[1], requested_mode="graph_investigation", intended_match_surface="canonical_graph",
             permitted_query_plan={"query": "Generated", "seed_node": "file:core/shared/caller.py"},
         ),
     }
@@ -83,6 +83,7 @@ def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, in
             else:
                 assert handoff == {"workflow": "direct_handoff"}
         if parsed["task_id"] == graph_seed:
+            assert parsed["intended_match_surface"] == "canonical_graph"
             assert ("seed_node" in parsed["query_plan"]) is graph_arm
     rows = strict_json(plan.schedule)["entries"]
     commands = {ordinal: digest_bytes(f"command:{ordinal}".encode())

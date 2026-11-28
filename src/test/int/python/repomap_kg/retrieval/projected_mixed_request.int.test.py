@@ -275,7 +275,7 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             for mode, surface, plan in (
                 ("ranked_discovery", "stored_metadata", common),
                 ("current_literal_enumeration", "stored_metadata", common),
-                ("graph_investigation", "graph_topology", common | {"seed_node": "file:core/shared/invoice.py"}),
+                ("graph_investigation", "canonical_graph", common | {"seed_node": "file:core/shared/invoice.py"}),
             ):
                 task = _project(arm, destination, mode, surface, plan)
                 state, envelope, _, _ = execute_graph_baseline_task(
