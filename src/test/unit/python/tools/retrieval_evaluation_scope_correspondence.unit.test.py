@@ -113,6 +113,7 @@ def test_projected_slot_preserves_the_query_with_an_immutable_plan(arm: str) -> 
     ({"repetition": 0}, "mixed_repetition"),
     ({"repetition": 4}, "mixed_repetition"),
     ({"intended_match_surface": "none"}, "mixed_request:surface"),
+    ({"intended_match_surface": "invented"}, "mixed_request:surface"),
     ({"requested_mode": "invented"}, "mixed_request:mode"),
     ({"question": "public\x01query"}, "mixed_question:control"),
     ({"source_path_prefix": "core\x1f/"}, "mixed_prefix:control"),
@@ -212,6 +213,19 @@ def test_projected_direct_plan_only_exposes_fields_its_arm_reads(arm: str) -> No
     assert _decode(row | {"query_plan": plan}).permitted_query_plan == plan
     with pytest.raises(ValueError, match="mixed_plan:fields"):
         _decode(row | {"query_plan": plan | {"source_relative_path": "fixture.py"}})
+
+
+@pytest.mark.parametrize("arm", W3_DEFAULT_ARMS)
+@pytest.mark.parametrize("mode", ["ranked_discovery", "graph_investigation"])
+def test_projected_graph_intent_preserves_catalog_surface(arm: str, mode: str) -> None:
+    row = _projected_slot(arm) | {"requested_mode": mode, "intended_match_surface": "canonical_graph"}
+    if mode == "graph_investigation" and arm.startswith("current_graph_baseline:"):
+        row["query_plan"]["seed_node"] = "file:core/fixture.py"
+    request = _decode(row)
+    assert request.arm == arm
+    assert request.requested_mode == mode
+    assert request.intended_match_surface == "canonical_graph"
+    assert "canonical_graph" not in {surface.value for surface in MatchSurface}
 
 
 def test_projected_graph_investigation_requires_seed_and_correct_destination_kind() -> None:

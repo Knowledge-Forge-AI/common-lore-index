@@ -10,6 +10,7 @@ from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.ops.lexical_service import build_graph_lexical_generation, revoke_graph_lexical_generation
 from common_lore_index.retrieval.projection_build import build_captured_text_projection
+from common_lore_index.retrieval.query_contracts import MatchSurface
 from common_lore_index_test_support.postgres_harness import temporary_postgres
 from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
 from common_lore_index_test_support.retrieval_evaluation_fixture import (
@@ -272,10 +273,11 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert resolved.accepted_reference == published.accepted_reference
             common: dict[str, object] = {"query": "SyntheticInvoice", "limit": 5}
             direct_key = None
-            for mode, surface, plan in (
-                ("ranked_discovery", "stored_metadata", common),
-                ("current_literal_enumeration", "stored_metadata", common),
-                ("graph_investigation", "canonical_graph", common | {"seed_node": "file:core/shared/invoice.py"}),
+            for mode, surface, plan, expected_surface in (
+                ("ranked_discovery", "canonical_graph", common, MatchSurface.STORED_METADATA),
+                ("current_literal_enumeration", "stored_metadata", common, MatchSurface.STORED_METADATA),
+                ("graph_investigation", "canonical_graph",
+                 common | {"seed_node": "file:core/shared/invoice.py"}, MatchSurface.GRAPH_TOPOLOGY),
             ):
                 task = _project(arm, destination, mode, surface, plan)
                 state, envelope, _, _ = execute_graph_baseline_task(
@@ -283,6 +285,8 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
                 )
                 assert state == "completed", (backend, mode, state, envelope.provenance)
                 assert {hit.locator.source_relative_path for hit in envelope.hits} == {"shared/invoice.py"}
+                assert envelope.match_surface is expected_surface
+                assert all(hit.match_surface is expected_surface for hit in envelope.hits)
                 if mode == "ranked_discovery":
                     direct_key = envelope.hits[0].locator.canonical_key
             assert direct_key
@@ -304,12 +308,19 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             assert reference.accepted_reference == resolved.accepted_reference
             assert reference.sha256 != resolved.sha256
             prove_mixed_store_refusals(arm, reference_arm, pin, projection, projection_sha256)
-            task = _project(reference_arm, reference.sha256, "literal_captured_text",
-                            "captured_text", common)
+            task = _project(reference_arm, reference.sha256, "ranked_discovery",
+                            "canonical_graph", common)
             state, envelope, _, _ = execute_projection_reference_task(
                 task, projection, current_accepted=reference.accepted_reference,
             )
             assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
+            assert envelope.match_surface is MatchSurface.CAPTURED_TEXT
+            assert all(hit.match_surface is MatchSurface.CAPTURED_TEXT for hit in envelope.hits)
+            graph = _project(reference_arm, reference.sha256, "graph_investigation", "canonical_graph", common)
+            state, envelope, _, _ = execute_projection_reference_task(
+                graph, projection, current_accepted=reference.accepted_reference,
+            )
+            assert state == "unavailable" and envelope.match_surface is MatchSurface.NONE and not envelope.hits
 
         view = materialize_native_search_view(
             tmp_path / "native", manifest=postgres.manifest, bundle=postgres.bundle, store=postgres.store,
@@ -318,7 +329,8 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         witness = view.materialization_witness
         assert witness is not None
         native_plans: tuple[tuple[str, str, dict[str, object]], ...] = (
-            ("literal_captured_text", "captured_text", {"query": "SyntheticInvoice", "patterns": ["SyntheticInvoice"]}),
+            ("ranked_discovery", "canonical_graph",
+             {"query": "SyntheticInvoice", "patterns": ["SyntheticInvoice"]}),
             ("exact_identity", "direct_handoff",
              {"binding_id": binding, "binding_alias": "core", "source_relative_path": "shared/invoice.py",
               "start_line": 1, "end_line": 1, "expected_substring": "class SyntheticInvoice"}),
@@ -327,6 +339,13 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
             task = _project("native_tools_baseline", witness.witness_digest, mode, surface, plan)
             state, envelope, _, _ = execute_native_baseline_task(task, view)
             assert state == "completed" and envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
+            expected_surface = (MatchSurface.CAPTURED_TEXT if mode == "ranked_discovery" else MatchSurface.DIRECT_HANDOFF)
+            assert envelope.match_surface is expected_surface
+            assert all(hit.match_surface is expected_surface for hit in envelope.hits)
+        graph = _project("native_tools_baseline", witness.witness_digest, "graph_investigation",
+                         "canonical_graph", {"query": "SyntheticInvoice"})
+        state, envelope, _, _ = execute_native_baseline_task(graph, view)
+        assert state == "unavailable" and envelope.match_surface is MatchSurface.NONE and not envelope.hits
         fts_arm = "postgres_native_fts:postgresql"
         postgres_reader = GeneratorFixtureReader(
             postgres, replace(postgres.policy, bindings={binding: postgres.policy.bindings[binding]}),
@@ -336,8 +355,12 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         store_routes[fts_arm] = MixedStoreRoute(fts_arm, postgres_pin, pg_home)
         fts_destination = store_routes[fts_arm].destination(1)
         fts = _project(fts_arm, fts_destination.sha256,
-                       "literal_captured_text", "captured_text",
+                       "ranked_discovery", "canonical_graph",
                        {"query": "SyntheticInvoice", "lexical_query_style": "ranked_terms", "projection_query_mode": "lexical"})
+        graph = _project(fts_arm, fts_destination.sha256, "graph_investigation",
+                         "canonical_graph", {"query": "SyntheticInvoice"})
+        state, envelope, _, _ = execute_bound_fts(graph, home=pg_home, destination=fts_destination)
+        assert state == "unavailable" and envelope.match_surface is MatchSurface.NONE and not envelope.hits
         prove_fts_refuses_other_generation(fts, pg_home, fts_destination)
         journal = admit_attempt(tmp_path, {"attempt_id": "synthetic-w2-projected", "candidate_closure_digests": {}}, {})
         observation = capture_task_repetitions(
@@ -346,6 +369,8 @@ def test_projected_requests_reach_six_real_adapters(tmp_path: Path) -> None:
         )
         assert observation.state == "completed" and not observation.divergent
         assert observation.envelope.hits[0].locator.source_relative_path == "shared/invoice.py"
+        assert observation.envelope.match_surface is MatchSurface.CAPTURED_TEXT
+        assert all(hit.match_surface is MatchSurface.CAPTURED_TEXT for hit in observation.envelope.hits)
         assert journal.observation_count == 2
         assert b"task_graded" not in (journal.directory / "observations.jsonl").read_bytes()
 
