@@ -279,6 +279,8 @@ def validate_held_out_admission(
     calibration_read_file: Callable[[str, int], bytes] | None = None,
 ) -> None:
     """Enforce a parent receipt and retained calibration evidence before held-out work."""
+    if not isinstance(catalog, TaskCatalog):
+        raise ValueError("held-out admission requires the full custodian catalog")
     catalog.validate()
     freeze.validate()
     if not allow_held_out_in_current_milestone:

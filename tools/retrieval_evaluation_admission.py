@@ -14,6 +14,7 @@ from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1
 from retrieval_evaluation_attempts import AttemptJournal, admit_attempt
 from retrieval_evaluation_heldout import HeldOutAdmissionPrerequisite, validate_held_out_admission
 from retrieval_evaluation_native import probe_git_version, resolve_git_executable
+from retrieval_evaluation_public_calibration_inputs import PublicCalibrationCatalog, verified_public_calibration_archive
 from retrieval_evaluation_schema import AttemptDeclaration, CalibrationCatalog, FreezeManifest, TaskCatalog
 
 
@@ -72,6 +73,10 @@ def candidate_source_files(repo_root: Path) -> dict[str, bytes]:
         "tools/retrieval_semantic_representation.py",
         "src/main/resources/rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql",
         "tools/retrieval_evaluation_harness.py",
+        "tools/retrieval_body_study_contracts.py",
+        "tools/retrieval_body_study_files.py",
+        "tools/retrieval_body_study_journal_io.py",
+        "tools/retrieval_supplement_primitives.py",
         "tools/retrieval_w5_publication_readback.py",
         "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_canaries.py",
         "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_fixture.py",
@@ -218,9 +223,14 @@ def admit_evaluation(
         raise ValueError("retained calibration requires all five or six arms and three repetitions")
     if dict(declaration.candidate_closure_digests) != live_digests:
         raise ValueError("declaration candidate_closure_digests mismatch against live candidate source")
-    inputs = {
-        path.relative_to(MIXED_V1_FIXTURE_ROOT).as_posix(): path.read_bytes()
-        for path in sorted(MIXED_V1_FIXTURE_ROOT.rglob("*"))
-        if path.is_file() and "baseline" not in path.relative_to(MIXED_V1_FIXTURE_ROOT).parts
-    }
+    if isinstance(catalog, PublicCalibrationCatalog):
+        inputs = verified_public_calibration_archive(MIXED_V1_FIXTURE_ROOT, catalog, freeze)
+    elif isinstance(catalog, TaskCatalog):
+        inputs = {
+            path.relative_to(MIXED_V1_FIXTURE_ROOT).as_posix(): path.read_bytes()
+            for path in sorted(MIXED_V1_FIXTURE_ROOT.rglob("*"))
+            if path.is_file() and "baseline" not in path.relative_to(MIXED_V1_FIXTURE_ROOT).parts
+        }
+    else:
+        raise ValueError("calibration archive requires an admitted catalog type")
     return admit_attempt(attempt_root, declaration.to_dict(), source_files, input_files=inputs)

@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+import os
 from pathlib import Path
 
 from retrieval_body_study_files import MAX_MEMBER_BYTES, publish_member, read_member
@@ -40,6 +41,12 @@ class PublicCalibrationCatalog:
     def catalog_digest(self) -> str:
         return self.catalog_sha256
 
+    def projection_bytes(self) -> bytes:
+        return canonical_bytes({
+            "schema": SCHEMA, "catalog_sha256": self.catalog_sha256,
+            "tasks": [task.to_dict() for task in self.tasks],
+        }, ascii_only=True)
+
 
 def read_public_calibration_catalog(
     raw: bytes, *, expected_projection_sha256: str, expected_catalog_sha256: str,
@@ -63,6 +70,13 @@ def read_public_calibration_catalog(
 
 
 
+def _require_public_source_names(freeze: FreezeManifest) -> None:
+    # Only the projection may populate tasks in the calibration fixture.
+    require(all(not (set(Path(name).parts) & {"tasks", "baseline"}) and name != FREEZE_MEMBER
+                for name in freeze.committed_fixture_files), "public_calibration:unexpected_source_member")
+
+
+
 def _read_freeze(
     raw: bytes, *, expected_freeze_sha256: str, expected_catalog_sha256: str,
 ) -> FreezeManifest:
@@ -74,9 +88,7 @@ def _read_freeze(
     freeze = FreezeManifest.from_mapping(record)
     require(raw == canonical_bytes(freeze.to_dict(), ascii_only=True), "public_calibration:freeze_encoding")
     require(freeze.catalog_sha256 == expected_catalog_sha256, "public_calibration:freeze_catalog_binding")
-    # Only the projection may populate tasks in the calibration fixture.
-    require(all(not (set(Path(name).parts) & {"tasks", "baseline"}) and name != FREEZE_MEMBER
-                for name in freeze.committed_fixture_files), "public_calibration:unexpected_source_member")
+    _require_public_source_names(freeze)
     return freeze
 
 
@@ -117,15 +129,7 @@ def stage_public_calibration_fixture(
     publish_member(output_root, PROJECTION_MEMBER, projection_raw)
 
 
-def read_public_calibration_fixture(
-    fixture_root: Path, *, anchors: PublicCalibrationAnchors,
-) -> tuple[PublicCalibrationCatalog, FreezeManifest]:
-    """Read the pinned inputs and refuse a mount that would archive extra files."""
-    identity = root_identity(fixture_root)
-    freeze_raw = read_member(fixture_root, FREEZE_MEMBER, max_bytes=MAX_JSON_BYTES,
-                             expected_sha256=anchors.freeze_sha256)
-    freeze = _read_freeze(freeze_raw, expected_freeze_sha256=anchors.freeze_sha256,
-                          expected_catalog_sha256=anchors.catalog_sha256)
+def _require_fixture_census(fixture_root: Path, freeze: FreezeManifest) -> None:
     seen = set()
     for path in fixture_root.rglob("*"):
         require(not path.is_symlink(), "public_calibration:fixture_symlink")
@@ -135,6 +139,39 @@ def read_public_calibration_fixture(
         seen.add(path.relative_to(fixture_root).as_posix())
     require(seen == set(freeze.committed_fixture_files) | {FREEZE_MEMBER, PROJECTION_MEMBER},
             "public_calibration:fixture_census")
+
+
+def verified_public_calibration_archive(
+    fixture_root: Path, catalog: PublicCalibrationCatalog, freeze: FreezeManifest,
+) -> dict[str, bytes]:
+    """Read only committed public members at the final admission boundary."""
+    catalog.validate()
+    require(freeze.catalog_sha256 == catalog.catalog_digest(), "public_calibration:freeze_catalog_binding")
+    identity = root_identity(fixture_root)
+    _require_public_source_names(freeze)
+    _require_fixture_census(fixture_root, freeze)
+    require(bool(os.statvfs(fixture_root).f_flag & os.ST_RDONLY), "public_calibration:fixture_not_read_only")
+    digests = dict(freeze.committed_fixture_files)
+    digests[FREEZE_MEMBER] = freeze.freeze_digest()
+    digests[PROJECTION_MEMBER] = digest_bytes(catalog.projection_bytes())
+    members = {
+        name: read_member(fixture_root, name, max_bytes=MAX_MEMBER_BYTES, expected_sha256=digest)
+        for name, digest in sorted(digests.items())
+    }
+    require(root_identity(fixture_root) == identity, "public_calibration:fixture_root_replaced")
+    return members
+
+
+def read_public_calibration_fixture(
+    fixture_root: Path, *, anchors: PublicCalibrationAnchors,
+) -> tuple[PublicCalibrationCatalog, FreezeManifest]:
+    """Read the pinned inputs and refuse a mount that would archive extra files."""
+    identity = root_identity(fixture_root)
+    freeze_raw = read_member(fixture_root, FREEZE_MEMBER, max_bytes=MAX_JSON_BYTES,
+                             expected_sha256=anchors.freeze_sha256)
+    freeze = _read_freeze(freeze_raw, expected_freeze_sha256=anchors.freeze_sha256,
+                          expected_catalog_sha256=anchors.catalog_sha256)
+    _require_fixture_census(fixture_root, freeze)
     projection_raw = read_member(fixture_root, PROJECTION_MEMBER, max_bytes=MAX_JSON_BYTES,
                                  expected_sha256=anchors.projection_sha256)
     catalog = read_public_calibration_catalog(

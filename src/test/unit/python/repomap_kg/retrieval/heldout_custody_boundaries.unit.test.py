@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
+import os
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -12,22 +15,25 @@ from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1
 from common_lore_index_test_support.retrieval_evaluation_retained_fixture import (
     proposal as _proposal, receipt as _receipt, retained_attempt,
 )
-from retrieval_evaluation_admission import validate_admitted_input_manifest
+from retrieval_evaluation_admission import (
+    admit_evaluation, candidate_source_files, runtime_profile, validate_admitted_input_manifest,
+)
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_mixed_heldout_grade import RANK_EXIT_SCHEMA, _validate_rank_exit
-from retrieval_evaluation_mixed_request_projection import project_mixed_requests
+from retrieval_evaluation_mixed_request_projection import project_mixed_requests, project_public_calibration_catalog
 from retrieval_evaluation_public_calibration import execute_public_calibration
 from retrieval_evaluation_public_calibration_inputs import (
     PROJECTION_MEMBER, SCHEMA as PUBLIC_CALIBRATION_SCHEMA, PublicCalibrationAnchors,
     read_public_calibration_catalog, read_public_calibration_fixture, stage_public_calibration_fixture,
 )
+from retrieval_evaluation_w3 import declare_w3_calibration_attempt
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_evaluation_heldout import (
     HeldOutAdmissionPrerequisite,
     validate_held_out_admission,
 )
 from retrieval_evaluation_schema import (
-    FREEZE_MANIFEST_SCHEMA_VERSION, TASK_FAMILIES, EvaluationTask, FreezeManifest,
+    FREEZE_MANIFEST_SCHEMA_VERSION, TASK_CATALOG_SCHEMA_VERSION, TASK_FAMILIES, EvaluationTask, FreezeManifest,
     TaskCatalog,
     load_freeze_manifest,
     load_task_catalog,
@@ -240,10 +246,11 @@ def test_custodian_projection_requires_independent_catalog_digest() -> None:
 
 
 
-def _generated_public_calibration_rows() -> list[dict[str, object]]:
+def _generated_public_calibration_rows(split: str = "calibration") -> list[dict[str, object]]:
+    id_prefix = "generated" if split == "calibration" else split
     return [
         EvaluationTask(
-            task_id=f"generated-{family_index:02d}-{index:02d}", family=family, split="calibration",
+            task_id=f"{id_prefix}-{family_index:02d}-{index:02d}", family=family, split=split,
             question="Find an absent generated marker.", permitted_query_plan={"query": "GeneratedMissing"},
             graph_id="mixed-v1", generation=1 + index % 2, selected_bindings=("core",),
             source_path_prefix=None, requested_mode="literal_captured_text", intended_match_surface="captured_text",
@@ -253,31 +260,37 @@ def _generated_public_calibration_rows() -> list[dict[str, object]]:
             }, gold_targets=(),
             expected_capability_state="available", expected_refusal_code=None, grading_rule="absent_answer",
         ).to_dict()
-        for family_index, (family, (_, calibration_count, _)) in enumerate(TASK_FAMILIES.items())
-        for index in range(calibration_count)
+        for family_index, (family, (_, calibration_count, held_count)) in enumerate(TASK_FAMILIES.items())
+        for index in range(calibration_count if split == "calibration" else held_count)
     ]
 
 
-def test_public_calibration_fixture_archives_only_the_frozen_public_members(tmp_path: Path) -> None:
+def test_public_calibration_fixture_archives_only_the_frozen_public_members(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     source = tmp_path / "source"
-    output = tmp_path / "fixture"
+    output = tmp_path / "isolated/public/input/mounted/fixture"
     source.mkdir(mode=0o700)
-    output.mkdir(mode=0o700)
+    output.mkdir(mode=0o700, parents=True)
     (source / "tasks").mkdir()
     (source / "tasks/catalog-v1.json").write_bytes(b"sealed-data-canary")
     public = b"generated public words"
     (source / "public.txt").write_bytes(public)
-    catalog_digest = _digest(b"approved catalog commitment")
+    full = TaskCatalog.from_mapping({
+        "schema_version": TASK_CATALOG_SCHEMA_VERSION, "fixture_id": "generated",
+        "tasks": _generated_public_calibration_rows() + _generated_public_calibration_rows("held_out"),
+    })
+    catalog_digest = full.catalog_digest()
     freeze = FreezeManifest(
         FREEZE_MANIFEST_SCHEMA_VERSION, "generated", catalog_digest,
         {"public.txt": _digest(public)}, {"public.txt": {"sha256": _digest(public)}},
         {"public.txt": {"sha256": _digest(public)}}, "generated", _digest(b"policy"),
     )
     freeze_raw = canonical_bytes(freeze.to_dict(), ascii_only=True)
-    projection_raw = canonical_bytes({
-        "schema": PUBLIC_CALIBRATION_SCHEMA, "catalog_sha256": catalog_digest,
-        "tasks": _generated_public_calibration_rows(),
-    }, ascii_only=True)
+    projection_raw = project_public_calibration_catalog(
+        canonical_bytes(full.to_dict(), ascii_only=True), expected_catalog_sha256=catalog_digest,
+    )
+    assert b"held_out-" not in projection_raw
     anchors = PublicCalibrationAnchors(_digest(projection_raw), catalog_digest, _digest(freeze_raw))
     stage_public_calibration_fixture(
         source, output, freeze_raw=freeze_raw, projection_raw=projection_raw, anchors=anchors,
@@ -288,6 +301,21 @@ def test_public_calibration_fixture_archives_only_the_frozen_public_members(tmp_
     catalog, bundle = read_public_calibration_fixture(output, anchors=anchors)
     assert len(catalog.calibration_tasks()) == 24 and catalog.catalog_digest() == catalog_digest
     assert bundle.freeze_digest() == freeze.freeze_digest()
+    assert catalog.calibration_tasks() == full.calibration_tasks()
+    declaration = declare_w3_calibration_attempt(catalog, bundle)
+    assert {
+        "tools/retrieval_body_study_contracts.py", "tools/retrieval_body_study_files.py",
+        "tools/retrieval_body_study_journal_io.py", "tools/retrieval_supplement_primitives.py",
+    } <= declaration.candidate_closure_digests.keys()
+    attempts = tmp_path / "attempts"
+    attempts.mkdir(mode=0o700)
+    with pytest.raises(ValueError, match="full custodian catalog"):
+        validate_held_out_admission(None, None, cast(TaskCatalog, catalog), bundle, live_candidate_digests={})
+    with pytest.raises(ValueError, match="full custodian catalog"):
+        admit_evaluation(
+            replace(declaration, split="held_out"), catalog, bundle,
+            attempt_root=attempts, pg_port=55433, supported_arms=declaration.arms,
+        )
 
     wrong = tmp_path / "wrong"
     wrong.mkdir(mode=0o700)
@@ -301,9 +329,32 @@ def test_public_calibration_fixture_archives_only_the_frozen_public_members(tmp_
     assert not any(wrong.iterdir())
 
     (output / "tasks/catalog-v1.json").write_bytes(b"unapproved archive member")
+    runtime = runtime_profile(55433)
+    sources = candidate_source_files(MIXED_V1_FIXTURE_ROOT.parents[4])
+    with monkeypatch.context() as patch:
+        patch.setattr("retrieval_evaluation_admission.MIXED_V1_FIXTURE_ROOT", output)
+        patch.setattr("retrieval_evaluation_admission.candidate_source_files", lambda _: sources)
+        patch.setattr("retrieval_evaluation_admission.runtime_profile", lambda _: runtime)
+        with pytest.raises(ValueError, match="public_calibration:fixture_census"):
+            admit_evaluation(
+                declaration, catalog, bundle, attempt_root=attempts, pg_port=55433, supported_arms=declaration.arms,
+            )
+    assert not any(attempts.iterdir())
     with pytest.raises(ValueError, match="public_calibration:fixture_census"):
         read_public_calibration_fixture(output, anchors=anchors)
     (output / "tasks/catalog-v1.json").unlink()
+    work = tmp_path / "work"
+    work.mkdir(mode=0o700)
+    with monkeypatch.context() as patch:
+        patch.setattr("retrieval_evaluation_public_calibration.MIXED_V1_FIXTURE_ROOT", output)
+        patch.setattr(os, "statvfs", lambda _: SimpleNamespace(f_flag=os.ST_RDONLY))
+        with pytest.raises(ValueError, match="public_calibration:candidate_closure"):
+            execute_public_calibration(
+                anchors=anchors, expected_candidate_closure_sha256=_digest(b"wrong closure"),
+                attempt_id="generated", work_dir=work, attempt_root=attempts,
+                pg_host="127.0.0.1", pg_port=55433, pg_database="generated", pg_user="generated",
+            )
+    assert not any(attempts.iterdir()) and not any(work.iterdir())
     (output / "public.txt").unlink()
     (output / "public.txt").symlink_to(source / "public.txt")
     with pytest.raises(ValueError, match="public_calibration:fixture_symlink"):
