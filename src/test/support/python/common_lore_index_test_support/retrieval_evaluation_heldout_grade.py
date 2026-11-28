@@ -9,15 +9,18 @@ import pytest
 from common_lore_index_test_support.retrieval_evaluation_retained_fixture import proposal, receipt, retained_attempt
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
-from retrieval_evaluation_mixed_admission import MixedAdmission
+from retrieval_evaluation_mixed_admission import MixedAdmission, _decode_admission
 from retrieval_evaluation_mixed_heldout_grade import (
     RANK_EXIT_SCHEMA, RELEASE_SCHEMA, TERMINAL_SCHEMA, grade_heldout_mixed_attempt,
 )
+from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER, _native_grants
+from retrieval_evaluation_mixed_request_projection import bind_mixed_admission, project_mixed_requests
 from retrieval_evaluation_mixed_terminal import VerifiedMixedObservationStream
 from retrieval_evaluation_schema import (
     FREEZE_MANIFEST_SCHEMA_VERSION, TASK_CATALOG_SCHEMA_VERSION, TASK_FAMILIES,
     EvaluationTask, FreezeManifest, TaskCatalog,
 )
+from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
@@ -34,6 +37,38 @@ def _generated_catalog(gold_raw: bytes) -> TaskCatalog:
     return TaskCatalog(TASK_CATALOG_SCHEMA_VERSION, "generated-mixed-grade", tuple(tasks)).validate()
 
 
+def _prove_custodian_projection(catalog: TaskCatalog, cases: tuple[tuple[str, int], ...]) -> None:
+    ready = replace(catalog, tasks=tuple(
+        replace(task, question="Find a generated invoice.", requested_mode="ranked_discovery",
+                intended_match_surface="stored_metadata", permitted_query_plan={"query": "SyntheticInvoice"},
+                gold_targets=tuple(replace(target, rationale="GRADE_SENTINEL") for target in task.gold_targets))
+        for task in catalog.tasks
+    ))
+    raw = canonical_bytes(ready.to_dict(), ascii_only=True)
+    pins = {(arm, generation): digest_bytes(f"{arm}/{generation}".encode())
+            for arm in W3_DEFAULT_ARMS for _, generation in cases}
+    plan = project_mixed_requests(
+        raw, expected_catalog_sha256=digest_bytes(raw), expected_cases=cases,
+        attempt_id="synthetic-graded-projection", destination_digests=pins,
+    )
+    assert len(plan.members) == 216
+    assert all(b"GRADE_SENTINEL" not in raw and b"gold_targets" not in raw for _, raw in plan.members)
+    rows = strict_json(plan.schedule)["entries"]
+    commands = {ordinal: digest_bytes(f"command:{ordinal}".encode())
+                for ordinal, row in enumerate(rows) if row["arm"] == "native_tools_baseline"}
+    provenance = {"runtime.py": digest_bytes(b"generated runtime")}
+    bundle = bind_mixed_admission(
+        attempt_id="synthetic-graded-projection",
+        schedule_raw=plan.schedule, expected_schedule_sha256=digest_bytes(plan.schedule),
+        cases=plan.cases, destinations=plan.destinations, command_digests=commands,
+        candidate_source_digests=provenance,
+    )
+    declaration, schedule = _decode_admission(bundle.declaration, plan.schedule, bundle.authority)
+    grants = _native_grants(declaration, schedule, {NATIVE_LAUNCH_PLAN_MEMBER: bundle.native_launch_plan})
+    assert len(grants) == 36
+    assert all(grants[index].command_sha256 == digest for index, digest in commands.items())
+
+
 def prove_heldout_grade(
     ranking: Path, declaration: bytes, schedule: bytes, authority: MixedAdmission,
     destinations: tuple[str, ...], terminal: str, stream: VerifiedMixedObservationStream,
@@ -45,6 +80,7 @@ def prove_heldout_grade(
     for path in (home, gold_root):
         path.mkdir(mode=0o700)
     catalog = _generated_catalog(generated_gold)
+    _prove_custodian_projection(catalog, authority.cases)
     assert tuple((task.task_id, task.generation) for task in catalog.held_out_tasks()) == authority.cases
     freeze = FreezeManifest(
         FREEZE_MANIFEST_SCHEMA_VERSION, catalog.fixture_id, catalog.catalog_digest(),
@@ -122,7 +158,17 @@ def prove_heldout_grade(
     with pytest.raises(ValueError, match="mixed_heldout:prerequisite_binding"):
         grade(criteria_refusal, criteria_sha256=digest_bytes(b"changed criteria anchor"))
     assert strict_json((criteria_refusal / "terminal.json").read_bytes())["status"] == "failed"
-    (calibration / "report.json").write_bytes(b"changed retained report")
+    report_path = calibration / "report.json"
+    report_path.unlink()
+    report_path.symlink_to(gold_root / "criteria.json")
+    with pytest.raises(ValueError, match="io:member_not_regular"):
+        grade(calibration_refusal)
+    assert strict_json((calibration_refusal / "terminal.json").read_bytes())["status"] == "failed"
+
+    calibration_refusal = home / "changed-calibration"
+    calibration_refusal.mkdir(mode=0o700)
+    report_path.unlink()
+    report_path.write_bytes(b"changed retained report")
     with pytest.raises(ValueError, match="terminal .* mismatch|terminal digest mismatch"):
         grade(calibration_refusal)
     assert strict_json((calibration_refusal / "terminal.json").read_bytes())["status"] == "failed"

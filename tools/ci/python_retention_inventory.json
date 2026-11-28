@@ -1029,6 +1029,7 @@
         "tools/retrieval_evaluation_mixed_observation.py",
         "tools/retrieval_evaluation_mixed_ranking.py",
         "tools/retrieval_evaluation_mixed_request.py",
+        "tools/retrieval_evaluation_mixed_request_projection.py",
         "tools/retrieval_evaluation_mixed_schedule.py",
         "tools/retrieval_evaluation_mixed_store_destination.py",
         "tools/retrieval_evaluation_mixed_store_route.py",
@@ -68199,6 +68200,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_request.py",
       "rationale": "ADR 0235 query-only mixed-v1 request codec for one execution slot.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_request_projection.py",
+      "rationale": "ADR 0235 custodian projection of query-only mixed-v1 requests and independently issued native grants.",
       "root": "tools",
       "status": "active_tool"
     },

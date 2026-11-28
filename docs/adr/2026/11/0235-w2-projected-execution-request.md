@@ -27,6 +27,20 @@ caller-supplied task. Native handoffs select only body-authorized bindings. The 
 Repetition and destination identity belong to the request even when the
 underlying adapter takes only its query parameters.
 
+## Custodian projection
+
+The custodian verifies the canonical catalog against the approved
+digest and supplies the frozen case and destination census. It emits
+only query members and their scheduled digests. The native plan
+issuer takes the launcher owner's independently measured command
+digests for the exact native ordinals and binds them to the same
+requests and destinations.
+
+The custodian passes the rank source closure as digests. The verified
+rank launcher receives the corresponding admitted bytes and native
+launch plan through its own artifact channel. The catalog and its
+grading fields stay within the custodian and grading roles.
+
 ## Consequences
 
 Existing adapters can consume the request without a task catalog import.

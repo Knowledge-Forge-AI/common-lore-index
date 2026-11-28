@@ -14,6 +14,7 @@ from common_lore_index_test_support.retrieval_evaluation_retained_fixture import
 from retrieval_evaluation_admission import validate_admitted_input_manifest
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_mixed_heldout_grade import RANK_EXIT_SCHEMA, _validate_rank_exit
+from retrieval_evaluation_mixed_request_projection import project_mixed_requests
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_evaluation_heldout import (
     HeldOutAdmissionPrerequisite,
@@ -200,6 +201,8 @@ def test_live_fixture_inputs_must_match_admitted_manifest(tmp_path: Path) -> Non
         ({"rank_role_cleanup_proven": False}, "rank_exit"),
         ({"schedule_sha256": _digest(b"another schedule")}, "rank_exit_binding"),
         ({"attempt_id": "other-attempt"}, "rank_exit_binding"),
+        ({"admission_sha256": _digest(b"another admission")}, "rank_exit_binding"),
+        ({"rank_terminal_sha256": _digest(b"another terminal")}, "rank_exit_binding"),
     ),
 )
 def test_mixed_grade_requires_closed_exact_rank_attempt(updates: dict[str, object], error: str) -> None:
@@ -220,3 +223,11 @@ def test_mixed_grade_requires_closed_exact_rank_attempt(updates: dict[str, objec
         _validate_rank_exit(raw, release)
     with pytest.raises(ValueError, match=f"mixed_heldout:{error}$"):
         _validate_rank_exit(raw, release | {"rank_exit_sha256": _digest(raw)})
+
+
+def test_custodian_projection_requires_independent_catalog_digest() -> None:
+    with pytest.raises(ValueError, match="mixed_projection:catalog_digest"):
+        project_mixed_requests(
+            b"changed catalog bytes", expected_catalog_sha256=_digest(b"original catalog"),
+            expected_cases=(), attempt_id="generated", destination_digests={},
+        )

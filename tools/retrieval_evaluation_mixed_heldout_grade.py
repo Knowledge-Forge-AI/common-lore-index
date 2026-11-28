@@ -5,7 +5,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any
 
-from retrieval_body_study_files import read_member
+from retrieval_body_study_files import MAX_MEMBER_BYTES, read_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_heldout import HeldOutAdmissionPrerequisite, validate_held_out_admission
 from retrieval_evaluation_mixed_admission import MixedAdmission
@@ -73,9 +73,13 @@ def _heldout_tasks(
     require(catalog.catalog_digest() == release["gold_sha256"]
             and freeze.freeze_digest() == release["freeze_sha256"]
             and freeze.catalog_sha256 == release["gold_sha256"], "mixed_heldout:catalog_binding")
+    def read_calibration(name: str, maximum: int) -> bytes:
+        return read_member(calibration_directory, name, max_bytes=min(maximum, MAX_MEMBER_BYTES))
+
     validate_held_out_admission(
         prerequisite, criteria, catalog, freeze, live_candidate_digests=live_candidate_digests,
         calibration_directory=calibration_directory, allow_held_out_in_current_milestone=True,
+        calibration_read_file=read_calibration,
     )
     tasks = catalog.held_out_tasks()
     require(tuple((task.task_id, task.generation) for task in tasks) == authority.cases,
