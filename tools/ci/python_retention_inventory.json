@@ -1034,6 +1034,8 @@
         "tools/retrieval_evaluation_mixed_store_destination.py",
         "tools/retrieval_evaluation_mixed_store_route.py",
         "tools/retrieval_evaluation_mixed_terminal.py",
+        "tools/retrieval_evaluation_public_calibration.py",
+        "tools/retrieval_evaluation_public_calibration_inputs.py",
         "tools/retrieval_evaluation_scope.py",
         "tools/retrieval_jsonb_contracts.py",
         "tools/retrieval_jsonb_evidence.py",
@@ -68209,6 +68211,24 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_mixed_request_projection.py",
       "rationale": "ADR 0235 custodian projection of query-only mixed-v1 requests and independently issued native grants.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_public_calibration.py",
+      "rationale": "W2 retained comparison on an isolated custodian-approved public fixture mount.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_public_calibration_inputs.py",
+      "rationale": "W2 independently authenticated public calibration projection and fixture custody.",
       "root": "tools",
       "status": "active_tool"
     },

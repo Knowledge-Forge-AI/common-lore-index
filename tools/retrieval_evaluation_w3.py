@@ -17,8 +17,8 @@ from retrieval_evaluation_admission import (
 from retrieval_evaluation_schema import (
     ATTEMPT_DECLARATION_SCHEMA_VERSION,
     AttemptDeclaration,
+    CalibrationCatalog,
     FreezeManifest,
-    TaskCatalog,
 )
 from retrieval_evaluation_summary_v2 import (
     BASELINE_REPORT_SCHEMA_V2,
@@ -37,7 +37,7 @@ def _canonical_sha256(payload: dict[str, Any]) -> str:
 
 
 def declare_w3_calibration_attempt(
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     *,
     attempt_id: str = "w3-calibration-attempt-1",

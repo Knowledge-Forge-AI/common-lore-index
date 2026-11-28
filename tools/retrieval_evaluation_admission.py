@@ -14,7 +14,7 @@ from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1
 from retrieval_evaluation_attempts import AttemptJournal, admit_attempt
 from retrieval_evaluation_heldout import HeldOutAdmissionPrerequisite, validate_held_out_admission
 from retrieval_evaluation_native import probe_git_version, resolve_git_executable
-from retrieval_evaluation_schema import AttemptDeclaration, FreezeManifest, TaskCatalog
+from retrieval_evaluation_schema import AttemptDeclaration, CalibrationCatalog, FreezeManifest, TaskCatalog
 
 
 def candidate_source_files(repo_root: Path) -> dict[str, bytes]:
@@ -167,7 +167,7 @@ def runtime_profile(pg_port: int) -> dict[str, Any]:
 
 def admit_evaluation(
     declaration: AttemptDeclaration,
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     *,
     attempt_root: Path,
@@ -181,6 +181,8 @@ def admit_evaluation(
     source_files = candidate_source_files(MIXED_V1_FIXTURE_ROOT.parents[4])
     live_digests = source_digests(source_files)
     if declaration.split in {"held-out", "held_out"} or held_out_prerequisite is not None:
+        if not isinstance(catalog, TaskCatalog):
+            raise ValueError("held-out admission requires the full custodian catalog")
         validate_held_out_admission(
             held_out_prerequisite,
             accepted_criteria_v2,

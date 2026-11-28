@@ -10,6 +10,7 @@ from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, _plan_k
 from retrieval_evaluation_mixed_schedule import (
     SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest, decode_mixed_execution_schedule, decode_scheduled_mixed_request,
 )
+from retrieval_evaluation_public_calibration_inputs import SCHEMA as PUBLIC_CALIBRATION_SCHEMA
 from retrieval_evaluation_schema import TaskCatalog
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import (
@@ -27,6 +28,27 @@ class MixedRequestProjection:
     destinations: tuple[str, ...]
 
 
+def _read_catalog(catalog_raw: bytes, expected_catalog_sha256: str) -> TaskCatalog:
+    trusted_catalog = digest_value(expected_catalog_sha256, "mixed_projection_catalog")
+    require(type(catalog_raw) is bytes and len(catalog_raw) <= MAX_JSON_BYTES
+            and digest_bytes(catalog_raw) == trusted_catalog, "mixed_projection:catalog_digest")
+    record = strict_json(catalog_raw)
+    require(type(record) is dict, "mixed_projection:catalog_object")
+    catalog = TaskCatalog.from_mapping(record)
+    require(catalog_raw == canonical_bytes(catalog.to_dict(), ascii_only=True), "mixed_projection:catalog_encoding")
+    return catalog
+
+
+def project_public_calibration_catalog(catalog_raw: bytes, *, expected_catalog_sha256: str) -> bytes:
+    """Project only the approved public calibration rows inside the custodian role."""
+    catalog = _read_catalog(catalog_raw, expected_catalog_sha256)
+    return canonical_bytes({
+        "schema": PUBLIC_CALIBRATION_SCHEMA,
+        "catalog_sha256": expected_catalog_sha256,
+        "tasks": [task.to_dict() for task in catalog.calibration_tasks()],
+    }, ascii_only=True)
+
+
 def project_mixed_requests(
     catalog_raw: bytes,
     *,
@@ -36,13 +58,7 @@ def project_mixed_requests(
     destination_digests: Mapping[tuple[str, int], str],
 ) -> MixedRequestProjection:
     """Project the admitted case order without carrying grading fields into rank."""
-    trusted_catalog = digest_value(expected_catalog_sha256, "mixed_projection_catalog")
-    require(type(catalog_raw) is bytes and len(catalog_raw) <= MAX_JSON_BYTES
-            and digest_bytes(catalog_raw) == trusted_catalog, "mixed_projection:catalog_digest")
-    record = strict_json(catalog_raw)
-    require(type(record) is dict, "mixed_projection:catalog_object")
-    catalog = TaskCatalog.from_mapping(record)
-    require(catalog_raw == canonical_bytes(catalog.to_dict(), ascii_only=True), "mixed_projection:catalog_encoding")
+    catalog = _read_catalog(catalog_raw, expected_catalog_sha256)
     tasks = catalog.held_out_tasks()
     cases = tuple((task.task_id, task.generation) for task in tasks)
     require(cases == expected_cases, "mixed_projection:case_census")

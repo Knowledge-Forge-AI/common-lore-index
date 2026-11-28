@@ -68,3 +68,23 @@ channel. The grade launcher must provide separate role credentials,
 verified read-only input mounts, and the measured live source closure.
 Source qualification uses a generated cohort and leaves the definitive
 runtime subject to the activation authority in this ADR.
+
+
+## Public retained calibration renewal
+
+The custodian projects the approved full catalog into a 24-case
+calibration document and binds the projection to the catalog
+commitment. The calibration process receives the projection and frozen
+public source set on a read-only fixture mount. It checks the complete
+file census before opening a retained attempt, because the attempt
+archive includes the admitted fixture files.
+
+The role must have no route to the full catalog through its fixture,
+source capsule, or Git object store. A role capsule may carry the
+single exact predecessor commit object so the existing runtime
+identity check succeeds without a readable source history.
+
+The runner verifies the projection, catalog, freeze, and candidate
+closure digests. It retains all six arms with three repetitions,
+then derives a v2 criteria proposal from the completed journal.
+This renewal does not activate the sealed held-out comparison.

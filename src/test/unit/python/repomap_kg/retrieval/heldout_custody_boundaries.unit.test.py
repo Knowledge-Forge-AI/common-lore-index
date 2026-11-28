@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import hashlib
 from pathlib import Path
 
@@ -15,13 +16,18 @@ from retrieval_evaluation_admission import validate_admitted_input_manifest
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_mixed_heldout_grade import RANK_EXIT_SCHEMA, _validate_rank_exit
 from retrieval_evaluation_mixed_request_projection import project_mixed_requests
+from retrieval_evaluation_public_calibration import execute_public_calibration
+from retrieval_evaluation_public_calibration_inputs import (
+    PROJECTION_MEMBER, SCHEMA as PUBLIC_CALIBRATION_SCHEMA, PublicCalibrationAnchors,
+    read_public_calibration_catalog, read_public_calibration_fixture, stage_public_calibration_fixture,
+)
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_evaluation_heldout import (
     HeldOutAdmissionPrerequisite,
     validate_held_out_admission,
 )
 from retrieval_evaluation_schema import (
-    FreezeManifest,
+    FREEZE_MANIFEST_SCHEMA_VERSION, TASK_FAMILIES, EvaluationTask, FreezeManifest,
     TaskCatalog,
     load_freeze_manifest,
     load_task_catalog,
@@ -231,3 +237,105 @@ def test_custodian_projection_requires_independent_catalog_digest() -> None:
             b"changed catalog bytes", expected_catalog_sha256=_digest(b"original catalog"),
             expected_cases=(), attempt_id="generated", destination_digests={},
         )
+
+
+
+def _generated_public_calibration_rows() -> list[dict[str, object]]:
+    return [
+        EvaluationTask(
+            task_id=f"generated-{family_index:02d}-{index:02d}", family=family, split="calibration",
+            question="Find an absent generated marker.", permitted_query_plan={"query": "GeneratedMissing"},
+            graph_id="mixed-v1", generation=1 + index % 2, selected_bindings=("core",),
+            source_path_prefix=None, requested_mode="literal_captured_text", intended_match_surface="captured_text",
+            comparability_stratum="body", comparator_exposure={
+                "native": "authorized_bodies", "graph": "metadata",
+                "reference": "projected_authorized_bodies", "lexical": "projected_authorized_bodies",
+            }, gold_targets=(),
+            expected_capability_state="available", expected_refusal_code=None, grading_rule="absent_answer",
+        ).to_dict()
+        for family_index, (family, (_, calibration_count, _)) in enumerate(TASK_FAMILIES.items())
+        for index in range(calibration_count)
+    ]
+
+
+def test_public_calibration_fixture_archives_only_the_frozen_public_members(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    output = tmp_path / "fixture"
+    source.mkdir(mode=0o700)
+    output.mkdir(mode=0o700)
+    (source / "tasks").mkdir()
+    (source / "tasks/catalog-v1.json").write_bytes(b"sealed-data-canary")
+    public = b"generated public words"
+    (source / "public.txt").write_bytes(public)
+    catalog_digest = _digest(b"approved catalog commitment")
+    freeze = FreezeManifest(
+        FREEZE_MANIFEST_SCHEMA_VERSION, "generated", catalog_digest,
+        {"public.txt": _digest(public)}, {"public.txt": {"sha256": _digest(public)}},
+        {"public.txt": {"sha256": _digest(public)}}, "generated", _digest(b"policy"),
+    )
+    freeze_raw = canonical_bytes(freeze.to_dict(), ascii_only=True)
+    projection_raw = canonical_bytes({
+        "schema": PUBLIC_CALIBRATION_SCHEMA, "catalog_sha256": catalog_digest,
+        "tasks": _generated_public_calibration_rows(),
+    }, ascii_only=True)
+    anchors = PublicCalibrationAnchors(_digest(projection_raw), catalog_digest, _digest(freeze_raw))
+    stage_public_calibration_fixture(
+        source, output, freeze_raw=freeze_raw, projection_raw=projection_raw, anchors=anchors,
+    )
+    assert {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()} == {
+        "public.txt", "freeze-v1.json", PROJECTION_MEMBER,
+    }
+    catalog, bundle = read_public_calibration_fixture(output, anchors=anchors)
+    assert len(catalog.calibration_tasks()) == 24 and catalog.catalog_digest() == catalog_digest
+    assert bundle.freeze_digest() == freeze.freeze_digest()
+
+    wrong = tmp_path / "wrong"
+    wrong.mkdir(mode=0o700)
+    unsafe = replace(freeze, committed_fixture_files={"tasks/catalog-v1.json": _digest(b"sealed-data-canary")})
+    unsafe_raw = canonical_bytes(unsafe.to_dict(), ascii_only=True)
+    with pytest.raises(ValueError, match="public_calibration:unexpected_source_member"):
+        stage_public_calibration_fixture(
+            source, wrong, freeze_raw=unsafe_raw, projection_raw=projection_raw,
+            anchors=replace(anchors, freeze_sha256=_digest(unsafe_raw)),
+        )
+    assert not any(wrong.iterdir())
+
+    (output / "tasks/catalog-v1.json").write_bytes(b"unapproved archive member")
+    with pytest.raises(ValueError, match="public_calibration:fixture_census"):
+        read_public_calibration_fixture(output, anchors=anchors)
+    (output / "tasks/catalog-v1.json").unlink()
+    (output / "public.txt").unlink()
+    (output / "public.txt").symlink_to(source / "public.txt")
+    with pytest.raises(ValueError, match="public_calibration:fixture_symlink"):
+        read_public_calibration_fixture(output, anchors=anchors)
+
+
+def test_public_calibration_refuses_a_reserved_case_even_with_a_matching_projection_digest() -> None:
+    rows = _generated_public_calibration_rows()
+    rows[0]["split"] = "held_out"
+    catalog_digest = _digest(b"approved catalog commitment")
+    raw = canonical_bytes({
+        "schema": PUBLIC_CALIBRATION_SCHEMA, "catalog_sha256": catalog_digest, "tasks": rows,
+    }, ascii_only=True)
+    with pytest.raises(ValueError, match="public_calibration:split"):
+        read_public_calibration_catalog(
+            raw, expected_projection_sha256=_digest(raw), expected_catalog_sha256=catalog_digest,
+        )
+
+
+
+def test_public_calibration_execution_requires_a_read_only_fixture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    work, attempts, fixture = (tmp_path / name for name in ("work", "attempts", "fixture"))
+    for directory in (work, attempts, fixture):
+        directory.mkdir(mode=0o700)
+    monkeypatch.setattr("retrieval_evaluation_public_calibration.MIXED_V1_FIXTURE_ROOT", fixture)
+    digest = _digest(b"generated")
+    with pytest.raises(ValueError, match="public_calibration:fixture_not_read_only"):
+        execute_public_calibration(
+            anchors=PublicCalibrationAnchors(digest, digest, digest), expected_candidate_closure_sha256=digest,
+            attempt_id="generated", work_dir=work, attempt_root=attempts,
+            pg_host="127.0.0.1", pg_port=55433, pg_database="generated", pg_user="generated",
+        )
+    assert not any(attempts.iterdir())
