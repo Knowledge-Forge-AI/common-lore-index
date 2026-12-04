@@ -1087,7 +1087,7 @@
       },
       {
         "path": "tools/ci/rust_pilot_qualification.py",
-        "sha256": "f12f96109a6a321b4ffd0743758e7155d405d01ab57ba053074368b6c0b11cc2"
+        "sha256": "8145c39c47adecfffa282ce3be94c4bdab84ee9c7a1fe8ea95902892b1bc552c"
       },
       {
         "path": "tools/d12_libpq_runtime_probe.py",

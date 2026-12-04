@@ -19842,6 +19842,28 @@
     },
     {
       "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w6_installed_runtime.tools",
+      "members": [
+        "tools/rc010_w6_hosted_custody_check.py",
+        "tools/rc010_w6_hosted_custody_intent.py",
+        "tools/rc010_w6_hosted_installed_evidence.py",
+        "tools/rc010_w6_hosted_plan_materialization.py",
+        "tools/rc010_w6_hosted_probe_lifecycle.py",
+        "tools/rc010_w6_hosted_process_adapter.py",
+        "tools/rc010_w6_hosted_profile_handoff.py",
+        "tools/rc010_w6_hosted_receipt_seal.py",
+        "tools/rc010_w6_hosted_runner_adapters_v2.py",
+        "tools/rc010_w6_installed_guest_probe.py",
+        "tools/rc010_w6_installed_qualification_entry_v2.py",
+        "tools/rc010_w6_offline_launcher_install.py",
+        "tools/rc010_w6_wheel_payload_identity.py"
+      ],
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
       "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_production_guest.test_owners",
       "members": [
@@ -72554,6 +72576,123 @@
       "maintained_executable": true,
       "path": "tools/rc010_w6_hosted_supply_workflow.py",
       "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_custody_check.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_custody_intent.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_installed_evidence.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_plan_materialization.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_probe_lifecycle.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_process_adapter.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_profile_handoff.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_receipt_seal.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_runner_adapters_v2.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_installed_guest_probe.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_installed_qualification_entry_v2.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_offline_launcher_install.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_wheel_payload_identity.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
       "root": "tools",
       "status": "active_tool"
     }
