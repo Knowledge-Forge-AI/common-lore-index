@@ -104,6 +104,8 @@ jobs:
 
       - name: Run Rust parser component qualification
         if: always()
+        env:
+          CLOE_W6_INSTALLED_PROFILE_EXPORT: ${{ (vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '') && format('{0}/cloe-rust-installed-profile', runner.temp) || '' }}
         run: |
           python3 tools/ci/rust_pilot_qualification.py amd64 \
             --repo-root "${GITHUB_WORKSPACE}" \
@@ -119,5 +121,23 @@ jobs:
         with:
           name: repomap-rust-pilot-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
           path: ${{ runner.temp }}/rust-pilot-amd64-report
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run installed Rust AMD64 qualification
+        id: w6-installed
+        if: ${{ success() && (vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '') }}
+        env:
+          CLOE_W6_INSTALLED_GRANT: ${{ vars.CLOE_W6_INSTALLED_GRANT }}
+          CLOE_W6_INSTALLED_GRANT_SHA256: ${{ vars.CLOE_W6_INSTALLED_GRANT_SHA256 }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_w6_hosted_activation.py
+
+      - name: Upload installed Rust AMD64 evidence
+        if: ${{ steps.w6-installed.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-rust-installed-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/cloe-rust-installed-amd64-report/rust-installed-guest-receipt.json
           if-no-files-found: error
           retention-days: 14

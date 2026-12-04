@@ -19845,6 +19845,7 @@
       "governing_profile": "clean_tooling",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_installed_runtime.tools",
       "members": [
+        "tools/rc010_w6_hosted_activation.py",
         "tools/rc010_w6_hosted_custody_check.py",
         "tools/rc010_w6_hosted_custody_intent.py",
         "tools/rc010_w6_hosted_installed_evidence.py",
@@ -72576,6 +72577,15 @@
       "maintained_executable": true,
       "path": "tools/rc010_w6_hosted_supply_workflow.py",
       "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_activation.py",
+      "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
       "root": "tools",
       "status": "active_tool"
     },

@@ -111,6 +111,20 @@ def test_extra_artifact_upload_is_not_silently_accepted() -> None:
     assert validate_rust_qualification_job(_workflow(extra))
 
 
+@pytest.mark.parametrize(("index", "field", "value"), [
+    (-2, "if", "always()"),
+    (-2, "env", {"W6_SUPPLY_ROOT": "unverified"}),
+    (-2, "continue-on-error", True),
+    (-1, "if", "always()"),
+    (-1, "with", {"path": "private-work"}),
+])
+def test_installed_gate_and_success_only_receipt_are_closed(index: int, field: str, value: object) -> None:
+    def mutate(steps: list[dict[str, Any]]) -> None:
+        steps[index][field] = value
+
+    assert any("ordered projection" in finding for finding in validate_rust_qualification_job(_workflow(mutate)))
+
+
 @pytest.mark.parametrize("nesting", ["work_in_report", "report_in_work", "same"])
 def test_work_and_uploaded_report_paths_cannot_overlap(tmp_path: Path, nesting: str) -> None:
     from ci.qualification_rust_shape import check_work_report_paths

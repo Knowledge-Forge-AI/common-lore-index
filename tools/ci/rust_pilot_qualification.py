@@ -6,6 +6,7 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import json
+from os import environ
 from pathlib import Path
 import shutil
 import subprocess
@@ -230,7 +231,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("architecture", choices=("amd64",))
     for name in ("repo-root", "d12-state-dir", "d12-sealed-json", "manifest", "work-dir", "report-dir"):
         parser.add_argument("--" + name, dest=name.replace("-", "_"), type=Path, required=True)
-    parser.add_argument("--installed-profile-export", type=Path)
+    parser.add_argument(
+        "--installed-profile-export", type=Path,
+        default=environ.get("CLOE_W6_INSTALLED_PROFILE_EXPORT") or None,
+    )
     return parser
 
 
