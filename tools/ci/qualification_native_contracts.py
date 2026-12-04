@@ -8,6 +8,7 @@ from typing import Any, overload
 from ci.qualification_shell_syntax import (
     ShellWord, parse_shell_script, validate_command_option_var_expansion, validate_var_path_expansion,
 )
+from ci.qualification_w6_supply_contract import DOWNLOAD, violations as w6_supply_violations
 from ci.workflow_model import Workflow, parse_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -17,10 +18,8 @@ D12_NATIVE_AMD64_RUNNER = "ubuntu-24.04"
 D12_NATIVE_AMD64_MAX_TIMEOUT_MINUTES = 90
 D12_NATIVE_AMD64_RETENTION_DAYS = 14
 D12_NATIVE_AMD64_NEEDS = ("source-and-export-policy",)
-D12_NATIVE_AMD64_NODE_ID = (
-    "src/test/int/python/repomap_kg/runtime/d12_core_image_refresh.int.test.py"
-    "::test_d12_core_image_refresh_candidate_round_trip"
-)
+D12_NATIVE_AMD64_NODE_ID = ("src/test/int/python/repomap_kg/runtime/d12_core_image_refresh.int.test.py"
+                           "::test_d12_core_image_refresh_candidate_round_trip")
 D12_NATIVE_AMD64_PREPARE_MARKER = "python3 tools/ci/d12_hosted_qualification.py prepare"
 D12_NATIVE_AMD64_SEAL_MARKER = "python3 tools/ci/d12_hosted_qualification.py seal"
 D12_SYSTEM_HOLD_MARKER = "python3 tools/ci/d12_hosted_qualification.py system-hold"
@@ -295,7 +294,7 @@ def validate_d12_native_amd64_job(workflow: Workflow) -> list[str]:
         violations.append(prefix + "d12-native-amd64 needs must be [source-and-export-policy]")
     if "strategy" in job:
         violations.append(prefix + "d12-native-amd64 must not use matrix strategy")
-    steps, allowed_actions = workflow.job_steps(D12_NATIVE_AMD64_JOB_ID), set(PINNED_PUBLIC_ACTIONS.values())
+    steps, allowed_actions = workflow.job_steps(D12_NATIVE_AMD64_JOB_ID), {*PINNED_PUBLIC_ACTIONS.values(), DOWNLOAD}
     for step in steps:
         if step.get("uses") is not None and str(step.get("uses")) not in allowed_actions:
             violations.append(prefix + f"d12-native-amd64 uses unapproved or unpinned action {step.get('uses')!r}")
@@ -307,6 +306,7 @@ def validate_d12_native_amd64_job(workflow: Workflow) -> list[str]:
     up_idxs = [i for i, s in enumerate(steps) if s.get("name") == "Upload native D12 qualification evidence" and str(s.get("uses", "")).startswith("actions/upload-artifact@")]
     if (len(bind_idxs), len(prep_idxs), len(run_idxs), len(seal_idxs), len(up_idxs)) != (1, 1, 1, 1, 1):
         return violations + [prefix + "d12-native-amd64 requires exact bind, prepare, runner, seal, and upload steps"]
+    violations.extend(prefix + item for item in w6_supply_violations(job, steps, prep_idxs[0]))
     if not (bind_idxs[0] < prep_idxs[0] < run_idxs[0] < seal_idxs[0] < up_idxs[0]):
         violations.append(prefix + "d12-native-amd64 steps must order bind < prepare < runner < seal < upload")
     for label, step in (("prepare", steps[prep_idxs[0]]), ("runner", steps[run_idxs[0]])):

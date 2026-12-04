@@ -154,6 +154,9 @@ jobs:
     needs: [source-and-export-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Checkout merge candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -175,6 +178,33 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.13"
+
+      - name: Verify Rust installed-input artifact metadata
+        if: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION != '' }}
+        id: w6-supply
+        env:
+          CLOE_W6_SUPPLY_CONFIGURATION: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/rc010_w6_hosted_supply_workflow.py prepare
+
+      - name: Download exact Rust installed-input archive
+        if: ${{ steps.w6-supply.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.w6-supply.outputs.artifact-id }}
+          path: ${{ steps.w6-supply.outputs.root }}/download
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.w6-supply.outputs.run-id }}
+          skip-decompress: true
+          digest-mismatch: error
+
+      - name: Verify and stage Rust installed inputs
+        if: ${{ steps.w6-supply.outputs.artifact-id != '' }}
+        env:
+          CLOE_W6_SUPPLY_CONFIGURATION: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_w6_hosted_supply_workflow.py stage "${W6_SUPPLY_ROOT}"
 
       - name: Prepare native D12 qualification
         run: |

@@ -19821,6 +19821,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
+      "members": [
+        "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
+      ],
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.tools",
+      "members": [
+        "tools/ci/qualification_w6_supply_contract.py",
+        "tools/rc010_w6_hosted_supply_intake.py",
+        "tools/rc010_w6_hosted_supply_workflow.py"
+      ],
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_production_guest.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/ops/rust_server_cli.int.test.py",
@@ -72498,6 +72520,42 @@
       "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
       "root": "test_owners",
       "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py",
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/qualification_w6_supply_contract.py",
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_supply_intake.py",
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/rc010_w6_hosted_supply_workflow.py",
+      "rationale": "CLOE v0.1.0 W6 exact read-only installed Rust artifact intake and native AMD64 workflow contract.",
+      "root": "tools",
+      "status": "active_tool"
     }
   ],
   "historical_revise10_counts": {
