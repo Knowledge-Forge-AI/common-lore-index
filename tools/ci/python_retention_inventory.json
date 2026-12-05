@@ -19695,6 +19695,26 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_acceptance.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_matched_acceptance.unit.test.py"
+      ],
+      "rationale": "ADR 0237 projects the retained W2 quality, invariant and cost rules from authenticated successor evidence.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_acceptance.tools",
+      "members": [
+        "tools/retrieval_evaluation_matched_acceptance.py"
+      ],
+      "rationale": "ADR 0237 projects the retained W2 quality, invariant and cost rules from authenticated successor evidence.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_successor.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/retrieval/w2_matched_successor.int.test.py",
@@ -72780,6 +72800,24 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_matched_binding.unit.test.py",
       "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_matched_acceptance.py",
+      "rationale": "ADR 0237 projects the retained W2 quality, invariant and cost rules from authenticated successor evidence.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_matched_acceptance.unit.test.py",
+      "rationale": "ADR 0237 projects the retained W2 quality, invariant and cost rules from authenticated successor evidence.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

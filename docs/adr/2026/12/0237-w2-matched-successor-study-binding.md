@@ -17,6 +17,19 @@ exact nine-field cell. Missing and unexpected memberships hold the gate.
 Unmeasured observations contribute zero to a separate fixed-denominator
 diagnostic, without changing the original floor or overstating coverage.
 
+## Acceptance scorecard
+
+The scorecard authenticates the grade, rank journal, delivered stdout, release,
+execution schedule, and original criteria. The matched freeze binds the
+candidate closure and destination set. Setup and stale control receipts carry
+the same closure and the release's admission and ordered destination commitments.
+Each stale control records the accepted destination, distinct stale pin, role
+and epoch, and observed fencing outcome. The existing five invariants and
+cost rules apply alongside all 15 quality floors.
+Raw native output remains diagnostic. Delivered native stdout retains its
+5,120-byte ceiling and all 36 scheduled frames must be accounted for before
+the delivered-frame gate passes.
+
 ## Scope
 
 This source phase uses generated input. Generated proof and independent review
