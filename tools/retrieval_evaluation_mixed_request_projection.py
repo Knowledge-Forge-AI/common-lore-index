@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import product
 
+from retrieval_evaluation_matched_binding import SOURCE_MEMBER, MatchedStudy
 from retrieval_evaluation_mixed_admission import MixedAdmission
 from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER, NATIVE_LAUNCH_PLAN_SCHEMA
 from retrieval_evaluation_mixed_request import SCHEMA as REQUEST_SCHEMA, _plan_keys
@@ -11,7 +12,7 @@ from retrieval_evaluation_mixed_schedule import (
     SCHEMA as SCHEDULE_SCHEMA, ScheduledMixedRequest, decode_mixed_execution_schedule, decode_scheduled_mixed_request,
 )
 from retrieval_evaluation_public_calibration_inputs import SCHEMA as PUBLIC_CALIBRATION_SCHEMA
-from retrieval_evaluation_schema import TaskCatalog
+from retrieval_evaluation_schema import EvaluationTask, TaskCatalog
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import (
     MAX_JSON_BYTES, canonical_bytes, digest_bytes, digest_value, require, safe_id, strict_json,
@@ -62,7 +63,20 @@ def project_mixed_requests(
 ) -> MixedRequestProjection:
     """Project the admitted case order without carrying grading fields into rank."""
     catalog = _read_catalog(catalog_raw, expected_catalog_sha256)
-    tasks = catalog.held_out_tasks()
+    return project_mixed_tasks(
+        catalog.held_out_tasks(), expected_cases=expected_cases, attempt_id=attempt_id,
+        destination_digests=destination_digests,
+    )
+
+
+def project_mixed_tasks(
+    tasks: tuple[EvaluationTask, ...],
+    *,
+    expected_cases: tuple[tuple[str, int], ...],
+    attempt_id: str,
+    destination_digests: Mapping[tuple[str, int], str],
+) -> MixedRequestProjection:
+    """Encode the wire requests from already validated custodian tasks."""
     cases = tuple((task.task_id, task.generation) for task in tasks)
     require(cases == expected_cases, "mixed_projection:case_census")
     attempt = safe_id(attempt_id, "mixed_projection_attempt")
@@ -147,3 +161,24 @@ def bind_mixed_admission(
         "candidate_closure_digests": closure_digests,
     })
     return MixedAdmissionBundle(declaration, MixedAdmission(digest_bytes(declaration), expected_cases), native_plan)
+
+
+def project_matched_admission(
+    study: MatchedStudy,
+    *,
+    attempt_id: str,
+    command_digests: Mapping[int, str],
+    candidate_source_digests: Mapping[str, str],
+) -> tuple[MixedRequestProjection, MixedAdmissionBundle]:
+    """Use the witnessed schedule and include the binding as a retained source member."""
+    require(SOURCE_MEMBER not in candidate_source_digests, "matched_projection:binding_collision")
+    require(dict(candidate_source_digests) == dict(study.candidate_digests), "matched_projection:source")
+    projection = project_mixed_tasks(
+        study.tasks, expected_cases=study.cases, attempt_id=attempt_id, destination_digests=study.destinations,
+    )
+    bundle = bind_mixed_admission(
+        attempt_id=attempt_id, projection=projection, expected_schedule_sha256=study.schedule_sha256,
+        expected_cases=study.cases, command_digests=command_digests,
+        candidate_source_digests=dict(candidate_source_digests) | {SOURCE_MEMBER: digest_bytes(study.raw_binding)},
+    )
+    return projection, bundle

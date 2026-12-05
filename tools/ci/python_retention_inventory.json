@@ -19695,6 +19695,38 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_successor.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_matched_successor.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_matched_binding.unit.test.py"
+      ],
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_successor.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/retrieval_matched_fixture.py"
+      ],
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_successor.tools",
+      "members": [
+        "tools/retrieval_evaluation_matched_binding.py",
+        "tools/retrieval_evaluation_matched_grade.py"
+      ],
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -72705,6 +72737,51 @@
       "rationale": "CLOE v0.1.0 W6 qualified source and staged custody owners for the installed Rust guest.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_matched_binding.py",
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_matched_grade.py",
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/retrieval_matched_fixture.py",
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_matched_successor.int.test.py",
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_matched_binding.unit.test.py",
+      "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

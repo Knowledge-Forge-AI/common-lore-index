@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from retrieval_evaluation_matched_binding import SOURCE_MEMBER
 from typing import Any
 
 from retrieval_body_study_files import MAX_MEMBER_BYTES, publish_member, read_member
@@ -71,6 +72,10 @@ def run_claimed_mixed_attempt(
 ) -> Path:
     """Reserve before request IO and retain the receiver's actual native stdout."""
     declaration, schedule = _decode_admission(declaration_raw, schedule_raw, authority)
+    candidate = declaration["candidate_closure_digests"]
+    if SOURCE_MEMBER in candidate:
+        require(SOURCE_MEMBER in source_files and digest_bytes(source_files[SOURCE_MEMBER]) == candidate[SOURCE_MEMBER],
+                "matched_rank:study_binding")
     attempts_identity = root_identity(attempts_root)
     requests_identity = root_identity(request_root)
     require(attempts_identity != requests_identity and not attempts_root.is_relative_to(request_root)

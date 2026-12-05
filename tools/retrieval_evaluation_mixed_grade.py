@@ -60,6 +60,7 @@ def grade_verified_ranking(
     terminal_schema: str,
     load_tasks: Callable[[], dict[tuple[str, int], EvaluationTask]],
     report_facts: Callable[[NativeStdoutDelivery], dict[str, Any]],
+    grade_facts: Callable[[bytes, list[dict[str, Any]]], dict[str, Any]] | None = None,
 ) -> Path:
     """Verify a complete rank terminal before reserving output and opening gold."""
     require(release["attempt_id"] == ranking_root.name
@@ -97,8 +98,10 @@ def grade_verified_ranking(
         tasks = load_tasks()
         rows = list(_grade_rows(journal, tasks))
         require(len(rows) == stream.observation_count, "mixed_grade:grade_count")
+        facts = grade_facts(journal, rows) if grade_facts is not None else {}
         report = canonical_bytes({
             **terminal_identity, "status": "completed", "rows": rows, **report_facts(native),
+            **facts,
         })
         require(len(report) <= MAX_MEMBER_BYTES, "mixed_grade:report_size")
         require(root_identity(grade_root) == identities[2], "mixed_grade:root_replaced")
