@@ -20,14 +20,23 @@ host. Its build tools and source archive install only from the repository's
 hash locks, without build isolation; Common Lore Index installs no host package. The
 SQLite Local install needs none of this:
 
-Use a fresh environment with Python 3.12 or newer. For an offline wheel
-install, verify the selected Common Lore Index wheel and the locked
-`typing-extensions` wheel against the supplied SHA-256 values. Set
-`cloe_wheel` to the exact application wheel path and `wheel_dir` to the
-directory containing the verified dependency wheel. Use absolute paths.
+### Offline SQLite Local install
+
+Use a fresh environment with Python 3.12 or newer and work in a new
+directory for the install. Put the Common Lore Index v0.1.0 wheel and the
+locked typing-extensions 4.16.0 wheel in a local directory. Set
+`wheel_dir` to its absolute path. Set `cloe_wheel_sha256` from the
+release checksum manifest and `typing_wheel_sha256` from the exact wheel
+entry in the release source's `uv.lock`. Use the 64 hexadecimal digits
+for each digest.
 
 ```sh
-python -m pip install --no-index --find-links "$wheel_dir" "$cloe_wheel"
+printf '%s\n' \
+  "common-lore-index==0.1.0 --hash=sha256:${cloe_wheel_sha256:?}" \
+  "typing-extensions==4.16.0 --hash=sha256:${typing_wheel_sha256:?}" \
+  > cloe-local-requirements.txt
+python -m pip install --no-index --only-binary=:all: --require-hashes \
+  --find-links "${wheel_dir:?}" -r cloe-local-requirements.txt
 python -m pip check
 cloe --version
 ```
@@ -39,8 +48,9 @@ The [installed upgrade guide](cloe-installed-upgrade-compatibility.md#upgrade-fr
 covers selecting a predecessor and protecting an existing graph.
 
 For Server Engine, install the locked build tools and build the pinned
-Psycopg C extension from source. Then install the selected Common Lore
-Index wheel without resolving dependencies again, or install the source.
+Psycopg C extension from source. Set `cloe_wheel` to the absolute path of
+the verified Common Lore Index wheel. Install the wheel without resolving
+dependencies again, or install the source.
 
 ```sh
 python -m pip install --require-hashes --no-deps --only-binary :all: --requirement tools/ci/psycopg_build.lock

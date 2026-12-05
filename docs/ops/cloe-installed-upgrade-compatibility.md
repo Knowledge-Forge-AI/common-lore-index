@@ -124,6 +124,28 @@ artifact for recovery because the version string is shared by both previews.
    predecessor installation together. If the candidate has accepted writes,
    account for them before restoring the predecessor state.
 
+### Recover a managed PostgreSQL preview backup
+
+For a backup from the v0.0.5 preview whose graph schema is behind the
+current ledger, restore with the exact predecessor environment against
+the owned recovery target. The 0.1.0 restore requires a current schema
+and refuses this archive. Keep the original archive and verify its
+checksums and graph readback with the predecessor before upgrading.
+
+To move the recovered database forward, use the 0.1.0 environment and
+select the exact owned home and database. Quiesce writers before
+running the backup-first schema upgrade. Check that the backup was
+verified and the schema is current, then verify the same graph through
+the canonical read-only interface before resuming writes.
+
+```sh
+cloe local db upgrade-schema --cloe-home "$cloe_home" --database "$database" --backup-first --yes
+```
+
+The [database lifecycle guide](../../README.md#database-lifecycle)
+describes the managed restore commands. For SQLite Local, follow the
+[SQLite Local guide](sqlite-local.md).
+
 ### Canonical caller and client settings
 
 | Predecessor setting | v0.1.0 setting |
