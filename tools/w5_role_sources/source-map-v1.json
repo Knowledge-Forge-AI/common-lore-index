@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "a166ace24449f7b3be47c58493fe816295cc1c4fb9cfdaa5e3a683138860c201",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "0fb031cd504410d4fa1f9acba3ff32f5ac0bbbdd8bb7f8b018b4b3e794067ff3",
+    "owner": "ea27a2fa5713c6cf7301fd447bbf7fa3a48a6a96935bd18b5ed3feccd6e1007b",
     "rank": "a91fca7f9f27f1b99fbbfc5c8a86e66a1d95b3df1d1d1ab3c6895350b8c578d6"
   },
   "roles": {
@@ -8788,8 +8788,12 @@
         "sha256": "95a8bd93b54f65c2b406def59075206ce4c567a7e607ede909aae730d3efbafd",
         "tracked_origin": "tools/w5_heldout_activation_decision.py"
       },
+      "tools/w5_heldout_authority_channel.py": {
+        "sha256": "0408a62edaade68ed554ae4a9dbb6eb9de394791915c0aa6b1ff2aabd46e269f",
+        "tracked_origin": "tools/w5_heldout_authority_channel.py"
+      },
       "tools/w5_heldout_native_owner.py": {
-        "sha256": "18be6833be7f244cbf49bd01245c159455d5934095a32532643552cfc277da1d",
+        "sha256": "bf2fb324f591f921660d65dbfd5c0e64ef649f2218e2a8936cda622170ea989b",
         "tracked_origin": "tools/w5_heldout_native_owner.py"
       },
       "tools/w5_heldout_owner_lease.py": {

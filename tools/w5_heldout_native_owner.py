@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from retrieval_supplement_primitives import digest_bytes, digest_json
@@ -11,6 +12,7 @@ from retrieval_w5_matched_inputs import InputCommitment, require_match
 from retrieval_w5_matched_launch import MatchedRuntimeWitness
 from w5_docker_native_study import run_docker_native_study
 from w5_docker_role_launcher import DatabaseAttachment
+from w5_heldout_authority_channel import HeldOutApprovalPins, bind_authority_backings, read_rank_approval
 from w5_heldout_owner_lease import HeldOutOwnerLease, bind_heldout_owner_lease
 from w5_heldout_prepare_primary import PreparedPrimary, prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
@@ -47,11 +49,12 @@ class HeldOutRankOffer:
 
 
 @dataclass(frozen=True, slots=True)
-class HeldOutRankApproval:
-    rank_sha256: str
-    retirement_sha256: str
-    retirement_raw: bytes
-    retirement_scope_raw: bytes
+class HeldOutRankObservation:
+    rank_raw: bytes
+    endpoint: Endpoint
+    database_route: StudyDatabase
+    catalog_identity: str
+    guest_backings: tuple[tuple[str, str, tuple[int, int]], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +79,7 @@ def run_heldout_primary_owner(
     database_plan: HeldOutDatabasePlan, engine: Mapping[str, Callable[..., Any]],
     await_database_ready: Callable[[DatabaseAttachment], None],
     provision_rank: Callable[[PreparedPrimary, DatabaseAttachment], HeldOutRankOffer],
-    approve_rank: Callable[[bytes, Endpoint], HeldOutRankApproval],
+    approval_root: Path, approve_rank: Callable[[HeldOutRankObservation], HeldOutApprovalPins],
     bind_guest_controls: Callable[[PreparedPrimary, HeldOutOwnerLease], HeldOutGuestControls],
     docker: Path, socket: Path, wait_timeout: int, controller_timeout: int,
 ):
@@ -95,6 +98,14 @@ def run_heldout_primary_owner(
     def run_guests(database: DatabaseAttachment):
         offer = provision_rank(prepared, database)
         require_match(type(offer) is HeldOutRankOffer, "w5_heldout_owner_rank_offer")
+        mounts = MappingProxyType({role: MappingProxyType(dict(paths)) for role, paths in offer.role_roots.items()})
+
+        def observe_authority_backings():
+            return bind_authority_backings(
+                ledger, approval_root, mounts, ledger_identity=prepared.activation.ledger_identity,
+            )
+
+        backings = observe_authority_backings()
 
         def observe_owned_endpoint() -> Endpoint:
             return observe_endpoint(
@@ -103,8 +114,15 @@ def run_heldout_primary_owner(
             )
 
         endpoint = observe_owned_endpoint()
-        approval = approve_rank(offer.rank_raw, endpoint)
-        require_match(type(approval) is HeldOutRankApproval, "w5_heldout_owner_rank_approval")
+        pins = approve_rank(HeldOutRankObservation(
+            offer.rank_raw, endpoint, offer.database_route, offer.catalog_identity, backings.guest_identities,
+        ))
+        require_match(type(pins) is HeldOutApprovalPins, "w5_heldout_owner_rank_approval")
+        require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
+        approval = read_rank_approval(
+            approval_root, measured=backings.custody, expected_rank=pins.rank_sha256,
+            expected_retirement=pins.retirement_sha256,
+        )
         runtime = HostRuntime(
             database_plan.sdk_image, database_plan.phase, database_plan.guest_uid,
             database_plan.guest_gid, database.identifier,
@@ -112,7 +130,7 @@ def run_heldout_primary_owner(
         lease, retirement = bind_heldout_owner_lease(
             prepared, runtime=runtime, database=database, database_route=offer.database_route,
             postgres_port=database_plan.postgres_port, postgres_uid=database_plan.postgres_uid,
-            role_roots=offer.role_roots, owner_plan_sha256=owner_identity.removeprefix("sha256:"),
+            role_roots=mounts, owner_plan_sha256=owner_identity.removeprefix("sha256:"),
             rank_raw=offer.rank_raw, rank_template=offer.rank_template, expected_rank=approval.rank_sha256,
             commitment=offer.commitment, observed_runtime=offer.observed_runtime,
             retirement_raw=approval.retirement_raw, expected_retirement=approval.retirement_sha256,
@@ -121,6 +139,7 @@ def run_heldout_primary_owner(
         )
         controls = bind_guest_controls(prepared, lease)
         require_match(type(controls) is HeldOutGuestControls, "w5_heldout_owner_controls")
+        require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
         return run_docker_native_study(
             owned_runtime=nullcontext(lease), docker=docker, socket=socket,
             bootstrap_sha256=controls.role_bootstrap_sha256,

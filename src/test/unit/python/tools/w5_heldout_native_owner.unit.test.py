@@ -88,6 +88,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             path.mkdir(parents=True, exist_ok=True)
             mounts[role][target] = path
     fixture_root = None
+    approval_root = None
     row = {}
 
     def ready(current):
@@ -159,10 +160,12 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         events.append("observe-endpoint")
         return live_endpoint
 
-    def approve(rank_raw, observed_endpoint):
+    def approve(observation):
         events.append("approve-rank")
         rank = ranked[-1]
-        assert canonical_bytes(asdict(rank)) == rank_raw and observed_endpoint == endpoint
+        assert canonical_bytes(asdict(rank)) == observation.rank_raw and observation.endpoint == endpoint
+        assert observation.database_route == route and observation.catalog_identity == catalog
+        assert len(observation.guest_backings) == sum(len(paths) for paths in mounts.values())
         scope = canonical_bytes({
             "schema": "cloe-w5-retirement-scope-v1", "launch_sha256": rank.identity(),
             "attachment_sha256": endpoint.attachment_sha256, "catalog_identity": catalog, **asdict(route),
@@ -171,7 +174,9 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             "schema": "cloe-w5-retirement-runtime-v1", "scope_sha256": sha(scope),
             "endpoint_sha256": endpoint_sha256(endpoint),
         })
-        return owner.HeldOutRankApproval(rank.identity(), sha(retirement), retirement, scope)
+        (approval_root / "retirement-runtime.json").write_bytes(retirement)
+        (approval_root / "retirement-scope.json").write_bytes(scope)
+        return owner.HeldOutApprovalPins(rank.identity(), sha(retirement))
 
     def bind(prepared, lease):
         events.append("bind-approved-controls")
@@ -199,6 +204,9 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         raise ValueError("generated rank approval refusal")
 
     def arguments(ledger, authorize):
+        nonlocal approval_root
+        approval_root = ledger.with_name(ledger.name + "-approvals")
+        approval_root.mkdir(mode=0o700, exist_ok=True)
         info = ledger.stat()
         raw = canonical_bytes({
             "schema": "cloe-w5-heldout-primary-activation-v1",
@@ -210,7 +218,8 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             ledger=ledger, decision_raw=raw, expected_decision=digest_bytes(raw), runtime_envelope=envelope_raw,
             review_receipt=review_raw, review_result=b"fixture review result",
             expected_cohort=cohort, source=source,
-            database_plan=plan, engine=engine, await_database_ready=ready, provision_rank=provision, approve_rank=authorize, bind_guest_controls=bind,
+            database_plan=plan, engine=engine, await_database_ready=ready, provision_rank=provision,
+            approval_root=approval_root, approve_rank=authorize, bind_guest_controls=bind,
             docker=Path("/fixture/docker"), socket=Path("/fixture/socket"), wait_timeout=1, controller_timeout=1,
         )
 
@@ -266,7 +275,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         try:
             owner.run_heldout_primary_owner(**arguments(fixture_root, wrong_retirement))
         except ValueError as error:
-            assert "w5_runtime_retirement_approval_pin" in str(error)
+            assert "member_digest_mismatch" in str(error)
         else:
             raise AssertionError("Accepted an altered retirement approval")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
@@ -292,5 +301,20 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             raise AssertionError("Accepted a database endpoint change after approval")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "observe-endpoint", "approve-rank", "observe-endpoint",
+                          "database-stopped", "database-removed"]
+        assert not row
+
+        fixture_root = root / "nested-approval"
+        fixture_root.mkdir(mode=0o700)
+        nested = mounts["grade"]["/controls"] / "authority"
+        nested.mkdir(mode=0o700)
+        events.clear()
+        try:
+            owner.run_heldout_primary_owner(**(arguments(fixture_root, approve) | {"approval_root": nested}))
+        except ValueError as error:
+            assert "w5_authority_guest_overlap" in str(error)
+        else:
+            raise AssertionError("Accepted a guest-mounted authority backing")
+        assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "database-stopped", "database-removed"]
         assert not row
