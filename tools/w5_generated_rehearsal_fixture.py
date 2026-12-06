@@ -18,7 +18,7 @@ from w5_generated_postgres_bootstrap import STUDY_DATABASE, PUBLISHER_LOGIN, Gen
 from w5_generated_publication_staging import stage_generated_retained_publication
 from w5_generated_role_config import CONFIG_MEMBER, PORT, RoleConfiguration, prepare_generated_role_configurations
 from w5_generated_role_roots import allocate_generated_role_roots
-from w5_generated_study_inputs import stage_generated_study_inputs
+from w5_generated_study_inputs import stage_generated_study_inputs, stage_native_qualification_study_inputs
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +40,21 @@ def prepare_generated_rehearsal_fixture(
     root, *, owner_uid, owner_gid, capsules, worker_inputs,
 ):
     """Materialize the safe generated checkpoint without contacting PostgreSQL or a model."""
+    return _prepare_fixture(
+        root, owner_uid=owner_uid, owner_gid=owner_gid, capsules=capsules,
+        worker_inputs=worker_inputs, stage_study_inputs=stage_generated_study_inputs,
+    )
+
+
+def prepare_native_qualification_fixture(root, *, owner_uid, owner_gid, capsules, worker_inputs):
+    """Prepare only the fixed body-dependent native qualification cohort."""
+    return _prepare_fixture(
+        root, owner_uid=owner_uid, owner_gid=owner_gid, capsules=capsules,
+        worker_inputs=worker_inputs, stage_study_inputs=stage_native_qualification_study_inputs,
+    )
+
+
+def _prepare_fixture(root, *, owner_uid, owner_gid, capsules, worker_inputs, stage_study_inputs):
     require_match(root.resolve(strict=True) == root and root.is_dir() and not any(root.iterdir())
                   and set(capsules) == {"rank", "grade"}, "w5_generated_fixture_root")
     backings, captured = root / "backings", root / "captured"
@@ -47,7 +62,7 @@ def prepare_generated_rehearsal_fixture(
         directory.mkdir(mode=0o700)
     owner = dict(guest_uid=owner_uid, guest_gid=owner_gid)
     mounts = allocate_generated_role_roots(backings, **owner)
-    inputs, identity, bindings, policy, publication_policy = stage_generated_study_inputs(
+    inputs, identity, bindings, policy, publication_policy = stage_study_inputs(
         mounts=mounts, captured=captured, **owner,
     )
 

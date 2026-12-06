@@ -47,8 +47,28 @@ class GeneratedPostgresPublication:
 
 def prepare_generated_postgres_publication(fixture, identity, *, psql: Path, catalog_identity: str, verify_network_owner):
     """Publish one exact generated cohort after the caller proves the private route."""
-    require_match(fixture.inputs.commitment.cohort == DRY_COHORT and psql.is_absolute()
-                  and psql.name == "psql" and verify_network_owner() is True, "w5_generated_pg_publication_scope")
+    require_match(fixture.inputs.commitment.cohort == DRY_COHORT, "w5_generated_pg_publication_scope")
+    return _prepare_generated_publication(
+        fixture, identity, psql=psql, catalog_identity=catalog_identity, verify_network_owner=verify_network_owner,
+    )
+
+
+def prepare_native_qualification_postgres_publication(
+    fixture, identity, *, psql: Path, catalog_identity: str, verify_network_owner,
+):
+    """Publish only the fixed generated native-qualification cohort."""
+    from w5_native_qualification_authority import require_native_qualification_commitment
+
+    require_native_qualification_commitment(fixture.inputs.commitment)
+    require_match(fixture.inputs.is_factory_issued(), "w5_native_qualification_input_authority")
+    return _prepare_generated_publication(
+        fixture, identity, psql=psql, catalog_identity=catalog_identity, verify_network_owner=verify_network_owner,
+    )
+
+
+def _prepare_generated_publication(fixture, identity, *, psql, catalog_identity, verify_network_owner):
+    require_match(psql.is_absolute() and psql.name == "psql" and verify_network_owner() is True,
+                  "w5_generated_pg_publication_scope")
     names = StudyNames(catalog_identity)
     config = load_graph_registry_config_home(fixture.postgres_home)
     require_match(type(config) is OpsConfig and len(config.graphs) == 1, "w5_generated_pg_publication_route")

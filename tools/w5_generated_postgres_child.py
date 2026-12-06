@@ -26,6 +26,7 @@ PLAN_NAME = "generated-postgres-publisher.json"
 PASS_NAME = "generated-postgres-publisher.pgpass"
 REPORT_DIR = "postgres-publisher-output"
 SCHEMA = "cloe-w5-generated-postgres-publisher-v1"
+QUALIFICATION_SCHEMA = "cloe-w5-native-qualification-postgres-publisher-v1"
 
 
 def _verify_root(root):
@@ -37,9 +38,22 @@ def _verify_root(root):
 
 def stage_generated_publisher(root, fixture, *, psql: Path, catalog_identity: str):
     """Seal the fixed generated plan and write the private one-route passfile."""
+    require_match(fixture.inputs.commitment.cohort == DRY_COHORT, "w5_pg_publisher_child_cohort")
+    return _stage_publisher(root, fixture, psql=psql, catalog_identity=catalog_identity, schema=SCHEMA)
+
+
+def stage_native_qualification_publisher(root, fixture, *, psql: Path, catalog_identity: str):
+    """Seal the fixed native qualification plan without widening the dry route."""
+    from w5_native_qualification_authority import require_native_qualification_commitment
+
+    require_native_qualification_commitment(fixture.inputs.commitment)
+    return _stage_publisher(root, fixture, psql=psql, catalog_identity=catalog_identity, schema=QUALIFICATION_SCHEMA)
+
+
+def _stage_publisher(root, fixture, *, psql: Path, catalog_identity: str, schema: str):
     _verify_root(root)
     require_match(psql.is_absolute() and psql.name == "psql"
-                  and fixture.inputs.commitment.cohort == DRY_COHORT and fixture.inputs.is_factory_issued()
+                  and fixture.inputs.is_factory_issued()
                   and fixture.postgres_home == root / "postgres-publisher"
                   and fixture.mounts["rank"]["/evaluator"] == root / "backings/shared-evaluator"
                   and fixture.mounts["rank"]["/publications"] == root / "backings/shared-publications",
@@ -47,7 +61,7 @@ def stage_generated_publisher(root, fixture, *, psql: Path, catalog_identity: st
     StudyNames(catalog_identity)
     fixture.credentials.verify()
     raw = canonical_bytes({
-        "schema": SCHEMA, "psql": str(psql), "catalog_identity": catalog_identity,
+        "schema": schema, "psql": str(psql), "catalog_identity": catalog_identity,
         "input_commitment": asdict(fixture.inputs.commitment),
     })
     (root / REPORT_DIR).mkdir(mode=0o700)
@@ -59,6 +73,15 @@ def stage_generated_publisher(root, fixture, *, psql: Path, catalog_identity: st
 
 def run_generated_publisher_child(root, approved_plan_sha256, network: OwnedNetwork, *, proc_root=Path("/proc")):
     """Verify the inherited network and call only the generated publication producer."""
+    return _run_publisher_child(root, approved_plan_sha256, network, proc_root=proc_root, schema=SCHEMA)
+
+
+def run_native_qualification_publisher_child(root, approved_plan_sha256, network: OwnedNetwork, *, proc_root=Path("/proc")):
+    """Run the separately sealed generated qualification publisher."""
+    return _run_publisher_child(root, approved_plan_sha256, network, proc_root=proc_root, schema=QUALIFICATION_SCHEMA)
+
+
+def _run_publisher_child(root, approved_plan_sha256, network: OwnedNetwork, *, proc_root: Path, schema: str):
     _verify_root(root)
     require_match(type(network) is OwnedNetwork and network.matches_current(proc_root)
                   and {key: value for key, value in os.environ.items() if key.startswith("PG")}
@@ -66,18 +89,26 @@ def run_generated_publisher_child(root, approved_plan_sha256, network: OwnedNetw
     raw = read_member(root, PLAN_NAME, max_bytes=8192, expected_sha256="sha256:" + digest_value(approved_plan_sha256))
     manifest = check_keys(strict_json(raw, maximum_bytes=8192),
                           ("schema", "psql", "catalog_identity", "input_commitment"), "w5_pg_publisher_child_plan")
-    require_match(manifest["schema"] == SCHEMA and raw == canonical_bytes(manifest)
+    require_match(manifest["schema"] == schema and raw == canonical_bytes(manifest)
                   and type(manifest["psql"]) is str and type(manifest["input_commitment"]) is dict,
                   "w5_pg_publisher_child_plan")
     commitment = InputCommitment(**manifest["input_commitment"])
-    require_match(commitment.cohort == DRY_COHORT, "w5_pg_publisher_child_cohort")
+    producer = prepare_generated_postgres_publication
+    if schema == QUALIFICATION_SCHEMA:
+        from w5_generated_postgres_publication import prepare_native_qualification_postgres_publication
+        from w5_native_qualification_authority import require_native_qualification_commitment
+
+        require_native_qualification_commitment(commitment)
+        producer = prepare_native_qualification_postgres_publication
+    else:
+        require_match(commitment.cohort == DRY_COHORT, "w5_pg_publisher_child_cohort")
     backings = root / "backings"
     evaluator, publications = backings / "shared-evaluator", backings / "shared-publications"
     inputs = load_matched_input(evaluator, EVALUATOR_MEMBER, commitment)
     policy, _ = synthetic_policy()
     fixture = SimpleNamespace(inputs=inputs, projection_policy=policy, postgres_home=root / "postgres-publisher",
                               mounts={"rank": {"/publications": publications}})
-    publication = prepare_generated_postgres_publication(
+    publication = producer(
         fixture, make_body_identity(), psql=Path(manifest["psql"]), catalog_identity=manifest["catalog_identity"],
         verify_network_owner=lambda: network.matches_current(proc_root),
     )
@@ -85,14 +116,15 @@ def run_generated_publisher_child(root, approved_plan_sha256, network: OwnedNetw
     return publish_generated_postgres_result(publication, root / REPORT_DIR)
 
 
-def main():
+def main(*, qualification: bool = False):
     import sys
 
     require_match(bool(sys.flags.isolated) and sys.dont_write_bytecode and not sys.flags.optimize
                   and len(sys.argv) == 5 and all(re.fullmatch(r"[0-9]{1,24}", item) for item in sys.argv[2:]),
                   "w5_pg_publisher_child_argv")
     descriptor, device, inode = map(int, sys.argv[2:])
-    run_generated_publisher_child(Path.cwd(), sys.argv[1], OwnedNetwork(descriptor, device, inode))
+    child = run_native_qualification_publisher_child if qualification else run_generated_publisher_child
+    child(Path.cwd(), sys.argv[1], OwnedNetwork(descriptor, device, inode))
 
 
 if __name__ == "__main__":

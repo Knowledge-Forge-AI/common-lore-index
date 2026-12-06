@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "41a7df44fd17ecaafb26ec568a7a568cbbfc7c5620bb07193ba55566c266fc5e",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "103aca3e2fd963eeb94d5834e78cc1300a5dafa4cd669dd8e6f142774dcd3101",
+    "owner": "639d9c17fa14711a60a07db8742588bfc9c95f28bff77d889a91eb26649b84ce",
     "rank": "a23264f421439cb8109a7d37d896262741f7894fb05f02471d387b4f1ee8e7a0"
   },
   "roles": {
@@ -7889,7 +7889,7 @@
         "tracked_origin": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_publication_readback.py"
       },
       "support/common_lore_index_test_support/retrieval_w5_matched_fixture.py": {
-        "sha256": "1cc062d25d0d7a2ba90697745c2ac4430b47c8ab205c8fb1a41a30eefa138b5c",
+        "sha256": "320898b45b604c6ff1512f60451dda81143a25071bf829fb395b11e8842b659b",
         "tracked_origin": "src/test/support/python/common_lore_index_test_support/retrieval_w5_matched_fixture.py"
       },
       "support/common_lore_index_test_support/test_scratch.py": {
@@ -8701,7 +8701,7 @@
         "tracked_origin": "tools/w5_generated_model_staging.py"
       },
       "tools/w5_generated_owned_postgres_setup.py": {
-        "sha256": "66f1c700f9fd7625c2581f69537c3ed724983caf3121385a1522cc10bca406e3",
+        "sha256": "5b760c01eaf2ffb574c62f7e5a643521051d1424ca9dc3223b169656e2a32793",
         "tracked_origin": "tools/w5_generated_owned_postgres_setup.py"
       },
       "tools/w5_generated_postgres_bootstrap.py": {
@@ -8709,7 +8709,7 @@
         "tracked_origin": "tools/w5_generated_postgres_bootstrap.py"
       },
       "tools/w5_generated_postgres_child.py": {
-        "sha256": "5e0a928d0e10c5ad5ee665f6c74915f43ff5e938ddd7ce367783b1845a337ca0",
+        "sha256": "02e7118baab6e8c198723ebe9e6eefdce3c63afc8f3189acee0f60a7e3d9f8d5",
         "tracked_origin": "tools/w5_generated_postgres_child.py"
       },
       "tools/w5_generated_postgres_launch.py": {
@@ -8717,7 +8717,7 @@
         "tracked_origin": "tools/w5_generated_postgres_launch.py"
       },
       "tools/w5_generated_postgres_publication.py": {
-        "sha256": "a3574f723bcdeb65f6bad61a2458a0f342a4b72105191542b3443d1b0a4897f0",
+        "sha256": "5dbeacdca115f3575612a6b15a1fea268ce2551e9514ac8d5e1cbce1ff201712",
         "tracked_origin": "tools/w5_generated_postgres_publication.py"
       },
       "tools/w5_generated_publication_controls.py": {
@@ -8741,7 +8741,7 @@
         "tracked_origin": "tools/w5_generated_rank_interrupt_probe.py"
       },
       "tools/w5_generated_rehearsal_fixture.py": {
-        "sha256": "202db5c29c9a5acc293f6429d5558eb436ef2eb418cddb8cc776dc7ae1f6053a",
+        "sha256": "6c29345e27751fa2de422914e8714ad6fd827dd757360ba84dfbd221d3a4e83e",
         "tracked_origin": "tools/w5_generated_rehearsal_fixture.py"
       },
       "tools/w5_generated_rehearsal_grant.py": {
@@ -8773,7 +8773,7 @@
         "tracked_origin": "tools/w5_generated_sqlite_lease.py"
       },
       "tools/w5_generated_study_inputs.py": {
-        "sha256": "54ad42a292b4045bb9f57d35047cb4f10a28a3996f4df726940f419566fea30a",
+        "sha256": "cdaabade2e8ecc16982a7d8a87b565fd6ee19cb1c6130e8a0dbaac6daada37d1",
         "tracked_origin": "tools/w5_generated_study_inputs.py"
       },
       "tools/w5_guest_member_publisher.py": {
@@ -8879,6 +8879,18 @@
       "tools/w5_native_postgres_supervision.py": {
         "sha256": "05840b75f54247a3ae3342064c3a22f2275400281f0adf71b77d556d03d374a6",
         "tracked_origin": "tools/w5_native_postgres_supervision.py"
+      },
+      "tools/w5_native_qualification_authority.py": {
+        "sha256": "229928df08285b7bb7a4c17ad910d80a3cf10ffec3549277cae268ca0430fdc4",
+        "tracked_origin": "tools/w5_native_qualification_authority.py"
+      },
+      "tools/w5_native_qualification_publisher_bootstrap.py": {
+        "sha256": "b57e2e71664546bd323721b35816e60497d4d250c8a60aa69c29192a70776ef1",
+        "tracked_origin": "tools/w5_native_qualification_publisher_bootstrap.py"
+      },
+      "tools/w5_native_qualification_publisher_entry.py": {
+        "sha256": "ebb5863441c14b58c059f6fc10dc2ed2d38e6b1b1d042b594601cf024062d744",
+        "tracked_origin": "tools/w5_native_qualification_publisher_entry.py"
       },
       "tools/w5_native_rank_command_io.py": {
         "sha256": "ef4773bb73a1910301368a43858f2095a4fa5b9ad6d46f23492499c389417d3f",

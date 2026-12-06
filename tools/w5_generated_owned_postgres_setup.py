@@ -12,12 +12,14 @@ from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, prepare_generated_postgres
-from w5_generated_postgres_child import REPORT_DIR, stage_generated_publisher
+from w5_generated_postgres_child import REPORT_DIR, stage_generated_publisher, stage_native_qualification_publisher
 from w5_generated_postgres_launch import run_generated_postgres_publisher
 from w5_generated_publication_controls import bind_generated_publication_controls
 from w5_generated_rank_admission import admit_generated_rank, retire_generated_publisher
 from w5_generated_role_config import PORT
 from w5_native_postgres_supervision import bind_postgres_supervision
+from w5_native_qualification_authority import require_native_qualification_commitment
+from w5_native_qualification_publisher_bootstrap import verify_publisher_source
 from w5_postgres_grade_transition import verify_admin_route
 
 
@@ -53,6 +55,30 @@ def prepare_owned_generated_postgres(
     now=monotonic, pause=sleep,
 ):
     """Run the generated bootstrap, publisher and receipt checks in one owned lease."""
+    return _prepare_owned_postgres(
+        fixture=fixture, root=root, database=database, inspect=inspect, publisher=publisher,
+        catalog_identity=catalog_identity, timeout=timeout, now=now, pause=pause,
+        stage_publisher=stage_generated_publisher, qualification=False,
+    )
+
+
+def prepare_owned_native_qualification_postgres(
+    *, fixture, root, database, inspect, publisher: PublisherRuntime, catalog_identity, timeout=120,
+    now=monotonic, pause=sleep,
+):
+    """Prepare the owned endpoint from the built-in native qualification fixture."""
+    require_native_qualification_commitment(fixture.inputs.commitment)
+    return _prepare_owned_postgres(
+        fixture=fixture, root=root, database=database, inspect=inspect, publisher=publisher,
+        catalog_identity=catalog_identity, timeout=timeout, now=now, pause=pause,
+        stage_publisher=stage_native_qualification_publisher, qualification=True,
+    )
+
+
+def _prepare_owned_postgres(
+    *, fixture, root, database, inspect, publisher, catalog_identity, timeout, now, pause,
+    stage_publisher, qualification,
+):
     require_match(type(publisher) is PublisherRuntime and publisher.database_port == PORT
                   and type(timeout) is int and 0 < timeout <= 240,
                   "w5_generated_postgres_setup_runtime")
@@ -63,6 +89,10 @@ def prepare_owned_generated_postgres(
                           expected_sha256="sha256:" + digest_value(publisher.bootstrap_sha256))
     read_member(capsule, "source-manifest.json", max_bytes=1024 * 1024,
                 expected_sha256="sha256:" + digest_value(publisher.manifest_sha256))
+    if qualification:
+        expected_bootstrap = Path(__file__).with_name("w5_native_qualification_publisher_bootstrap.py").read_bytes()
+        require_match(program == expected_bootstrap, "w5_qualification_publisher_bootstrap")
+        verify_publisher_source(capsule / "source", capsule / "source-manifest.json", publisher.manifest_sha256)
     open_admin, verify_owned = bind_postgres_supervision(
         database=database, inspect=inspect, route=BOOTSTRAP_ROUTE,
         port=publisher.database_port, postgres_uid=publisher.database_uid,
@@ -85,7 +115,7 @@ def prepare_owned_generated_postgres(
     passfile = None
     primary = None
     try:
-        passfile, plan_sha = stage_generated_publisher(root, fixture, psql=publisher.psql, catalog_identity=catalog_identity)
+        passfile, plan_sha = stage_publisher(root, fixture, psql=publisher.psql, catalog_identity=catalog_identity)
         command = (
             str(publisher.python), "-I", "-B", "-c", program.decode("utf-8"), str(capsule / "source"),
             str(capsule / "source-manifest.json"), publisher.manifest_sha256, plan_sha,

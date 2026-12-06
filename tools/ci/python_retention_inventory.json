@@ -109,6 +109,9 @@
         "tools/w5_native_model_runner.py",
         "tools/w5_native_postgres_admission.py",
         "tools/w5_native_postgres_supervision.py",
+        "tools/w5_native_qualification_authority.py",
+        "tools/w5_native_qualification_publisher_bootstrap.py",
+        "tools/w5_native_qualification_publisher_entry.py",
         "tools/w5_native_rank_command_io.py",
         "tools/w5_native_rank_custody.py",
         "tools/w5_native_rank_driver.py",
@@ -74023,6 +74026,33 @@
       "maintained_executable": true,
       "path": "tools/w5_heldout_authority_channel.py",
       "rationale": "Bind independently supplied W5 approval artifacts outside guest mounts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_authority.py",
+      "rationale": "Bind the native qualification path to the exact generated cohort.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_publisher_bootstrap.py",
+      "rationale": "Verify the generated qualification publisher capsule before import.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_publisher_entry.py",
+      "rationale": "Launch the fixed generated qualification publisher.",
       "root": "tools",
       "status": "active_tool"
     }

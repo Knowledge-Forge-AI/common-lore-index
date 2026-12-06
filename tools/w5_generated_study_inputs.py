@@ -5,17 +5,38 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
-from common_lore_index_test_support.retrieval_w5_matched_fixture import EVALUATOR, GRADE, make_synthetic_archives, synthetic_policy
+from common_lore_index_test_support.retrieval_w5_matched_fixture import EVALUATOR, GRADE, make_native_qualification_archives, make_synthetic_archives, synthetic_policy
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_w5_matched_design import DRY_COHORT
 from retrieval_w5_matched_grade_process import GRADE_MEMBER
 from retrieval_w5_matched_inputs import load_matched_input, require_match
 from retrieval_w5_matched_launch import EVALUATOR_MEMBER
 from w5_guest_member_publisher import bind_guest_member_publisher
+from w5_native_qualification_authority import require_native_qualification_commitment
 
 
 def stage_generated_study_inputs(*, mounts, captured: Path, guest_uid: int, guest_gid: int):
     """Keep ground truth off rank mounts and materialize only generated public sources."""
+    return _stage_inputs(
+        mounts=mounts, captured=captured, guest_uid=guest_uid, guest_gid=guest_gid,
+        make_archives=make_synthetic_archives, verify_commitment=_verify_dry_commitment,
+    )
+
+
+def stage_native_qualification_study_inputs(*, mounts, captured: Path, guest_uid: int, guest_gid: int):
+    """Stage only the built-in native qualification evaluator and grader pair."""
+    return _stage_inputs(
+        mounts=mounts, captured=captured, guest_uid=guest_uid, guest_gid=guest_gid,
+        make_archives=make_native_qualification_archives,
+        verify_commitment=require_native_qualification_commitment,
+    )
+
+
+def _verify_dry_commitment(commitment):
+    require_match(commitment.cohort == DRY_COHORT, "w5_generated_study_input_cohort")
+
+
+def _stage_inputs(*, mounts, captured, guest_uid, guest_gid, make_archives, verify_commitment):
     evaluator = mounts["rank"]["/evaluator"]
     grader = mounts["grade"]["/grader"]
     require_match(mounts["grade"]["/evaluator"].samefile(evaluator)
@@ -30,8 +51,8 @@ def stage_generated_study_inputs(*, mounts, captured: Path, guest_uid: int, gues
     publish_grading = bind_guest_member_publisher(grader, **publisher)
     with TemporaryDirectory(dir=captured.parent, prefix=".w5-generated-archive-") as temporary:
         generated = Path(temporary) / "source"
-        commitment = make_synthetic_archives().write(generated)
-        require_match(commitment.cohort == DRY_COHORT, "w5_generated_study_input_cohort")
+        commitment = make_archives().write(generated)
+        verify_commitment(commitment)
         evaluation = read_member(generated, EVALUATOR, max_bytes=maximum,
                                  expected_sha256="sha256:" + commitment.evaluation_sha256)
         grading = read_member(generated, GRADE, max_bytes=maximum, expected_sha256="sha256:" + commitment.grading_sha256)

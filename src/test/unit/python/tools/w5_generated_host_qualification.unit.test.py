@@ -159,3 +159,96 @@ def test_generated_grant_preserves_success_and_rank_only_paths(
             authority.approve_grade(GRANT, IDENTIFIER, IDENTIFIER)
     else:
         assert authority.approve_model(GRANT, IMAGE)
+
+
+def test_native_qualification_inputs_remain_separate(tmp_path: Path) -> None:
+    from dataclasses import replace
+    import os
+
+    from retrieval_w5_matched_design import DRY_COHORT
+    from retrieval_w5_matched_grade_process import GRADE_MEMBER
+    from retrieval_w5_matched_launch import EVALUATOR_MEMBER
+    from w5_generated_role_roots import allocate_generated_role_roots
+    from w5_generated_study_inputs import stage_generated_study_inputs, stage_native_qualification_study_inputs
+    from w5_native_qualification_authority import native_qualification_commitment, require_native_qualification_commitment
+    from w5_native_role_inspection import check_role_backings
+
+    def materialize(name, stage):
+        location = tmp_path / name
+        location.mkdir(mode=0o700)
+        roles, captured = location / "roles", location / "captured"
+        for path in (roles, captured):
+            path.mkdir(mode=0o700)
+        owner = {"guest_uid": os.getuid(), "guest_gid": os.getgid()}
+        mounts = allocate_generated_role_roots(roles, **owner)
+        inputs, _, bindings, policy, _ = stage(mounts=mounts, captured=captured, **owner)
+        check_role_backings(**mounts)
+        assert set(bindings.values()) == policy.selected_binding_ids
+        assert {file.name for file in mounts["rank"]["/evaluator"].iterdir()} == {EVALUATOR_MEMBER}
+        assert {file.name for file in mounts["grade"]["/grader"].iterdir()} == {GRADE_MEMBER}
+        assert all((captured / item.binding / item.path).read_bytes() == item.content for item in inputs.files)
+        return inputs
+
+    original = materialize("dry", stage_generated_study_inputs)
+    qualified = materialize("qualification", stage_native_qualification_study_inputs)
+    assert original.commitment.cohort == DRY_COHORT
+    assert qualified.commitment == native_qualification_commitment()
+    assert len(qualified.slots) == 72 and len(qualified.files) == 24
+    with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
+        require_native_qualification_commitment(replace(qualified.commitment, frame_sha256="0" * 64))
+    with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
+        require_native_qualification_commitment(original.commitment)
+
+
+def test_native_qualification_publisher_refuses_dry_and_substituted_plans(tmp_path: Path, monkeypatch) -> None:
+    from dataclasses import replace
+    from hashlib import sha256
+    import os
+
+    import w5_generated_postgres_child as child
+    import w5_generated_postgres_publication as publication
+    from w5_generated_postgres_bootstrap import GeneratedCredentials
+    from w5_generated_role_roots import allocate_generated_role_roots
+    from w5_generated_study_inputs import stage_native_qualification_study_inputs
+    from w5_owned_postgres_network import OwnedNetwork
+
+    root = tmp_path.resolve()
+    root.chmod(0o700)
+    backings, captured = root / "backings", root / "captured"
+    for path in (backings, captured):
+        path.mkdir(mode=0o700)
+    owner = {"guest_uid": os.getuid(), "guest_gid": os.getgid()}
+    mounts = allocate_generated_role_roots(backings, **owner)
+    inputs, *_ = stage_native_qualification_study_inputs(mounts=mounts, captured=captured, **owner)
+    fixture = SimpleNamespace(inputs=inputs, postgres_home=root / "postgres-publisher", mounts=mounts,
+                              credentials=GeneratedCredentials("1" * 48, "2" * 48, "3" * 48))
+    options = {"psql": Path("/generated/psql"), "catalog_identity": "sha256:" + "a" * 64}
+    with pytest.raises(ValueError, match="w5_pg_publisher_child_cohort"):
+        child.stage_generated_publisher(root, fixture, **options)
+    bad = replace(inputs, commitment=replace(inputs.commitment, frame_sha256="0" * 64))
+    with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
+        child.stage_native_qualification_publisher(root, SimpleNamespace(inputs=bad), **options)
+    assert not (root / child.PASS_NAME).exists() and not (root / child.PLAN_NAME).exists()
+
+    passfile, plan_pin = child.stage_native_qualification_publisher(root, fixture, **options)
+    for name in tuple(os.environ):
+        if name.startswith("PG"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("PGPASSFILE", str(passfile))
+    monkeypatch.setattr(OwnedNetwork, "matches_current", lambda *_: True)
+    publish = Mock(return_value="generated publication")
+    monkeypatch.setattr(publication, "_prepare_generated_publication", publish)
+    monkeypatch.setattr(child, "publish_generated_postgres_result", lambda value, output: value)
+    network = OwnedNetwork(10, 1, 2)
+    with pytest.raises(ValueError, match="w5_pg_publisher_child_plan"):
+        child.run_generated_publisher_child(root, plan_pin, network)
+    assert child.run_native_qualification_publisher_child(root, plan_pin, network) == "generated publication"
+
+    path = root / child.PLAN_NAME
+    wire = json.loads(path.read_bytes())
+    wire["input_commitment"]["frame_sha256"] = "0" * 64
+    changed = canonical_bytes(wire)
+    path.write_bytes(changed)
+    with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
+        child.run_native_qualification_publisher_child(root, sha256(changed).hexdigest(), network)
+    assert publish.call_count == 1
