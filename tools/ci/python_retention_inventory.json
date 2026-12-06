@@ -157,6 +157,29 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "adr0233.w5-heldout-host.test-owners",
+      "members": [
+        "src/test/unit/python/tools/w5_heldout_primary.unit.test.py"
+      ],
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "adr0233.w5-heldout-host.tools",
+      "members": [
+        "tools/w5_heldout_activation_decision.py",
+        "tools/w5_heldout_prepare_primary.py",
+        "tools/w5_heldout_primary_reservation.py",
+        "tools/w5_heldout_reviewed_runtime.py"
+      ],
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "cancel-publication-race1.test-owners",
       "members": [
         "src/test/int/python/repomap_kg/coordinator/cancel_publication_race.int.test.py",
@@ -73905,6 +73928,51 @@
       "maintained_executable": true,
       "path": "tools/w5_matched_vector_batch.py",
       "rationale": "Read and verify the enrolled vector batch for matched W5 ranking.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_primary.unit.test.py",
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_activation_decision.py",
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_prepare_primary.py",
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_primary_reservation.py",
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_reviewed_runtime.py",
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "tools",
       "status": "active_tool"
     }
