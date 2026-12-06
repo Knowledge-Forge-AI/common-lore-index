@@ -127,6 +127,8 @@ def run_inner_rehearsal(*, authority, docker, dockerd, python, nsenter, psql, wa
                                   bundle["postgres_create_sha256"], environment, GUEST_UID, GUEST_GID)
         owners = bind_generated_guest_owner_probe(docker=docker, socket=socket, probe=ownership_probe,
                                                  probe_sha256=bundle["ownership_probe_sha256"])
+        require_match("fixture_control" not in bundle or bundle["fixture_control"] == "rank_after_reservation",
+                      "w5_generated_native_fixture_control")
         return run_generated_rehearsal(
             fixture=fixture, root=root, owned_engine=engine, docker_runtime=runtime, publisher=publisher,
             catalog_identity=catalog, approved_protocol=authority.protocol_sha256,
@@ -135,4 +137,5 @@ def run_inner_rehearsal(*, authority, docker, dockerd, python, nsenter, psql, wa
             admit_component=admit, model_bootstrap=model_bootstrap, model_pins=pins,
             worker_source_closure=bundle["model_source_closure"], attempt_id=PHASE,
             wait_timeout=wait_timeout, controller_timeout=controller_timeout,
+            interrupt_after_reservation=bundle.get("fixture_control") == "rank_after_reservation",
         )

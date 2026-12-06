@@ -40,6 +40,7 @@ def run_generated_rehearsal(
     catalog_identity, approved_protocol, operator_decision, capsule_programs, release,
     measure_guest_owners, approve_rank, approve_grade, admit_component,
     model_bootstrap, model_pins, worker_source_closure, attempt_id, wait_timeout, controller_timeout,
+    interrupt_after_reservation=False,
 ):
     """Return a grade terminal only after exact runtime cleanup succeeds."""
     runtime = docker_runtime
@@ -101,7 +102,7 @@ def run_generated_rehearsal(
                 attempt_id=attempt_id, issue_admission=lambda ready, request: admit_component(rank, ready, request),
                 catalog_identity=catalog_identity, await_grade_authorization=authorize, load_grade_plan=load_grade_plan,
                 load_grade_template=load_grade_template, reviewed_grade_source=capsule_programs["grade"].source_manifest_sha256,
-                reviewed_grade_owner=owners.grader,
+                reviewed_grade_owner=owners.grader, interrupt_after_reservation=interrupt_after_reservation,
             )
             require_match(verify_sqlite() is True, "w5_generated_rehearsal_sqlite")
         return result

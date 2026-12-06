@@ -21,9 +21,12 @@ def bind_grant(raw, *, bundle, bundle_sha256, backings: Path):
     require_match(type(grant) is dict and set(grant) == {
         "schema", "phase", "mode", "bundle_sha256", "protocol_sha256", "operator_decision_sha256", "maximum_starts",
     }, "w5_generated_grant_shape")
+    interruption = bundle.get("fixture_control") == "rank_after_reservation"
+    require_match("fixture_control" not in bundle or interruption, "w5_generated_grant_fixture_control")
+    approved_starts = APPROVED_STARTS | {"model": 0, "grade": 0} if interruption else APPROVED_STARTS
     require_match(grant["schema"] == SCHEMA and grant["phase"] == PHASE
                   and grant["mode"] == "synthetic" and grant["bundle_sha256"] == digest_value(bundle_sha256)
-                  and type(grant["maximum_starts"]) is dict and grant["maximum_starts"] == APPROVED_STARTS
+                  and type(grant["maximum_starts"]) is dict and grant["maximum_starts"] == approved_starts
                   and all(type(value) is int for value in grant["maximum_starts"].values()), "w5_generated_grant_scope")
     protocol = digest_value(grant["protocol_sha256"])
     decision = digest_value(grant["operator_decision_sha256"])
@@ -58,7 +61,7 @@ def bind_grant(raw, *, bundle, bundle_sha256, backings: Path):
 
     def approve_model(plan, request):
         nonlocal stage
-        require_match(stage == "rank" and digest_value(plan) == rank_plan
+        require_match(not interruption and stage == "rank" and digest_value(plan) == rank_plan
                       and "sha256:" + digest_value(request.removeprefix("sha256:")) == request,
                       "w5_generated_grant_model_order")
         stage = "model"
@@ -66,7 +69,7 @@ def bind_grant(raw, *, bundle, bundle_sha256, backings: Path):
 
     def approve_grade(plan, terminal, database):
         nonlocal stage
-        require_match(stage == "model" and rank_plan is not None, "w5_generated_grant_grade_order")
+        require_match(not interruption and stage == "model" and rank_plan is not None, "w5_generated_grant_grade_order")
         assert rank_plan is not None
         digest_value(database)
         observed = read_grading_plan(backings / "grade-controls", expected_plan_sha256=plan,

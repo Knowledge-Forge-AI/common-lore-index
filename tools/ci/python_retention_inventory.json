@@ -70,6 +70,7 @@
         "tools/w5_generated_publication_ownership.py",
         "tools/w5_generated_publication_staging.py",
         "tools/w5_generated_rank_admission.py",
+        "tools/w5_generated_rank_interrupt_probe.py",
         "tools/w5_generated_rehearsal_fixture.py",
         "tools/w5_generated_rehearsal_grant.py",
         "tools/w5_generated_rehearsal_owner.py",
@@ -72356,6 +72357,15 @@
       "maintained_executable": true,
       "path": "tools/test_sandbox_report.py",
       "rationale": "Repository CI and developer tooling infrastructure.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_rank_interrupt_probe.py",
+      "rationale": "Verify exact ownership and terminal evidence for a generated rank interruption.",
       "root": "tools",
       "status": "active_tool"
     },

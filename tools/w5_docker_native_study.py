@@ -6,6 +6,10 @@ from time import monotonic
 
 from retrieval_w5_matched_inputs import require_match
 from w5_docker_role_launcher import bind_docker_role_interfaces
+from w5_generated_rank_interrupt_probe import (
+    interrupt_owned_generated_rank, verify_generated_interruption_terminal,
+)
+from w5_host_evidence_backing import host_evidence_identity
 from w5_native_model_runner import bind_native_model_runner
 from w5_native_postgres_supervision import bind_postgres_supervision
 from w5_native_rank_driver import bind_rank_driver
@@ -21,6 +25,7 @@ def run_docker_native_study(
     wait_timeout, controller_timeout, worker_source_closure, attempt_id, issue_admission,
     catalog_identity, await_grade_authorization, load_grade_plan, load_grade_template,
     reviewed_grade_source, reviewed_grade_owner, retirement_runtime: ApprovedRetirementRuntime | None = None,
+    interrupt_after_reservation: bool = False,
 ):
     """Launch only from a provisioned owner lease and release after owner cleanup."""
     require_match(type(controller_timeout) is int and controller_timeout > 0, "w5_docker_controller_timeout")
@@ -35,6 +40,9 @@ def run_docker_native_study(
             require_match(type(retirement_runtime) is ApprovedRetirementRuntime, "w5_docker_retirement_authority_required")
         else:
             require_match(retirement_runtime is None, "w5_docker_synthetic_retirement_authority")
+        require_match(type(interrupt_after_reservation) is bool
+                      and (not interrupt_after_reservation or rank.mode == "synthetic"),
+                      "w5_generated_interrupt_scope")
         database_route = lease.database_route
         socket_options = {}
         grade_options = {}
@@ -80,14 +88,43 @@ def run_docker_native_study(
         )
         roots = NativeStudyRoots(mounts["rank"]["/rank-authority"], mounts["grade"]["/grade-authority"],
                                  mounts["rank"]["/attempt"])
-        result = run_native_supervisor(
-            runtime=runtime, owned_runtime=nullcontext(), roots=roots, rank_plan=rank, rank_approval_sha256=rank_sha,
-            rank_template=lease.rank_template, load_grade_template=load_grade_template, launch=launch_guest, drive_rank=drive,
-            exact_container_absent=absent, verify_worker_cleanup=worker_cleanup,
-            open_database_supervisor=open_database_supervisor, database_route=database_route, catalog_identity=catalog_identity,
-            verify_owned_database=verify_owned_database, verify_observer=verify_observer,
-            observe_grade_database_sha256=observe_grade_database_sha256, await_grade_authorization=await_grade_authorization,
-            load_grade_plan=load_grade_plan, reviewed_grade_source=reviewed_grade_source, reviewed_grade_owner=reviewed_grade_owner,
-            retirement_approval=scope, observe_retirement_attachment_sha256=observe_attachment,
-        )
-    return result
+        observed_interruption = None
+
+        def interrupt_rank(identifier):
+            nonlocal observed_interruption
+            require_match(observed_interruption is None, "w5_generated_interrupt_replay")
+            owners = tuple(host_evidence_identity(root, runtime.uid) for root in (
+                roots.rank_authority, roots.grade_authority, roots.attempt,
+            ))
+            reservation = interrupt_owned_generated_rank(
+                identifier=identifier, image=runtime.image, phase=runtime.phase, rank_sha256=rank_sha,
+                authority=roots.rank_authority, transport=transport(identifier), inspect=inspect,
+            )
+            observed_interruption = identifier, reservation, owners
+            return True
+
+        def run_supervisor():
+            return run_native_supervisor(
+                runtime=runtime, owned_runtime=nullcontext(), roots=roots, rank_plan=rank, rank_approval_sha256=rank_sha,
+                rank_template=lease.rank_template, load_grade_template=load_grade_template, launch=launch_guest, drive_rank=interrupt_rank if interrupt_after_reservation else drive,
+                exact_container_absent=absent, verify_worker_cleanup=worker_cleanup,
+                open_database_supervisor=open_database_supervisor, database_route=database_route, catalog_identity=catalog_identity,
+                verify_owned_database=verify_owned_database, verify_observer=verify_observer,
+                observe_grade_database_sha256=observe_grade_database_sha256, await_grade_authorization=await_grade_authorization,
+                load_grade_plan=load_grade_plan, reviewed_grade_source=reviewed_grade_source, reviewed_grade_owner=reviewed_grade_owner,
+                retirement_approval=scope, observe_retirement_attachment_sha256=observe_attachment,
+            )
+
+        try:
+            return run_supervisor()
+        except ValueError as error:
+            if not interrupt_after_reservation or str(error) != "matched_input:w5_native_rank_interrupted":
+                raise
+            require_match(observed_interruption is not None, "w5_generated_interrupt_signal_missing")
+            assert observed_interruption is not None
+            identifier, reservation, owners = observed_interruption
+            require_match(absent(identifier), "w5_generated_interrupt_rank_cleanup")
+            return verify_generated_interruption_terminal(
+                rank_sha256=rank_sha, authority=roots.rank_authority, grade_authority=roots.grade_authority,
+                attempt=roots.attempt, reservation_sha256=reservation, guest_uid=runtime.uid, expected_owners=owners,
+            )

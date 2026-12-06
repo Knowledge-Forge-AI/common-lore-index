@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "29753e81a0df6fbf854dd2147c9780f80de168f06a821d19184115730ac6651d",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "c3d9f523bbc15bb2c9b2f2fa451f74b6a8a1f7bdc7ae272bce124b0ccfaf31d1",
+    "owner": "62f8ec13a5436393b660f06864089c6cc924f3143ed8b85dd3f931ec65609405",
     "rank": "69d636e1a0d8724263955e283102464f5f29e63a43faf84330c30b296d775dc2"
   },
   "roles": {
@@ -8649,7 +8649,7 @@
         "tracked_origin": "tools/test_sandbox_report.py"
       },
       "tools/w5_docker_native_study.py": {
-        "sha256": "9547a71e7db75f09486139d6fd24c0b469663d90071de8f5af5eb709ead62b11",
+        "sha256": "0e7a61229c5ea2c835a717793b3aed1248663a3520f05c35ee21e3bb3423c722",
         "tracked_origin": "tools/w5_docker_native_study.py"
       },
       "tools/w5_docker_role_engine.py": {
@@ -8689,7 +8689,7 @@
         "tracked_origin": "tools/w5_generated_inner_daemon.py"
       },
       "tools/w5_generated_inner_rehearsal.py": {
-        "sha256": "1a020273aa62db94395b6cb0de0396489ba86762bebc9a1c9cf7d1d5c40d12ad",
+        "sha256": "7ad4759f6adf47ad6ef33bf799e77315bd5fced9420a6834b5ebba83428894ef",
         "tracked_origin": "tools/w5_generated_inner_rehearsal.py"
       },
       "tools/w5_generated_model_admission.py": {
@@ -8736,16 +8736,20 @@
         "sha256": "c4af88eb0a295202ac221eca6147626a6581eac5fcd4aa2a1f07358404ffe9f5",
         "tracked_origin": "tools/w5_generated_rank_admission.py"
       },
+      "tools/w5_generated_rank_interrupt_probe.py": {
+        "sha256": "c64cb4ed3c6e8f492603dc6d9ae9770d03484dc89fad1c5b1dccbe0ce72aa255",
+        "tracked_origin": "tools/w5_generated_rank_interrupt_probe.py"
+      },
       "tools/w5_generated_rehearsal_fixture.py": {
         "sha256": "202db5c29c9a5acc293f6429d5558eb436ef2eb418cddb8cc776dc7ae1f6053a",
         "tracked_origin": "tools/w5_generated_rehearsal_fixture.py"
       },
       "tools/w5_generated_rehearsal_grant.py": {
-        "sha256": "faccbbfe8ca92f118b9a05cde177edfff4a157e76c7a3e12f31cb98b9c75c099",
+        "sha256": "cafe044444f2a38e3310a38b82d424b3c2065d6aa19523640abcd9e3a8ba621a",
         "tracked_origin": "tools/w5_generated_rehearsal_grant.py"
       },
       "tools/w5_generated_rehearsal_owner.py": {
-        "sha256": "c57710d5fdb1654280bdc8affc4e935fc3d2491d66adeda309d4053a7eeba269",
+        "sha256": "87fce7ad1932f3235be4c68e1ef39e1eba1adb31ba68a62f8e266dbe48c7b453",
         "tracked_origin": "tools/w5_generated_rehearsal_owner.py"
       },
       "tools/w5_generated_role_config.py": {
