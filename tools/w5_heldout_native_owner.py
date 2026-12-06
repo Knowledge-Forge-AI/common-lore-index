@@ -12,7 +12,9 @@ from retrieval_w5_matched_inputs import InputCommitment, require_match
 from retrieval_w5_matched_launch import MatchedRuntimeWitness
 from w5_docker_native_study import run_docker_native_study
 from w5_docker_role_launcher import DatabaseAttachment
-from w5_heldout_authority_channel import HeldOutApprovalPins, bind_authority_backings, read_rank_approval
+from w5_heldout_authority_channel import (
+    HeldOutApprovalPins, bind_authority_backings, private_authority_backing, read_rank_approval,
+)
 from w5_heldout_owner_lease import HeldOutOwnerLease, bind_heldout_owner_lease
 from w5_heldout_prepare_primary import PreparedPrimary, prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
@@ -89,6 +91,8 @@ def run_heldout_primary_owner(
     reviewed = bind_reviewed_runtime(runtime_envelope, review_receipt, expected_cohort=expected_cohort, source=source)
     require_match(owner_identity == reviewed.pins["owner_plan"], "w5_heldout_owner_plan")
     require_match(digest_bytes(review_result) == reviewed.review_result_sha256, "w5_heldout_owner_review_artifact")
+    custody = private_authority_backing(approval_root)
+    require_match(not custody.overlaps(private_authority_backing(ledger)), "w5_authority_ledger_overlap")
     prepared = prepare_primary(
         ledger, decision_raw=decision_raw, expected_decision=expected_decision,
         runtime_envelope=runtime_envelope, review_receipt=review_receipt,
@@ -106,6 +110,7 @@ def run_heldout_primary_owner(
             )
 
         backings = observe_authority_backings()
+        require_match(backings.custody == custody, "w5_heldout_owner_authority_drift")
 
         def observe_owned_endpoint() -> Endpoint:
             return observe_endpoint(

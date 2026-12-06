@@ -18,7 +18,7 @@ from pathlib import Path, PurePosixPath
 import re
 import secrets
 import stat
-from typing import NoReturn, cast
+from typing import NoReturn, Protocol, cast
 
 from retrieval_body_study_contracts import (
     BODY_FAILURE_BYTES, BODY_FAILURE_EVIDENCE_MEMBER, BODY_FAILURE_MEMBER, BODY_REPORT_BYTES,
@@ -194,7 +194,7 @@ def read_member(
     return data
 
 
-def _read_member_from(parent: int, leaf: str, limit: int, nofollow: int) -> bytes:
+def _read_member_from(parent: int, leaf: str, limit: int, nofollow: int, *, private: bool = False) -> bytes:
     try:
         before = os.stat(leaf, dir_fd=parent, follow_symlinks=False)
     except OSError:
@@ -209,6 +209,8 @@ def _read_member_from(parent: int, leaf: str, limit: int, nofollow: int) -> byte
         opened = os.fstat(fd)
         refuse(stat.S_ISREG(opened.st_mode), "io:member_not_regular")
         refuse(_identity(opened) == _identity(before), "io:member_changed")
+        if private:
+            refuse(opened.st_uid == os.geteuid() and opened.st_nlink == 1, "io:member_not_private")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -312,6 +314,33 @@ def _verify_pinned_root(parent: int, expected_identity: tuple[int, int]) -> None
            "io:pinned_root_not_private")
 
 
+class _ReadPinnedMember(Protocol):
+    def __call__(self, relative: str, *, max_bytes: int, expected_sha256: str) -> bytes: ...
+
+
+@contextmanager
+def read_pinned_root(root: Path, *, expected_identity: tuple[int, int]) -> Iterator[_ReadPinnedMember]:
+    """Read private direct members through one descriptor for the measured root."""
+    nofollow, _dir_flags = _flags()
+    with _parent_dir(root, [], create=False) as parent:
+        _verify_pinned_root(parent, expected_identity)
+
+        def read(relative: str, *, max_bytes: int, expected_sha256: str) -> bytes:
+            path = _safe_relative_path(relative)
+            refuse("/" not in path, "io:pinned_root_member_required")
+            limit = _integer(max_bytes, "max_bytes", 0, _member_ceiling(path))
+            expected = _digest_value(expected_sha256, "member")
+            _verify_pinned_root(parent, expected_identity)
+            data = _read_member_from(parent, path, limit, nofollow, private=True)
+            refuse(_digest_bytes(data) == expected, "io:member_digest_mismatch")
+            return data
+
+        yield read
+        _verify_pinned_root(parent, expected_identity)
+        with _parent_dir(root, [], create=False) as current:
+            _verify_pinned_root(current, expected_identity)
+
+
 def publish_pinned_root_member(
     root: Path, relative: str, raw: bytes, *, expected_identity: tuple[int, int],
 ) -> None:
@@ -337,4 +366,4 @@ def publish_pinned_root_member(
 
 
 
-__all__ = ["publish_member", "publish_pinned_root_member", "read_member"]
+__all__ = ["publish_member", "publish_pinned_root_member", "read_member", "read_pinned_root"]

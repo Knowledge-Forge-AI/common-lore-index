@@ -9,7 +9,7 @@ import stat
 import pytest
 
 from retrieval_body_study_contracts import BodyStudyRefusal
-from retrieval_body_study_files import publish_member, read_member
+from retrieval_body_study_files import publish_member, read_member, read_pinned_root
 
 
 def _digest(raw: bytes) -> str:
@@ -85,3 +85,28 @@ def test_publish_member_refuses_existing_leaf_symlink(tmp_path: Path) -> None:
     with pytest.raises(BodyStudyRefusal, match="io:destination_exists"):
         publish_member(root, "published", b"replacement")
     assert target.read_bytes() == b"original"
+
+
+def test_pinned_read_refuses_a_hardlinked_member(tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    entry = root / "receipt.json"
+    entry.write_bytes(b"receipt")
+    (root / "alias").hardlink_to(entry)
+    info = root.stat()
+    with read_pinned_root(root, expected_identity=(info.st_dev, info.st_ino)) as read:
+        with pytest.raises(BodyStudyRefusal, match="io:member_not_private"):
+            read("receipt.json", max_bytes=32, expected_sha256=_digest(b"receipt"))
+
+
+def test_pinned_read_stays_on_measured_root_and_refuses_replacement(tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    (root / "first.json").write_bytes(b"first")
+    (root / "second.json").write_bytes(b"second")
+    info = root.stat()
+    with pytest.raises(BodyStudyRefusal, match="io:pinned_root_changed"):
+        with read_pinned_root(root, expected_identity=(info.st_dev, info.st_ino)) as read:
+            assert read("first.json", max_bytes=32, expected_sha256=_digest(b"first")) == b"first"
+            root.rename(tmp_path / "moved")
+            root.mkdir(mode=0o700)
+            (root / "second.json").write_bytes(b"replacement")
+            assert read("second.json", max_bytes=32, expected_sha256=_digest(b"second")) == b"second"

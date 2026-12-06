@@ -5,7 +5,10 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from hashlib import sha256
+from retrieval_body_study_contracts import BodyStudyRefusal
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 from w5_docker_role_launcher import DatabaseAttachment
 from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
@@ -274,7 +277,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
 
         try:
             owner.run_heldout_primary_owner(**arguments(fixture_root, wrong_retirement))
-        except ValueError as error:
+        except BodyStudyRefusal as error:
             assert "member_digest_mismatch" in str(error)
         else:
             raise AssertionError("Accepted an altered retirement approval")
@@ -317,4 +320,35 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             raise AssertionError("Accepted a guest-mounted authority backing")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "database-stopped", "database-removed"]
+        assert not row
+
+        fixture_root = root / "preflight"
+        fixture_root.mkdir(mode=0o700)
+        candidate = arguments(fixture_root, approve)
+        events.clear()
+        assert approval_root is not None
+        approval_root.chmod(0o755)
+        with pytest.raises(ValueError, match="w5_authority_root_mode"):
+            owner.run_heldout_primary_owner(**candidate)
+        approval_root.chmod(0o700)
+        with pytest.raises(ValueError, match="w5_authority_ledger_overlap"):
+            owner.run_heldout_primary_owner(**(candidate | {"approval_root": fixture_root}))
+        assert not events and not list(fixture_root.iterdir())
+
+        fixture_root = root / "guest-drift"
+        fixture_root.mkdir(mode=0o700)
+        events.clear()
+        live_endpoint = endpoint
+        grader = mounts["grade"]["/grader"]
+
+        def approve_then_replace_backing(observation):
+            approval = approve(observation)
+            grader.rename(grader.with_name("original-grader"))
+            grader.mkdir(mode=0o700)
+            return approval
+
+        with pytest.raises(ValueError, match="w5_heldout_owner_authority_drift"):
+            owner.run_heldout_primary_owner(**arguments(fixture_root, approve_then_replace_backing))
+        assert events == ["database-created", "database-started", "database-ready", "rank-offer",
+                          "observe-endpoint", "approve-rank", "database-stopped", "database-removed"]
         assert not row
