@@ -159,6 +159,7 @@
       "governing_profile": "clean_test_owners",
       "id": "adr0233.w5-heldout-host.test-owners",
       "members": [
+        "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_primary.unit.test.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
@@ -170,6 +171,8 @@
       "id": "adr0233.w5-heldout-host.tools",
       "members": [
         "tools/w5_heldout_activation_decision.py",
+        "tools/w5_heldout_native_owner.py",
+        "tools/w5_heldout_owner_lease.py",
         "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
@@ -73985,6 +73988,33 @@
       "rationale": "Bind independent held-out rank and retirement approvals.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_native_owner.py",
+      "rationale": "Maintain the W5 held-out native owner and independent approval handoff.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_owner_lease.py",
+      "rationale": "Maintain the W5 held-out native owner and independent approval handoff.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
+      "rationale": "Maintain the W5 held-out native owner and independent approval handoff.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {
