@@ -1,10 +1,10 @@
 {
   "base_head": "3f2761c678c26e8a90d583d872d3d7d5d0abf867",
   "manifest_sha256": {
-    "grade": "cb423b189dce726aca4d169312318951a84f48d21de476cfcaa234efae4a24d8",
+    "grade": "a166ace24449f7b3be47c58493fe816295cc1c4fb9cfdaa5e3a683138860c201",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "3ec2d444277c7dc59b19a3ab41c4fab1f11251ef13a31640e48408f4baf7b292",
-    "rank": "58f0107ff512a8750582844e9dbabec177d72eb07ca7003123877e6420953608"
+    "owner": "9c14824e408e871183b4c0b20921b8ac738b60b79bcf6c3ed97c9affbcdc1582",
+    "rank": "a91fca7f9f27f1b99fbbfc5c8a86e66a1d95b3df1d1d1ab3c6895350b8c578d6"
   },
   "roles": {
     "grade": {
@@ -4037,7 +4037,7 @@
         "tracked_origin": "tools/w5_retained_publication_runtime.py"
       },
       "tools/w5_role_command_envelope.py": {
-        "sha256": "28bac99891409ecebdd7abc0a1e9957d8bd018a044af98c66f84f70bd2616023",
+        "sha256": "50af184e8531726f4d506b7a5bb8c6d2be4dbbcc1f7e232bcd0ceae7f6f044eb",
         "tracked_origin": "tools/w5_role_command_envelope.py"
       },
       "tools/w5_role_entry_controls.py": {
@@ -8649,7 +8649,7 @@
         "tracked_origin": "tools/test_sandbox_report.py"
       },
       "tools/w5_docker_native_study.py": {
-        "sha256": "18d5d33ec947f74749585edfbe086a66d70ebf05ea803b0d9579e29208776d65",
+        "sha256": "fb22227736f942fd0a17c29e9b5df6868753b681da3e5be18adfaac74de1c50b",
         "tracked_origin": "tools/w5_docker_native_study.py"
       },
       "tools/w5_docker_role_engine.py": {
@@ -8788,6 +8788,10 @@
         "sha256": "95a8bd93b54f65c2b406def59075206ce4c567a7e607ede909aae730d3efbafd",
         "tracked_origin": "tools/w5_heldout_activation_decision.py"
       },
+      "tools/w5_heldout_pre_guest_bindings.py": {
+        "sha256": "3f51cfbcd8737343df181bba507cf0c662129634206b0040aa91c103a67fc4d3",
+        "tracked_origin": "tools/w5_heldout_pre_guest_bindings.py"
+      },
       "tools/w5_heldout_prepare_primary.py": {
         "sha256": "105de628d7d6d2eb03b10b32ea9d45aa394cd8b7ba765fbc93f4792fee6233c7",
         "tracked_origin": "tools/w5_heldout_prepare_primary.py"
@@ -8797,7 +8801,7 @@
         "tracked_origin": "tools/w5_heldout_primary_reservation.py"
       },
       "tools/w5_heldout_reviewed_runtime.py": {
-        "sha256": "073b2bf44928a4ca862c2d92bc080bd3ac03edd3e2ab76caf9213770a6fde666",
+        "sha256": "5946b77fcb921e565441d11fb313eb8f6f6b54e9188e6941e6ce9047abd474a3",
         "tracked_origin": "tools/w5_heldout_reviewed_runtime.py"
       },
       "tools/w5_host_command_controls.py": {
@@ -8833,7 +8837,7 @@
         "tracked_origin": "tools/w5_model_worker_preimport.py"
       },
       "tools/w5_native_control_issuer.py": {
-        "sha256": "4e1391293280e84c8ae72d520334e719c998aa84c0e7973067852950cc1484f2",
+        "sha256": "1cd45ca8b9f133c50876c4aef989606d6a642392ecdc3ead31a17e69ce670a0b",
         "tracked_origin": "tools/w5_native_control_issuer.py"
       },
       "tools/w5_native_controller_exchange.py": {
@@ -8957,7 +8961,7 @@
         "tracked_origin": "tools/w5_retirement_runtime_authority_draft.py"
       },
       "tools/w5_role_command_envelope.py": {
-        "sha256": "28bac99891409ecebdd7abc0a1e9957d8bd018a044af98c66f84f70bd2616023",
+        "sha256": "50af184e8531726f4d506b7a5bb8c6d2be4dbbcc1f7e232bcd0ceae7f6f044eb",
         "tracked_origin": "tools/w5_role_command_envelope.py"
       },
       "tools/w5_role_entry_controls.py": {
@@ -13027,7 +13031,7 @@
         "tracked_origin": "tools/w5_role_sources/rank/w5_retained_publication_runtime.py"
       },
       "tools/w5_role_command_envelope.py": {
-        "sha256": "28bac99891409ecebdd7abc0a1e9957d8bd018a044af98c66f84f70bd2616023",
+        "sha256": "50af184e8531726f4d506b7a5bb8c6d2be4dbbcc1f7e232bcd0ceae7f6f044eb",
         "tracked_origin": "tools/w5_role_command_envelope.py"
       },
       "tools/w5_role_entry_controls.py": {

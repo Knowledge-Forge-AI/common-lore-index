@@ -4,7 +4,7 @@ from hashlib import sha256
 from pathlib import PurePosixPath
 import re
 
-from retrieval_supplement_primitives import canonical_bytes
+from retrieval_supplement_primitives import canonical_bytes, digest_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 
 BOOTSTRAP_MAX_BYTES = 32 * 1024
@@ -29,6 +29,19 @@ def role_command_template(*, role, bootstrap, bootstrap_sha256, source_sha256, p
 
 def role_command_template_sha256(template):
     return sha256(canonical_bytes(template)).hexdigest()
+
+
+def reviewed_command_shape_sha256(template, role):
+    """Hash a held-out command with the postapproval policy slot still open."""
+    require_match(
+        type(template) is tuple and len(template) == 14 and all(type(part) is str for part in template)
+        and template[:3] == ("-I", "-B", "-c") and template[4] == role
+        and template[6::2] == ("--policy-sha256", "--mode", "--plan-sha256", "--credential-file")
+        and template[9] == "held_out" and template[11] == PLACEHOLDER,
+        "w5_docker_heldout_command_shape",
+    )
+    digest_value(template[7])
+    return digest_json((*template[:7], "<bound-policy>", *template[8:]))
 
 
 def bind_role_command(template, plan_sha256):

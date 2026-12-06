@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
+from typing import Literal
 
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes, digest_json
@@ -10,10 +11,11 @@ from retrieval_w5_matched_grade_process import GraderRuntimeWitness, MatchedGrad
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from retrieval_w5_matched_publications import GradeConfigurationBinding
+from w5_heldout_prepare_primary import PreparedPrimary
 from w5_native_custody_base import ConfigurationGrant
 from w5_native_entry_base import EntryPolicy
 from w5_publication_controls_binding import PublicationControlBinding
-from w5_role_command_envelope import role_command_template, role_command_template_sha256
+from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template, role_command_template_sha256
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,9 +76,33 @@ def _assert_configuration(configuration, authority):
                   "w5_control_issuer_configuration")
 
 
+def _admitted_mode(prepared: PreparedPrimary | None, decision: str, protocol: str) -> Literal["synthetic", "held_out"]:
+    if prepared is None:
+        return "synthetic"
+    require_match(type(prepared) is PreparedPrimary
+                  and prepared.activation.decision_sha256 == "sha256:" + digest_value(decision)
+                  and prepared.runtime.pins["protocol"] == "sha256:" + digest_value(protocol),
+                  "w5_control_issuer_heldout_approval")
+    return "held_out"
+
+
+def _assert_reviewed_controls(prepared, *, commitment, rank_runtime, release, role, source, template):
+    prepared.runtime.verify_rank_witness(rank_runtime)
+    observed = {
+        "input_commitment": digest_json(asdict(commitment)),
+        "release_wheel": "sha256:" + release,
+        f"{role}_source": "sha256:" + source,
+        f"{role}_command_shape": reviewed_command_shape_sha256(template, role),
+    }
+    require_match(all(prepared.runtime.pins[name] == digest for name, digest in observed.items()),
+                  "w5_control_issuer_reviewed_controls")
+
+
 def issue_rank_controls(root, *, publish, files, program, configuration, commitment, split, decision,
-                        protocol, runtime, attempt_owner, evaluator_owner, authority_owner, grade_authority_owner):
+                        protocol, runtime, attempt_owner, evaluator_owner, authority_owner, grade_authority_owner,
+                        prepared_primary: PreparedPrimary | None = None):
     """Prepare a plan for a subsequent exact, separately recorded rank grant."""
+    mode = _admitted_mode(prepared_primary, decision, protocol)
     _assert_program(root, program, "rank")
     require_match(type(runtime) is MatchedRuntimeWitness and type(split) is SplitRuntimeAuthority
                   and _hash(files.recipe) == runtime.publication_recipe_sha256
@@ -86,13 +112,17 @@ def issue_rank_controls(root, *, publish, files, program, configuration, commitm
     decision, protocol = digest_value(decision), digest_value(protocol)
     controls, template = _prepare_controls(
         files, role="rank", decision=decision, evaluation=commitment.evaluation_sha256,
-        terminal=None, program=program, configuration=configuration, mode="synthetic",
+        terminal=None, program=program, configuration=configuration, mode=mode,
     )
     plan = MatchedLaunchPlan(
-        commitment, "synthetic", decision, protocol, replace(runtime, command_sha256=role_command_template_sha256(template)),
+        commitment, mode, decision, protocol, replace(runtime, command_sha256=role_command_template_sha256(template)),
         attempt_owner, evaluator_owner, authority_owner, grade_authority_owner, split_runtime=split,
     )
     plan.identity()
+    if prepared_primary is not None:
+        _assert_reviewed_controls(prepared_primary, commitment=commitment, rank_runtime=runtime,
+                                  release=split.release_artifact_sha256,
+                                  role="rank", source=runtime.source_sha256, template=template)
     for name, raw in controls.items():
         publish(name, raw)
     publish("rank-plan.json", canonical_bytes(asdict(plan)))
@@ -101,10 +131,12 @@ def issue_rank_controls(root, *, publish, files, program, configuration, commitm
 
 def issue_grade_controls(root, *, publish, rank, rank_exit, already_admitted_rank_sha256, observed_terminal_sha256,
                          files, program, configuration,
-                         rank_custody_sha256, assessment_owner, grade_owner, grade_binding, runtime):
+                         rank_custody_sha256, assessment_owner, grade_owner, grade_binding, runtime,
+                         prepared_primary: PreparedPrimary | None = None):
     """Prepare a separate grant candidate after the independently verified rank exit."""
     _assert_program(root, program, "grade")
-    require_match(type(rank) is MatchedLaunchPlan and rank.split_runtime is not None and rank.mode == "synthetic"
+    require_match(type(rank) is MatchedLaunchPlan and rank.split_runtime is not None
+                  and rank.mode == _admitted_mode(prepared_primary, rank.operator_decision_sha256, rank.protocol_sha256)
                   and rank.identity() == digest_value(already_admitted_rank_sha256)
                   and type(runtime) is GraderRuntimeWitness and runtime.source_sha256 == digest_value(program.source_manifest_sha256)
                   and runtime.source_sha256 != rank.runtime.source_sha256
@@ -128,6 +160,10 @@ def issue_grade_controls(root, *, publish, rank, rank_exit, already_admitted_ran
         grade_owner, rank.grade_authority_owner, grade_binding, rank_exit,
     )
     plan.identity()
+    if prepared_primary is not None:
+        _assert_reviewed_controls(prepared_primary, commitment=rank.commitment, rank_runtime=rank.runtime,
+                                  release=rank.split_runtime.release_artifact_sha256,
+                                  role="grade", source=runtime.source_sha256, template=template)
     for name, raw in controls.items():
         publish(name, raw)
     publish("rank-plan.json", canonical_bytes(asdict(rank)))

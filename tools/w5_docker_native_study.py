@@ -21,21 +21,7 @@ from w5_native_sequential_supervisor import NativeStudyRoots, run_native_supervi
 from w5_owned_grade_database import bind_owned_grade_database
 from w5_retirement_issuer import verify_scope
 from w5_retirement_runtime_authority_draft import ApprovedRetirementRuntime
-from w5_role_command_envelope import role_command_template_sha256
-
-
-def _reviewed_command_shape_sha256(template, role):
-    # Entry policy is issued after operator approval. The stage plan still binds
-    # the full template, including that policy, before the guest starts.
-    require_match(
-        type(template) is tuple and len(template) == 14 and all(type(part) is str for part in template)
-        and template[:3] == ("-I", "-B", "-c") and template[4] == role
-        and template[6::2] == ("--policy-sha256", "--mode", "--plan-sha256", "--credential-file")
-        and template[9] == "held_out" and template[11] == "<approved-plan>",
-        "w5_docker_heldout_command_shape",
-    )
-    digest_value(template[7])
-    return digest_json((*template[:7], "<bound-policy>", *template[8:]))
+from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template_sha256
 
 
 def _verify_held_out_rank(prepared, lease, model_pins, grade_source, worker_source_closure):
@@ -48,7 +34,7 @@ def _verify_held_out_rank(prepared, lease, model_pins, grade_source, worker_sour
         "input_commitment": digest_json(asdict(rank.commitment)),
         "rank_source": "sha256:" + rank.runtime.source_sha256,
         "grade_source": "sha256:" + digest_value(grade_source),
-        "rank_command_shape": _reviewed_command_shape_sha256(lease.rank_template, "rank"),
+        "rank_command_shape": reviewed_command_shape_sha256(lease.rank_template, "rank"),
         "release_wheel": "sha256:" + rank.split_runtime.release_artifact_sha256,
         "oci_archive": "sha256:" + rank.runtime.runtime_archive_sha256,
         "model": "sha256:" + rank.runtime.artifact_profile_sha256,
@@ -106,7 +92,7 @@ def run_docker_native_study(
             if prepared_primary is not None:
                 require_match(
                     prepared_primary.runtime.pins["grade_command_shape"]
-                    == _reviewed_command_shape_sha256(template, "grade"),
+                    == reviewed_command_shape_sha256(template, "grade"),
                     "w5_docker_heldout_grade_template",
                 )
             return template

@@ -9,6 +9,7 @@ from typing import Any
 from retrieval_supplement_primitives import (
     canonical_bytes, check_keys, digest_bytes, digest_value, require, strict_json,
 )
+from retrieval_w5_matched_launch import MatchedRuntimeWitness
 
 _RUNTIME_SCHEMA = "cloe-w5-heldout-runtime-v1"
 _REVIEW_SCHEMA = "cloe-w5-heldout-runtime-review-v1"
@@ -29,6 +30,20 @@ class ReviewedRuntime:
     tree: str
     pins: Mapping[str, str]
     review_result_sha256: str
+
+    def verify_rank_witness(self, rank: MatchedRuntimeWitness) -> None:
+        """Check the reviewed rank inputs that precede a stage command."""
+        require(type(rank) is MatchedRuntimeWitness, "w5_reviewed_runtime:rank_witness")
+        observed = {
+            "rank_source": rank.source_sha256,
+            "oci_archive": rank.runtime_archive_sha256,
+            "model": rank.artifact_profile_sha256,
+            "model_requirements": rank.requirements_sha256,
+            "worker_closure": rank.worker_source_sha256,
+            "publication_recipe": rank.publication_recipe_sha256,
+        }
+        require(all(self.pins[name] == "sha256:" + value for name, value in observed.items()),
+                "w5_reviewed_runtime:rank_witness_pins")
 
 
 def _read_record(raw: bytes, fields: tuple[str, ...], schema: str) -> dict[str, Any]:

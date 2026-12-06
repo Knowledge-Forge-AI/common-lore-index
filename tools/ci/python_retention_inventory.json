@@ -170,6 +170,7 @@
       "id": "adr0233.w5-heldout-host.tools",
       "members": [
         "tools/w5_heldout_activation_decision.py",
+        "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
         "tools/w5_heldout_reviewed_runtime.py"
@@ -73973,6 +73974,15 @@
       "maintained_executable": true,
       "path": "tools/w5_heldout_reviewed_runtime.py",
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_pre_guest_bindings.py",
+      "rationale": "Bind independent held-out rank and retirement approvals.",
       "root": "tools",
       "status": "active_tool"
     }
