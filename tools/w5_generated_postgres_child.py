@@ -64,11 +64,33 @@ def _stage_publisher(root, fixture, *, psql: Path, catalog_identity: str, schema
         "schema": schema, "psql": str(psql), "catalog_identity": catalog_identity,
         "input_commitment": asdict(fixture.inputs.commitment),
     })
-    (root / REPORT_DIR).mkdir(mode=0o700)
     credential = f"127.0.0.1:{PORT}:{STUDY_DATABASE}:{PUBLISHER_LOGIN}:{fixture.credentials.publisher}\n".encode("ascii")
-    publish_member(root, PASS_NAME, credential)
     publish_member(root, PLAN_NAME, raw)
+    (root / REPORT_DIR).mkdir(mode=0o700)
+    _write_passfile(root / PASS_NAME, credential)
     return root / PASS_NAME, sha256(raw).hexdigest()
+
+
+def _write_passfile(path: Path, credential: bytes) -> None:
+    """Create the one private, ephemeral credential and unlink it on write failure."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(path, flags, 0o600)
+    opened = os.fstat(fd)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(credential)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException as error:
+        try:
+            current = path.lstat()
+            if (current.st_dev, current.st_ino) == (opened.st_dev, opened.st_ino):
+                path.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as cleanup_error:
+            error.add_note("publisher credential cleanup failed: " + type(cleanup_error).__name__)
+        raise
 
 
 def run_generated_publisher_child(root, approved_plan_sha256, network: OwnedNetwork, *, proc_root=Path("/proc")):

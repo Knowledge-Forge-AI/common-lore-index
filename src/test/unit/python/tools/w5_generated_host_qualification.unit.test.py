@@ -252,3 +252,86 @@ def test_native_qualification_publisher_refuses_dry_and_substituted_plans(tmp_pa
     with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
         child.run_native_qualification_publisher_child(root, sha256(changed).hexdigest(), network)
     assert publish.call_count == 1
+
+    # A plan-write refusal happens before credential publication.
+    (root / child.REPORT_DIR).rmdir()
+    passfile.unlink()
+    with pytest.raises(ValueError, match="io:destination_exists"):
+        child.stage_native_qualification_publisher(root, fixture, **options)
+    assert not passfile.exists()
+
+
+def test_qualification_setup_checks_bootstrap_and_retires_publisher(tmp_path: Path, monkeypatch) -> None:
+    from contextlib import nullcontext
+    from dataclasses import replace
+    from hashlib import sha256
+
+    import w5_generated_owned_postgres_setup as setup
+    import w5_native_qualification_publisher_bootstrap as bootstrap
+    from w5_native_qualification_authority import native_qualification_commitment
+    from w5_native_qualification_publisher_entry import main as entry
+
+    capsule = tmp_path / "capsule"
+    source = capsule / "source"
+    (source / "tools").mkdir(parents=True)
+    program = Path(bootstrap.__file__).read_bytes()
+    member = Path(entry.__code__.co_filename).read_bytes()
+    command = capsule / "bootstrap.py"
+    command.write_bytes(program)
+    entrypoint = source / bootstrap.ENTRY
+    entrypoint.write_bytes(member)
+    inventory = canonical_bytes({bootstrap.ENTRY: sha256(member).hexdigest()})
+    (capsule / "source-manifest.json").write_bytes(inventory)
+    runtime = setup.PublisherRuntime(
+        capsule, sha256(inventory).hexdigest(), sha256(program).hexdigest(),
+        Path("/fixture/python"), Path("/fixture/nsenter"), Path("/fixture/psql"), setup.PORT, 999,
+    )
+    commitment = native_qualification_commitment()
+    fixture = SimpleNamespace(inputs=SimpleNamespace(commitment=commitment), credentials=object())
+    options = {"fixture": fixture, "root": tmp_path, "database": object(), "inspect": Mock(),
+               "publisher": runtime, "catalog_identity": "sha256:" + "a" * 64}
+    events = []
+    passfile = tmp_path / "publisher.pass"
+
+    def stage(*args, **kwargs):
+        assert (args[0], args[1]) == (tmp_path, fixture)
+        passfile.write_bytes(b"test-only passfile")
+        events.append("stage")
+        return passfile, "1" * 64
+
+    def launch(**kwargs):
+        argv = kwargs["command"]
+        assert argv[4].encode() == program and argv[-2:] == (runtime.manifest_sha256, "1" * 64)
+        assert kwargs["command_sha256"] == sha256(canonical_bytes(argv)).hexdigest()
+        assert kwargs["passfile"].is_file()
+        events.append("launch")
+
+    supervisor = Mock(return_value=(lambda: nullcontext(object()), lambda *_: True))
+    monkeypatch.setattr(setup, "bind_postgres_supervision", supervisor)
+    monkeypatch.setattr(setup, "verify_admin_route", Mock())
+    monkeypatch.setattr(setup, "prepare_generated_postgres", Mock(return_value="study"))
+    monkeypatch.setattr(setup, "stage_native_qualification_publisher", stage)
+    monkeypatch.setattr(setup, "run_generated_postgres_publisher", launch)
+    monkeypatch.setattr(setup, "retire_generated_publisher", lambda *_, **__: events.append("retire"))
+    monkeypatch.setattr(setup, "admit_generated_rank", lambda *_, **__: events.append("admit"))
+    monkeypatch.setattr(setup, "bind_generated_publication_controls", Mock(return_value="controls"))
+
+    command.write_bytes(b"alternate bootstrap")
+    revised = replace(runtime, bootstrap_sha256=sha256(command.read_bytes()).hexdigest())
+    with pytest.raises(ValueError, match="w5_qualification_publisher_bootstrap"):
+        setup.prepare_owned_native_qualification_postgres(**(options | {"publisher": revised}))
+    command.write_bytes(program)
+    entrypoint.write_bytes(b"changed entry")
+    with pytest.raises(ValueError, match="w5_publisher_capsule_digest"):
+        setup.prepare_owned_native_qualification_postgres(**options)
+    supervisor.assert_not_called()
+
+    entrypoint.write_bytes(member)
+    receipt = tmp_path / setup.REPORT_DIR
+    receipt.mkdir()
+    (receipt / "publisher-result.json").write_bytes(b"{}")
+    study, controls, admit = setup.prepare_owned_native_qualification_postgres(**options)
+    assert (study, controls) == ("study", "controls")
+    assert not passfile.exists()
+    admit()
+    assert events == ["stage", "launch", "retire", "admit"]

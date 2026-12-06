@@ -36,7 +36,8 @@
       "governing_profile": "clean_test_owners",
       "id": "adr0233.w5-generated-runtime.test-owners",
       "members": [
-        "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py"
+        "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py",
+        "src/test/unit/python/tools/w5_generated_publisher_lifecycle.unit.test.py"
       ],
       "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
       "root": "test_owners"
@@ -74055,6 +74056,15 @@
       "rationale": "Launch the fixed generated qualification publisher.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_publisher_lifecycle.unit.test.py",
+      "rationale": "Verify generated publisher credential staging and failure cleanup.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {
