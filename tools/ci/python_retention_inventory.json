@@ -34,6 +34,128 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "adr0233.w5-generated-runtime.test-owners",
+      "members": [
+        "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py"
+      ],
+      "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "adr0233.w5-generated-runtime.tools",
+      "members": [
+        "tools/w5_docker_native_study.py",
+        "tools/w5_docker_role_engine.py",
+        "tools/w5_docker_role_launcher.py",
+        "tools/w5_enrolled_retirement.py",
+        "tools/w5_enrolled_retirement_checks.py",
+        "tools/w5_generated_capsule_staging.py",
+        "tools/w5_generated_grade_predecessor.py",
+        "tools/w5_generated_guest_ownership.py",
+        "tools/w5_generated_guest_ownership_probe.py",
+        "tools/w5_generated_host_launch.py",
+        "tools/w5_generated_inner_daemon.py",
+        "tools/w5_generated_inner_rehearsal.py",
+        "tools/w5_generated_model_admission.py",
+        "tools/w5_generated_model_staging.py",
+        "tools/w5_generated_outer_engine.py",
+        "tools/w5_generated_owned_postgres_setup.py",
+        "tools/w5_generated_postgres_bootstrap.py",
+        "tools/w5_generated_postgres_child.py",
+        "tools/w5_generated_postgres_launch.py",
+        "tools/w5_generated_postgres_publication.py",
+        "tools/w5_generated_publication_controls.py",
+        "tools/w5_generated_publication_ownership.py",
+        "tools/w5_generated_publication_staging.py",
+        "tools/w5_generated_rank_admission.py",
+        "tools/w5_generated_rehearsal_fixture.py",
+        "tools/w5_generated_rehearsal_grant.py",
+        "tools/w5_generated_rehearsal_owner.py",
+        "tools/w5_generated_role_config.py",
+        "tools/w5_generated_role_roots.py",
+        "tools/w5_generated_role_staging.py",
+        "tools/w5_generated_runtime_archive_load.py",
+        "tools/w5_generated_sqlite_lease.py",
+        "tools/w5_generated_study_inputs.py",
+        "tools/w5_generated_supervisor_envelope.py",
+        "tools/w5_generated_supervisor_lifecycle.py",
+        "tools/w5_generated_supervisor_startup.py",
+        "tools/w5_grade_command_adapter.py",
+        "tools/w5_grade_guest_command.py",
+        "tools/w5_guest_member_publisher.py",
+        "tools/w5_guest_mount_policy.py",
+        "tools/w5_guest_publication_controls.py",
+        "tools/w5_host_command_controls.py",
+        "tools/w5_host_evidence_backing.py",
+        "tools/w5_host_model_cleanup.py",
+        "tools/w5_host_plan_command.py",
+        "tools/w5_live_grade_publications.py",
+        "tools/w5_live_rank_runtime.py",
+        "tools/w5_matched_admission_bytes.py",
+        "tools/w5_matched_vector_batch.py",
+        "tools/w5_model_cleanup_binding.py",
+        "tools/w5_model_failure.py",
+        "tools/w5_model_worker_preimport.py",
+        "tools/w5_native_control_issuer.py",
+        "tools/w5_native_controller_exchange.py",
+        "tools/w5_native_custody_base.py",
+        "tools/w5_native_database_owner.py",
+        "tools/w5_native_entry_base.py",
+        "tools/w5_native_grade_custody.py",
+        "tools/w5_native_grade_entry.py",
+        "tools/w5_native_model_runner.py",
+        "tools/w5_native_postgres_admission.py",
+        "tools/w5_native_postgres_supervision.py",
+        "tools/w5_native_rank_command_io.py",
+        "tools/w5_native_rank_custody.py",
+        "tools/w5_native_rank_driver.py",
+        "tools/w5_native_rank_entry.py",
+        "tools/w5_native_rank_exit_witness.py",
+        "tools/w5_native_rank_transport.py",
+        "tools/w5_native_rank_worker.py",
+        "tools/w5_native_role_host.py",
+        "tools/w5_native_role_inspection.py",
+        "tools/w5_native_role_lifecycle.py",
+        "tools/w5_native_sequential_supervisor.py",
+        "tools/w5_native_source_projection.py",
+        "tools/w5_owned_grade_database.py",
+        "tools/w5_owned_postgres_network.py",
+        "tools/w5_postgres_archive_identity.py",
+        "tools/w5_postgres_grade_transition.py",
+        "tools/w5_publication_catalog_loader.py",
+        "tools/w5_publication_controls_binding.py",
+        "tools/w5_publication_policy_loader.py",
+        "tools/w5_publication_route_loader.py",
+        "tools/w5_rank_auxiliary.py",
+        "tools/w5_rank_command_adapter.py",
+        "tools/w5_rank_custody_envelope.py",
+        "tools/w5_rank_existing_study_role_read.py",
+        "tools/w5_rank_guest_command.py",
+        "tools/w5_rank_public_text_readback.py",
+        "tools/w5_restored_runtime_role_bindings.py",
+        "tools/w5_retained_publication_runtime.py",
+        "tools/w5_retirement_approval_reader_draft.py",
+        "tools/w5_retirement_attachment_draft.py",
+        "tools/w5_retirement_issuer.py",
+        "tools/w5_retirement_runtime_authority_draft.py",
+        "tools/w5_role_command_envelope.py",
+        "tools/w5_role_entry_controls.py",
+        "tools/w5_role_runtime_view.py",
+        "tools/w5_role_source_bootstrap.py",
+        "tools/w5_role_sources/guest/w5_native_role_inspection.py",
+        "tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py",
+        "tools/w5_role_sources/rank/w5_matched_admission_bytes.py",
+        "tools/w5_role_sources/rank/w5_retained_publication_runtime.py",
+        "tools/w5_separated_owner_handoff.py"
+      ],
+      "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "cancel-publication-race1.test-owners",
       "members": [
         "src/test/int/python/repomap_kg/coordinator/cancel_publication_race.int.test.py",
@@ -72837,6 +72959,942 @@
       "maintained_executable": true,
       "path": "tools/rc010_native_image_preparation.py",
       "rationale": "CLOE v0.1.0 exact hosted AMD64 native image preparation and pre-build proof custody.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py",
+      "rationale": "Regression tests for generated supervisor receipts and creation custody.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_docker_native_study.py",
+      "rationale": "Compose the released W5 guest programs with one disposable Docker owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_docker_role_engine.py",
+      "rationale": "Bind W5 host callbacks to one explicitly selected local Docker endpoint.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_docker_role_launcher.py",
+      "rationale": "Connect reviewed W5 role templates to the bound local Docker engine.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_enrolled_retirement.py",
+      "rationale": "Bind a prospective writer-retirement instruction to the exact W5 enrollment.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_enrolled_retirement_checks.py",
+      "rationale": "Verify the closed-world disposable database before W5 grade admission.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_capsule_staging.py",
+      "rationale": "Stage immutable rendered role capsules on the allocated guest roots.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_grade_predecessor.py",
+      "rationale": "Read the completed generated rank evidence needed to prepare grade controls.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_guest_ownership.py",
+      "rationale": "Run bounded rank/grade stat probes through their exact Docker owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_guest_ownership_probe.py",
+      "rationale": "Measure synthetic role directory ownership inside a read-only guest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_host_launch.py",
+      "rationale": "Launch a reviewed generated W5 bundle under a dedicated local run root.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_inner_daemon.py",
+      "rationale": "Own the nested engine used by one generated native rehearsal.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_inner_rehearsal.py",
+      "rationale": "Wire the frozen generated rehearsal inputs inside the disposable supervisor.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_model_admission.py",
+      "rationale": "Issue one model admission for a verified generated rank request.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_model_staging.py",
+      "rationale": "Stage the pinned worker source and offline artifacts on isolated guest roots.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_outer_engine.py",
+      "rationale": "Bind the outer rehearsal lifecycle to the explicit local Docker endpoint.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_owned_postgres_setup.py",
+      "rationale": "Prepare the isolated generated publication using the verified database owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_postgres_bootstrap.py",
+      "rationale": "Prepare the fresh disposable PostgreSQL cluster for generated W5 inputs.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_postgres_child.py",
+      "rationale": "Define the context handed to the isolated generated PostgreSQL publisher.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_postgres_launch.py",
+      "rationale": "Run the pinned generated publisher in the disposable database network.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_postgres_publication.py",
+      "rationale": "Prepare the generated PostgreSQL publication from inside its isolated network namespace.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_publication_controls.py",
+      "rationale": "Bind the generated guest publication controls to the completed setup.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_publication_ownership.py",
+      "rationale": "Give the exact generated publication backings to the read-only guest roles.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_publication_staging.py",
+      "rationale": "Stage only the retained objects named by a generated accepted publication.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_rank_admission.py",
+      "rationale": "Commit publisher retirement before admitting the approved generated rank.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_rehearsal_fixture.py",
+      "rationale": "Assemble the generated local inputs for the isolated native rehearsal.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_rehearsal_grant.py",
+      "rationale": "Check a separately issued grant and each generated stage's bound inputs.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_rehearsal_owner.py",
+      "rationale": "Run the generated W5 components under the one disposable database owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_role_config.py",
+      "rationale": "Prepare separate native guest configurations from one generated publication.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_role_roots.py",
+      "rationale": "Allocate fresh backing directories from the maintained native role profiles.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_role_staging.py",
+      "rationale": "Prepare rank controls and release grade only after independent approval.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_runtime_archive_load.py",
+      "rationale": "Verify and load the two pinned ARM64 archives in the rehearsal daemon.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_sqlite_lease.py",
+      "rationale": "Keep one generated WAL database readable through the read-only guest mount.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_study_inputs.py",
+      "rationale": "Stage generated evaluator, grader and captured sources on distinct roots.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_supervisor_envelope.py",
+      "rationale": "Render the pinned outer supervisor command without invoking Docker.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_supervisor_lifecycle.py",
+      "rationale": "Own the single outer supervisor from exact create through cleanup.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_supervisor_startup.py",
+      "rationale": "Verify and enter the generated native rehearsal from an owned supervisor.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_grade_command_adapter.py",
+      "rationale": "Connect the source-verified W5 grade command to its native entry.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_grade_guest_command.py",
+      "rationale": "Connect the grade capsule's pinned controls to the maintained grade entry.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_guest_member_publisher.py",
+      "rationale": "Publish a private control directly to its exact unprivileged guest owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_guest_mount_policy.py",
+      "rationale": "Refuse unexpected writable or nested mounts from inside the native role view.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_guest_publication_controls.py",
+      "rationale": "Materialize typed publication controls from the admitted guest entry.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_host_command_controls.py",
+      "rationale": "Read the approved source and entry controls before the host creates a role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_host_evidence_backing.py",
+      "rationale": "Measure a host backing owned by the exact unprivileged guest UID.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_host_model_cleanup.py",
+      "rationale": "Publish a worker cleanup receipt only after the exact owned lifecycle closes.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_host_plan_command.py",
+      "rationale": "Carry an approved W5 role plan to the host launcher's argv digest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_live_grade_publications.py",
+      "rationale": "Prepare the grader's publication pair through the retired-rank observer.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_live_rank_runtime.py",
+      "rationale": "Open the retained stores and verify a worker result inside the rank role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_matched_admission_bytes.py",
+      "rationale": "Derive the expected W5 admission from the approved plan and the exact request.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_model_cleanup_binding.py",
+      "rationale": "Bind model cleanup to the exact worker response consumed by rank.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_model_failure.py",
+      "rationale": "Reduce a completed model refusal to a bounded, public-safe reason.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_model_worker_preimport.py",
+      "rationale": "Start the maintained W5 model worker after verifying its source capsule.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_control_issuer.py",
+      "rationale": "Prepare exact rank and grade controls before their independent release.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_controller_exchange.py",
+      "rationale": "Deliver an externally authorized worker packet to one owned native rank role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_custody_base.py",
+      "rationale": "Bind the role plans to checked guest owners and an exact PostgreSQL file census.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_database_owner.py",
+      "rationale": "Run a generated rehearsal while the exact disposable database is owned.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_entry_base.py",
+      "rationale": "Connect the fixed native rank and grade views to the maintained study runners.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_grade_custody.py",
+      "rationale": "Check the independently authorized grade view against closed rank custody.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_grade_entry.py",
+      "rationale": "Entrypoint for the independently authorized grade role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_model_runner.py",
+      "rationale": "Launch the approved model worker and read only its closed output backing.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_postgres_admission.py",
+      "rationale": "Verify the database container before start and again before role attachment.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_postgres_supervision.py",
+      "rationale": "Connect the owning Linux supervisor to its disposable PostgreSQL Unix socket.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_command_io.py",
+      "rationale": "Selector-drained Docker IO for a rank controller bound to an explicit socket.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_custody.py",
+      "rationale": "Check custody for the rank role without importing grader code.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_driver.py",
+      "rationale": "Drive one admitted rank container and its owned model exchange.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_entry.py",
+      "rationale": "Entrypoint for the bounded rank role with no grading imports.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_exit_witness.py",
+      "rationale": "Issue the maintained rank-exit witness after native cleanup and terminal readback.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_transport.py",
+      "rationale": "Use one local Docker endpoint for the admitted rank container's controller wire.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_rank_worker.py",
+      "rationale": "Connect the maintained request, admission, fit and provisioning owners.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_role_host.py",
+      "rationale": "Create and supervise roles with the exact frozen native container profiles.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_role_inspection.py",
+      "rationale": "Validate the observed physical boundary for each W5 matched-study role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_role_lifecycle.py",
+      "rationale": "Observe exit and removal of an exact, previously inspected W5 role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_sequential_supervisor.py",
+      "rationale": "Own the exact rank-to-grade lifecycle with one disposable runtime.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_source_projection.py",
+      "rationale": "Read the reviewed repository files for exactly one W5 runtime role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_owned_grade_database.py",
+      "rationale": "Witness grade privileges through the same disposable database attachment.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_owned_postgres_network.py",
+      "rationale": "Pin the disposable database's Linux network namespace for a setup child.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_postgres_archive_identity.py",
+      "rationale": "Derive the disposable PostgreSQL process identity from its verified archive.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_postgres_grade_transition.py",
+      "rationale": "Own the one-way rank-to-grade database transition in the disposable runtime.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_publication_catalog_loader.py",
+      "rationale": "Reconstruct an approved study catalog for live inventory comparison.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_publication_controls_binding.py",
+      "rationale": "Authenticate the publication inputs independently of the role callback.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_publication_policy_loader.py",
+      "rationale": "Read and reconstruct the full W5 projection policy from pinned bytes.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_publication_route_loader.py",
+      "rationale": "Load the retained publication recipe and verify the resulting Local route.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_auxiliary.py",
+      "rationale": "Load the rank-only attempt controls pinned by its source capsule.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_command_adapter.py",
+      "rationale": "Connect the source-verified W5 rank command to its native entry.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_custody_envelope.py",
+      "rationale": "Carry the rank custody observation into grade under a separate approved digest.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_existing_study_role_read.py",
+      "rationale": "Prototype the fixed rank text query on the existing study-owner role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_guest_command.py",
+      "rationale": "Connect the rank capsule's pinned controls to the maintained rank entry.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_public_text_readback.py",
+      "rationale": "Build a W5 rank-only text read from an accepted PostgreSQL snapshot.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_restored_runtime_role_bindings.py",
+      "rationale": "Bind W5 role plans to the verified release runtime before any data mount.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_retained_publication_runtime.py",
+      "rationale": "Bind the study's retained portable artifacts to the current accepted stores.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_retirement_approval_reader_draft.py",
+      "rationale": "Read the preauthorized retirement scope from supervisor-controlled bytes.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_retirement_attachment_draft.py",
+      "rationale": "Observe an approved PostgreSQL attachment without opening an SQL connection.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_retirement_issuer.py",
+      "rationale": "Prototype the supervisor-owned enrollment derivation with generated inputs.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_retirement_runtime_authority_draft.py",
+      "rationale": "Bind one retirement approval to the controller's pre-rank endpoint witness.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_command_envelope.py",
+      "rationale": "Build the source-bound native rank or grade command before plan admission.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_entry_controls.py",
+      "rationale": "Decode the command and the independently bound W5 entry-policy control.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_runtime_view.py",
+      "rationale": "Read the actual guest command and the independently pinned host runtime receipt.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_source_bootstrap.py",
+      "rationale": "Verify the fixed rank or grade source envelope before importing any role code.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_sources/guest/w5_native_role_inspection.py",
+      "rationale": "Validate the observed physical boundary for each W5 matched-study role.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py",
+      "rationale": "Owned PostgreSQL configuration and captured-text readbacks for matched W5.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_sources/rank/w5_matched_admission_bytes.py",
+      "rationale": "Derive the expected W5 admission from the approved plan and the exact request.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_sources/rank/w5_retained_publication_runtime.py",
+      "rationale": "Bind the study's retained portable artifacts to the current accepted stores.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_separated_owner_handoff.py",
+      "rationale": "Compose the reviewed W5 role bindings without crossing rank and grade custody.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_matched_vector_batch.py",
+      "rationale": "Read and verify the enrolled vector batch for matched W5 ranking.",
       "root": "tools",
       "status": "active_tool"
     }

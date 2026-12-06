@@ -1,0 +1,93 @@
+"""Compose the released W5 guest programs with one disposable Docker owner."""
+
+from contextlib import nullcontext
+from dataclasses import replace
+from time import monotonic
+
+from retrieval_w5_matched_inputs import require_match
+from w5_docker_role_launcher import bind_docker_role_interfaces
+from w5_native_model_runner import bind_native_model_runner
+from w5_native_postgres_supervision import bind_postgres_supervision
+from w5_native_rank_driver import bind_rank_driver
+from w5_native_rank_transport import bind_rank_transport
+from w5_native_sequential_supervisor import NativeStudyRoots, run_native_supervisor
+from w5_owned_grade_database import bind_owned_grade_database
+from w5_retirement_issuer import verify_scope
+from w5_retirement_runtime_authority_draft import ApprovedRetirementRuntime
+
+
+def run_docker_native_study(
+    *, owned_runtime, docker, socket, bootstrap_sha256, model_bootstrap, model_pins,
+    wait_timeout, controller_timeout, worker_source_closure, attempt_id, issue_admission,
+    catalog_identity, await_grade_authorization, load_grade_plan, load_grade_template,
+    reviewed_grade_source, reviewed_grade_owner, retirement_runtime: ApprovedRetirementRuntime | None = None,
+):
+    """Launch only from a provisioned owner lease and release after owner cleanup."""
+    require_match(type(controller_timeout) is int and controller_timeout > 0, "w5_docker_controller_timeout")
+    with owned_runtime as lease:
+        runtime = lease.runtime
+        mounts = {role: dict(paths) for role, paths in lease.role_roots.items()}
+        rank = lease.rank_plan
+        rank_sha = lease.rank_approval_sha256
+        require_match(rank.mode in {"synthetic", "held_out"} and rank.split_runtime is not None,
+                      "w5_docker_study_rank_scope")
+        if rank.mode == "held_out":
+            require_match(type(retirement_runtime) is ApprovedRetirementRuntime, "w5_docker_retirement_authority_required")
+        else:
+            require_match(retirement_runtime is None, "w5_docker_synthetic_retirement_authority")
+        database_route = lease.database_route
+        socket_options = {}
+        grade_options = {}
+        scope = None
+        observe_attachment = None
+        if retirement_runtime is not None:
+            scope = retirement_runtime.scope
+            require_match(lease.database.identity() == lease.database_sha256 == scope.attachment_sha256,
+                          "w5_docker_retirement_attachment")
+            observe_attachment = retirement_runtime.observe_attachment_sha256
+            verify_scope(scope, route=database_route, plan=rank, catalog_identity=catalog_identity,
+                         observed_attachment_sha256=observe_attachment())
+            socket_options = {"verify_approved_endpoint": retirement_runtime.matches_open_socket}
+            grade_options = {"retirement_scope": scope, "study_route": database_route,
+                             "observe_attachment_sha256": observe_attachment}
+        launch_guest, launch_model, inspect, absent = bind_docker_role_interfaces(
+            runtime, role_roots=mounts, bootstrap_sha256=bootstrap_sha256, docker=docker, socket=socket,
+            wait_timeout=wait_timeout, database=lease.database, database_sha256=lease.database_sha256,
+            diagnose_generated_rank=rank.mode == "synthetic",
+        )
+        endpoint = dict(database=lease.database, inspect=inspect, port=lease.postgres_port, postgres_uid=lease.postgres_uid)
+        open_database_supervisor, verify_owned_database = bind_postgres_supervision(route=database_route, **endpoint, **socket_options)
+        open_observer, verify_owned_observer = bind_postgres_supervision(
+            route=replace(database_route, supervisor=rank.split_runtime.grade.login), **endpoint, **socket_options,
+        )
+        verify_observer, observe_grade_database_sha256 = bind_owned_grade_database(
+            open_observer=open_observer, verify_owned_observer=verify_owned_observer, rank=rank,
+            catalog_identity=catalog_identity, attachment_sha256=lease.database_sha256, **grade_options,
+        )
+        model = bind_native_model_runner(launch_model, runtime=runtime, mounts=mounts["model"],
+                                         bootstrap=model_bootstrap, pins=model_pins)
+
+        def transport(identifier):
+            return bind_rank_transport(identifier, docker=docker, socket=socket,
+                                       deadline=monotonic() + controller_timeout, inspect=inspect,
+                                       image=runtime.image, phase=runtime.phase)
+
+        drive, worker_cleanup = bind_rank_driver(
+            rank, approved_sha256=rank_sha, attempt_id=attempt_id, worker_source_closure=worker_source_closure,
+            worker_authority=mounts["rank"]["/worker-authority"], model_image=runtime.image, model_phase=runtime.phase,
+            guest_uid=runtime.uid, guest_gid=runtime.gid,
+            transport_for_rank=transport, issue_admission=issue_admission, run_owned_model=model, exact_model_absent=absent,
+        )
+        roots = NativeStudyRoots(mounts["rank"]["/rank-authority"], mounts["grade"]["/grade-authority"],
+                                 mounts["rank"]["/attempt"])
+        result = run_native_supervisor(
+            runtime=runtime, owned_runtime=nullcontext(), roots=roots, rank_plan=rank, rank_approval_sha256=rank_sha,
+            rank_template=lease.rank_template, load_grade_template=load_grade_template, launch=launch_guest, drive_rank=drive,
+            exact_container_absent=absent, verify_worker_cleanup=worker_cleanup,
+            open_database_supervisor=open_database_supervisor, database_route=database_route, catalog_identity=catalog_identity,
+            verify_owned_database=verify_owned_database, verify_observer=verify_observer,
+            observe_grade_database_sha256=observe_grade_database_sha256, await_grade_authorization=await_grade_authorization,
+            load_grade_plan=load_grade_plan, reviewed_grade_source=reviewed_grade_source, reviewed_grade_owner=reviewed_grade_owner,
+            retirement_approval=scope, observe_retirement_attachment_sha256=observe_attachment,
+        )
+    return result

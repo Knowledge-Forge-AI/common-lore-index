@@ -1,0 +1,99 @@
+"""Define the context handed to the isolated generated PostgreSQL publisher."""
+
+from dataclasses import asdict
+from hashlib import sha256
+import os
+from pathlib import Path
+import re
+import stat
+from types import SimpleNamespace
+
+from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
+from common_lore_index_test_support.retrieval_w5_matched_fixture import synthetic_policy
+from retrieval_body_study_files import publish_member, read_member
+from retrieval_public_text_study_schema import StudyNames
+from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_json
+from retrieval_w5_matched_design import DRY_COHORT
+from retrieval_w5_matched_inputs import InputCommitment, digest_value, load_matched_input, require_match
+from retrieval_w5_matched_launch import EVALUATOR_MEMBER
+from w5_generated_postgres_bootstrap import PUBLISHER_LOGIN, STUDY_DATABASE
+from w5_generated_postgres_publication import prepare_generated_postgres_publication, publish_generated_postgres_result
+from w5_generated_role_config import PORT
+from w5_owned_postgres_network import OwnedNetwork
+
+
+PLAN_NAME = "generated-postgres-publisher.json"
+PASS_NAME = "generated-postgres-publisher.pgpass"
+REPORT_DIR = "postgres-publisher-output"
+SCHEMA = "cloe-w5-generated-postgres-publisher-v1"
+
+
+def _verify_root(root):
+    require_match(root.is_absolute() and root.resolve(strict=True) == root, "w5_pg_publisher_child_root")
+    metadata = root.lstat()
+    require_match(stat.S_ISDIR(metadata.st_mode) and metadata.st_uid == os.geteuid()
+                  and stat.S_IMODE(metadata.st_mode) == 0o700, "w5_pg_publisher_child_root")
+
+
+def stage_generated_publisher(root, fixture, *, psql: Path, catalog_identity: str):
+    """Seal the fixed generated plan and write the private one-route passfile."""
+    _verify_root(root)
+    require_match(psql.is_absolute() and psql.name == "psql"
+                  and fixture.inputs.commitment.cohort == DRY_COHORT and fixture.inputs.is_factory_issued()
+                  and fixture.postgres_home == root / "postgres-publisher"
+                  and fixture.mounts["rank"]["/evaluator"] == root / "backings/shared-evaluator"
+                  and fixture.mounts["rank"]["/publications"] == root / "backings/shared-publications",
+                  "w5_pg_publisher_child_fixture")
+    StudyNames(catalog_identity)
+    fixture.credentials.verify()
+    raw = canonical_bytes({
+        "schema": SCHEMA, "psql": str(psql), "catalog_identity": catalog_identity,
+        "input_commitment": asdict(fixture.inputs.commitment),
+    })
+    (root / REPORT_DIR).mkdir(mode=0o700)
+    credential = f"127.0.0.1:{PORT}:{STUDY_DATABASE}:{PUBLISHER_LOGIN}:{fixture.credentials.publisher}\n".encode("ascii")
+    publish_member(root, PASS_NAME, credential)
+    publish_member(root, PLAN_NAME, raw)
+    return root / PASS_NAME, sha256(raw).hexdigest()
+
+
+def run_generated_publisher_child(root, approved_plan_sha256, network: OwnedNetwork, *, proc_root=Path("/proc")):
+    """Verify the inherited network and call only the generated publication producer."""
+    _verify_root(root)
+    require_match(type(network) is OwnedNetwork and network.matches_current(proc_root)
+                  and {key: value for key, value in os.environ.items() if key.startswith("PG")}
+                  == {"PGPASSFILE": str(root / PASS_NAME)}, "w5_pg_publisher_child_network")
+    raw = read_member(root, PLAN_NAME, max_bytes=8192, expected_sha256="sha256:" + digest_value(approved_plan_sha256))
+    manifest = check_keys(strict_json(raw, maximum_bytes=8192),
+                          ("schema", "psql", "catalog_identity", "input_commitment"), "w5_pg_publisher_child_plan")
+    require_match(manifest["schema"] == SCHEMA and raw == canonical_bytes(manifest)
+                  and type(manifest["psql"]) is str and type(manifest["input_commitment"]) is dict,
+                  "w5_pg_publisher_child_plan")
+    commitment = InputCommitment(**manifest["input_commitment"])
+    require_match(commitment.cohort == DRY_COHORT, "w5_pg_publisher_child_cohort")
+    backings = root / "backings"
+    evaluator, publications = backings / "shared-evaluator", backings / "shared-publications"
+    inputs = load_matched_input(evaluator, EVALUATOR_MEMBER, commitment)
+    policy, _ = synthetic_policy()
+    fixture = SimpleNamespace(inputs=inputs, projection_policy=policy, postgres_home=root / "postgres-publisher",
+                              mounts={"rank": {"/publications": publications}})
+    publication = prepare_generated_postgres_publication(
+        fixture, make_body_identity(), psql=Path(manifest["psql"]), catalog_identity=manifest["catalog_identity"],
+        verify_network_owner=lambda: network.matches_current(proc_root),
+    )
+    require_match(network.matches_current(proc_root), "w5_pg_publisher_child_network")
+    return publish_generated_postgres_result(publication, root / REPORT_DIR)
+
+
+def main():
+    import sys
+
+    require_match(bool(sys.flags.isolated) and sys.dont_write_bytecode and not sys.flags.optimize
+                  and len(sys.argv) == 5 and all(re.fullmatch(r"[0-9]{1,24}", item) for item in sys.argv[2:]),
+                  "w5_pg_publisher_child_argv")
+    descriptor, device, inode = map(int, sys.argv[2:])
+    run_generated_publisher_child(Path.cwd(), sys.argv[1], OwnedNetwork(descriptor, device, inode))
+
+
+if __name__ == "__main__":
+    main()

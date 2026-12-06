@@ -52,8 +52,11 @@ _IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
 class PostgresHandle(Protocol):
     """Minimal disposable fixture surface; no arbitrary connection is accepted."""
 
-    psql_command: str
-    psql_args: Sequence[str]
+    @property
+    def psql_command(self) -> str: ...
+
+    @property
+    def psql_args(self) -> Sequence[str]: ...
 
     def psql_scalar(self, sql: str) -> str: ...
 

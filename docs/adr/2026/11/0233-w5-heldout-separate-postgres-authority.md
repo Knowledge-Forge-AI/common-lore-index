@@ -28,6 +28,9 @@ cohorts by design.
 ## Decision
 
 Use a one-use split-authority envelope for the frozen held-out runtime.
+Custody is a workflow role that the sole maintainer may administer.
+Keep the rank and grade processes, database logins and input views
+separate, and verify the required receipts at each handoff.
 The custodian issues a rank authorization before either process starts.
 It binds the exact source, runtime, command, protocol, operator
 activation and input commitment. It also binds the expected rank and
