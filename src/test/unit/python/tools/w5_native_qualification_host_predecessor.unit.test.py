@@ -7,6 +7,9 @@ result's candidate, tree, bundle, grant, exact review and preparation identity.
 
 An identity-rewritten predecessor (a binding naming ``published_commit``) is proven over a temporary Git repository:
 the recorded commit stays off HEAD's history and a distinct published commit carries the same tree.
+
+The failure-qualified kind (FAILPOINT-TERMINAL1) binds a runner-written FAILURE-QUALIFIED record and never satisfies a
+passed or refused predecessor, nor the operational caller.
 """
 
 from collections.abc import Callable
@@ -21,7 +24,8 @@ import pytest
 import run_w5_generated_qualification as runner
 from w5_generated_supervisor_lifecycle import TERMINAL
 from w5_native_qualification_attempt import (
-    INTENT_FIELDS, STAGES, Predecessor, enc, intent_record, predecessor_ancestor, sha,
+    FAILURE_STAGES, INTENT_FIELDS, STAGES, Predecessor, enc, failure_qualified_record, intent_record,
+    predecessor_ancestor, sha,
 )
 
 PRIOR = "RC010-W5-GENERATED-QUALIFICATION-NATIVE6"
@@ -320,3 +324,165 @@ def test_an_absent_published_commit_keeps_the_recorded_commit_without_git(tmp_pa
     assert PASSED_EXPECTED.published_commit is None and EXPECTED.published_commit is None
     assert predecessor_ancestor(tmp_path / "not-a-repository", PASSED_EXPECTED, NEW[0]) == OLD[0]
     assert predecessor_ancestor(tmp_path / "not-a-repository", EXPECTED, NEW[0]) == OLD[0]
+
+
+# CLOE-RC010-W5-FAILPOINT-TERMINAL1: a qualified failure, chained into the next NATIVE8 attempt.
+ATTEMPT1 = "RC010-W5-GENERATED-QUALIFICATION-NATIVE8"
+FQ_NAME = f"evidence/{ATTEMPT1}-FAILURE-QUALIFIED.json"
+
+
+def _failure_terminal(point: str, **record_changes) -> dict:
+    from w5_native_qualification_stage_frames import FAILURE_REFUSALS, read_failure_terminal, failure_terminal_line
+    from retrieval_supplement_primitives import canonical_bytes
+    record = {"schema": "cloe-w5-heldout-qualification-failure-v1", "point": point,
+              "refusal": FAILURE_REFUSALS[point], "reservation_sha256": "1" * 64, "terminal_sha256": "2" * 64,
+              "scope": {"catalog_absent": True, "observer_absent": True,
+                        "observer_was_login": point == "after_observer", "logins_absent": True}} | record_changes
+    terminal = read_failure_terminal(failure_terminal_line(canonical_bytes(record), bundle_sha256="a" * 64,
+                                                           failure_point=point), bundle_sha256="a" * 64)
+    assert terminal is not None
+    return terminal
+
+
+FQ_TERMINALS = {point: _failure_terminal(point) for point in FAILURE_STAGES}
+
+
+def failure_receipt(point: str) -> bytes:
+    return failure_qualified_record(FQ_TERMINALS[point], list(FAILURE_STAGES[point]))
+
+
+def failure_result(point: str) -> dict:
+    return {
+        "bundle_sha256": "a" * 64, "candidate": OLD[0], "cleanup_verified": True, "exact_review_sha256": "e" * 64,
+        "grant_sha256": "b" * 64, "launcher_exit": 0, "outcome": "failure_qualified", "phase": ATTEMPT1,
+        "preparation_identity_sha256": "sha256:" + "9" * 64, "residual_cloe_networks": 0, "residual_cloe_volumes": 0,
+        "residual_cloe_w5_containers": 0, "sealed_study_executed": False, "stages_approved": list(FAILURE_STAGES[point]),
+        "successor_starts_consumed": 1, "failure_point": point, "failure_evidence": FQ_NAME,
+        "failure_evidence_sha256": sha(failure_receipt(point)),
+        "failure_record_sha256": FQ_TERMINALS[point]["failure_record_sha256"], "tree": OLD[1],
+    }
+
+
+def failure_expected(point: str, **changes) -> Predecessor:
+    return dataclasses.replace(PASSED_EXPECTED, **({"kind": "failure_qualified", "phase": ATTEMPT1,
+                                                    "stages_approved": list(FAILURE_STAGES[point])} | changes))
+
+
+def failure_boundary(point="before_observer", reviewed=None, projection=None, predecessor=None, drop=(), raw=None,
+                     name=FQ_NAME, expected=None, missing=False, intent=None, intent_name=""):
+    raw = failure_receipt(point) if raw is None else raw
+    record = {key: value for key, value in (failure_result(point) | {"failure_evidence_sha256": sha(raw)}
+                                            | (predecessor or {})).items() if key not in drop}
+    attested = {name: record.get(name, INTENT[name]) for name in ("candidate", "tree", "bundle_sha256",
+                                                                   "grant_sha256", "preparation_identity_sha256")}
+    attested["review_sha256"] = record.get("exact_review_sha256", INTENT["review_sha256"])
+    intent_raw = intent_record(**(INTENT | attested | (intent or {})))
+    intent_name = f"private/{record.get('phase', ATTEMPT1)}-INTENT.json" if intent_name == "" else intent_name
+    runner.verify_successor_boundary(reviewed or {"successor_starts": 1}, PROJECTION | (projection or {}), record,
+                                     "a" * 64, "b" * 64, expected=expected or failure_expected(point),
+                                     terminal_receipt=None if missing else (name, raw),
+                                     intent=None if intent_name is None else (intent_name, intent_raw))
+
+
+@pytest.mark.parametrize("point", sorted(FAILURE_STAGES))
+def test_the_failure_qualified_boundary_accepts_one_fresh_successor_after_either_point(point: str) -> None:
+    failure_boundary(point)
+    failure_boundary(point, predecessor={"generated_only_exceptions": ["x"], "sealed_study_preconditions": ["y"]})
+
+
+def _receipt(point: str = "before_observer", **changes) -> bytes:
+    value = json.loads(failure_receipt(point)) | changes
+    return enc(value)
+
+
+FAILURE_REJECTIONS: dict[str, tuple[dict, str]] = {
+    "successor_starts=2": (dict(reviewed={"successor_starts": 2}), "successor_starts"),
+    "unknown key": (dict(predecessor={"host_failure": "x"}), "predecessor_failure_fields"),
+    "passed marker": (dict(predecessor={"terminal_evidence": RECEIPT_NAME}), "predecessor_failure_fields"),
+    "carried refusal": (dict(predecessor={"refusal": REFUSAL}), "predecessor_failure_fields"),
+    "missing failure point": (dict(drop=("failure_point",)), "predecessor_failure_fields"),
+    "missing record digest": (dict(drop=("failure_record_sha256",)), "predecessor_failure_fields"),
+    "missing exact review": (dict(drop=("exact_review_sha256",)), "predecessor_failure_fields"),
+    "upper-case record digest": (dict(predecessor={"failure_record_sha256": "A" * 64}), "predecessor_failure_fields"),
+    "boolean residue": (dict(predecessor={"residual_cloe_volumes": False}), "predecessor_failure_fields"),
+    "outcome passed": (dict(predecessor={"outcome": "passed"}), "predecessor_outcome"),
+    "launcher exit 2": (dict(predecessor={"launcher_exit": 2}), "predecessor_outcome"),
+    "cleanup unverified": (dict(predecessor={"cleanup_verified": False}), "predecessor_cleanup"),
+    "no receipt": (dict(missing=True), "predecessor_failure_evidence"),
+    "other receipt name": (dict(name="evidence/other.json"), "predecessor_failure_evidence"),
+    "receipt digest": (dict(predecessor={"failure_evidence_sha256": "0" * 64}), "predecessor_failure_evidence"),
+    "receipt schema": (dict(raw=_receipt(schema="cloe-w5-generated-supervisor-terminal-v1")),
+                       "predecessor_failure_receipt"),
+    "receipt non-canonical": (dict(raw=failure_receipt("before_observer").rstrip()), "predecessor_failure_receipt"),
+    "receipt malformed": (dict(raw=b"{"), "predecessor_failure_receipt"),
+    "receipt extra key": (dict(raw=_receipt(outcome="passed")), "predecessor_failure_receipt"),
+    "receipt cleanup": (dict(raw=_receipt(cleanup_verified=False)), "predecessor_failure_receipt"),
+    "receipt not generated": (dict(raw=_receipt(generated_only=False)), "predecessor_failure_receipt"),
+    "receipt bundle": (dict(raw=_receipt(bundle_sha256="0" * 64)), "predecessor_failure_receipt"),
+    "receipt record digest": (dict(raw=_receipt(failure_record_sha256="0" * 64),
+                                   predecessor={"failure_record_sha256": "0" * 64}), "predecessor_failure_receipt"),
+    "receipt record length": (dict(raw=_receipt(failure_record_bytes=1)), "predecessor_failure_receipt"),
+    "receipt other point": (dict(raw=failure_receipt("after_observer")), "predecessor_failure_receipt"),
+    "result other point": (dict(predecessor={"failure_point": "after_observer"}), "predecessor_failure_receipt"),
+    "receipt stages": (dict(raw=_receipt(stages_approved=list(STAGES[:4]))), "predecessor_failure_receipt"),
+    "receipt wrong refusal": (dict(raw=_receipt(failure_record=FQ_TERMINALS["after_observer"]["failure_record"]
+                                                | {"point": "before_observer"})), "predecessor_failure_receipt"),
+    "no intent": (dict(intent_name=None), "predecessor_intent"),
+    "intent of another phase": (dict(intent_name=f"private/{SEVEN}-INTENT.json"), "predecessor_intent"),
+    "substituted intent review": (dict(intent={"review_sha256": "0" * 64}), "predecessor_intent"),
+    "earlier phase": (dict(predecessor={"phase": SEVEN}), "predecessor_phase"),
+    "residual container": (dict(predecessor={"residual_cloe_w5_containers": 1}), "predecessor_residue"),
+    "sealed study executed": (dict(predecessor={"sealed_study_executed": True}), "predecessor_residue"),
+    "predecessor on another source": (dict(predecessor={"candidate": "5" * 40}), "predecessor_source"),
+    "same candidate": (dict(projection={"candidate": OLD[0]}), "successor_source"),
+    "same tree": (dict(projection={"tree": OLD[1]}), "successor_source"),
+    "all five stages recorded": (dict(predecessor={"stages_approved": FIVE}), "predecessor_stages"),
+    "binding names the other point's stages": (dict(expected=failure_expected("after_observer")),
+                                               "predecessor_stages"),
+    "two starts consumed": (dict(predecessor={"successor_starts_consumed": 2}), "predecessor_start"),
+    "other predecessor grant": (dict(predecessor={"grant_sha256": "0" * 64}), "predecessor_preparation"),
+    "reused bundle": (dict(projection={"bundle_sha256": "a" * 64}), "successor_bundle"),
+    "reused grant": (dict(projection={"draft_grant_sha256": "b" * 64}), "successor_grant"),
+}
+
+
+@pytest.mark.parametrize("label", list(FAILURE_REJECTIONS))
+def test_failure_qualified_boundary_rejects_each_malformed_or_ambiguous_predecessor(label: str) -> None:
+    changes, code = FAILURE_REJECTIONS[label]
+    with pytest.raises(ValueError, match="matched_input:w5_qualification_host_" + code + "$"):
+        failure_boundary(**changes)
+
+
+@pytest.mark.parametrize("point", sorted(FAILURE_STAGES))
+def test_a_qualified_failure_never_satisfies_a_passed_or_refused_predecessor(point: str) -> None:
+    record = failure_result(point)
+    receipt = (FQ_NAME, failure_receipt(point))
+    intent = (f"private/{ATTEMPT1}-INTENT.json", intent_record(**INTENT))
+    # Bound as passed, its own field set fails the passed shape before any receipt is read.
+    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_passed_fields$"):
+        runner.verify_successor_boundary({"successor_starts": 1}, PROJECTION, record, "a" * 64, "b" * 64,
+                                         expected=dataclasses.replace(failure_expected(point), kind="passed"),
+                                         terminal_receipt=receipt, intent=intent)
+    # Even a RESULT forged to the passed shape cannot use a FAILURE-QUALIFIED record as its terminal receipt.
+    forged = PASSED | {"phase": ATTEMPT1, "terminal_evidence": FQ_NAME, "terminal_evidence_sha256": sha(receipt[1])}
+    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_terminal_receipt$"):
+        runner.verify_passed_record(forged, receipt, intent)
+    # Bound as refused, it lacks the refused fields.
+    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_fields$"):
+        runner.verify_successor_boundary({"successor_starts": 1}, PROJECTION, record, "a" * 64, "b" * 64,
+                                         expected=dataclasses.replace(EXPECTED, phase=ATTEMPT1,
+                                                                      stages_approved=list(FAILURE_STAGES[point])))
+
+
+def test_a_passed_record_bound_as_failure_qualified_is_refused() -> None:
+    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_failure_fields$"):
+        passed_boundary(expected=failure_expected("before_observer", phase=SEVEN))
+
+
+@pytest.mark.parametrize("point", sorted(FAILURE_STAGES))
+def test_the_operational_caller_refuses_the_failure_record_and_result(point: str) -> None:
+    from w5_heldout_operational_caller import refuse_non_operational
+
+    for value in (json.loads(failure_receipt(point)), failure_result(point)):
+        with pytest.raises(ValueError, match="w5_heldout_(non_operational_input|successor_unsupported)"):
+            refuse_non_operational(value, "input")

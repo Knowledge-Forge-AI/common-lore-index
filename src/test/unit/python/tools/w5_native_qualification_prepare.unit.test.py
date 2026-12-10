@@ -79,6 +79,7 @@ def test_prepare_writes_the_binding_and_every_mechanical_review_field(prepared) 
         "grant_sha256": projection["draft_grant_sha256"], "predecessor_terminal_sha256": sha(b"{}"),
         "preparation_identity_sha256": "sha256:" + "9" * 64, "successor_starts": 1,
         "predecessor_intent_sha256": sha(b'{"generated": "intent"}\n'), "predecessor_published_commit": None,
+        "qualification_failure_point": None,
         "host_source_sha256s": {name: sha((repo / name).read_bytes()) for name in sorted(runner.HOST_SOURCES)},
     }
     assert all((run / name).stat().st_mode & 0o777 == 0o600 for name in (prepare.BINDING_NAME, prepare.FIELDS_NAME))
@@ -177,6 +178,51 @@ def test_a_failed_binding_readback_leaves_no_record_and_can_be_rerun(prepared, m
     assert not (run / prepare.BINDING_NAME).exists() and not (run / prepare.FIELDS_NAME).exists()
     monkeypatch.undo()
     assert prepare.prepare(draft, repo)["run_root"] == str(run)
+
+
+def _declare(run: Path, bundle_point, evidence_point) -> None:
+    """Rewrite the projected bundle and its evidence with the given failure points (None leaves the key out)."""
+    bundle = {"member": "proj/bundle.json"} | ({} if bundle_point is None else
+                                               {"qualification_failure_point": bundle_point})
+    (run / "proj/bundle.json").write_bytes(canonical_bytes(bundle))
+    evidence = json.loads((run / "evidence/projection.json").read_bytes())
+    evidence["bundle_sha256"] = sha((run / "proj/bundle.json").read_bytes())
+    evidence.pop("qualification_failure_point", None)
+    if evidence_point is not None:
+        evidence["qualification_failure_point"] = evidence_point
+    (run / "evidence/projection.json").write_bytes(enc(evidence))
+
+
+@pytest.mark.parametrize("point", ("before_observer", "after_observer"))
+def test_a_projected_failure_point_is_emitted_and_reaches_the_boundary(prepared, monkeypatch, point) -> None:
+    run, repo, draft = prepared
+    _declare(run, point, point)
+    report = prepare.prepare(draft, repo)
+    fields = json.loads((run / prepare.FIELDS_NAME).read_bytes())
+    assert set(fields) == prepare.REVIEW_FIELDS and fields["qualification_failure_point"] == point
+    review = canonical_bytes(fields | {"verdict": "pass"})
+    (run / "private/exact-review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+
+    def boundary(reviewed, *args, expected, terminal_receipt=None, intent=None):
+        raise LookupError("boundary reached")
+    monkeypatch.setattr(runner, "verify_successor_boundary", boundary)
+    with pytest.raises(LookupError, match="boundary reached"):
+        runner.main(["--binding", str(run / prepare.BINDING_NAME), "--binding-sha256", report["attempt_binding_sha256"],
+                     "--review", str(run / "private/exact-review.json"), "--review-sha256", sha(review),
+                     "--mailbox", str(run / "private/mailbox")])
+
+
+@pytest.mark.parametrize("bundle_point, evidence_point", (
+    ("before_observer", None), (None, "before_observer"), ("before_observer", "after_observer"),
+))
+def test_prepare_refuses_a_failure_point_the_bundle_and_evidence_disagree_on(prepared, bundle_point,
+                                                                              evidence_point) -> None:
+    run, repo, draft = prepared
+    _declare(run, bundle_point, evidence_point)
+    with pytest.raises(ValueError, match="w5_qualification_host_prepare_failure_point$"):
+        prepare.prepare(draft, repo)
+    assert not (run / prepare.BINDING_NAME).exists() and not (run / prepare.FIELDS_NAME).exists()
 
 
 def _review_keys(tree: ast.AST) -> set[str]:

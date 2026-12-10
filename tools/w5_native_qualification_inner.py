@@ -142,6 +142,6 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
         home = create_qualification_home(QUALIFICATION_HOME)
         if failure_point is None:
             return run_heldout_qualification(home=home, observer=None, **qualification)
-        # The returned failure record replaces the terminal; the startup reports only its digest and length.
+        # The returned failure record replaces the terminal; the startup prints it whole in a failure terminal line.
         return run_failure_point_qualification(failure_point, home=home, image=sdk.image_id, phase=PHASE,
                                                **qualification)

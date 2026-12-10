@@ -3,6 +3,7 @@
 The real-repository check requires the owner closure at this checkout to be exactly the role-source map's owner
 census (347 tracked members at NATIVE7, ``731b22d8``; 353 since CALLER2 re-rendered the owner capsule around the
 held-out qualification owner; 342 since CALLER5 moved the shared cohort markers out of the operational caller,
+re-rendered by FAILPOINT-TERMINAL1 for the failure terminal at the same 342 members,
 ``OWNER_MANIFEST``). Builder behavior is proved on a synthetic Git checkout with
 the real publisher bootstrap, whose own ``verify_publisher_source`` re-verifies every written capsule.
 """
@@ -21,7 +22,7 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "410bcf75efdd3bd99a6849aecc5dcbeb138dd0bf3a944517cced8fa51a55d7ef"
+OWNER_MANIFEST = "10abd663ff06784bb20bbe1129218475f8c337edf5125526731434613cd5d39a"
 
 
 def sha(raw: bytes) -> str:

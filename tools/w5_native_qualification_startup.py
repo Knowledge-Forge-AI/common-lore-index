@@ -132,6 +132,12 @@ def run_verified(bundle, grant, bundle_pin):
         authority=authority, docker=tool_path("docker"), dockerd=tool_path("dockerd"), python=Path(sys.executable),
         psql=tool_path("psql"), nsenter=tool_path("nsenter"), wait_timeout=300, controller_timeout=240,
     )
+    failure_point = bundle.get("qualification_failure_point")
+    if failure_point is not None:
+        # The host accepts this line only in place of the declared point's stage frame; an invalid record refuses.
+        from w5_native_qualification_stage_frames import failure_terminal_line
+        emit(failure_terminal_line(terminal, bundle_sha256=bundle_pin, failure_point=failure_point) + b"\n")
+        return
     print(json.dumps({"schema": "cloe-w5-generated-supervisor-terminal-v1", "bundle_sha256": bundle_pin,
                       "terminal_sha256": sha256(terminal).hexdigest(), "terminal_bytes": len(terminal)}), flush=True)
 

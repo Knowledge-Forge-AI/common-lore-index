@@ -8,12 +8,17 @@ every path in it is validated here. The custody helpers keep the reviewed semant
 Binding v3 names the predecessor kind. A ``refused`` predecessor carries its refusal code, no terminal receipt and
 no intent, with a stage-order prefix approved. A ``passed`` predecessor carries no refusal, all five stages, a
 run-root terminal receipt distinct from its result record, and exactly ``private/<predecessor phase>-INTENT.json``,
-the runner-written start intent. No v1 binding was ever executed and no v2 binding names a passed predecessor that
+the runner-written start intent. A ``failure_qualified`` predecessor (CLOE-RC010-W5-FAILPOINT-TERMINAL1) is shaped
+like a passed one, except that its stages are exactly those approved before its failure point (``FAILURE_STAGES``)
+and its receipt is the runner-written FAILURE-QUALIFIED record; no v3 binding named that kind before. No v1 binding was ever executed and no v2 binding names a passed predecessor that
 ran; v1 and v2 are refused. ``intent_record`` is the one INTENT encoding the runner writes and the successor reads.
 
 An optional ``predecessor.published_commit`` names the commit carrying the recorded tree after an approved identity
 rewrite; ``predecessor_ancestor`` proves that equivalence over real local objects before the successor's ancestry
 check uses it. The RESULT still binds the recorded (commit, tree). Absent, nothing changes.
+
+A phase is ``RC010-W5-GENERATED-QUALIFICATION-NATIVE<n>``, optionally suffixed ``-ATTEMPT2`` to ``-ATTEMPT9`` so one
+NATIVE<n> qualification can chain several separately approved attempts (each phase names its own records).
 """
 
 import sys
@@ -35,6 +40,7 @@ from retrieval_body_study_files import read_pinned_root
 from retrieval_supplement_primitives import strict_json
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
+from w5_native_qualification_stage_frames import FAILURE_POINT_STAGES, verify_failure_record
 
 BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v3"
 BINDING_FIELDS = frozenset({
@@ -50,13 +56,20 @@ INTENT_FIELDS = frozenset({
     "candidate", "tree", "bundle_sha256", "grant_sha256", "review_sha256", "command_sha256", "generated_only",
     "preparation_identity_sha256",
 })
-PREDECESSOR_KINDS = ("refused", "passed")
+PREDECESSOR_KINDS = ("refused", "passed", "failure_qualified")
 STAGES = ("publication", "activation", "rank", "model", "grade")
+# The stages a failure-point attempt approves: every stage before the one its failure point never emits.
+FAILURE_STAGES = {point: STAGES[:STAGES.index(stage)] for point, stage in FAILURE_POINT_STAGES.items()}
+FAILURE_QUALIFIED_SCHEMA = "cloe-w5-native-qualification-failure-qualified-v1"
+FAILURE_QUALIFIED_FIELDS = frozenset({
+    "schema", "bundle_sha256", "failure_point", "stages_approved", "failure_record", "failure_record_sha256",
+    "failure_record_bytes", "cleanup_verified", "generated_only",
+})
 LOADED_SOURCE_ROOTS = ("tools", "src/main/python", "src/test/support/python")
 HOST_CLOSURE = "tools/w5_native_qualification_host_closure.json"
 HOST_CLOSURE_SCHEMA = "cloe-w5-native-qualification-host-closure-v1"
 HOST_CLOSURE_FIELDS = frozenset({"schema", "entries", "roots", "members"})
-_PHASE = re.compile(r"RC010-W5-GENERATED-QUALIFICATION-NATIVE[0-9]{1,3}")
+_PHASE = re.compile(r"RC010-W5-GENERATED-QUALIFICATION-NATIVE[0-9]{1,3}(?:-ATTEMPT[2-9])?")
 _REFUSAL = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}")
 _OBJECT = re.compile(r"[0-9a-f]{40}")
 _HEX = re.compile(r"[0-9a-f]{64}")
@@ -74,7 +87,7 @@ def require_host(condition, code):
 
 @dataclass(frozen=True, slots=True)
 class Predecessor:
-    """A refused predecessor names its refusal; a passed one names its hash-bound terminal receipt instead."""
+    """A refused predecessor names its refusal; a passed or failure-qualified one names its hash-bound receipt."""
     kind: str
     phase: str
     terminal: Path
@@ -253,7 +266,8 @@ def parse_attempt_binding(raw, *, expected_sha256):
         receipt = intent = None
     else:
         require_host(prior["refusal"] is None, "binding_predecessor_refusal")
-        require_host(stages == list(STAGES), "binding_predecessor_stages")
+        allowed = [list(STAGES)] if kind == "passed" else [list(row) for row in FAILURE_STAGES.values()]
+        require_host(stages in allowed, "binding_predecessor_stages")
         require_host(prior["terminal_receipt"] != prior["terminal"], "binding_predecessor_terminal_receipt")
         receipt = _relative(run_root, prior["terminal_receipt"], "binding_predecessor_terminal_receipt")
         require_host(prior["intent"] == f"private/{prior['phase']}-INTENT.json", "binding_predecessor_intent")
@@ -317,6 +331,50 @@ def verify_intent_record(raw, result):
                  == [result.get(name) for name in ("candidate", "tree", "bundle_sha256", "grant_sha256",
                                                    "preparation_identity_sha256")]
                  and value["review_sha256"] == result.get("exact_review_sha256"), "predecessor_intent")
+
+
+def failure_qualified_record(terminal, approved):
+    """The FAILURE-QUALIFIED record for a verified failure terminal, refused unless it verifies as written."""
+    point = terminal.get("failure_point") if type(terminal) is dict else None
+    require_host(type(point) is str and point in FAILURE_STAGES and approved == list(FAILURE_STAGES[point]),
+                 "failure_terminal")
+    raw = enc({
+        "schema": FAILURE_QUALIFIED_SCHEMA, "bundle_sha256": terminal["bundle_sha256"], "failure_point": point,
+        "stages_approved": list(approved), "failure_record": terminal["failure_record"],
+        "failure_record_sha256": terminal["failure_record_sha256"],
+        "failure_record_bytes": terminal["failure_record_bytes"], "cleanup_verified": True, "generated_only": True,
+    })
+    verify_failure_qualified_record(raw, {name: terminal[name] for name in (
+        "bundle_sha256", "failure_point", "failure_record_sha256")})
+    return raw
+
+
+def verify_failure_qualified_record(raw, result):
+    """A FAILURE-QUALIFIED record in the runner's encoding for the result's bundle, failure point and record digest.
+
+    Its stages must be exactly those approved before the point, and its embedded record must be the owner's exact
+    failure record for that point, with the recorded digest and length.
+    """
+    try:
+        value = strict_json(raw, maximum_bytes=8192) if type(raw) is bytes else None
+    except ValueError:
+        value = None
+    point = value.get("failure_point") if type(value) is dict else None
+    require_host(type(value) is dict and set(value) == FAILURE_QUALIFIED_FIELDS and raw == enc(value)
+                 and value["schema"] == FAILURE_QUALIFIED_SCHEMA and value["cleanup_verified"] is True
+                 and value["generated_only"] is True and type(point) is str and point in FAILURE_STAGES
+                 and point == result.get("failure_point") and value["stages_approved"] == list(FAILURE_STAGES[point])
+                 and value["bundle_sha256"] == result.get("bundle_sha256")
+                 and value["failure_record_sha256"] == result.get("failure_record_sha256"),
+                 "predecessor_failure_receipt")
+    checked = dict(value) if type(value) is dict else {}  # always a dict here; the check above refused otherwise
+    try:
+        record = verify_failure_record(checked["failure_record"], failure_point=point)
+    except ValueError:
+        record = None
+    require_host(record is not None and sha(record) == checked["failure_record_sha256"]
+                 and type(checked["failure_record_bytes"]) is int and checked["failure_record_bytes"] == len(record),
+                 "predecessor_failure_receipt")
 
 
 def git_blob_id(raw):

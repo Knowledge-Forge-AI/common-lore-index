@@ -9,7 +9,10 @@ checks that raise ValueError (never RuntimeError, which the supervisor owner tre
 reviewed preflight and the optimized-Python guard keep their RuntimeError. Nothing depends on assert.
 
 A documented supervisor refusal after any stage is recorded as a clean exit-2 refusal
-(evidence/<PHASE>-REFUSAL.json), and this runner then exits 2.
+(evidence/<PHASE>-REFUSAL.json), and this runner then exits 2. A bundle declaring ``qualification_failure_point``
+(which the exact review must name as reviewed) may only end with the failure terminal for that point after exactly
+the stages before it were approved; that is recorded as evidence/<PHASE>-FAILURE-QUALIFIED.json and never as a
+TERMINAL. A TERMINAL is written only with no declared point and all five stages approved.
 
 The successor boundary accepts exactly one reviewed predecessor kind from the binding. A refused predecessor keeps
 the NATIVE7 checks. A passed predecessor (a requalification after source changes) must be a closed passed result
@@ -19,6 +22,12 @@ Its runner-written private start intent, named by the binding and pinned by the 
 result's candidate, tree, bundle, grant, exact review and preparation identity. A binding may name the published
 commit carrying the predecessor's tree after an approved identity rewrite; the exact review must name the same one,
 and the ancestry check uses it only after ``predecessor_ancestor`` proves the equivalence.
+
+A failure-qualified predecessor (CLOE-RC010-W5-FAILPOINT-TERMINAL1) is a closed failure-point result: its own
+field set (it can never pass as a passed or refused record), its runner-written FAILURE-QUALIFIED record hash-bound
+by name and digest, cleanup verified, exactly the stages before its failure point, zero residue, no sealed study,
+one consumed start, the same start-intent check as a passed predecessor, and a successor candidate and tree that each
+differ. Nothing that requires a passed predecessor accepts it.
 
 Every loaded repository module must also be in the reviewed host import census (pinned here as a host source) at
 its pinned digest; the check runs before the supervisor starts and again before any result record is written.
@@ -44,13 +53,15 @@ from w5_generated_outer_engine import bind_qualification_outer_engine  # noqa: E
 from w5_generated_supervisor_lifecycle import TERMINAL  # noqa: E402
 from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
 from w5_native_qualification_attempt import (  # noqa: E402
-    HOST_CLOSURE, PREDECESSOR_KINDS, STAGES, enc, git, intent_record, load, predecessor_ancestor, protect, put,
-    read_attempt_binding, read_host_closure, require_host, sha, verify_intent_record, verify_loaded_sources,
+    FAILURE_STAGES, HOST_CLOSURE, PREDECESSOR_KINDS, STAGES, enc, failure_qualified_record, git, intent_record, load,
+    predecessor_ancestor, protect, put, read_attempt_binding, read_host_closure, require_host, sha,
+    verify_failure_qualified_record, verify_intent_record, verify_loaded_sources,
 )
 from w5_native_qualification_host_replies import (  # noqa: E402
     ReviewedPublication, publish_publication_reply, publish_stage_reply,
 )
 from w5_native_qualification_live_stages import bind_host_stage_driver  # noqa: E402
+from w5_native_qualification_stage_frames import SUPERVISOR_FAILURE_TERMINAL  # noqa: E402
 from w5_native_qualification_supervisor import REFUSAL_RESULT, run_owned_qualification_supervisor  # noqa: E402
 
 SOURCE = Path(__file__).resolve().parents[1]
@@ -86,6 +97,15 @@ PASSED_RESULT_TYPED = {
                                                   and _HEX64.fullmatch(value[7:]) is not None),
 }
 PASSED_RESULT_OPTIONAL = {"generated_only_exceptions": _TEXT_LIST, "sealed_study_preconditions": _TEXT_LIST}
+# A qualified failure's RESULT names its own markers, so it fails the passed and refused field checks.
+FAILURE_MARKERS = frozenset({"outcome", "cleanup_verified", "failure_point", "failure_evidence",
+                             "failure_evidence_sha256", "failure_record_sha256"})
+FAILURE_RESULT_FIELDS = frozenset({
+    "launcher_exit", "phase", "candidate", "tree", "bundle_sha256", "grant_sha256", "sealed_study_executed", *RESIDUE,
+    "stages_approved", "successor_starts_consumed", "exact_review_sha256", "preparation_identity_sha256",
+    *FAILURE_MARKERS,
+})
+_FAILURE_HEX = ("bundle_sha256", "grant_sha256", "failure_evidence_sha256", "failure_record_sha256")
 TERMINAL_RECEIPT_FIELDS = frozenset({"schema", "bundle_sha256", "terminal_sha256", "terminal_bytes",
                                      "cleanup_verified", "generated_only"})
 
@@ -176,9 +196,32 @@ def verify_passed_record(predecessor, terminal_receipt, intent=None):
     verify_intent_record(intent[1], predecessor)
 
 
+def verify_failure_qualified_predecessor(predecessor, receipt, intent=None):
+    """A closed failure-point result, its runner-written FAILURE-QUALIFIED record and its start intent."""
+    keys = set(predecessor)
+    require_host(FAILURE_RESULT_FIELDS <= keys <= FAILURE_RESULT_FIELDS | set(PASSED_RESULT_OPTIONAL)
+                 and all(type(predecessor[name]) is str and _HEX64.fullmatch(predecessor[name]) for name in _FAILURE_HEX)
+                 and all(type(predecessor[name]) is int for name in (*RESIDUE, "successor_starts_consumed"))
+                 and type(predecessor["failure_evidence"]) is str and type(predecessor["failure_point"]) is str
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_TYPED.items())
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_OPTIONAL.items() if name in keys),
+                 "predecessor_failure_fields")
+    require_host(predecessor["outcome"] == "failure_qualified" and type(predecessor["launcher_exit"]) is int
+                 and predecessor["launcher_exit"] == 0, "predecessor_outcome")
+    require_host(predecessor["cleanup_verified"] is True, "predecessor_cleanup")
+    require_host(type(receipt) is tuple and len(receipt) == 2 and type(receipt[1]) is bytes
+                 and receipt[0] == predecessor["failure_evidence"]
+                 and sha(receipt[1]) == predecessor["failure_evidence_sha256"], "predecessor_failure_evidence")
+    verify_failure_qualified_record(receipt[1], predecessor)
+    require_host(type(intent) is tuple and len(intent) == 2
+                 and intent[0] == f"private/{predecessor['phase']}-INTENT.json", "predecessor_intent")
+    verify_intent_record(intent[1], predecessor)
+
+
 def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bundle_sha256, predecessor_grant_sha256,
                               *, expected, terminal_receipt=None, intent=None):
-    """Bind a single fresh preparation to an exact, unused successor grant after a refused or passed predecessor."""
+    """Bind a single fresh preparation to an exact, unused successor grant after a refused, passed or failure-qualified
+    predecessor."""
     source = tuple(expected.source)
     require_host(type(reviewed["successor_starts"]) is int and reviewed["successor_starts"] == 1, "successor_starts")
     require_host(expected.kind in PREDECESSOR_KINDS and type(predecessor) is dict, "predecessor_kind")
@@ -188,8 +231,10 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
                      "predecessor_fields")
         require_host(type(predecessor["launcher_exit"]) is int and predecessor["launcher_exit"] != 0,
                      "predecessor_passed")
-    else:
+    elif expected.kind == "passed":
         verify_passed_record(predecessor, terminal_receipt, intent)
+    else:
+        verify_failure_qualified_predecessor(predecessor, terminal_receipt, intent)
     require_host(predecessor["phase"] == expected.phase, "predecessor_phase")
     require_host(all(type(predecessor[name]) is int and predecessor[name] == 0 for name in RESIDUE)
                  and predecessor["sealed_study_executed"] is False, "predecessor_residue")
@@ -198,8 +243,10 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
         require_host((projection["candidate"], projection["tree"]) != source, "successor_source")
     else:
         require_host(projection["candidate"] != source[0] and projection["tree"] != source[1], "successor_source")
+    required = (None if refused else STAGES if expected.kind == "passed"
+                else FAILURE_STAGES[predecessor["failure_point"]])
     require_host(predecessor["stages_approved"] == expected.stages_approved
-                 and (refused or expected.stages_approved == list(STAGES)), "predecessor_stages")
+                 and (required is None or expected.stages_approved == list(required)), "predecessor_stages")
     if refused:
         require_host(predecessor["refusal"] == expected.refusal, "predecessor_refusal")
         require_host(predecessor["preflight_passed"] is True and predecessor["successor_starts_consumed"] == 1,
@@ -212,6 +259,24 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
                  == (predecessor_bundle_sha256, predecessor_grant_sha256), "predecessor_preparation")
     require_host(projection["bundle_sha256"] != predecessor_bundle_sha256, "successor_bundle")
     require_host(projection["draft_grant_sha256"] != predecessor_grant_sha256, "successor_grant")
+
+
+def write_result(run_root, phase, terminal, *, failure_point, approved):
+    """Record exactly one result: a clean refusal, a qualified failure at the declared point, or a passed terminal."""
+    if terminal.get("schema") == REFUSAL_RESULT:
+        put(run_root, f"evidence/{phase}-REFUSAL.json", enc(terminal | {"generated_only": True}))
+        print(json.dumps({"refusal": terminal["reason"], "exit_status": terminal["exit_status"]}), flush=True)
+        raise SystemExit(2)
+    if failure_point is not None:
+        require_host(terminal.get("schema") == SUPERVISOR_FAILURE_TERMINAL
+                     and terminal.get("failure_point") == failure_point and failure_point in FAILURE_STAGES
+                     and approved == list(FAILURE_STAGES[failure_point]), "failure_terminal")
+        put(run_root, f"evidence/{phase}-FAILURE-QUALIFIED.json", failure_qualified_record(terminal, approved))
+        print(json.dumps({"failure_qualified": failure_point, "stages_approved": approved}), flush=True)
+        return
+    # A TERMINAL receipt therefore implies all five approvals for the start the INTENT attests.
+    require_host(terminal.get("schema") == TERMINAL and approved == list(STAGES), "terminal_stages")
+    put(run_root, f"evidence/{phase}-TERMINAL.json", enc(terminal | {"cleanup_verified":True,"generated_only":True}))
 
 
 def host_module_file(relative, modules=None):
@@ -278,6 +343,8 @@ def main(argv=None):
                  == (None if intent is None else sha(intent[1])), "review_predecessor_intent")
     require_host(reviewed.get("predecessor_published_commit") == binding.predecessor.published_commit,
                  "review_predecessor_published")
+    require_host("qualification_failure_point" in reviewed and reviewed["qualification_failure_point"]
+                 == projection.get("qualification_failure_point"), "review_failure_point")
     predecessor_root, receipt = binding.predecessor.projection, binding.predecessor.terminal_receipt
     verify_successor_boundary(
         reviewed, projection, load(prior_terminal),
@@ -305,6 +372,8 @@ def main(argv=None):
     bundle = load(inputs["bundle"])
     require_host(bundle["preparation_identity_sha256"] == projection["preparation_identity_sha256"],
                  "input_preparation_identity")
+    failure_point = bundle.get("qualification_failure_point")
+    require_host(failure_point == projection.get("qualification_failure_point"), "input_failure_point")
     for path, pin in ((inputs["startup"], bundle["supervisor_startup_sha256"]),
                       (inputs["owner"] / "source-manifest.json", bundle["owner_source_sha256"]),
                       (inputs["publisher"] / "source-manifest.json", bundle["publisher_source_sha256"]),
@@ -333,6 +402,8 @@ def main(argv=None):
         print(json.dumps({"stage": stage, "observation_sha256": digest_bytes(raw)}), flush=True)
         return digest_bytes(raw)
 
+    approved: list[str] = []
+
     def approve_publication(observation, deadline, check_live):
         expected = request("publication", observation)
         chosen = wait_for_reply(args.mailbox, mailbox.identity, "publication-selection.json", deadline, check_live)
@@ -344,14 +415,18 @@ def main(argv=None):
                 read("review-result.txt", max_bytes=65536, expected_sha256=chosen["review_result_sha256"]),
                 read("activation-template.json", max_bytes=4096, expected_sha256=chosen["activation_template_sha256"]),
             )
-        return publish_publication_reply(inputs["approval"], observation, selected, source=(head,tree),
-                                         owner_plan=projection["owner_plan_sha256"], cohort=projection["cohort_sha256"])
+        pin = publish_publication_reply(inputs["approval"], observation, selected, source=(head,tree),
+                                        owner_plan=projection["owner_plan_sha256"], cohort=projection["cohort_sha256"])
+        approved.append("publication")
+        return pin
 
     def approve_stage(stage, observation, deadline, check_live):
         expected = request(stage, observation)
         selected = wait_for_reply(args.mailbox, mailbox.identity, f"{stage}-selection.json", deadline, check_live)
         require_host(selected.get("request_sha256") == expected, "stage_selection")
-        return publish_stage_reply(inputs["approval"], stage, observation, review=canonical_bytes(selected))
+        pin = publish_stage_reply(inputs["approval"], stage, observation, review=canonical_bytes(selected))
+        approved.append(stage)
+        return pin
 
     docker = shutil.which("docker")
     if docker is None:
@@ -366,17 +441,13 @@ def main(argv=None):
             reserve_start=reserve, timeout=1200, source=(head,tree),
             owner_plan=projection["owner_plan_sha256"], cohort=projection["cohort_sha256"],
             approve=approve_publication, finish=bind_host_stage_driver(
-                bundle_sha256=bundle_sha, grant_sha256=grant_sha, approve=approve_stage,
-            ),
+                bundle_sha256=bundle_sha, grant_sha256=grant_sha, approve=approve_stage, failure_point=failure_point,
+            ), failure_point=failure_point,
         )
     finally:
         protect(binding, SOURCE)
     verify_loaded_sources(SOURCE, pins=pins)
-    if terminal.get("schema") == REFUSAL_RESULT:
-        put(R, f"evidence/{PHASE}-REFUSAL.json", enc(terminal | {"generated_only": True}))
-        print(json.dumps({"refusal": terminal["reason"], "exit_status": terminal["exit_status"]}), flush=True)
-        raise SystemExit(2)
-    put(R, f"evidence/{PHASE}-TERMINAL.json", enc(terminal | {"cleanup_verified":True,"generated_only":True}))
+    write_result(R, PHASE, terminal, failure_point=failure_point, approved=approved)
 
 
 if __name__ == "__main__":

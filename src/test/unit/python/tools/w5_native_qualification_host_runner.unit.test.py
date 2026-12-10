@@ -200,7 +200,8 @@ def _review(root: Path, digest: str, kind: str, **changes) -> bytes:
         "verdict": "pass", "attempt_binding_sha256": digest, "bundle_sha256": projection["bundle_sha256"],
         "grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
         "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
-        "predecessor_intent_sha256": None if kind == "refused" else sha(INTENT_RAW), "host_source_sha256s": {}}
+        "predecessor_intent_sha256": None if kind == "refused" else sha(INTENT_RAW), "host_source_sha256s": {},
+        "qualification_failure_point": projection.get("qualification_failure_point")}
         | changes)
 
 
@@ -299,6 +300,45 @@ def test_main_checks_ancestry_from_the_proven_predecessor_commit(tmp_path: Path,
                         "proven": (runner.SOURCE, OLD, PUBLISHED, NEW[0])}
 
 
+@pytest.mark.parametrize("bundle_point, projection_point, refused", (
+    ("before_observer", None, True), (None, "after_observer", True), ("before_observer", "after_observer", True),
+    ("after_observer", "after_observer", False), (None, None, False),
+))
+def test_main_refuses_a_bundle_failure_point_that_differs_from_the_projection(
+        tmp_path: Path, monkeypatch, bundle_point, projection_point, refused) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root)
+    bundle = canonical_bytes({"preparation_identity_sha256": "sha256:" + "9" * 64}
+                             | ({} if bundle_point is None else {"qualification_failure_point": bundle_point}))
+    (root / "proj/bundle.json").write_bytes(bundle)
+    (root / "proj/grant-review-draft.json").write_bytes(b"{}")
+    projection = runner.load(root / "evidence/projection.json") | {"bundle_sha256": sha(bundle),
+                                                                  "draft_grant_sha256": sha(b"{}")}
+    if projection_point is not None:
+        projection["qualification_failure_point"] = projection_point
+    (root / "evidence/projection.json").write_bytes(enc(projection))
+    review = _review(root, digest, "refused", grant_sha256=sha(b"{}"))
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    monkeypatch.setattr(runner, "verify_successor_boundary", lambda *a, **k: None)
+    monkeypatch.setattr(runner, "verify_host_sources", lambda host: {})
+    monkeypatch.setattr(runner, "git", lambda root, *args: f"{NEW[0]} {NEW[1]}\n".encode() if args[0] == "show"
+                        else b"")
+    monkeypatch.setattr(runner, "input_roots", lambda binding: {
+        "bundle": root / "proj/bundle.json", "grant": root / "proj/grant-review-draft.json",
+        "approval": root / "proj/approval"})
+    monkeypatch.setattr(runner, "preflight_input_roots", lambda inputs, run_root: {})
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    if refused:
+        with pytest.raises(ValueError, match="w5_qualification_host_input_failure_point$"):
+            runner.main(argv)
+    else:
+        # A matching point passes the check and reaches the startup input pin, which these inputs omit.
+        with pytest.raises(KeyError, match="^'startup'$"):
+            runner.main(argv)
+
+
 def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
     source = inspect.getsource(runner.main)
     needles = ("read_attempt_binding(", "protect(binding, SOURCE)", '"review_binding"', '"review_predecessor_intent"',
@@ -307,13 +347,19 @@ def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
                "predecessor_ancestor(SOURCE, binding.predecessor, head)", '"approval_not_empty"',
                'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
                "verify_loaded_sources(SOURCE, pins=pins)", "terminal = run_owned_qualification_supervisor(",
-               'f"evidence/{PHASE}-REFUSAL.json"', 'f"evidence/{PHASE}-TERMINAL.json"')
+               "write_result(R, PHASE, terminal")
     positions = [source.index(needle) for needle in needles]
     assert positions == sorted(positions)
+    assert source.index('"review_predecessor_published"') < source.index('"review_failure_point"') < source.index(
+        "verify_successor_boundary(")
+    assert source.index('"input_preparation_identity"') < source.index('"input_failure_point"') < source.index(
+        "terminal = run_owned_qualification_supervisor(")
     # The census is checked again after the supervisor returns, before any result record is written.
     final = source.rindex("verify_loaded_sources(SOURCE, pins=pins)")
-    assert source.index("        protect(binding, SOURCE)") < final < source.index('f"evidence/{PHASE}-REFUSAL.json"')
+    assert source.index("        protect(binding, SOURCE)") < final < source.index("write_result(R, PHASE, terminal")
     assert "pins = verify_host_sources(host)" in source
+    # Each approval is recorded only once the reply is published; the driver and owner both get the bundle's point.
+    assert source.count("approved.append(") == 2 and source.count("failure_point=failure_point") == 3
 
 
 def test_input_roots_render_exactly_the_qualification_supervisor_members(tmp_path: Path) -> None:
@@ -428,3 +474,106 @@ def test_runtime_offer_and_stage_reply_refuse_out_of_scope_requests(tmp_path: Pa
             render_runtime_offer(b"{}", bundle=bundle, scope=scope, role_bootstrap=b"", protocol=protocol)
     with pytest.raises(ValueError, match="w5_qualification_host_stage"):
         publish_stage_reply(tmp_path.resolve(), "retire", {"stage": "retire"}, review=b"{}")
+
+
+# CLOE-RC010-W5-FAILPOINT-TERMINAL1: the review names the reviewed point; the runner records exactly one result.
+@pytest.mark.parametrize("changes", ({"qualification_failure_point": "before_observer"}, "absent"))
+def test_the_exact_review_must_name_the_projected_failure_point(tmp_path: Path, monkeypatch, changes) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root, "passed")
+    review = _review(root, digest, "passed", **({} if changes == "absent" else changes))
+    if changes == "absent":
+        review = canonical_bytes({k: v for k, v in json.loads(review).items() if k != "qualification_failure_point"})
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    monkeypatch.setattr(runner, "verify_successor_boundary", lambda *a, **k: pytest.fail("boundary reached"))
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(ValueError, match="w5_qualification_host_review_failure_point$"):
+        runner.main(argv)
+
+
+def _failure_terminal(point: str = "before_observer") -> dict:
+    from w5_native_qualification_stage_frames import (
+        FAILURE_REFUSALS, failure_terminal_line, read_failure_terminal,
+    )
+    record = canonical_bytes({
+        "schema": "cloe-w5-heldout-qualification-failure-v1", "point": point, "refusal": FAILURE_REFUSALS[point],
+        "reservation_sha256": "1" * 64, "terminal_sha256": "2" * 64,
+        "scope": {"catalog_absent": True, "observer_absent": True, "observer_was_login": point == "after_observer",
+                  "logins_absent": True}})
+    terminal = read_failure_terminal(failure_terminal_line(record, bundle_sha256="c" * 64, failure_point=point),
+                                     bundle_sha256="c" * 64)
+    assert terminal is not None
+    return terminal
+
+
+PASSED_TERMINAL = {"schema": TERMINAL, "bundle_sha256": "c" * 64, "terminal_sha256": "f" * 64, "terminal_bytes": 9}
+PHASE8 = "RC010-W5-GENERATED-QUALIFICATION-NATIVE8"
+
+
+def _written(root: Path) -> list[str]:
+    return sorted(path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file())
+
+
+@pytest.mark.parametrize("point, approved", (("before_observer", list(STAGES[:3])), ("after_observer", list(STAGES[:4]))))
+def test_a_qualified_failure_writes_only_its_failure_qualified_record(tmp_path: Path, capsys, point: str,
+                                                                      approved: list) -> None:
+    from w5_native_qualification_attempt import FAILURE_QUALIFIED_SCHEMA, verify_failure_qualified_record
+
+    root = tmp_path.resolve()
+    terminal = _failure_terminal(point)
+    runner.write_result(root, PHASE8, terminal, failure_point=point, approved=approved)
+    assert _written(root) == [f"evidence/{PHASE8}-FAILURE-QUALIFIED.json"]
+    raw = (root / f"evidence/{PHASE8}-FAILURE-QUALIFIED.json").read_bytes()
+    assert raw == enc({
+        "schema": FAILURE_QUALIFIED_SCHEMA, "bundle_sha256": "c" * 64, "failure_point": point,
+        "stages_approved": approved, "failure_record": terminal["failure_record"],
+        "failure_record_sha256": terminal["failure_record_sha256"],
+        "failure_record_bytes": terminal["failure_record_bytes"], "cleanup_verified": True, "generated_only": True})
+    verify_failure_qualified_record(raw, {"bundle_sha256": "c" * 64, "failure_point": point,
+                                          "failure_record_sha256": terminal["failure_record_sha256"]})
+    assert json.loads(capsys.readouterr().out) == {"failure_qualified": point, "stages_approved": approved}
+
+
+WRITE_REFUSALS = {
+    "declared point, ordinary terminal": (PASSED_TERMINAL, "before_observer", list(STAGES[:3]), "failure_terminal"),
+    "declared point, other point": (_failure_terminal("after_observer"), "before_observer", list(STAGES[:3]),
+                                    "failure_terminal"),
+    "declared point, model approved too": (_failure_terminal(), "before_observer", list(STAGES[:4]),
+                                           "failure_terminal"),
+    "declared point, rank missing": (_failure_terminal(), "before_observer", list(STAGES[:2]), "failure_terminal"),
+    "declared point, all five": (_failure_terminal("after_observer"), "after_observer", list(STAGES),
+                                 "failure_terminal"),
+    "undeclared failure terminal": (_failure_terminal(), None, list(STAGES[:3]), "terminal_stages"),
+    "undeclared failure terminal, all five": (_failure_terminal(), None, list(STAGES), "terminal_stages"),
+    "terminal after four approvals": (PASSED_TERMINAL, None, list(STAGES[:4]), "terminal_stages"),
+    "terminal without publication": (PASSED_TERMINAL, None, list(STAGES[1:]), "terminal_stages"),
+}
+
+
+@pytest.mark.parametrize("label", list(WRITE_REFUSALS))
+def test_any_other_result_is_refused_without_writing(tmp_path: Path, label: str) -> None:
+    terminal, point, approved, code = WRITE_REFUSALS[label]
+    root = tmp_path.resolve()
+    with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        runner.write_result(root, PHASE8, terminal, failure_point=point, approved=approved)
+    assert _written(root) == []
+
+
+def test_a_terminal_is_written_only_after_all_five_approvals(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    runner.write_result(root, PHASE8, PASSED_TERMINAL, failure_point=None, approved=list(STAGES))
+    assert _written(root) == [f"evidence/{PHASE8}-TERMINAL.json"]
+    assert (root / f"evidence/{PHASE8}-TERMINAL.json").read_bytes() == enc(
+        PASSED_TERMINAL | {"cleanup_verified": True, "generated_only": True})
+
+
+@pytest.mark.parametrize("point", (None, "before_observer"))
+def test_a_refusal_is_still_recorded_and_exits_two(tmp_path: Path, point) -> None:
+    root = tmp_path.resolve()
+    refusal = {"schema": runner.REFUSAL_RESULT, "reason": REFUSAL, "exit_status": 2}
+    with pytest.raises(SystemExit) as raised:
+        runner.write_result(root, PHASE8, refusal, failure_point=point, approved=list(STAGES[:2]))
+    assert raised.value.code == 2 and _written(root) == [f"evidence/{PHASE8}-REFUSAL.json"]
+    assert (root / f"evidence/{PHASE8}-REFUSAL.json").read_bytes() == enc(refusal | {"generated_only": True})

@@ -24,6 +24,15 @@ published commit instead: for NATIVE7, `predecessor.published_commit` is
 equivalence before using that commit for ancestry, and the exact review must
 name it (see "Identity-rewritten predecessor" under "Successor boundary").
 
+`CLOE-RC010-W5-FAILPOINT-TERMINAL1` lets an attempt whose bundle declares
+`qualification_failure_point` finish. The startup prints the exact failure
+record in a failure terminal line, and the host driver accepts that line only
+in place of the declared point's stage frame. The runner records it as
+`evidence/<PHASE>-FAILURE-QUALIFIED.json`, never as a TERMINAL, and a new
+`failure_qualified` predecessor kind lets the next attempt bind it (see
+"Failure-qualified kind" under "Successor boundary" and the NATIVE8 plan under
+"Qualification owner").
+
 ## Draft to in-tree mapping
 
 Each "draft sha256" is the pin recorded in the NATIVE7 dossier
@@ -32,9 +41,9 @@ Each "draft sha256" is the pin recorded in the NATIVE7 dossier
 
 | Draft file | Draft sha256 | In-tree file | Change |
 |---|---|---|---|
-| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind; REWRITE-PREDECESSOR1 adds the identity-rewritten predecessor ancestry |
+| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind; REWRITE-PREDECESSOR1 adds the identity-rewritten predecessor ancestry; FAILPOINT-TERMINAL1 adds the FAILURE-QUALIFIED record and the failure-qualified kind |
 | `w5_native_qualification_mailbox_native7_v11.py` | `77f93315…` | `tools/w5_native_qualification_mailbox.py` | non-mechanical, see below |
-| `w5_native_qualification_supervisor_native7_v11.py` | `6736b3f5…` | `tools/w5_native_qualification_supervisor.py` | byte-identical |
+| `w5_native_qualification_supervisor_native7_v11.py` | `6736b3f5…` | `tools/w5_native_qualification_supervisor.py` | byte-identical at adoption; FAILPOINT-TERMINAL1 adds the declared failure terminal |
 | `w5_generated_supervisor_lifecycle.py` | `76317027…` | `tools/w5_generated_supervisor_lifecycle.py` | byte-identical; replaces the older in-tree file |
 | `w5_generated_supervisor_envelope.py` | `353d32f6…` | `tools/w5_generated_supervisor_envelope.py` | byte-identical; replaces the older in-tree file |
 | `w5_generated_outer_engine.py` | `4511be7b…` | `tools/w5_generated_outer_engine.py` | byte-identical; replaces the older in-tree file |
@@ -44,12 +53,14 @@ Each "draft sha256" is the pin recorded in the NATIVE7 dossier
 | out-of-tree `context.py` helpers `git`, `snapshot`, `state`, `put`, `sha`, `enc`, `load` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` | adopted without private paths; `put` takes the run root explicitly; RENDER-PREDECESSOR1 moves the binding to v2, PREP-INTREE1 to v3; REWRITE-PREDECESSOR1 adds the optional `predecessor.published_commit` and its equivalence proof |
 
 The four stage modules NATIVE7 loaded from the candidate checkout were already
-in-tree at the same digests and are unchanged:
+in-tree at the same digests:
 
-- `w5_native_qualification_stage_frames.py`: `613fc3cf…`
-- `w5_native_qualification_observation.py`: `b79b37b2…`
-- `w5_native_qualification_pin.py`: `c43cc610…`
-- `w5_native_qualification_live_stages.py`: `9136b059…`
+- `w5_native_qualification_stage_frames.py`: `613fc3cf…` (FAILPOINT-TERMINAL1
+  adds the failure terminal reader and writer)
+- `w5_native_qualification_observation.py`: `b79b37b2…` (unchanged)
+- `w5_native_qualification_pin.py`: `c43cc610…` (unchanged)
+- `w5_native_qualification_live_stages.py`: `9136b059…` (FAILPOINT-TERMINAL1
+  adds the declared early terminal)
 
 The adopted lifecycle, envelope and outer engine are strict supersets of the
 older in-tree files: every earlier function keeps its behavior.
@@ -167,7 +178,7 @@ constants), and no v2 binding was executed, so v1 and v2 are both refused as
 | Key | Value |
 |---|---|
 | `schema` | the schema name |
-| `phase` | `RC010-W5-GENERATED-QUALIFICATION-NATIVE<n>` |
+| `phase` | `RC010-W5-GENERATED-QUALIFICATION-NATIVE<n>`, optionally suffixed `-ATTEMPT2` to `-ATTEMPT9` (FAILPOINT-TERMINAL1) |
 | `run_root` | absolute, canonical run directory |
 | `mailbox` | `private/...` |
 | `projection` | input projection directory (`bundle.json`, `grant-review-draft.json`, `startup.py`, `approval/`) |
@@ -182,6 +193,14 @@ Predecessor kinds:
 |---|---|---|---|---|
 | `refused` | a `w5_*` refusal code | `null` | `null` | a prefix of the stage order |
 | `passed` | `null` | a run-root member, different from `terminal` | exactly `private/<predecessor phase>-INTENT.json`, present | all five stages |
+| `failure_qualified` | `null` | a run-root member, different from `terminal` (the FAILURE-QUALIFIED record) | exactly `private/<predecessor phase>-INTENT.json`, present | the stages before one failure point: publication, activation, rank (`before_observer`), or those and model (`after_observer`) |
+
+The `failure_qualified` kind and the phase suffix are additive: no executed v3
+binding named either, so the schema stays v3. The suffix lets one NATIVE`<n>`
+qualification chain separately approved attempts, each with its own phase and
+therefore its own INTENT and evidence names. `-ATTEMPT1`, `-ATTEMPT0`,
+`-ATTEMPT10`, a bare `-ATTEMPT` and lower case all refuse as `binding_phase`
+(or `binding_predecessor_phase`).
 
 Any other kind refuses as `binding_predecessor_kind`. A field that doesn't fit
 its kind refuses as `binding_predecessor_refusal`,
@@ -213,7 +232,7 @@ Path rules:
 ## Successor boundary
 
 `verify_successor_boundary` checks the predecessor result record named by
-`predecessor.terminal` against the binding's kind. Both kinds require:
+`predecessor.terminal` against the binding's kind. Every kind requires:
 
 - exactly one reviewed successor start;
 - the predecessor phase and source equal to the binding;
@@ -283,6 +302,49 @@ the RESULT pins the receipt digest. The exact review also pins the INTENT as
 checks it against the bound file before the boundary
 (`review_predecessor_intent`).
 
+**Failure-qualified kind (FAILPOINT-TERMINAL1).** This binds a NATIVE8
+failure-point attempt that the runner recorded as qualified. Like the passed
+kind, the successor candidate and tree must each differ, the record must hold
+exactly one consumed start, and the start intent is checked the same way.
+
+- The record must hold these 20 fields: `launcher_exit`, `outcome`, `phase`,
+  `candidate`, `tree`, `bundle_sha256`, `grant_sha256`, `cleanup_verified`,
+  the three residue counts, `sealed_study_executed`, `stages_approved`,
+  `successor_starts_consumed`, `exact_review_sha256`,
+  `preparation_identity_sha256`, `failure_point`, `failure_evidence`,
+  `failure_evidence_sha256` and `failure_record_sha256`. It may also hold the
+  two free-text lists. Any other key, including every passed-only key
+  (`terminal_evidence`, `terminal_evidence_sha256`, `terminal_sha256`) and
+  every refused-only key, refuses as `predecessor_failure_fields`.
+- `outcome` must be `failure_qualified` and `launcher_exit` the integer 0
+  (`predecessor_outcome`); `cleanup_verified` must be true
+  (`predecessor_cleanup`).
+- `failure_evidence` must equal the binding's `terminal_receipt` path, and the
+  bytes must hash to `failure_evidence_sha256`
+  (`predecessor_failure_evidence`).
+- The receipt is the runner-written `evidence/<PHASE>-FAILURE-QUALIFIED.json`
+  (schema `cloe-w5-native-qualification-failure-qualified-v1`, runner
+  encoding). It has exactly `schema`, `bundle_sha256`, `failure_point`,
+  `stages_approved`, `failure_record`, `failure_record_sha256`,
+  `failure_record_bytes`, and `cleanup_verified` and `generated_only` both
+  true. Its bundle, point and record digest must equal the record's, its stages
+  must be exactly those before its point, and the embedded record must be the
+  owner's exact `cloe-w5-heldout-qualification-failure-v1` record for that
+  point with that digest and length (`predecessor_failure_receipt`).
+- The binding's stages and the record's must equal the stages before the
+  record's failure point (`predecessor_stages`).
+
+A failure-qualified RESULT never satisfies a passed requirement. Bound as
+passed, it fails `predecessor_passed_fields`; a RESULT forged to the passed
+shape cannot use a FAILURE-QUALIFIED record as its terminal receipt
+(`predecessor_terminal_receipt`). Bound as refused, it fails
+`predecessor_fields`. The operational caller's `refuse_non_operational`
+refuses both: the record by its `cloe-w5-native-qualification` schema and its
+`generated_only` key, the RESULT by its `grant_sha256` and
+`preparation_identity_sha256` keys. The sealed held-out activation
+and the operational caller therefore still need a passed RESULT and its
+TERMINAL.
+
 Trust boundary: the RESULT is a reviewed operator dossier, not runner output.
 The receipt attests the bundle, the supervisor terminal and cleanup. The
 INTENT, written by the runner when the supervisor start was reserved, attests
@@ -290,11 +352,29 @@ that this start used the RESULT's candidate, tree, bundle, grant, exact review
 and preparation identity. Stage approval is implied by the receipt. The runner
 approves publication before the stage driver starts. The driver
 (`bind_host_stage_driver`) waits for the supervisor terminal only after it has
-approved and delivered activation, rank, model and grade in order, and the
-runner writes the receipt only for a verified, non-refusal terminal. A receipt
-that names this RESULT's bundle and terminal therefore implies all five
-approvals for the start the INTENT attests. The residue counts and the
+approved and delivered activation, rank, model and grade in order. Since
+FAILPOINT-TERMINAL1 the runner also records each approval as its reply is
+published, and writes the TERMINAL receipt only for a verified, non-refusal
+terminal of a bundle that declares no failure point, after all five recorded
+approvals (`terminal_stages`). A failure-point attempt never writes a TERMINAL.
+A receipt that names this RESULT's bundle and terminal therefore implies all
+five approvals for the start the INTENT attests. A FAILURE-QUALIFIED record
+likewise implies exactly the approvals before its point. The residue counts and the
 consumed-start count still rest on the reviewed RESULT digest.
+
+The embedded failure record rests on the container's own attestation, as a
+passed TERMINAL's `terminal_sha256` does. On the host, the driver and runner
+check only the shape of the record's `reservation_sha256` and
+`terminal_sha256` (64 lowercase hex characters). Neither digest is bound to
+anything the host observes.
+
+The three-attempt NATIVE8 order (see the NATIVE8 list) is not enforced
+mechanically. The boundary accepts any failure-qualified predecessor for a
+successor with any failure point, or none. It does not tie an `-ATTEMPT<n>`
+suffix to the predecessor's attempt number, so an `-ATTEMPT3` phase could bind
+the bare NATIVE8 attempt directly. The exact review is the only control on the
+order: before passing an attempt, the reviewer must confirm that its
+predecessor and failure point are the ones the plan names.
 
 **Identity-rewritten predecessor.** After the boundary, the runner checks that
 the predecessor commit is an ancestor of the candidate `HEAD` (`git merge-base
@@ -536,7 +616,16 @@ The review fields are all derived:
 - `host_source_sha256s`, where every working file must equal its `HEAD` blob
   (it now includes the host import census);
 - `successor_starts: 1`, now emitted mechanically instead of asserted by the
-  reviewer.
+  reviewer;
+- `qualification_failure_point` (FAILPOINT-TERMINAL1), the projected
+  `bundle.json` value, `null` when absent. The projection evidence must carry
+  the same value (`prepare_failure_point`).
+
+The runner requires the review to carry `qualification_failure_point` equal to
+the projection evidence's (`review_failure_point`, right after
+`review_predecessor_published`), and the loaded bundle's value to equal it too
+(`input_failure_point`). A review without the key refuses, so every exact
+review prepared before FAILPOINT-TERMINAL1 must be regenerated on this commit.
 
 Before writing, it also refuses an empty `protected_checkouts` list as
 `w5_qualification_host_protected_empty`, as the runner's `protect` would. If
@@ -644,7 +733,8 @@ for byte:
 The owner and publisher are built from this checkout's `HEAD`. Since
 `CLOE-RC010-W5-HELDOUT-CALLER5` the map's owner census is the re-rendered
 `410bcf75…` (see "Role-source map"), so the owner projection row above
-reproduces only from the NATIVE7 checkout. A draft without
+reproduces only from the NATIVE7 checkout. Since FAILPOINT-TERMINAL1 the owner
+census is `10abd663…`. A draft without
 `qualification_failure_point` projects a bundle without that key, so the
 NATIVE7 input projection is unchanged.
 
@@ -685,7 +775,7 @@ no exception specific to the generated run.
 |---|---|
 | grade | `35d3109e…` (unchanged) |
 | model | `98c44973…` (unchanged) |
-| owner | `410bcf75…` (re-rendered by CALLER5; CALLER4 was `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `10abd663…` (re-rendered by FAILPOINT-TERMINAL1; CALLER5 was `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `6cbc2a43…` |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -755,9 +845,17 @@ no exception specific to the generated run.
   adds is outside both the owner census and the host import census, so the
   map, its owner rows and `w5_native_qualification_host_closure.json` are
   byte-identical.
-- **Map digest and `base_head`.** The map's own digest is now `45aed082…`
-  (CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that
-  `fa5f4fce…`).
+- **Owner re-render (FAILPOINT-TERMINAL1).** The startup prints the failure
+  terminal, so four owner members changed bytes:
+  `w5_native_qualification_startup.py`, `w5_native_qualification_live_stages.py`,
+  `w5_native_qualification_stage_frames.py` and
+  `w5_native_qualification_inner.py` (a comment). The member set stays at 342;
+  the `installed/` and `resources/` rows and the rank, grade and model sections
+  are unchanged. The host import census keeps its 653 members; five changed
+  bytes (the runner, attempt module, supervisor, live stages and stage frames).
+- **Map digest and `base_head`.** The map's own digest is now `df9f997e…`
+  (CALLER5 `45aed082…`, CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2
+  `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
   `closure_members(repo, OWNER_ENTRIES)`: each `tools/` or `support/` member
@@ -1550,11 +1648,65 @@ The qualification startup enters `run_heldout_qualification` under
 `/work/qualification-home` and passes a `StudyScopeCloser` for the owned
 database. The approvals directory and ledger the startup names are the home's.
 
+**Failure terminal (FAILPOINT-TERMINAL1).** With a declared failure point, the
+startup prints one canonical line instead of the digest-and-length terminal:
+`{schema: cloe-w5-generated-supervisor-failure-terminal-v1, bundle_sha256,
+failure_point, failure_record}`, where `failure_record` is the exact record
+`run_failure_point_qualification` returned. The startup builds it with
+`failure_terminal_line`, which refuses (and so turns into a supervisor
+refusal) unless the shared host reader accepts it. That reader
+(`read_failure_terminal` in `w5_native_qualification_stage_frames.py`)
+requires the exact keys, canonical bytes, the same bundle, a known point, and a
+record with exactly the owner's keys, schema, point, the point's exact refusal
+code, 64-hex reservation and terminal digests, a scope with the catalog,
+observer and logins absent, and `observer_was_login` true exactly for
+`after_observer`. The reader copies the owner's schema, refusal codes and
+points rather than importing the owner; a unit test pins the copies and
+proves the reader accepts exactly what the owner returns.
+
+The host stage driver (`bind_host_stage_driver(..., failure_point=...)`)
+accepts that line only where the declared point's stage frame was expected:
+
+- `before_observer`: in place of the model frame, after activation and rank
+  were approved;
+- `after_observer`: in place of the grade frame, after model was approved.
+
+At that slot the line may arrive while the supervisor runs or after it exits;
+any other state refuses at once. After the line the driver verifies the
+container again and requires the logs to be unchanged, and it approves and
+delivers nothing more. It refuses a failure terminal at any other slot or for
+the other point, a failure terminal when no point is declared (at a stage slot
+or as the final line), and any other line at the declared slot, including a
+real stage frame or an ordinary terminal, so a full run with a declared point
+refuses. The supervisor-refusal path is unchanged. The driver itself does not
+check the exit status; the supervisor owner (lifecycle) then requires exit 0, the unchanged transcript and cleanup, exactly as for a
+terminal; a valid failure terminal followed by any other exit fails closed.
+
+The runner records each approval as its reply is published. For a declared
+point it requires the failure terminal for that point and exactly the stages
+before it (`failure_terminal`), then writes
+`evidence/<PHASE>-FAILURE-QUALIFIED.json` and exits 0. It never writes a
+TERMINAL for such an attempt, and writes a TERMINAL only with no declared point
+and all five approvals (`terminal_stages`). Refusals are still recorded as
+before.
+
 The NATIVE8 generated qualification must exercise:
 
 1. the re-rendered owner capsule entering `run_heldout_qualification` under a
    qualification home;
-2. both failure points natively, selected by the preparation draft's
+2. both failure points natively, then a positive run, as three chained
+   attempts (FAILPOINT-TERMINAL1), each prepared and exactly reviewed on its own
+   commit, so each has a distinct candidate and tree:
+   1. attempt 1 (`RC010-W5-GENERATED-QUALIFICATION-NATIVE8`): `before_observer`,
+      predecessor NATIVE7 (`passed`, `published_commit` `a92cafbc…`);
+   2. attempt 2 (`…NATIVE8-ATTEMPT2`): `after_observer`, predecessor attempt 1
+      (`failure_qualified`, three stages);
+   3. attempt 3 (`…NATIVE8-ATTEMPT3`): no failure point, predecessor attempt 2
+      (`failure_qualified`, four stages).
+
+   The sealed held-out activation requires attempt 3's passed RESULT and
+   TERMINAL. A FAILURE-QUALIFIED record cannot stand in for it (see
+   "Failure-qualified kind"). Each point is selected by the preparation draft's
    `qualification_failure_point`. The projection writes it into the bundle,
    so the grant's bundle digest covers it. The inner qualification then runs
    `run_failure_point_qualification`, which arms the `RankInterruptionObserver`,
@@ -1562,8 +1714,8 @@ The NATIVE8 generated qualification must exercise:
    database, runs `verify_qualification_failure` against the scope closure and
    returns the canonical `cloe-w5-heldout-qualification-failure-v1` record in
    place of the terminal. The operational caller refuses the key, and the bundle
-   still refuses `fixture_control`. Each bundle carries one point, so this
-   needs two separately approved bundles and two attempts.
+   still refuses `fixture_control`. Each bundle carries one point, so the two
+   points need two separately approved bundles and two attempts.
    - **Exact refusal codes.** Since CALLER4, `run_failure_point_qualification`
      requires each point's exact refusal, after `verify_qualification_failure`
      has checked the residue:
@@ -1578,10 +1730,12 @@ The NATIVE8 generated qualification must exercise:
      admission binder (`code="w5_qualification_model"` plus the matched-input
      prefix). NATIVE8 must confirm that the native path does not wrap it
      differently.
-   - **Evidence.** The startup prints the same digest-and-length terminal line
-     for a failure record as for a success terminal. NATIVE8 evidence must
-     therefore tie each bundle's failure point to the reported record digest
-     and show the record's `refusal`;
+   - **Evidence.** Since FAILPOINT-TERMINAL1 the startup prints the whole
+     failure record in the failure terminal, and the host checks it against the
+     bundle's declared point before writing the FAILURE-QUALIFIED record, which
+     carries the point, the approved stages, the record and its digest. Every
+     attempt must be prepared on a commit that contains this change (new owner
+     capsule, startup, bundle and exact review);
 3. in-container `SIGINT` delivery to the ownership-verified held-out rank, and
    its failure terminal;
 4. Docker-level removal of the rank, model and owner-probe containers;
@@ -1663,6 +1817,11 @@ generated qualification (NATIVE8) pending; operator activation not granted."
   "Successor boundary"). The bound INTENT attests the start, source and
   review. The receipt attests the end, and through the stage driver's order,
   all five approvals.
+- **Failure-qualified predecessors.** As for a passed predecessor, the residue
+  counts and the consumed-start count rest on the reviewed RESULT digest. The
+  bound INTENT attests the start; the FAILURE-QUALIFIED record attests the end,
+  the declared point, the exact failure record and, through the stage driver's
+  order, exactly the approvals before the point.
 - **Census maintenance.** Any change to a module in the host import closure
   needs a regenerated census in the same change
   (`python tools/w5_native_qualification_host_closure.py --check`). The

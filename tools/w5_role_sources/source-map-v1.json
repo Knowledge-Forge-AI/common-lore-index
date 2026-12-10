@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "410bcf75efdd3bd99a6849aecc5dcbeb138dd0bf3a944517cced8fa51a55d7ef",
+    "owner": "10abd663ff06784bb20bbe1129218475f8c337edf5125526731434613cd5d39a",
     "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b"
   },
   "roles": {
@@ -8933,11 +8933,11 @@
         "tracked_origin": "tools/w5_native_qualification_authority.py"
       },
       "tools/w5_native_qualification_inner.py": {
-        "sha256": "13ca067d81d27ed647ddffec1b7af6a9c467aa25a893f318bac8fab62eaa5fca",
+        "sha256": "c5368699218f969c6836d2439f3a91d61cbcc2a8e9604eedb3eceafbe684816c",
         "tracked_origin": "tools/w5_native_qualification_inner.py"
       },
       "tools/w5_native_qualification_live_stages.py": {
-        "sha256": "9136b05999674848dd267024ed804866960f1278bdd58aec1a2441393ae9e4bc",
+        "sha256": "153cae0b89fd66cbe4124e6439147994745659f30602a4132ecb5620617f28fd",
         "tracked_origin": "tools/w5_native_qualification_live_stages.py"
       },
       "tools/w5_native_qualification_model_admission.py": {
@@ -8981,11 +8981,11 @@
         "tracked_origin": "tools/w5_native_qualification_stage_authority.py"
       },
       "tools/w5_native_qualification_stage_frames.py": {
-        "sha256": "613fc3cf5f162597b11564e165b1cea0ad9df266473255b3c96c1f418ef5a07b",
+        "sha256": "9f697194f690b38c6957625d2b57407d339a7f543322306c0345197e790be445",
         "tracked_origin": "tools/w5_native_qualification_stage_frames.py"
       },
       "tools/w5_native_qualification_startup.py": {
-        "sha256": "4b9782dea753ae93b4da872d327eec23e9eed1fff9c771dfdd829c60ce737a94",
+        "sha256": "e9dfe117f42efcdaab2e72247a8422124dab89ac87323424ae8bbfbc92b4e5bc",
         "tracked_origin": "tools/w5_native_qualification_startup.py"
       },
       "tools/w5_native_qualification_transport.py": {

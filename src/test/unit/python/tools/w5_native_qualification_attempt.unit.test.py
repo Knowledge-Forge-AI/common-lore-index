@@ -9,7 +9,8 @@ from types import ModuleType
 import pytest
 
 from w5_native_qualification_attempt import (
-    BINDING_FIELDS, BINDING_SCHEMA, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS, PREDECESSOR_OPTIONAL, STAGES,
+    BINDING_FIELDS, BINDING_SCHEMA, FAILURE_STAGES, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS,
+    PREDECESSOR_OPTIONAL, STAGES,
     enc, git, git_blob_id, head_blobs, parse_attempt_binding, protect, put, read_attempt_binding, sha, state,
     verify_loaded_sources,
 )
@@ -155,6 +156,75 @@ def test_a_passed_predecessor_binding_refuses_every_ambiguous_shape(tmp_path: Pa
     mutate, code = PASSED_FAULTS[fault]
     mutate(root, value)
     with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        parse(value)
+
+
+def failure_qualified(run_root: Path, point: str = "before_observer") -> dict:
+    """The same binding after a qualified failure: shaped like passed, with exactly the stages before the point."""
+    value = passed(run_root)
+    value["predecessor"].update(kind="failure_qualified", stages_approved=list(FAILURE_STAGES[point]))
+    return value
+
+
+@pytest.mark.parametrize("point, stages", (("before_observer", STAGES[:3]), ("after_observer", STAGES[:4])))
+def test_a_failure_qualified_predecessor_binding_names_its_receipt_and_the_stages_before_its_point(
+        tmp_path: Path, point: str, stages: tuple) -> None:
+    root = tmp_path.resolve()
+    assert FAILURE_STAGES[point] == stages
+    prior = parse(failure_qualified(root, point)).predecessor
+    assert (prior.kind, prior.refusal, prior.stages_approved) == ("failure_qualified", None, list(stages))
+    assert prior.terminal_receipt == root / "evidence/receipt.json" and prior.intent == root / f"private/{PRIOR}-INTENT.json"
+
+
+FAILURE_FAULTS = {
+    "with_refusal": (lambda root, value: value["predecessor"].update(refusal="matched_input:w5_other"),
+                     "binding_predecessor_refusal"),
+    "all_stages": (lambda root, value: value["predecessor"].update(stages_approved=list(STAGES)),
+                   "binding_predecessor_stages"),
+    "two_stages": (lambda root, value: value["predecessor"].update(stages_approved=list(STAGES[:2])),
+                   "binding_predecessor_stages"),
+    "missing_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt=None),
+                        "binding_predecessor_terminal_receipt"),
+    "receipt_is_terminal": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/predecessor.json"),
+                            "binding_predecessor_terminal_receipt"),
+    "missing_intent": (lambda root, value: value["predecessor"].update(intent=None), "binding_predecessor_intent"),
+    "intent_of_another_phase": (lambda root, value: value["predecessor"].update(intent=f"private/{PHASE}-INTENT.json"),
+                                "binding_predecessor_intent"),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(FAILURE_FAULTS))
+def test_a_failure_qualified_predecessor_binding_refuses_every_ambiguous_shape(tmp_path: Path, fault: str) -> None:
+    root = tmp_path.resolve()
+    value = failure_qualified(root)
+    mutate, code = FAILURE_FAULTS[fault]
+    mutate(root, value)
+    with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        parse(value)
+
+
+@pytest.mark.parametrize("phase, prior", (
+    (PHASE + "-ATTEMPT2", PHASE), (PHASE + "-ATTEMPT3", PHASE + "-ATTEMPT2"), (PHASE + "-ATTEMPT9", PRIOR),
+))
+def test_a_chained_attempt_phase_may_carry_one_attempt_suffix(tmp_path: Path, phase: str, prior: str) -> None:
+    root = tmp_path.resolve()
+    value = failure_qualified(root)
+    (root / f"private/{prior}-INTENT.json").write_bytes(b"{}")
+    value["phase"] = phase
+    value["predecessor"].update(phase=prior, intent=f"private/{prior}-INTENT.json")
+    binding = parse(value)
+    assert (binding.phase, binding.predecessor.phase) == (phase, prior)
+
+
+@pytest.mark.parametrize("suffix", ("-ATTEMPT1", "-ATTEMPT10", "-ATTEMPT", "-ATTEMPT0", "-attempt2", "-ATTEMPT2-ATTEMPT3"))
+def test_any_other_attempt_suffix_is_refused(tmp_path: Path, suffix: str) -> None:
+    value = attempt(tmp_path.resolve())
+    value["phase"] = PHASE + suffix
+    with pytest.raises(ValueError, match="w5_qualification_host_binding_phase$"):
+        parse(value)
+    value["phase"] = PHASE
+    value["predecessor"]["phase"] = PRIOR + suffix
+    with pytest.raises(ValueError, match="w5_qualification_host_binding_predecessor_phase$"):
         parse(value)
 
 
@@ -339,7 +409,8 @@ def test_loaded_sources_refuse_a_non_canonical_module_path(loaded) -> None:
 
 def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:
     assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v3"
-    assert PREDECESSOR_KINDS == ("refused", "passed")
+    assert PREDECESSOR_KINDS == ("refused", "passed", "failure_qualified")
+    assert FAILURE_STAGES == {"before_observer": STAGES[:3], "after_observer": STAGES[:4]}
     assert BINDING_FIELDS == {"schema", "phase", "run_root", "mailbox", "projection", "projection_evidence",
                               "inputs", "predecessor", "protected_checkouts"}
     assert INPUT_FIELDS == {"owner", "publisher", "guest", "prior"}

@@ -9,6 +9,11 @@ before verify_terminal, and the owner accepts the refusal only as a clean outcom
 - the lifecycle's own refusal note names the same reason,
 - cleanup succeeded.
 Anything else still fails closed.
+
+CLOE-RC010-W5-FAILPOINT-TERMINAL1: when the bundle declares ``failure_point``, the final line must instead be the
+verified failure terminal for exactly that point (cloe-w5-generated-supervisor-failure-terminal-v1). It is returned
+like a terminal, so the lifecycle still requires exit 0, the unchanged transcript and cleanup. A failure terminal
+without a declared point, or any other final line with one, fails closed.
 """
 
 from functools import partial
@@ -19,7 +24,7 @@ from time import monotonic, sleep
 from w5_generated_supervisor_envelope import render_qualification_supervisor, verify_qualification_supervisor
 from w5_generated_supervisor_lifecycle import _run_owned_supervisor, verify_terminal
 from w5_native_qualification_observation import read_publication_frame
-from w5_native_qualification_stage_frames import read_supervisor_refusal
+from w5_native_qualification_stage_frames import FAILURE_POINT_STAGES, read_failure_terminal, read_supervisor_refusal
 
 _DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 REFUSAL_RESULT = "cloe-w5-generated-qualification-refusal-result-v1"
@@ -46,9 +51,11 @@ def await_publication(engine, identifier, verify, *, deadline, source, owner_pla
 
 def run_owned_qualification_supervisor(
     *, engine, root, inputs, image, bundle_sha256, grant_sha256, name, reserve_start, timeout,
-    source, owner_plan, cohort, approve, finish, clock=monotonic, pause=sleep,
+    source, owner_plan, cohort, approve, finish, failure_point=None, clock=monotonic, pause=sleep,
 ):
-    """Return the verified terminal, or a clean refusal result; fail closed otherwise."""
+    """Return the verified terminal, failure terminal or a clean refusal result; fail closed otherwise."""
+    if failure_point is not None and (type(failure_point) is not str or failure_point not in FAILURE_POINT_STAGES):
+        raise ValueError("generated qualification failure point")
     refused = []
     observed = {}
 
@@ -78,6 +85,11 @@ def run_owned_qualification_supervisor(
         if reason is not None:
             refused.append((reason, transcript))
             return {"refusal": reason}, transcript
+        failure = read_failure_terminal(raw[:-1], bundle_sha256=bundle_sha256)
+        if failure is not None or failure_point is not None:
+            if failure is None or failure["failure_point"] != failure_point:
+                raise ValueError("generated qualification failure terminal")
+            return failure, transcript
         return verify_terminal(raw, bundle_sha256), transcript
 
     def wait(identifier, *, timeout):

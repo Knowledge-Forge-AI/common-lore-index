@@ -207,3 +207,28 @@ def test_before_observer_code_is_the_native_model_admission_approval_refusal():
     with pytest.raises(ValueError) as refused:
         require_match(False, seen["code"] + "_approval")
     assert str(refused.value) == qualification.EXPECTED_REFUSALS["before_observer"]
+
+
+def test_the_host_failure_reader_copies_the_owner_constants() -> None:
+    from w5_native_qualification_stage_frames import FAILURE_POINT_STAGES, FAILURE_REFUSALS, QUALIFICATION_FAILURE
+
+    assert QUALIFICATION_FAILURE == qualification.FAILURE_SCHEMA
+    assert FAILURE_REFUSALS == qualification.EXPECTED_REFUSALS
+    assert tuple(FAILURE_POINT_STAGES) == qualification.QUALIFICATION_FAILURE_POINTS
+
+
+@pytest.mark.parametrize("point", qualification.QUALIFICATION_FAILURE_POINTS)
+def test_the_host_reads_exactly_the_record_the_owner_returns(tmp_path, point):
+    from w5_native_qualification_stage_frames import (
+        failure_terminal_line, read_failure_terminal, verify_failure_record,
+    )
+
+    raw = Harness(tmp_path, point).run()
+    assert verify_failure_record(json.loads(raw), failure_point=point) == raw
+    line = failure_terminal_line(raw, bundle_sha256="c" * 64, failure_point=point)
+    terminal = read_failure_terminal(line, bundle_sha256="c" * 64)
+    assert terminal is not None and terminal["failure_point"] == point
+    assert (terminal["failure_record_sha256"], terminal["failure_record_bytes"]) == (sha256(raw).hexdigest(), len(raw))
+    other = next(name for name in qualification.QUALIFICATION_FAILURE_POINTS if name != point)
+    with pytest.raises(ValueError, match="w5_qualification_failure_record_binding"):
+        failure_terminal_line(raw, bundle_sha256="c" * 64, failure_point=other)

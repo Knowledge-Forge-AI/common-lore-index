@@ -15,7 +15,9 @@ from w5_generated_outer_engine import SOCKET, bind_qualification_outer_engine
 from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS, _QUALIFICATION_PHASE, TMPFS
 from w5_native_qualification_live_stages import bind_host_stage_driver
 from w5_native_qualification_observation import OBSERVATION
-from w5_native_qualification_stage_frames import _STAGE_FIELDS, make_stage_frame
+from w5_native_qualification_stage_frames import (
+    _STAGE_FIELDS, FAILURE_REFUSALS, SUPERVISOR_FAILURE_TERMINAL, failure_terminal_line, make_stage_frame,
+)
 from w5_native_qualification_supervisor import REFUSAL_RESULT, run_owned_qualification_supervisor
 
 IDENTIFIER = "a" * 64
@@ -57,7 +59,7 @@ def stage_lines() -> list[bytes]:
 LINES = stage_lines()
 
 
-def exercise(root: Path, *, after, final, exit_status=2, fault=""):
+def exercise(root: Path, *, after, final, exit_status=2, fault="", failure_point=None):
     """`after` names the last approved stage; `final` is what the supervisor prints next and then exits."""
     inputs, mounts = {}, []
     for key, (target, directory) in _QUALIFICATION_MEMBERS.items():
@@ -178,13 +180,13 @@ def exercise(root: Path, *, after, final, exit_status=2, fault=""):
                   wait=wait, stop=stop, logs=logs, remove_force=remove, deliver_approval_pin=deliver,
                   absent=lambda value: value == IDENTIFIER and state is None)
     finish = bind_host_stage_driver(bundle_sha256=BUNDLE, grant_sha256=GRANT, approve=approve_stage,
-                                    clock=lambda: now, pause=pause)
+                                    failure_point=failure_point, clock=lambda: now, pause=pause)
     outcome: tuple
     try:
         result = run_owned_qualification_supervisor(
             engine=engine, root=root, inputs=inputs, image=IMAGE, bundle_sha256=BUNDLE, grant_sha256=GRANT,
             name=NAME, reserve_start=reserve, timeout=60, source=SOURCE, owner_plan=PIN, cohort=PIN,
-            approve=approve_publication, finish=finish, clock=lambda: now, pause=pause,
+            approve=approve_publication, finish=finish, failure_point=failure_point, clock=lambda: now, pause=pause,
         )
     except Exception as error:
         outcome = ("failed", type(error).__name__, str(error)[:80], tuple(getattr(error, "__notes__", ())))
@@ -298,3 +300,58 @@ def test_approval_delivery_runs_one_exact_exec_and_requires_silence() -> None:
     assert calls == [("--host", SOCKET, "container", "exec", IDENTIFIER, "/usr/local/bin/python", "-I", "-B",
                       "/inputs/startup.py", BUNDLE, GRANT, "deliver-pin", "model", PIN)]
     assert _engine([], b"noise")["deliver_approval_pin"](IDENTIFIER, BUNDLE, GRANT, "model", PIN, timeout=5) is False
+
+
+# CLOE-RC010-W5-FAILPOINT-TERMINAL1: a declared failure point ends with its failure terminal and a clean exit 0.
+def failure_line(point: str) -> bytes:
+    record = canonical_bytes({
+        "schema": "cloe-w5-heldout-qualification-failure-v1", "point": point, "refusal": FAILURE_REFUSALS[point],
+        "reservation_sha256": "1" * 64, "terminal_sha256": "2" * 64,
+        "scope": {"catalog_absent": True, "observer_absent": True, "observer_was_login": point == "after_observer",
+                  "logins_absent": True}})
+    return failure_terminal_line(record, bundle_sha256=BUNDLE, failure_point=point) + b"\n"
+
+
+@pytest.mark.parametrize("point, after", (("before_observer", "rank"), ("after_observer", "model")))
+def test_a_declared_failure_point_returns_its_verified_failure_terminal(tmp_path: Path, point: str, after: str) -> None:
+    outcome, approvals, deliveries, events = exercise(_root(tmp_path), after=after, final=failure_line(point),
+                                                      exit_status=0, failure_point=point)
+    assert outcome[0] == "result", outcome
+    assert outcome[1]["schema"] == SUPERVISOR_FAILURE_TERMINAL and outcome[1]["failure_point"] == point
+    assert outcome[1]["bundle_sha256"] == BUNDLE and outcome[1]["failure_record"]["point"] == point
+    assert approvals == deliveries == list(ORDER[:ORDER.index(after) + 1])
+    assert events == ["reserve", "create", "start", "wait", "remove"]
+
+
+FAILURE_FAIL_CLOSED: dict[str, tuple[dict, tuple]] = {
+    "failure_terminal_exit_one": (dict(after="rank", final=failure_line("before_observer"), exit_status=1,
+                                       failure_point="before_observer"),
+                                  ("RuntimeError", "generated supervisor reported failure", ())),
+    "failure_terminal_exit_two": (dict(after="model", final=failure_line("after_observer"), exit_status=2,
+                                       failure_point="after_observer"),
+                                  ("RuntimeError", "generated supervisor reported failure", ())),
+    "failure_terminal_undeclared": (dict(after="rank", final=failure_line("before_observer"), exit_status=0),
+                                    ("ValueError", "generated qualification failure terminal out of place", ())),
+    "failure_terminal_undeclared_final": (dict(after="grade", final=failure_line("after_observer"), exit_status=0),
+                                          ("ValueError", "generated qualification failure terminal undeclared", ())),
+    "failure_terminal_other_point": (dict(after="rank", final=failure_line("after_observer"), exit_status=0,
+                                          failure_point="before_observer"),
+                                     ("ValueError", "generated qualification failure terminal point", ())),
+    "declared_point_full_run": (dict(after=None, final=b"", exit_status=0, failure_point="after_observer"),
+                                ("ValueError", "generated qualification failure point not reached", ())),
+}
+
+
+@pytest.mark.parametrize("label", sorted(FAILURE_FAIL_CLOSED))
+def test_every_other_failure_point_ending_fails_closed(tmp_path: Path, label: str) -> None:
+    kwargs, expected = FAILURE_FAIL_CLOSED[label]
+    outcome, *_ = exercise(_root(tmp_path), **kwargs)
+    assert outcome == ("failed", *expected)
+
+
+def test_the_supervisor_refuses_an_unknown_failure_point_before_reserving(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="generated qualification failure point$"):
+        run_owned_qualification_supervisor(
+            engine={}, root=tmp_path, inputs={}, image=IMAGE, bundle_sha256=BUNDLE, grant_sha256=GRANT, name=NAME,
+            reserve_start=None, timeout=60, source=SOURCE, owner_plan=PIN, cohort=PIN, approve=None, finish=None,
+            failure_point="grade")

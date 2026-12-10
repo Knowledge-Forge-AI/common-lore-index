@@ -8,7 +8,9 @@ from w5_heldout_authority_channel import private_authority_backing
 from retrieval_supplement_primitives import digest_bytes, is_digest
 from w5_native_qualification_pin import await_pin
 from w5_native_role_inspection import Backing, check_role_backings
-from w5_native_qualification_stage_frames import read_stage_frame, read_supervisor_refusal, verify_stage_reply
+from w5_native_qualification_stage_frames import (
+    FAILURE_POINT_STAGES, read_failure_terminal, read_stage_frame, read_supervisor_refusal, verify_stage_reply,
+)
 
 _STAGES = ("activation", "rank", "model", "grade")
 
@@ -57,11 +59,18 @@ def bind_stage_exchange(*, approval_mount, private_approval, emit, timeout):
     return exchange
 
 
-def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False):
-    """Return the next complete line with the owner state observed before reading it."""
+def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False, early=False):
+    """Return the next complete line with the owner state observed before reading it.
+
+    ``early`` is the declared failure point's slot: a stage frame or a terminal may arrive there, so it reads with
+    terminal semantics but refuses at once in any state other than running or exited.
+    """
+    terminal = terminal or early
     while clock() < deadline:
         # A supervisor may print its refusal and exit between polls, so read the state instead of requiring it.
         current = verify(None)
+        if early and current not in ("running", "exited"):
+            raise ValueError("generated qualification stage state")
         observed = engine["logs"](identifier)
         if type(observed) is not bytes or not observed.startswith(prefix):
             raise ValueError("generated qualification stage history changed")
@@ -87,18 +96,41 @@ def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, t
     raise TimeoutError("generated qualification stage observation timed out")
 
 
-def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, clock=monotonic, pause=sleep):
-    """Close the ordered stage stream over the same exact container identity."""
+def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, failure_point=None, clock=monotonic, pause=sleep):
+    """Close the ordered stage stream over the same exact container identity.
+
+    With a declared ``failure_point`` the stream must end early, exactly where that point's stage frame was expected
+    (model for before_observer, grade for after_observer), with the failure terminal for that point; no approval or
+    delivery follows it. Any other line there, a failure terminal anywhere else, or one when no point is declared,
+    refuses. The supervisor-refusal path is unchanged.
+    """
+    if failure_point is not None and (type(failure_point) is not str or failure_point not in FAILURE_POINT_STAGES):
+        raise ValueError("generated qualification failure point")
+    early = None if failure_point is None else FAILURE_POINT_STAGES[failure_point]
+
     def finish(engine, identifier, verify, publication_line, deadline):
         prefix = publication_line
         publication = digest_bytes(publication_line[:-1])
         previous = publication
         for stage in _STAGES:
-            line, state = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause)
+            line, state = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause,
+                                      early=stage == early)
             prefix += line
             if read_supervisor_refusal(line[:-1]) is not None:
                 # The documented startup refusal is terminal: no approval or delivery follows it.
                 return line, prefix
+            failure = read_failure_terminal(line[:-1], bundle_sha256=bundle_sha256)
+            if failure is not None:
+                if stage != early:
+                    raise ValueError("generated qualification failure terminal out of place")
+                if failure["failure_point"] != failure_point:
+                    raise ValueError("generated qualification failure terminal point")
+                verify(None)
+                if engine["logs"](identifier) != prefix:
+                    raise ValueError("generated qualification stage history changed")
+                return line, prefix
+            if stage == early:
+                raise ValueError("generated qualification failure point not reached")
             if state != "running":
                 raise ValueError("generated qualification stage state")
             frame = read_stage_frame(line[:-1], stage=stage, publication_sha256=publication, previous_sha256=previous)
@@ -114,6 +146,8 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, clock=monoto
             previous = digest_bytes(line[:-1])
         terminal, _ = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause,
                                   terminal=True)
+        if read_failure_terminal(terminal[:-1], bundle_sha256=bundle_sha256) is not None:
+            raise ValueError("generated qualification failure terminal undeclared")
         return terminal, prefix + terminal
 
     return finish

@@ -5,8 +5,9 @@ filesystem. The review fields are derived, never asserted: the binding digest, t
 preparation identity, the predecessor result digest (equal in the projection and on disk), the predecessor start
 intent digest (``null`` for a refused predecessor), the binding's identity-rewritten predecessor commit
 ``predecessor_published_commit`` (``null`` when the binding names none; the runner proves the equivalence), the
-in-tree host source census (each working file equal to its HEAD blob, including the host import census), and exactly
-one successor start. ``verdict`` is never emitted; the exact reviewer adds it to these fields to produce the review
+in-tree host source census (each working file equal to its HEAD blob, including the host import census), the
+projected bundle's ``qualification_failure_point`` (``null`` when absent; the projection evidence must agree), and
+exactly one successor start. ``verdict`` is never emitted; the exact reviewer adds it to these fields to produce the review
 file the runner takes with ``--review``.
 
 ``--preparation-draft`` builds the attempt's inputs from this checkout instead: the rank and grade role capsules
@@ -38,6 +39,7 @@ FIELDS_NAME = "private/exact-review-fields.json"
 REVIEW_FIELDS = frozenset({
     "attempt_binding_sha256", "bundle_sha256", "grant_sha256", "host_source_sha256s", "predecessor_terminal_sha256",
     "predecessor_intent_sha256", "predecessor_published_commit", "preparation_identity_sha256", "successor_starts",
+    "qualification_failure_point",
 })
 PREPARATION_SCHEMA = "cloe-w5-native-qualification-preparation-draft-v1"
 PREPARATION_FIELDS = frozenset({
@@ -76,6 +78,9 @@ def review_fields(binding, repo):
                  == projection["draft_grant_sha256"], "prepare_projection")
     terminal = sha(binding.predecessor.terminal.read_bytes())
     require_host(projection["predecessor_terminal_sha256"] == terminal, "prepare_predecessor_terminal")
+    bundle = load(binding.projection / "bundle.json")
+    point = bundle.get(FAILURE_POINT_FIELD) if type(bundle) is dict else None
+    require_host(type(bundle) is dict and point == projection.get(FAILURE_POINT_FIELD), "prepare_failure_point")
     intent = binding.predecessor.intent
     return {
         "attempt_binding_sha256": binding.sha256, "bundle_sha256": projection["bundle_sha256"],
@@ -84,6 +89,7 @@ def review_fields(binding, repo):
         "predecessor_published_commit": binding.predecessor.published_commit,
         "predecessor_terminal_sha256": terminal,
         "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
+        "qualification_failure_point": point,
     }
 
 
