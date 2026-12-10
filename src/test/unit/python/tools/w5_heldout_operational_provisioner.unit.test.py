@@ -74,8 +74,9 @@ class Harness:
 
         return open_admin, lambda: True
 
-    def publish(self, *, prepared, database, route, mounts, credentials, catalog_identity):
+    def publish(self, *, prepared, database, route, mounts, credentials, catalog_identity, guest_uid, guest_gid):
         self.events.append("publish")
+        assert (guest_uid, guest_gid) == (self.world.plan.guest_uid, self.world.plan.guest_gid)
         credentials.verify()
         assert route == ROUTE and catalog_identity == self.world.catalog and database == self.world.database
         assert set(mounts) == {"rank", "grade", "model"} and all(path.is_dir() for path in mounts["rank"].values())
@@ -86,8 +87,14 @@ class Harness:
     def bind(self, **changes):
         arguments = dict(database_plan=self.world.plan, engine={"inspect": lambda _i: {}},
                          provisioning=self.provisioning, publish_catalog=self.publish,
-                         measure_guest_owners=lambda *_: OWNERS, supervise=self.supervise) | changes
+                         measure_guest_owners=lambda *_: OWNERS, stage_role_programs=self.stage_programs,
+                         supervise=self.supervise) | changes
         return provisioner.bind_operational_provisioner(**arguments)
+
+    def stage_programs(self, *, mounts, guest_uid, guest_gid):
+        assert (guest_uid, guest_gid) == (self.world.plan.guest_uid, self.world.plan.guest_gid)
+        assert all(not any(path.iterdir()) for paths in mounts.values() for path in paths.values())
+        self.events.append("stage-role-programs")
 
     def prepared(self):
         w = self.world
@@ -137,6 +144,8 @@ class Harness:
 
 @pytest.mark.parametrize(("changes", "code"), [
     ({"publish_catalog": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
+    ({"stage_role_programs": None}, "w5_heldout_operational_role_programs_unavailable"),
+    ({"publish_catalog": None, "stage_role_programs": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
     ({"provisioning": None}, "w5_heldout_operational_provisioning_unavailable"),
     ({"measure_guest_owners": None}, "w5_heldout_operational_provisioning_unavailable"),
 ])
@@ -188,7 +197,8 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
             bound.bind_guest_controls(prepared, None, None)
         assert bound.provision_rank(prepared, harness.world.database) == "offer"
         assert harness.events == ["bind-role-provisioner", ("supervise", "postgres"), "bootstrap",
-                                  ("supervise", "w5_synthetic"), "publish", "retire-publisher", "stage-rank"]
+                                  "stage-role-programs", ("supervise", "w5_synthetic"), "publish",
+                                  "retire-publisher", "stage-rank"]
         world = harness.staged
         assert world.mounts == harness.mounts and world.commitment == harness.world.commitment
         assert world.publication.route == ROUTE and world.publication.files == FILES

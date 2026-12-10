@@ -33,6 +33,12 @@ _IMAGE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 INTERRUPTED = "matched_input:w5_heldout_qualification_observer_interrupt"
 # The qualification bundle's reviewed failure-point selection; the operational caller refuses the key.
 QUALIFICATION_FAILURE_POINTS = ("before_observer", "after_observer")
+# The exact refusal each point must produce: the observer's refused model admission surfaces through the
+# shared admission's ``code + "_approval"``, and the refused grade approval raises ``INTERRUPTED`` itself.
+EXPECTED_REFUSALS = {
+    "before_observer": "matched_input:w5_qualification_model_approval",
+    "after_observer": INTERRUPTED,
+}
 FAILURE_SCHEMA = "cloe-w5-heldout-qualification-failure-v1"
 _CODE = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}\Z")
 # The grade guest's staged program members; the released controls are written only after grade approval.
@@ -265,7 +271,8 @@ def run_failure_point_qualification(
 
     Only the qualification startup reaches this, from a failure point carried in the approved bundle. The run must
     fail; ``verify_qualification_failure`` then checks the spent record, the rank terminal, the absent grade plan
-    and output, the owner's direct scope closure and the Docker residue, while the inner engine still runs.
+    and output, the owner's direct scope closure and the Docker residue, while the inner engine still runs. The
+    refusal must then be exactly the point's ``EXPECTED_REFUSALS`` code.
     """
     require_match(point in QUALIFICATION_FAILURE_POINTS and type(close_scope) is StudyScopeCloser,
                   "w5_heldout_qualification_failure_point")
@@ -304,6 +311,9 @@ def run_failure_point_qualification(
         assessment=mounts["grade"]["/assessment"], census=engine["census"], inspect=engine["inspect"],
         database=seen["database"], phase=phase, observer=observer, scope=close_scope.closure,
     )
+    # Residue, scope and terminal are verified first; any other refusal (another point's code, an unrelated
+    # code, or a non-code exception such as a cleanup ``BaseExceptionGroup``) then refuses the record.
+    require_match(refusal == EXPECTED_REFUSALS[point], "w5_heldout_qualification_failure_refusal")
     return canonical_bytes({
         "schema": FAILURE_SCHEMA, "point": point, "refusal": refusal,
         "reservation_sha256": failure.reservation_sha256, "terminal_sha256": failure.terminal_sha256,

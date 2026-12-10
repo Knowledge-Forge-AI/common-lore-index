@@ -21,10 +21,16 @@ def test_primary_binds_maintainer_pins_after_quiet_setup_and_before_dispatch(tmp
     assert slot == caller.primary_slot(world.cohort)
     observation = json.loads((world.outbox / caller.RANK_OBSERVATION).read_bytes())
     assert observation["endpoint_sha256"] == endpoint_sha256(world.endpoint)
-    assert not {"rank_sha256", "rank_plan_sha256", "retirement_sha256"} & set(observation)
-    # v2: the eight measured in-guest owners the issued rank plan embeds, by name.
-    assert observation["schema"] == "cloe-w5-heldout-rank-observation-v2"
+    assert not {"rank_sha256", "rank_plan_sha256", "retirement_sha256", "command_sha256"} & set(observation)
+    # v3 keeps v2's eight measured in-guest owners and adds the per-run digests the rank plan embeds.
+    assert observation["schema"] == "cloe-w5-heldout-rank-observation-v3"
     assert observation["guest_owners"] == {name: list(value) for name, value in asdict(world.owners).items()}
+    assert observation["attachment_sha256"] == world.endpoint.attachment_sha256
+    assert observation["input_commitment"] == asdict(world.commitment)
+    assert observation["rank_configuration"] == {"members": [["body.cloe.toml", "b" * 64]],
+                                                 "credential_name": "pgpass.secret", "credential_sha256": "5" * 64}
+    assert observation["split_runtime"]["rank"]["login"] == "fixture_rank"
+    assert observation["publication"]["recipe_sha256"] == "a" * 64
     grade = json.loads((world.outbox / caller.GRADE_OBSERVATION).read_bytes())
     assert grade["rank_observation_sha256"] == digest_bytes((world.outbox / caller.RANK_OBSERVATION).read_bytes())
     assert set(grade) == {"schema", "rank_observation_sha256", "terminal_sha256", "database_sha256"}

@@ -5,9 +5,10 @@ Every authority input is a pinned member of ``--authorization-dir`` whose digest
 The caller refuses qualification records, generated grants, fixture controls and failure-point selections, and
 it has no interruption or fixture option. The launch manifest's provisioning record is bound to this clean
 checkout and, before the primary slot is spent, to the reviewed envelope (including the shared model identity
-check). The operational owner measurement is bound from the record's probe. No operational catalog publisher is
-bound in tree, so the entrypoint still refuses before the slot is spent
-(``w5_heldout_operational_catalog_publisher_unavailable``).
+check and the sealed cohort commitment). The operational owner measurement is bound from the record's probe, and
+the operational catalog publisher (``w5_heldout_catalog_publisher``) from the record's commitment, cohort inputs,
+work root and publisher tools. No operational stager for the role programs and model artifacts is bound in tree,
+so the entrypoint still refuses before the slot is spent (``w5_heldout_operational_role_programs_unavailable``).
 """
 
 import sys
@@ -21,6 +22,7 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 
 from w5_docker_role_engine import bind_role_engine  # noqa: E402
+from w5_heldout_catalog_publisher import bind_operational_catalog_publisher  # noqa: E402
 from w5_heldout_operational_caller import (  # noqa: E402
     STATIC_MEMBERS, load_operational_inputs, run_operational_primary,
 )
@@ -92,10 +94,11 @@ def main(argv: list[str] | None = None) -> int:
             probe_sha256=loaded.ownership_probe_sha256, plan=inputs.database_plan,
             roles_root=loaded.provisioning.roles_root,
         )
-        # No operational catalog publisher is bound in tree: the provisioner refuses before the slot is spent.
+        publish = bind_operational_catalog_publisher(provisioning=loaded.provisioning, inspect=engine["inspect"])
+        # No operational role-program stager is bound in tree: the provisioner refuses before the slot is spent.
         provisioner = bind_operational_provisioner(database_plan=inputs.database_plan, engine=engine,
-                                                   provisioning=loaded.provisioning, publish_catalog=None,
-                                                   measure_guest_owners=measure)
+                                                   provisioning=loaded.provisioning, publish_catalog=publish,
+                                                   measure_guest_owners=measure, stage_role_programs=None)
         run_operational_primary(
             inputs, source=source, provisioner=provisioner, engine=engine,
             docker=args.docker, socket=args.docker_socket, wait_timeout=args.wait_timeout,

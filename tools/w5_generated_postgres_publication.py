@@ -65,6 +65,28 @@ def prepare_native_qualification_postgres_publication(
     )
 
 
+def prepare_heldout_postgres_publication(
+    fixture, identity, *, commitment, psql: Path, catalog_identity: str, verify_network_owner,
+):
+    """Publish one held-out cohort through the same recipe; the dry and native-qualification cohorts refuse.
+
+    ``fixture`` carries only the PostgreSQL home, the projection policy and the publications root; no evaluator
+    input is read here.
+    """
+    from dataclasses import asdict
+
+    from retrieval_supplement_primitives import digest_json
+    from retrieval_w5_matched_inputs import InputCommitment
+    from w5_heldout_operational_caller import NATIVE_QUALIFICATION_COHORT
+
+    require_match(type(commitment) is InputCommitment and commitment.cohort != DRY_COHORT
+                  and digest_json(asdict(commitment)) != NATIVE_QUALIFICATION_COHORT,
+                  "w5_heldout_pg_publication_scope")
+    return _prepare_generated_publication(
+        fixture, identity, psql=psql, catalog_identity=catalog_identity, verify_network_owner=verify_network_owner,
+    )
+
+
 def _prepare_generated_publication(fixture, identity, *, psql, catalog_identity, verify_network_owner):
     require_match(psql.is_absolute() and psql.name == "psql" and verify_network_owner() is True,
                   "w5_generated_pg_publication_scope")

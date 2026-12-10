@@ -118,7 +118,8 @@ def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_p
     capsys.readouterr()
     with patch.object(entry, "checkout_source", lambda: world.source):
         assert entry.main(argv) == 1
-    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_operational_catalog_publisher_unavailable"
+    # The catalog publisher is bound now; without an operational role-program stager it still refuses pre-spend.
+    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_operational_role_programs_unavailable"
     assert not world.spent() and not any(world.outbox.iterdir())
     assert entry.refusal_code(ValueError(f"opened {tmp_path}")) == "w5_heldout_operational_diagnostic_valueerror"
 
@@ -127,7 +128,8 @@ OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller"
                        "w5_heldout_operational_provisioning", "w5_heldout_owner_measurement",
                        "w5_heldout_role_provision", "w5_heldout_role_staging", "w5_heldout_model_admission",
                        "w5_heldout_study_scope", "w5_study_publication_producer", "w5_study_publication_readers",
-                       "w5_study_catalog_producer")
+                       "w5_study_catalog_producer", "w5_heldout_catalog_publisher", "w5_heldout_publisher_child",
+                       "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():

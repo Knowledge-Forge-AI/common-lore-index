@@ -20,7 +20,7 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "a54995cd456fe149921ec233665c0ed8eec15de196677934c90f06c629fbc281"
+OWNER_MANIFEST = "87b91d996187e39379b00e1211e67d577414dfbeaa5ae2ab000378996f355417"
 
 
 def sha(raw: bytes) -> str:
@@ -42,7 +42,7 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 342
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 343
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
 

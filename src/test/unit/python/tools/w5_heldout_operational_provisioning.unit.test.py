@@ -148,3 +148,66 @@ def test_release_inputs_must_follow_the_model_pins(tmp_path):
         verify_reviewed_provisioning(stale, _reviewed(world))
     with pytest.raises(ValueError, match="w5_heldout_provisioning_review_scope"):
         verify_reviewed_provisioning(provisioning, "reviewed")  # type: ignore[arg-type]
+
+
+def test_v2_publisher_inputs_are_bound_before_the_spend(tmp_path):
+    world = _world(tmp_path)
+    provisioning = _load(world).provisioning
+    assert provisioning.input_commitment == world.commitment
+    assert (provisioning.cohort_inputs, provisioning.work_root) == (world.cohort_inputs, world.work_root)
+    assert provisioning.cohort_inputs_identity == (world.cohort_inputs.stat().st_dev, world.cohort_inputs.stat().st_ino)
+    assert (provisioning.nsenter.name, provisioning.psql.name) == ("nsenter", "psql")
+    # The sealed commitment the record carries must be the reviewed envelope's input_commitment pin.
+    stale = replace(provisioning, input_commitment=replace(world.commitment, cohort="substituted"))
+    with pytest.raises(ValueError, match=r"w5_heldout_provisioning_input_commitment\Z"):
+        verify_reviewed_provisioning(stale, _reviewed(world))
+
+
+@pytest.mark.parametrize(("field", "value", "code"), [
+    ("schema", "cloe-w5-heldout-operational-provisioning-v1", "w5_heldout_provisioning_schema"),
+    ("input_commitment", {"cohort": "x"}, "w5_heldout_provisioning_input_commitment"),
+    ("cohort_inputs", "relative/inputs", "w5_heldout_provisioning_cohort_inputs"),
+    ("work_root", "relative/work", "w5_heldout_provisioning_work_root"),
+    ("publisher", {"nsenter": "/usr/bin/nsenter", "psql": "/usr/bin/sh"}, "w5_heldout_provisioning_publisher"),
+    ("publisher", {"nsenter": "nsenter", "psql": "/usr/bin/psql"}, "w5_heldout_provisioning_publisher"),
+])
+def test_malformed_v2_publisher_inputs_refuse_while_loading(tmp_path, field, value, code):
+    world = _world(tmp_path)
+    with pytest.raises(ValueError, match=code):
+        _load(world, **{field: value})
+
+
+def test_cohort_inputs_and_work_root_are_private_separate_and_the_work_root_empty(tmp_path):
+    world = _world(tmp_path)
+    for field, path, code in (("cohort_inputs", world.roles_root, "w5_heldout_provisioning_cohort_inputs_overlap"),
+                              ("cohort_inputs", world.authorization, "w5_heldout_provisioning_cohort_inputs_overlap"),
+                              ("work_root", world.cohort_inputs, "w5_heldout_provisioning_work_root_overlap"),
+                              ("work_root", world.roles_root, "w5_heldout_provisioning_work_root_overlap")):
+        with pytest.raises(ValueError, match=code):
+            _load(world, **{field: str(path)})
+    (world.work_root / "stale").mkdir()
+    with pytest.raises(ValueError, match=r"w5_heldout_provisioning_work_root\Z"):
+        _load(world)
+    (world.work_root / "stale").rmdir()
+    world.cohort_inputs.chmod(0o750)
+    with pytest.raises(ValueError, match="w5_authority_root_mode"):
+        _load(world)
+
+
+def test_loading_never_lists_the_cohort_inputs(tmp_path, monkeypatch):
+    import os
+    from types import SimpleNamespace
+
+    import w5_heldout_operational_provisioning as provisioning_module
+
+    world = _world(tmp_path)
+    listed: list[str] = []
+
+    def listdir(path):
+        listed.append(str(path))
+        return os.listdir(path)
+
+    # Only the provisioning module's own directory listings are observed; it lists the work root and nothing else.
+    monkeypatch.setattr(provisioning_module, "os", SimpleNamespace(listdir=listdir))
+    _load(world)
+    assert listed == [str(world.work_root)]

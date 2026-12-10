@@ -205,8 +205,11 @@ def test_the_preparation_draft_builds_every_input_from_this_checkout(tmp_path: P
         return build
     for name in ("rank", "grade", "owner", "publisher"):
         monkeypatch.setattr(prepare, f"build_{name}_capsule", builder(name))
-    monkeypatch.setattr(prepare, "project_supervisor_inputs", lambda checkout, given: calls.append(
-        ("projection", checkout, given)) or {"built": "projection"})
+    def project(checkout, given):
+        calls.append(("projection", checkout, given))
+        return {"built": "projection"}
+
+    monkeypatch.setattr(prepare, "project_supervisor_inputs", project)
     report = prepare.prepare_inputs(_preparation(run), source_checkout=run / "checkout")
     assert report == {name: {"built": name} for name in ("rank", "grade", "owner", "publisher", "projection")} | {
         "reproduction_only": True}

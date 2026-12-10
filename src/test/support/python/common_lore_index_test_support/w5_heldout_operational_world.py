@@ -16,7 +16,9 @@ from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthor
 from retrieval_w5_matched_inputs import InputCommitment
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_docker_role_launcher import DatabaseAttachment
+from w5_heldout_rank_disclosure import RankDisclosure
 from w5_heldout_role_staging import ObservedGuestOwnership
+from w5_native_custody_base import ConfigurationGrant
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_model_runner import ModelInputPins
 from w5_native_postgres_admission import LABEL, TEMPORARY_FILESYSTEMS
@@ -71,8 +73,10 @@ class World:
             requirements_sha256=sha(derive_offline_requirements().encode()),
             runtime_archive_sha256="9" * 64, publication_recipe_sha256="a" * 64,
         )
-        self.split = SplitRuntimeAuthority(PostgresAuthority("b" * 64, "fixture_rank"),
-                                           PostgresAuthority("c" * 64, "fixture_grade"), "d" * 64)
+        self.configuration_members = (("body.cloe.toml", "b" * 64),)
+        self.split = SplitRuntimeAuthority(
+            PostgresAuthority(digest_json(self.configuration_members).removeprefix("sha256:"), "fixture_rank"),
+            PostgresAuthority("c" * 64, "fixture_grade"), "d" * 64)
         self.pins = {
             "protocol": "sha256:" + "e" * 64, "input_commitment": self.cohort,
             "rank_source": "sha256:" + rank_source, "grade_source": "sha256:" + "f" * 64,
@@ -104,13 +108,21 @@ class World:
         self.closure = ScopeClosure(True, True, True, True)
         self.owners = ObservedGuestOwnership(*((1, inode) for inode in range(11, 19)))
         self.roles_root = self.private("provision-roles")
+        self.cohort_inputs = self.private("cohort-inputs")
+        self.work_root = self.private("publisher-work")
         self.provisioning_record = self.provisioning()
+        # Fabricated v3 disclosure, consistent with this world's split runtime and measured owners.
+        self.disclosure = RankDisclosure(
+            self.commitment, ("a" * 64, "1" * 64, "2" * 64, "3" * 64, "4" * 64),
+            ConfigurationGrant(self.owners.rank_configuration, self.configuration_members, "pgpass.secret", "5" * 64),
+            self.split.rank, self.split.grade,
+        )
 
     def provisioning(self, **changes):
         """A record that binds to this checkout and, unchanged, to this world's reviewed envelope."""
         bare = {name: value.removeprefix("sha256:") for name, value in self.pins.items()}
         return {
-            "schema": "cloe-w5-heldout-operational-provisioning-v1", "attempt_id": self.plan.phase,
+            "schema": "cloe-w5-heldout-operational-provisioning-v2", "attempt_id": self.plan.phase,
             "catalog_identity": self.catalog, "roles_root": str(self.roles_root),
             "programs": {"bootstrap_sha256": "sha256:" + sha((TOOLS / "w5_role_source_bootstrap.py").read_bytes()),
                          "rank_source_manifest_sha256": self.pins["rank_source"],
@@ -122,6 +134,8 @@ class World:
                       "artifact_profile_sha256": self.pins["model"]},
             "worker_source_closure": dict(self.worker_closure),
             "ownership_probe_sha256": "sha256:" + sha((TOOLS / "w5_generated_guest_ownership_probe.py").read_bytes()),
+            "input_commitment": asdict(self.commitment), "cohort_inputs": str(self.cohort_inputs),
+            "work_root": str(self.work_root), "publisher": {"nsenter": "/usr/bin/nsenter", "psql": "/usr/bin/psql"},
         } | changes
 
     def private(self, name):
@@ -243,7 +257,8 @@ class World:
             self.events.append("provisioning-verified")
 
         return caller.OperationalProvisioner(require_available, lambda _database: self.events.append("database-ready"),
-                                             provision, bind, close_scope, lambda: self.owners)
+                                             provision, bind, close_scope, lambda: self.owners,
+                                             lambda: self.disclosure)
 
     def maintainer_pause(self, _seconds):
         """The maintainer's separate view: answer each published observation once."""

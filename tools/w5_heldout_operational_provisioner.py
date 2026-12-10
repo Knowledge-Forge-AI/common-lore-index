@@ -8,9 +8,13 @@ maintainer-approved plan, and grade controls are released only after the maintai
 On every exit ``close_scope`` drops the study catalog and logins and queries their absence directly.
 
 ``require_available`` runs before the primary slot is spent. It verifies the launch manifest's provisioning
-record against the reviewed envelope (role sources, release archive and wheel, and the shared model identity
-check), the private empty role root and the phase, and only then requires a bound catalog publisher. No
-operational catalog publisher is bound in tree (see the ops reference), so it still refuses there.
+record against the reviewed envelope (input commitment, role sources, release archive and wheel, and the shared
+model identity check), the private empty role root and the phase, and only then requires a bound catalog
+publisher and a bound role-program stager. The entrypoint binds ``w5_heldout_catalog_publisher``, but no
+operational stager for the rank and grade programs and the model artifacts exists in tree (see the ops
+reference), so it still refuses before the spend with ``w5_heldout_operational_role_programs_unavailable``.
+After provisioning, the rank disclosure (rank observation v3) is checked to reproduce the issued plan and its
+command template through the maintainer's own computation before the observation is published.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -36,6 +40,8 @@ from w5_heldout_native_owner import HeldOutDatabasePlan, HeldOutGuestControls, H
 from w5_heldout_operational_caller import OperationalProvisioner
 from w5_heldout_operational_provisioning import OperationalProvisioning, verify_reviewed_provisioning
 from w5_heldout_prepare_primary import PreparedPrimary
+from w5_heldout_rank_disclosure import RankDisclosure, disclose_rank
+from w5_heldout_rank_plan import compute_rank_plan
 from w5_heldout_reviewed_runtime import ReviewedRuntime
 from w5_heldout_role_provision import HeldOutPublication, HeldOutRoleWorld, bind_heldout_role_provisioner
 from w5_heldout_role_staging import ObservedGuestOwnership
@@ -43,6 +49,8 @@ from w5_heldout_study_scope import StudyScopeCloser, await_admin_ready
 from w5_native_control_issuer import PublicationFiles
 from w5_native_postgres_supervision import bind_postgres_supervision
 from w5_postgres_grade_transition import StudyDatabase, verify_admin_route
+from retrieval_w5_matched_authority import SplitRuntimeAuthority
+from retrieval_w5_matched_rank_plan import ranking_plan_identity
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +75,8 @@ def _require_roles_root(path: Path) -> None:
 def bind_operational_provisioner(
     *, database_plan: HeldOutDatabasePlan, engine: Mapping[str, Callable[..., Any]],
     provisioning: OperationalProvisioning | None, publish_catalog: CatalogPublisher | None,
-    measure_guest_owners: Callable[..., Any] | None, supervise=bind_postgres_supervision, timeout: int = 20,
+    measure_guest_owners: Callable[..., Any] | None, stage_role_programs: Callable[..., None] | None = None,
+    supervise=bind_postgres_supervision, timeout: int = 20,
     now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep,
 ) -> OperationalProvisioner:
     """Bind the operational provisioner; every unavailable input refuses before the primary slot is spent."""
@@ -102,6 +111,9 @@ def bind_operational_provisioner(
         _require_roles_root(provisioning.roles_root)
         require_match(provisioning.attempt_id == plan.phase, "w5_heldout_operational_phase")
         require_match(publish_catalog is not None, "w5_heldout_operational_catalog_publisher_unavailable")
+        # The rank and grade program trees and the model artifacts must be staged on the fresh role roots before
+        # rank controls are issued; without a stager the issuer would refuse after the spend.
+        require_match(stage_role_programs is not None, "w5_heldout_operational_role_programs_unavailable")
         state["reviewed"] = reviewed
         if "binders" not in state:
             state["binders"] = bind_heldout_role_provisioner(
@@ -123,7 +135,7 @@ def bind_operational_provisioner(
         """Stage evaluator inputs only here, after the primary slot was reserved and its route rechecked."""
         require_match("binders" in state and "world" not in state and type(prepared) is PreparedPrimary,
                       "w5_heldout_operational_provision_order")
-        assert provisioning is not None and publish_catalog is not None
+        assert provisioning is not None and publish_catalog is not None and stage_role_programs is not None
         # The reservation re-bound the runtime; it must be the envelope the provisioning record was verified against.
         require_match(prepared.runtime == state["reviewed"], "w5_heldout_operational_reviewed_runtime")
         state["database"] = database.identifier
@@ -134,9 +146,11 @@ def bind_operational_provisioner(
             route = prepare_generated_postgres(connection, credentials=credentials, verify_owned_database=verify_admin)
         mounts = allocate_generated_role_roots(provisioning.roles_root, guest_uid=plan.guest_uid,
                                                guest_gid=plan.guest_gid)
+        stage_role_programs(mounts=mounts, guest_uid=plan.guest_uid, guest_gid=plan.guest_gid)
         open_study, verify_study = supervised(database, route)
         catalog = publish_catalog(prepared=prepared, database=database, route=route, mounts=mounts,
-                                  credentials=credentials, catalog_identity=provisioning.catalog_identity)
+                                  credentials=credentials, catalog_identity=provisioning.catalog_identity,
+                                  guest_uid=plan.guest_uid, guest_gid=plan.guest_gid)
         require_match(type(catalog) is OperationalCatalog and type(catalog.commitment) is InputCommitment
                       and digest_json(asdict(catalog.commitment)) == prepared.runtime.pins["input_commitment"]
                       and set(catalog.database_roles) == {"rank", "grade"}
@@ -157,7 +171,34 @@ def bind_operational_provisioner(
                                  HeldOutPublication(database, route, catalog.files, admit_rank))
         state["world"] = world
         provision, _bind = state["binders"]
-        return provision(prepared, database, world)
+        offer = provision(prepared, database, world)
+        state["offer"] = prepared, offer
+        return offer
+
+    def rank_disclosure() -> RankDisclosure:
+        """The v3 digests, checked to reproduce the issued plan before the caller publishes them."""
+        require_match("offer" in state and "owners" in state and "disclosure" not in state,
+                      "w5_heldout_operational_owner_order")
+        assert provisioning is not None
+        prepared, offer = state["offer"]
+        world: HeldOutRoleWorld = state["world"]
+        roles = world.database_roles
+        disclosure = disclose_rank(
+            commitment=world.commitment, files=world.publication.files,
+            configuration=roles["rank"].configuration_grant(state["owners"].rank_configuration),
+            split=SplitRuntimeAuthority(roles["rank"].authority, roles["grade"].authority,
+                                        provisioning.release.wheel_sha256),
+        )
+        # The maintainer's computation must reproduce the issued plan from the envelope and v3 digests alone.
+        computed, template = compute_rank_plan(
+            prepared.runtime.pins, disclosure, state["owners"], decision_sha256=prepared.activation.decision_sha256,
+            rank_bootstrap=provisioning.programs["rank"].bootstrap,
+        )
+        require_match(type(offer) is HeldOutRankOffer and template == offer.rank_template
+                      and computed.identity() == ranking_plan_identity(offer.rank_raw, mode="held_out"),
+                      "w5_heldout_operational_rank_disclosure")
+        state["disclosure"] = disclosure
+        return disclosure
 
     def bind_guest_controls(prepared: PreparedPrimary, lease, grade_approval) -> HeldOutGuestControls:
         """Release model and grade only through the maintainer-approved rank plan and grade reply."""
@@ -187,4 +228,4 @@ def bind_operational_provisioner(
         return bind_controls(prepared, lease, approve_grade=grade_approval, issue_admission=issue_admission)
 
     return OperationalProvisioner(require_available, await_database_ready, provision_rank, bind_guest_controls,
-                                  close_scope, observed_owners)
+                                  close_scope, observed_owners, rank_disclosure)

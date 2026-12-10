@@ -11,12 +11,14 @@ from unittest.mock import patch
 import pytest
 
 from retrieval_supplement_primitives import canonical_bytes
+from retrieval_w5_matched_inputs import require_match
 from w5_docker_role_launcher import DatabaseAttachment
 from w5_heldout_authority_channel import HeldOutApprovalPins
 from w5_heldout_study_scope import ScopeClosure, StudyScopeCloser
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval
 import w5_heldout_qualification_owner as qualification
+import w5_native_qualification_model_admission as admission
 import w5_heldout_study_scope as study_scope
 
 PHASE = "rc010-w5-native-qualification1"
@@ -78,7 +80,7 @@ class Harness:
             lambda _observation: HeldOutApprovalPins(PLAN, "8" * 64), lambda *_: True, lambda plan, *_: plan,
         )
 
-    def drive(self, *, fail=True, close=True):
+    def drive(self, *, fail=True, close=True, substitute=None):
         """A stand-in for the shared binders: reserve, rank, fail at the observer's point, close the scope."""
 
         def run(*, home, observer, approve_runtime, fixture, engine, docker, socket, close_scope, **rest):
@@ -99,13 +101,20 @@ class Harness:
                 if observer.point == "before_observer":
                     assert approve_model(PLAN, "sha256:" + "6" * 64) is False
                     (authority / f"terminal-{PLAN}.json").write_bytes(_terminal("technical_failure", 0))
+                    if substitute is not None:
+                        raise substitute
                     if fail:
                         raise ValueError("matched_input:w5_qualification_model_approval")
                 else:
                     raw = _terminal("ranking_complete", 72)
                     (authority / f"terminal-{PLAN}.json").write_bytes(raw)
                     if fail:
-                        approve_grade("9" * 64, sha256(raw).hexdigest(), "b" * 64)
+                        try:
+                            approve_grade("9" * 64, sha256(raw).hexdigest(), "b" * 64)
+                        except ValueError:
+                            if substitute is None:
+                                raise
+                            raise substitute from None
                     else:
                         observer.events.append(("grade_refused", sha256(raw).hexdigest()))
             finally:
@@ -168,3 +177,33 @@ def test_only_the_two_reviewed_points_are_accepted(tmp_path):
     with pytest.raises(ValueError, match="w5_heldout_qualification_failure_point"):
         harness.run()
     assert qualification.QUALIFICATION_FAILURE_POINTS == ("before_observer", "after_observer")
+
+
+@pytest.mark.parametrize("point", qualification.QUALIFICATION_FAILURE_POINTS)
+def test_each_point_requires_its_exact_refusal_code(tmp_path, point):
+    """The other point's code, an unrelated code and a non-code exception all refuse after verification."""
+    other = next(code for name, code in qualification.EXPECTED_REFUSALS.items() if name != point)
+    substitutes = (ValueError(other), ValueError("matched_input:w5_heldout_unrelated_refusal"),
+                   RuntimeError("not a bounded code"), ExceptionGroup("cleanup", [ValueError("w5_cleanup")]))
+    assert qualification.EXPECTED_REFUSALS[point] != other
+    for index, substitute in enumerate(substitutes):
+        harness = Harness(tmp_path / str(index), point)
+        with pytest.raises(ValueError, match="w5_heldout_qualification_failure_refusal"):
+            harness.run(substitute=substitute)
+
+
+def test_before_observer_code_is_the_native_model_admission_approval_refusal():
+    """Tie the pinned code to the admission the observer refuses, not only to the fake that raises it."""
+    seen: dict[str, Any] = {}
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        return lambda *_args: None
+
+    with patch.object(admission, "bind_heldout_model_admission", capture):
+        admission.bind_native_qualification_model_admission(
+            attempt_id="a" * 64, worker_source_closure={}, confirm_model_authorization=lambda *_args: False)
+    # bind_heldout_model_admission refuses a declined confirmation with require_match(..., code + "_approval").
+    with pytest.raises(ValueError) as refused:
+        require_match(False, seen["code"] + "_approval")
+    assert str(refused.value) == qualification.EXPECTED_REFUSALS["before_observer"]

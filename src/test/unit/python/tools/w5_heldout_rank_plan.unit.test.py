@@ -1,0 +1,298 @@
+"""The maintainer's rank-plan computation agrees with the issuer and the owner's binders; fabricated inputs only."""
+
+from contextlib import contextmanager
+from dataclasses import asdict, replace
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes
+from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
+from w5_generated_role_config import RoleConfiguration
+from w5_heldout_operational_provisioning import load_operational_provisioning
+from w5_heldout_pre_guest_bindings import bind_pre_guest_approvals
+from w5_heldout_prepare_primary import prepare_primary
+from w5_heldout_rank_disclosure import disclose_rank, rank_observation_record, read_rank_observation
+from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_role_staging import ObservedGuestOwnership, ReleaseInputs, stage_heldout_rank
+from w5_native_control_issuer import PublicationFiles, RoleProgram
+from w5_postgres_grade_transition import StudyDatabase
+from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
+import w5_heldout_rank_plan as rank_plan
+
+BOOTSTRAP = (TOOLS / "w5_role_source_bootstrap.py").read_bytes()
+MANIFEST = b'{"fixture/rank.py":"sha256:' + b"1" * 64 + b'"}'
+FILES = PublicationFiles(b"fixture recipe", b"fixture sqlite", b"fixture profile", b"fixture catalog", "c" * 64)
+OWNERS = ObservedGuestOwnership((1, 3), (1, 4), (1, 5), (1, 6), (1, 1), (1, 2), (1, 8), (1, 7))
+CONFIG_SHA = "e" * 64
+
+
+def _shape(source: str, bootstrap: bytes = BOOTSTRAP, credential: str = "pgpass.secret") -> str:
+    template = role_command_template(role="rank", bootstrap=bootstrap, bootstrap_sha256=sha256(bootstrap).hexdigest(),
+                                     source_sha256=source, policy_sha256="0" * 64, mode="held_out",
+                                     credential=credential)
+    return reviewed_command_shape_sha256(template, "rank")
+
+
+class Issued:
+    """One fabricated run: reviewed envelope, reserved primary, issued rank controls and the v3 observation."""
+
+    def __init__(self, tmp_path: Path, **pins: str):
+        source = "sha256:" + sha256(MANIFEST).hexdigest()
+        self.world = World(tmp_path / "w", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
+                           envelope_pins={"rank_source": source, "rank_command_shape": _shape(source),
+                                          "publication_recipe": digest_bytes(FILES.recipe)} | pins).authorize()
+        w = self.world
+        self.prepared = prepare_primary(w.ledger, decision_raw=w.decision, expected_decision=digest_bytes(w.decision),
+                                        runtime_envelope=w.envelope, review_receipt=w.review, expected_cohort=w.cohort,
+                                        source=w.source)
+        self.decision = self.prepared.activation.decision_sha256
+        members = (("body.cloe.toml", CONFIG_SHA),)
+        rank_config = PostgresAuthority(json_digest(members), "cloe_w5_rank")
+        self.roles = {"rank": RoleConfiguration(rank_config, CONFIG_SHA, "9" * 64),
+                      "grade": RoleConfiguration(PostgresAuthority("8" * 64, "cloe_w5_grade"), "7" * 64, "6" * 64)}
+        witness = w.witness
+        self.release = ReleaseInputs(witness.runtime_archive_sha256, w.split.release_artifact_sha256,
+                                     witness.worker_source_sha256, witness.artifact_profile_sha256,
+                                     witness.requirements_sha256)
+        controls = w.mounts["rank"]["/controls"]
+        os.chown(controls, os.getuid(), os.getgid())
+        controls.chmod(0o700)
+        (controls / "role-source-manifest.json").write_bytes(MANIFEST)
+        self.plan, self.template = stage_heldout_rank(
+            mounts=w.mounts, commitment=w.commitment, database_roles=self.roles, files=FILES,
+            program=RoleProgram(BOOTSTRAP, sha256(MANIFEST).hexdigest()), owners=OWNERS, release=self.release,
+            prepared_primary=self.prepared, guest_uid=os.getuid(), guest_gid=os.getgid(),
+        )
+        self.rank_raw = (controls / "rank-plan.json").read_bytes()
+
+    def record(self) -> dict[str, Any]:
+        roles = self.roles
+        disclosure = disclose_rank(
+            commitment=self.world.commitment, files=FILES,
+            configuration=roles["rank"].configuration_grant(OWNERS.rank_configuration),
+            split=SplitRuntimeAuthority(roles["rank"].authority, roles["grade"].authority, "0" * 64),
+        )
+        return rank_observation_record(
+            decision_sha256=self.decision, endpoint=self.world.endpoint, database_route=self.world.route,
+            catalog_identity=self.world.catalog, guest_backings=(("rank", "/controls", (1, 2)),), owners=OWNERS,
+            disclosure=disclosure,
+        )
+
+    def approve(self, record=None, *, envelope=None, bootstrap=BOOTSTRAP):
+        return rank_plan.compute_rank_approval(
+            self.world.envelope if envelope is None else envelope, canonical_bytes(record or self.record()),
+            decision_sha256=self.decision, rank_bootstrap=bootstrap,
+        )
+
+    def bind(self, approval):
+        w = self.world
+        return bind_pre_guest_approvals(
+            self.prepared, rank_raw=self.rank_raw, expected_rank=approval.rank_sha256, commitment=w.commitment,
+            observed_runtime=self.plan.runtime, retirement_raw=approval.retirement_runtime,
+            expected_retirement=approval.retirement_sha256, retirement_scope_raw=approval.retirement_scope,
+            endpoint=w.endpoint, observe_endpoint=lambda: w.endpoint, route=w.route, catalog_identity=w.catalog,
+        )
+
+
+def json_digest(value) -> str:
+    return sha256(canonical_bytes(value)).hexdigest()
+
+
+def test_maintainer_computation_and_owner_binders_agree_for_a_fabricated_run(tmp_path):
+    issued = Issued(tmp_path)
+    approval = issued.approve()
+    assert approval.rank_sha256 == issued.plan.identity()
+    plan, retirement = issued.bind(approval)
+    assert plan == issued.plan and retirement.scope.launch_sha256 == issued.plan.identity()
+    reply = json.loads(approval.rank_pins)
+    assert reply == {"schema": "cloe-w5-heldout-rank-pins-v1",
+                     "observation_sha256": digest_bytes(canonical_bytes(issued.record())),
+                     "rank_sha256": issued.plan.identity(), "retirement_sha256": approval.retirement_sha256}
+    computed, template = rank_plan.compute_rank_plan(
+        issued.prepared.runtime.pins, read_rank_observation(issued.record()).disclosure, OWNERS,
+        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP)
+    assert computed == issued.plan and template == issued.template
+
+
+def _substituted(record, path, value):
+    changed = json.loads(json.dumps(record))
+    target = changed
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+    return changed
+
+
+@pytest.mark.parametrize("path", [
+    ("rank_configuration", "credential_sha256"),
+    ("publication", "catalog_sha256"),
+    ("guest_owners", "attempt"),
+    ("guest_owners", "rank_configuration"),
+])
+def test_each_substituted_observation_digest_yields_a_plan_and_retirement_the_binders_refuse(tmp_path, path):
+    issued = Issued(tmp_path)
+    honest = issued.approve()
+    value = [1, 99] if path[0] == "guest_owners" else "0" * 64
+    approval = issued.approve(_substituted(issued.record(), path, value))
+    assert approval.rank_sha256 != honest.rank_sha256 and approval.retirement_sha256 != honest.retirement_sha256
+    with pytest.raises(ValueError, match="rank_plan_binding"):
+        issued.bind(approval)
+
+
+def test_a_substituted_template_refuses_in_the_computation_or_at_the_binder(tmp_path):
+    issued = Issued(tmp_path)
+    # Another bootstrap than the envelope's reviewed shape covers refuses in the maintainer's computation.
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_command_shape"):
+        issued.approve(bootstrap=BOOTSTRAP + b"\n# substituted\n")
+    # An envelope reviewed for another template computes a different plan, which the owner's binder refuses.
+    other = BOOTSTRAP + b"\n# substituted\n"
+    envelope = json.loads(issued.world.envelope)
+    envelope["pins"]["rank_command_shape"] = _shape(envelope["pins"]["rank_source"], other)
+    approval = issued.approve(envelope=canonical_bytes(envelope), bootstrap=other)
+    assert approval.rank_sha256 != issued.plan.identity()
+    with pytest.raises(ValueError, match="rank_plan_binding"):
+        issued.bind(approval)
+
+
+@pytest.mark.parametrize(("pins", "code"), [
+    ({"publication_recipe": "sha256:" + "0" * 64}, "w5_heldout_rank_plan_publication_recipe"),
+    ({"input_commitment": "sha256:" + "0" * 64}, "w5_heldout_rank_plan_commitment"),
+])
+def test_envelope_pins_the_observation_cannot_meet_refuse_the_computation(tmp_path, pins, code):
+    issued = Issued(tmp_path)
+    envelope = json.loads(issued.world.envelope)
+    envelope["pins"].update(pins)
+    with pytest.raises(ValueError, match=code):
+        issued.approve(envelope=canonical_bytes(envelope))
+
+
+def test_observation_parser_refuses_secrets_unknown_keys_and_another_decision(tmp_path):
+    issued = Issued(tmp_path)
+    record = issued.record()
+    with pytest.raises(ValueError, match="w5_heldout_rank_observation_forbidden"):
+        read_rank_observation(record | {"rank_configuration": record["rank_configuration"] | {"credential": "x"}})
+    with pytest.raises(ValueError, match="w5_heldout_rank_observation:unknown_fields"):
+        read_rank_observation(record | {"rank_plan_hint": "x"})
+    with pytest.raises(ValueError, match="w5_heldout_rank_observation_schema"):
+        read_rank_observation(record | {"schema": "cloe-w5-heldout-rank-observation-v2"})
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_decision"):
+        issued.approve(record | {"decision_sha256": "sha256:" + "0" * 64})
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_observation_wire"):
+        rank_plan.compute_rank_approval(issued.world.envelope, json.dumps(record, indent=1).encode(),
+                                        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP)
+
+
+def test_cli_reads_only_the_pinned_inputs_and_writes_pins_last(tmp_path, capsys):
+    issued = Issued(tmp_path)
+    custody = tmp_path / "custody"
+    custody.mkdir(mode=0o700)
+    (custody / "runtime-envelope.json").write_bytes(issued.world.envelope)
+    observation = canonical_bytes(issued.record())
+    (custody / "rank-observation.json").write_bytes(observation)
+    output = tmp_path / "reply"
+    output.mkdir(mode=0o700)
+    argv = ["--runtime-envelope", str(custody / "runtime-envelope.json"),
+            "--runtime-envelope-sha256", digest_bytes(issued.world.envelope),
+            "--rank-observation", str(custody / "rank-observation.json"),
+            "--rank-observation-sha256", digest_bytes(observation),
+            "--decision-sha256", issued.decision, "--output", str(output)]
+    assert rank_plan.main(argv) == 0
+    assert f"rank_sha256={issued.plan.identity()}" in capsys.readouterr().out
+    written = sorted(output.iterdir(), key=lambda path: path.stat().st_mtime_ns)
+    assert [path.name for path in written][-1] == "rank-pins.json"
+    assert {path.name for path in written} == {"retirement-scope.json", "retirement-runtime.json", "rank-pins.json"}
+    approval = issued.approve()
+    assert (output / "rank-pins.json").read_bytes() == approval.rank_pins
+    assert (output / "retirement-scope.json").read_bytes() == approval.retirement_scope
+    # Replies are exclusive: a second run refuses instead of overwriting.
+    assert rank_plan.main(argv) == 1
+    assert "destination_exists" in capsys.readouterr().err
+    bad = [*argv[:3], "sha256:" + "0" * 64, *argv[4:]]
+    assert rank_plan.main(bad) == 1
+
+
+class _Admin:
+    autocommit = True
+
+    def __init__(self, route):
+        self.route = route
+
+    def execute(self, query, params=None):
+        return SimpleNamespace(fetchone=lambda: (self.route.database, self.route.supervisor, self.route.supervisor,
+                                                 self.route.server_version_number, True))
+
+
+def _provision(tmp_path, monkeypatch):
+    """Drive the operational provisioner through the real role provisioner and issuer; database calls are faked."""
+    import w5_heldout_operational_provisioner as provisioner
+
+    source = "sha256:" + sha256(MANIFEST).hexdigest()
+    world = World(tmp_path / "p", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
+                  envelope_pins={"rank_source": source, "rank_command_shape": _shape(source),
+                                 "publication_recipe": digest_bytes(FILES.recipe)}).authorize()
+    loaded = load_operational_provisioning(world.provisioning(), plan=world.plan, repo=TOOLS.parent,
+                                           avoid=(world.authorization, world.ledger, world.outbox))
+    members = (("body.cloe.toml", CONFIG_SHA),)
+    roles = {"rank": RoleConfiguration(PostgresAuthority(json_digest(members), "cloe_w5_rank"), CONFIG_SHA, "9" * 64),
+             "grade": RoleConfiguration(PostgresAuthority("8" * 64, "cloe_w5_grade"), "7" * 64, "6" * 64)}
+
+    @contextmanager
+    def admin(route):
+        yield _Admin(route)
+
+    def supervise(*, database, inspect, route, port, postgres_uid):
+        return (lambda: admin(route)), lambda: True
+
+    def stage_programs(*, mounts, guest_uid, guest_gid):
+        (mounts["rank"]["/controls"] / "role-source-manifest.json").write_bytes(MANIFEST)
+
+    def publish(*, mounts, **_kwargs):
+        # The publication tree the real publisher leaves; its contents are not this test's subject.
+        for name in ("sqlite-local", "sqlite-attempts", "postgres-attempts"):
+            (mounts["rank"]["/publications"] / name).mkdir(mode=0o700)
+        return provisioner.OperationalCatalog(world.commitment, roles, FILES)
+
+    route = StudyDatabase("w5_synthetic", "postgres", 160016)
+    monkeypatch.setattr(provisioner, "prepare_generated_postgres", lambda *_a, **_k: route)
+    monkeypatch.setattr(provisioner, "retire_generated_publisher", lambda *_a, **_k: None)
+    bound = provisioner.bind_operational_provisioner(
+        database_plan=world.plan, engine={"inspect": lambda _i: {}}, provisioning=loaded.provisioning,
+        publish_catalog=publish, measure_guest_owners=lambda *_: OWNERS, stage_role_programs=stage_programs,
+        supervise=supervise,
+    )
+    bound.require_available(bind_reviewed_runtime(world.envelope, world.review, expected_cohort=world.cohort,
+                                                  source=world.source))
+    prepared = prepare_primary(world.ledger, decision_raw=world.decision, expected_decision=digest_bytes(world.decision),
+                               runtime_envelope=world.envelope, review_receipt=world.review,
+                               expected_cohort=world.cohort, source=world.source)
+    offer = bound.provision_rank(prepared, world.database)
+    return provisioner, bound, offer, prepared
+
+
+def test_owner_side_disclosure_reproduces_the_issued_plan_before_publication(tmp_path, monkeypatch):
+    _provisioner, bound, offer, prepared = _provision(tmp_path, monkeypatch)
+    disclosure = bound.rank_disclosure()
+    plan, template = rank_plan.compute_rank_plan(prepared.runtime.pins, disclosure, OWNERS,
+                                                 decision_sha256=prepared.activation.decision_sha256,
+                                                 rank_bootstrap=BOOTSTRAP)
+    assert canonical_bytes(asdict(plan)) == offer.rank_raw and template == offer.rank_template
+    with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
+        bound.rank_disclosure()
+
+
+def test_owner_side_disclosure_that_does_not_reproduce_the_plan_refuses(tmp_path, monkeypatch):
+    import w5_heldout_operational_provisioner as provisioner
+
+    real = rank_plan.compute_rank_plan
+    monkeypatch.setattr(provisioner, "compute_rank_plan", lambda *a, **k: (
+        replace(real(*a, **k)[0], attempt_owner=(1, 99)), real(*a, **k)[1]))
+    _provisioner, bound, _offer, _prepared = _provision(tmp_path, monkeypatch)
+    with pytest.raises(ValueError, match="w5_heldout_operational_rank_disclosure"):
+        bound.rank_disclosure()

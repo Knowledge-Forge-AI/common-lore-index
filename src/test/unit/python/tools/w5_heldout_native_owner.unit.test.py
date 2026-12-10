@@ -3,6 +3,7 @@
 from dataclasses import asdict, replace
 from copy import deepcopy
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -83,7 +84,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
     route = StudyDatabase("fixture", "fixture_admin", 160015)
     endpoint = Endpoint(database.identity(), 140, 1, (1, 2, plan.postgres_uid, 4))
     live_endpoint = endpoint
-    mounts = {}
+    mounts: dict[str, dict[str, Path]] = {}
     for role, (readable, writable) in ROLE_MOUNTS.items():
         mounts[role] = {}
         for target in readable | writable:
@@ -91,16 +92,16 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             path = tmp_path / directory / target.removeprefix("/")
             path.mkdir(parents=True, exist_ok=True)
             mounts[role][target] = path
-    fixture_root = None
-    approval_root = None
-    row = {}
+    fixture_root: Path | None = None
+    approval_root: Path | None = None
+    row: dict[str, Any] = {}
 
     def ready(current):
         assert current == database
         events.append("database-ready")
 
     def create_database(argv):
-        assert len(tuple(fixture_root.iterdir())) == 1
+        assert fixture_root is not None and len(tuple(fixture_root.iterdir())) == 1
         assert not row and argv[0] == "--name" and argv[2:4] == ("--label", f"{LABEL}={plan.phase}")
         assert argv[4:] == plan.command
         row.update({
@@ -178,6 +179,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             "schema": "cloe-w5-retirement-runtime-v1", "scope_sha256": sha(scope),
             "endpoint_sha256": endpoint_sha256(endpoint),
         })
+        assert approval_root is not None
         (approval_root / "retirement-runtime.json").write_bytes(retirement)
         (approval_root / "retirement-scope.json").write_bytes(scope)
         return owner.HeldOutApprovalPins(rank.identity(), sha(retirement))

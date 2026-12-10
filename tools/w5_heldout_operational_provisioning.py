@@ -2,7 +2,10 @@
 
 The record names the reviewed operational inputs the provisioner stages: the private role root, the role and
 model bootstrap digests, the role source manifests, the release archive and wheel, the model pins, the worker
-source closure and the owner-measurement probe. ``load_operational_provisioning`` checks its shape and hashes the
+source closure and the owner-measurement probe. v2 adds the catalog publisher's inputs: the sealed cohort
+commitment (which must equal the envelope's ``input_commitment`` pin), the private ``cohort_inputs`` directory
+(stat only before the spend: never listed or read), a private empty publisher work root and the absolute
+``nsenter`` and ``psql`` paths. ``load_operational_provisioning`` checks its shape and hashes the
 bootstrap and probe bytes of this clean checkout against it. ``verify_reviewed_provisioning`` compares every
 reviewed input with the envelope pins and runs the shared model identity check; both run before the primary slot
 is spent, and any mismatch refuses with its own code. The record never carries catalog bytes, a rank-plan digest
@@ -10,15 +13,16 @@ or a grade-plan digest. Cohort-neutral: no test support and no qualification mod
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields as dataclass_fields
+import os
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Any
 
 from retrieval_body_study_files import read_member
 from retrieval_public_text_sources import closure_identity
-from retrieval_supplement_primitives import check_keys
-from retrieval_w5_matched_inputs import digest_value, require_match
+from retrieval_supplement_primitives import check_keys, digest_json
+from retrieval_w5_matched_inputs import InputCommitment, digest_value, require_match
 from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_model_admission import require_reviewed_model
 from w5_heldout_native_owner import HeldOutDatabasePlan
@@ -28,9 +32,11 @@ from w5_heldout_role_staging import ReleaseInputs
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
 
-PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v1"
+PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v2"
 _FIELDS = ("schema", "attempt_id", "catalog_identity", "roles_root", "programs", "release", "model",
-           "worker_source_closure", "ownership_probe_sha256")
+           "worker_source_closure", "ownership_probe_sha256", "input_commitment", "cohort_inputs", "work_root",
+           "publisher")
+_PUBLISHER_FIELDS = ("nsenter", "psql")
 _PROGRAM_FIELDS = ("bootstrap_sha256", "rank_source_manifest_sha256", "grade_source_manifest_sha256")
 _RELEASE_FIELDS = ("archive_sha256", "wheel_sha256")
 _MODEL_FIELDS = ("bootstrap_sha256", "source_manifest_sha256", "requirements_sha256", "artifact_profile_sha256")
@@ -53,6 +59,12 @@ class OperationalProvisioning:
     model_pins: ModelInputPins
     worker_source_closure: Mapping[str, str]
     attempt_id: str
+    input_commitment: InputCommitment
+    cohort_inputs: Path
+    cohort_inputs_identity: tuple[int, int]
+    work_root: Path
+    nsenter: Path
+    psql: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +103,22 @@ def _roles_root(value: object, avoid: tuple[Path, ...]) -> Path:
     return root
 
 
+def _private_root(value: object, avoid: tuple[Path, ...], code: str) -> tuple[Path, tuple[int, int]]:
+    """A private directory outside every other root and any qualification home; stat only, never listed."""
+    require_match(type(value) is str and Path(str(value)).is_absolute(), code)
+    root = Path(str(value))
+    _refuse_qualification_home(root)
+    backing = private_authority_backing(root)
+    require_match(not any(backing.overlaps(private_authority_backing(path)) for path in avoid), code + "_overlap")
+    return root, backing.identity
+
+
+def _tool(value: object, name: str) -> Path:
+    require_match(type(value) is str and Path(str(value)).is_absolute() and Path(str(value)).name == name,
+                  "w5_heldout_provisioning_publisher")
+    return Path(str(value))
+
+
 def _source(repo: Path, member: str, expected: str, code: str) -> bytes:
     try:
         return read_member(repo, member, max_bytes=_SOURCE_LIMIT, expected_sha256="sha256:" + expected)
@@ -110,6 +138,15 @@ def load_operational_provisioning(
     require_match(fields["attempt_id"] == plan.phase, "w5_heldout_provisioning_phase")
     catalog = "sha256:" + _pin(fields["catalog_identity"], "w5_heldout_provisioning_catalog_identity")
     roles_root = _roles_root(fields["roles_root"], avoid)
+    commitment = InputCommitment(**check_keys(fields["input_commitment"],
+                                              tuple(field.name for field in dataclass_fields(InputCommitment)),
+                                              "w5_heldout_provisioning_input_commitment"))
+    cohort_inputs, cohort_identity = _private_root(fields["cohort_inputs"], (*avoid, roles_root),
+                                                   "w5_heldout_provisioning_cohort_inputs")
+    work_root, _work = _private_root(fields["work_root"], (*avoid, roles_root, cohort_inputs),
+                                     "w5_heldout_provisioning_work_root")
+    require_match(not os.listdir(work_root), "w5_heldout_provisioning_work_root")
+    publisher = check_keys(fields["publisher"], _PUBLISHER_FIELDS, "w5_heldout_provisioning_publisher")
     programs = check_keys(fields["programs"], _PROGRAM_FIELDS, "w5_heldout_provisioning_programs")
     release = check_keys(fields["release"], _RELEASE_FIELDS, "w5_heldout_provisioning_release")
     model = check_keys(fields["model"], _MODEL_FIELDS, "w5_heldout_provisioning_model")
@@ -130,7 +167,8 @@ def load_operational_provisioning(
         ReleaseInputs(_pin(release["archive_sha256"], "w5_heldout_provisioning_release"),
                       _pin(release["wheel_sha256"], "w5_heldout_provisioning_release"),
                       worker_source, pins.artifact_profile, pins.requirements),
-        model_bootstrap, pins, closure, plan.phase,
+        model_bootstrap, pins, closure, plan.phase, commitment, cohort_inputs, cohort_identity, work_root,
+        _tool(publisher["nsenter"], "nsenter"), _tool(publisher["psql"], "psql"),
     )
     return LoadedProvisioning(provisioning, probe, probe_sha256)
 
@@ -140,6 +178,8 @@ def verify_reviewed_provisioning(provisioning: OperationalProvisioning, reviewed
     require_match(type(provisioning) is OperationalProvisioning and type(reviewed) is ReviewedRuntime,
                   "w5_heldout_provisioning_review_scope")
     pins = reviewed.pins
+    require_match(pins.get("input_commitment") == digest_json(asdict(provisioning.input_commitment)),
+                  "w5_heldout_provisioning_input_commitment")
     checks = (
         ("rank_source", provisioning.programs["rank"].source_manifest_sha256, "w5_heldout_provisioning_rank_source"),
         ("grade_source", provisioning.programs["grade"].source_manifest_sha256,

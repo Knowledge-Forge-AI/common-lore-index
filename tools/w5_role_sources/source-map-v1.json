@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "a54995cd456fe149921ec233665c0ed8eec15de196677934c90f06c629fbc281",
+    "owner": "87b91d996187e39379b00e1211e67d577414dfbeaa5ae2ab000378996f355417",
     "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b"
   },
   "roles": {
@@ -8741,7 +8741,7 @@
         "tracked_origin": "tools/w5_generated_postgres_launch.py"
       },
       "tools/w5_generated_postgres_publication.py": {
-        "sha256": "d63314478bf418a200d67f21a82dbebd546a7949dd182fc0ab99ff14b0a5494a",
+        "sha256": "c1ff92bcecccb5c5e7783430e87cfc9348e4a4757e4aad0bc647395eb2b57062",
         "tracked_origin": "tools/w5_generated_postgres_publication.py"
       },
       "tools/w5_generated_publication_controls.py": {
@@ -8821,7 +8821,7 @@
         "tracked_origin": "tools/w5_heldout_native_owner.py"
       },
       "tools/w5_heldout_operational_caller.py": {
-        "sha256": "d230290598fddbb43afd4921febc9e37f49646c65ff1c729ba37e93d4b3aac8d",
+        "sha256": "69458ac62ab757cbb7fa382081eed94623767c8eebd0c8072f8fb3242f4413e0",
         "tracked_origin": "tools/w5_heldout_operational_caller.py"
       },
       "tools/w5_heldout_owner_lease.py": {
@@ -8841,11 +8841,15 @@
         "tracked_origin": "tools/w5_heldout_primary_reservation.py"
       },
       "tools/w5_heldout_qualification_owner.py": {
-        "sha256": "200f07d74017b273fa8aa74ad9e3be18c24202c41f8b4a1a839414faf3c66cde",
+        "sha256": "7131fa4f4d685132b62604d31563e925f66e23497378e725edfb6350541e0e46",
         "tracked_origin": "tools/w5_heldout_qualification_owner.py"
       },
+      "tools/w5_heldout_rank_disclosure.py": {
+        "sha256": "a741bdf04a8ea8361cc6ede46b091c690fbee3470cbc0b0d4012becb550ac993",
+        "tracked_origin": "tools/w5_heldout_rank_disclosure.py"
+      },
       "tools/w5_heldout_reviewed_runtime.py": {
-        "sha256": "5946b77fcb921e565441d11fb313eb8f6f6b54e9188e6941e6ce9047abd474a3",
+        "sha256": "c582b35c30f71eb90486038038368b8eb4fae930515222c28d8757c27e4ca7a3",
         "tracked_origin": "tools/w5_heldout_reviewed_runtime.py"
       },
       "tools/w5_heldout_role_provision.py": {

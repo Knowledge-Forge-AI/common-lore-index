@@ -52,19 +52,37 @@ def _read_record(raw: bytes, fields: tuple[str, ...], schema: str) -> dict[str, 
     return record
 
 
-def bind_reviewed_runtime(
-    envelope_raw: bytes, review_raw: bytes, *, expected_cohort: str, source: tuple[str, str],
-) -> ReviewedRuntime:
-    """Require a canonical operational review record for this runtime and source."""
+@dataclass(frozen=True, slots=True)
+class RuntimePins:
+    """The reviewed envelope alone: its source, cohort and normalized pins, without the review receipt."""
+
+    commit: str
+    tree: str
+    cohort_sha256: str
+    pins: Mapping[str, str]
+
+
+def read_runtime_pins(envelope_raw: bytes) -> RuntimePins:
+    """Parse a canonical reviewed envelope; the maintainer's rank-plan computation reads only this."""
     envelope = _read_record(envelope_raw, _RUNTIME_FIELDS, _RUNTIME_SCHEMA)
     commit, tree = envelope["commit"], envelope["tree"]
     require(type(commit) is str and _GIT_OBJECT.fullmatch(commit)
             and type(tree) is str and _GIT_OBJECT.fullmatch(tree), "w5_reviewed_runtime:source_shape")
-    require((commit, tree) == source, "w5_reviewed_runtime:source_changed")
-    require(digest_value(envelope["cohort_sha256"], "w5_runtime_cohort") == expected_cohort,
-            "w5_reviewed_runtime:cohort_changed")
+    cohort = digest_value(envelope["cohort_sha256"], "w5_runtime_cohort")
     pins = check_keys(envelope["pins"], _PINS, "w5_runtime_pins")
     normalized = {name: digest_value(pins[name], "w5_runtime_" + name) for name in _PINS}
+    return RuntimePins(commit, tree, cohort, MappingProxyType(normalized))
+
+
+def bind_reviewed_runtime(
+    envelope_raw: bytes, review_raw: bytes, *, expected_cohort: str, source: tuple[str, str],
+) -> ReviewedRuntime:
+    """Require a canonical operational review record for this runtime and source."""
+    runtime = read_runtime_pins(envelope_raw)
+    commit, tree = runtime.commit, runtime.tree
+    require((commit, tree) == source, "w5_reviewed_runtime:source_changed")
+    require(runtime.cohort_sha256 == expected_cohort, "w5_reviewed_runtime:cohort_changed")
+    normalized = dict(runtime.pins)
 
     review = _read_record(review_raw, _REVIEW_FIELDS, _REVIEW_SCHEMA)
     require(review["verdict"] == "pass", "w5_reviewed_runtime:review_verdict")
