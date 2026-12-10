@@ -2,7 +2,8 @@
 
 The W5 generated native qualification host runs on the operator machine. It
 starts the outer supervisor and relays the operator's stage approvals through a
-private mailbox. NATIVE7 passed on `b1b116f9` with all five stages approved
+private mailbox. NATIVE7 passed on `b1b116f9` (tree `8f0e512d`, published as
+`a92cafbc` after an author-identity rewrite) with all five stages approved
 (publication, activation, rank, model, grade) and cleanup verified. During that
 run the host code was an out-of-tree handoff draft. `CLOE-RC010-W5-HOST-INTREE1`
 moves that host into `tools/`, so the sealed held-out study and any

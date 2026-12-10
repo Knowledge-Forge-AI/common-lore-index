@@ -143,7 +143,8 @@ def test_origin_and_artifact_policies_are_closed() -> None:
 
 _REPO = Path(__file__).resolve().parents[5]
 _MAP = _REPO / "tools/w5_role_sources/source-map-v1.json"
-# The guest capsule manifests NATIVE7 executed on b1b116f9 (role capsules v11, model worker). The owner census was
+# The guest capsule manifests NATIVE7 executed on b1b116f9, tree 8f0e512d, published as a92cafbc
+# (role capsules v11, model worker). The owner census was
 # re-rendered by CALLER2 around the held-out qualification owner; NATIVE7 executed owner projection 731b22d8.
 _EXECUTED = {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
