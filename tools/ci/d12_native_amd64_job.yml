@@ -56,6 +56,17 @@ jobs:
           W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
         run: python3 -B tools/rc010_w6_hosted_supply_workflow.py stage "${W6_SUPPLY_ROOT}"
 
+      - name: Prepare pinned native release images
+        id: native-preparation
+        if: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT != '' || vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256 != '' || vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '' }}
+        env:
+          CLOE_NATIVE_IMAGE_PREPARATION_GRANT: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT }}
+          CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256 }}
+          CLOE_W6_INSTALLED_GRANT: ${{ vars.CLOE_W6_INSTALLED_GRANT }}
+          CLOE_W6_INSTALLED_GRANT_SHA256: ${{ vars.CLOE_W6_INSTALLED_GRANT_SHA256 }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_native_image_preparation.py
+
       - name: Prepare native D12 qualification
         run: |
           python3 tools/ci/d12_hosted_qualification.py prepare \
@@ -139,5 +150,14 @@ jobs:
         with:
           name: cloe-rust-installed-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
           path: ${{ runner.temp }}/cloe-rust-installed-amd64-report/rust-installed-guest-receipt.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload native image preparation evidence
+        if: ${{ always() && steps.native-preparation.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-native-image-preparation-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/cloe-native-image-preparation/*.json
           if-no-files-found: error
           retention-days: 14

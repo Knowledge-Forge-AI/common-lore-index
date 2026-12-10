@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[6]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
@@ -47,6 +49,15 @@ def test_maintained_yaml_fragments_and_projected_public_workflow_pass(
     wf = _load(tmp_path, projected_text)
     assert validate_d12_native_amd64_job(wf) == []
     assert validate_d12_system_hold_step(wf) == []
+
+
+def test_public_workflow_native_job_equals_the_maintained_fragment() -> None:
+    """NATIVEPREP drifted the workflow from this fragment; the job must change through both together."""
+    workflow_path = REPO_ROOT / ".github/workflows/repomap-release-qualification.yml"
+    if not workflow_path.exists():
+        pytest.skip("withheld in public projection: release qualification workflow absent")
+    workflow = load_workflow(workflow_path)
+    assert workflow.jobs["d12-native-amd64"] == load_native_amd64_job_fragment()["d12-native-amd64"]
 
 
 def test_native_runner_command_contract_rejects_hidden_wrong_or_ledger_flags() -> None:

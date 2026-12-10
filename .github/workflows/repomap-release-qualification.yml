@@ -246,7 +246,7 @@ jobs:
           exit "${status}"
 
       - name: Seal native D12 qualification evidence
-        if: ${{ always() && (steps.native-preparation.outcome == 'success' || steps.native-preparation.outcome == 'skipped') }}
+        if: always()
         run: |
           python3 tools/ci/d12_hosted_qualification.py seal \
             --repo-root "${GITHUB_WORKSPACE}" \
@@ -255,7 +255,7 @@ jobs:
             --output-json "${RUNNER_TEMP}/d12-native-amd64-evidence/d12-native-amd64-sealed-evidence.json"
 
       - name: Upload native D12 qualification evidence
-        if: ${{ always() && (steps.native-preparation.outcome == 'success' || steps.native-preparation.outcome == 'skipped') }}
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: repomap-d12-native-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
@@ -264,7 +264,7 @@ jobs:
           retention-days: 14
 
       - name: Run Rust parser component qualification
-        if: ${{ always() && (steps.native-preparation.outcome == 'success' || steps.native-preparation.outcome == 'skipped') }}
+        if: always()
         env:
           CLOE_W6_INSTALLED_PROFILE_EXPORT: ${{ (vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '') && format('{0}/cloe-rust-installed-profile', runner.temp) || '' }}
         run: |
@@ -277,7 +277,7 @@ jobs:
             --report-dir "${RUNNER_TEMP}/rust-pilot-amd64-report"
 
       - name: Upload Rust parser component evidence
-        if: ${{ always() && (steps.native-preparation.outcome == 'success' || steps.native-preparation.outcome == 'skipped') }}
+        if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: repomap-rust-pilot-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
@@ -304,7 +304,7 @@ jobs:
           retention-days: 14
 
       - name: Upload native image preparation evidence
-        if: ${{ always() && (steps.native-preparation.outcome == 'success' || steps.native-preparation.outcome == 'failure') }}
+        if: ${{ always() && steps.native-preparation.outcome != 'skipped' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: cloe-native-image-preparation-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}

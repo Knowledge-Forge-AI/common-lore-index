@@ -1,4 +1,9 @@
-"""Exact optional artifact route within the existing native AMD64 job."""
+"""Exact optional artifact route and native image preparation in the native AMD64 job.
+
+The native preparation step lives here, beside the W6 route it consumes, because
+it is positioned relative to that route and ``qualification_native_contracts``
+is at the file-length ceiling.
+"""
 
 from typing import Any, Sequence
 
@@ -41,8 +46,29 @@ STEPS = [
 ]
 
 
+NATIVE_GRANTS = ("CLOE_NATIVE_IMAGE_PREPARATION_GRANT", "CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256",
+                 "CLOE_W6_INSTALLED_GRANT", "CLOE_W6_INSTALLED_GRANT_SHA256")
+NATIVE_PREPARATION_RUN = "python3 -B tools/rc010_native_image_preparation.py"
+NATIVE_PREPARATION: dict[str, Any] = {
+    "name": "Prepare pinned native release images",
+    "id": "native-preparation",
+    "if": "${{ " + " || ".join(f"vars.{name} != ''" for name in NATIVE_GRANTS) + " }}",
+    "env": {**{name: "${{ vars." + name + " }}" for name in NATIVE_GRANTS}, "W6_SUPPLY_ROOT": OUTPUT_ROOT},
+    "run": NATIVE_PREPARATION_RUN,
+}
+W6_ROUTE_VIOLATION = "d12-native-amd64 requires the exact read-only W6 artifact route before D12 prepare"
+NATIVE_PREPARATION_VIOLATION = (
+    "d12-native-amd64 requires the exact native image preparation step immediately before D12 prepare"
+)
+
+
 def violations(job: dict[str, Any], steps: Sequence[dict[str, Any]], prepare_index: int) -> list[str]:
-    """Admit the pinned download only as the exact three-step read-only route."""
+    """Admit the W6 route, then exactly one native image preparation step, immediately before D12 prepare.
+
+    Native preparation consumes the staged W6 root and must verify the pinned
+    image set before D12 prepare takes its Docker baseline.
+    """
+    found: list[str] = []
     permissions = job.get("permissions")
     indices = [
         idx for idx, step in enumerate(steps)
@@ -51,7 +77,13 @@ def violations(job: dict[str, Any], steps: Sequence[dict[str, Any]], prepare_ind
             or "rc010_w6_hosted_supply_workflow.py" in str(step.get("run", "")))
     ]
     if (permissions != {"actions": "read", "contents": "read"}
-            or prepare_index < 3 or indices != list(range(prepare_index - 3, prepare_index))
-            or list(steps[prepare_index - 3:prepare_index]) != STEPS):
-        return ["d12-native-amd64 requires the exact read-only W6 artifact route before D12 prepare"]
-    return []
+            or prepare_index < 4 or indices != list(range(prepare_index - 4, prepare_index - 1))
+            or list(steps[prepare_index - 4:prepare_index - 1]) != STEPS):
+        found.append(W6_ROUTE_VIOLATION)
+    native = [
+        idx for idx, step in enumerate(steps)
+        if step.get("id") == "native-preparation" or "rc010_native_image_preparation.py" in str(step.get("run", ""))
+    ]
+    if prepare_index < 1 or native != [prepare_index - 1] or steps[prepare_index - 1] != NATIVE_PREPARATION:
+        found.append(NATIVE_PREPARATION_VIOLATION)
+    return found

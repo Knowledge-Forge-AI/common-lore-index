@@ -8,8 +8,10 @@ from typing import Any, Callable
 
 import pytest
 
-from ci.qualification_native_contracts import validate_d12_native_amd64_job
-from ci.qualification_rust_contracts import validate_rust_qualification_job
+from ci.qualification_native_contracts import load_native_amd64_job_fragment, validate_d12_native_amd64_job
+from ci.qualification_rust_contracts import (
+    INSTALLED_RUN, INSTALLED_UPLOAD, NATIVE_PREPARATION_UPLOAD, validate_rust_qualification_job,
+)
 from ci.workflow_model import Workflow, load_workflow
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -23,6 +25,18 @@ def _workflow(transform: Callable[[list[dict[str, Any]]], None] | None = None) -
     if transform is not None:
         transform(steps)
     return Workflow(original.path, document)
+
+
+def _fragment(transform: Callable[[list[dict[str, Any]]], None] | None = None) -> Workflow:
+    jobs = copy.deepcopy(load_native_amd64_job_fragment())
+    if transform is not None:
+        transform(jobs["d12-native-amd64"]["steps"])
+    return Workflow(WORKFLOW, {"jobs": jobs})
+
+
+def _named(steps: list[dict[str, Any]], name: str) -> dict[str, Any]:
+    [step] = [step for step in steps if step.get("name") == name]
+    return step
 
 
 def _indices(steps: list[dict[str, Any]]) -> tuple[int, int, int]:
@@ -111,18 +125,92 @@ def test_extra_artifact_upload_is_not_silently_accepted() -> None:
     assert validate_rust_qualification_job(_workflow(extra))
 
 
-@pytest.mark.parametrize(("index", "field", "value"), [
-    (-2, "if", "always()"),
-    (-2, "env", {"W6_SUPPLY_ROOT": "unverified"}),
-    (-2, "continue-on-error", True),
-    (-1, "if", "always()"),
-    (-1, "with", {"path": "private-work"}),
+@pytest.mark.parametrize(("name", "field", "value"), [
+    (INSTALLED_RUN["name"], "if", "always()"),
+    (INSTALLED_RUN["name"], "env", {"W6_SUPPLY_ROOT": "unverified"}),
+    (INSTALLED_RUN["name"], "continue-on-error", True),
+    (INSTALLED_UPLOAD["name"], "if", "always()"),
+    (INSTALLED_UPLOAD["name"], "with", {"path": "private-work"}),
 ])
-def test_installed_gate_and_success_only_receipt_are_closed(index: int, field: str, value: object) -> None:
+def test_installed_gate_and_success_only_receipt_are_closed(name: str, field: str, value: object) -> None:
     def mutate(steps: list[dict[str, Any]]) -> None:
-        steps[index][field] = value
+        _named(steps, name)[field] = value
 
-    assert any("ordered projection" in finding for finding in validate_rust_qualification_job(_workflow(mutate)))
+    for workflow in (_workflow(mutate), _fragment(mutate)):
+        assert any("ordered projection" in finding for finding in validate_rust_qualification_job(workflow))
+
+
+def test_maintained_fragment_satisfies_the_rust_and_upload_projection() -> None:
+    fragment = _fragment()
+    assert validate_rust_qualification_job(fragment) == []
+    assert validate_d12_native_amd64_job(fragment) == []
+    steps = fragment.jobs["d12-native-amd64"]["steps"]
+    assert steps[-3:] == [INSTALLED_RUN, INSTALLED_UPLOAD, NATIVE_PREPARATION_UPLOAD]
+    assert sum(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps) == 4
+
+
+NATIVE_SUCCESS_OR_SKIPPED = ("$" + "{{ always() && (steps.native-preparation.outcome == 'success' || "
+                             "steps.native-preparation.outcome == 'skipped') }}")
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("Seal native D12 qualification evidence", "d12-native-amd64 seal step must run with if: always()"),
+    ("Upload native D12 qualification evidence", "d12-native-amd64 upload step must run with if: always()"),
+    ("Run Rust parser component qualification",
+     "d12-native-amd64 Rust run must be always-gated without continue-on-error"),
+    ("Upload Rust parser component evidence",
+     "d12-native-amd64 Rust upload must be always-gated without continue-on-error"),
+])
+def test_native_preparation_outcome_cannot_narrow_receipt_gates(name: str, expected: str) -> None:
+    def narrow(steps: list[dict[str, Any]]) -> None:
+        _named(steps, name)["if"] = NATIVE_SUCCESS_OR_SKIPPED
+
+    for workflow in (_workflow(narrow), _fragment(narrow)):
+        findings = validate_d12_native_amd64_job(workflow) + validate_rust_qualification_job(workflow)
+        assert findings == ["repomap-release-qualification.yml: " + expected]
+
+
+def _drop_native_upload(steps: list[dict[str, Any]]) -> None:
+    steps.remove(NATIVE_PREPARATION_UPLOAD)
+
+
+def _duplicate_native_upload(steps: list[dict[str, Any]]) -> None:
+    steps.append(copy.deepcopy(NATIVE_PREPARATION_UPLOAD))
+
+
+def _hoist_native_upload(steps: list[dict[str, Any]]) -> None:
+    steps.remove(NATIVE_PREPARATION_UPLOAD)
+    steps.insert(steps.index(INSTALLED_RUN), copy.deepcopy(NATIVE_PREPARATION_UPLOAD))
+
+
+def _set_native_upload(field: str, value: object) -> Callable[[list[dict[str, Any]]], None]:
+    def mutate(steps: list[dict[str, Any]]) -> None:
+        _named(steps, NATIVE_PREPARATION_UPLOAD["name"])[field] = value
+    return mutate
+
+
+@pytest.mark.parametrize(("mutation", "expected"), [
+    (_drop_native_upload, {"native image preparation upload must be the exact final step",
+                           "AMD job must retain exactly four uploads"}),
+    (_duplicate_native_upload, {"native image preparation upload must be the exact final step",
+                                "AMD job must retain exactly four uploads"}),
+    (_hoist_native_upload, {"native image preparation upload must be the exact final step",
+                            "installed Rust run and receipt upload differ from the ordered projection"}),
+    (_set_native_upload("if", "$" + "{{ always() && steps.native-preparation.outcome == 'success' }}"),
+     {"native image preparation upload must be the exact final step"}),
+    (_set_native_upload("if", "$" + "{{ always() && (steps.native-preparation.outcome == 'success' || "
+                              "steps.native-preparation.outcome == 'failure') }}"),
+     {"native image preparation upload must be the exact final step"}),
+    (_set_native_upload("continue-on-error", True), {"native image preparation upload must be the exact final step"}),
+    (_set_native_upload("with", {**NATIVE_PREPARATION_UPLOAD["with"], "if-no-files-found": "ignore"}),
+     {"native image preparation upload must be the exact final step"}),
+])
+def test_native_preparation_receipt_upload_is_closed(
+        mutation: Callable[[list[dict[str, Any]]], None], expected: set[str]) -> None:
+    for workflow in (_workflow(mutation), _fragment(mutation)):
+        findings = validate_rust_qualification_job(workflow)
+        assert {finding.removeprefix("repomap-release-qualification.yml: d12-native-amd64 ")
+                for finding in findings} == expected
 
 
 @pytest.mark.parametrize("nesting", ["work_in_report", "report_in_work", "same"])

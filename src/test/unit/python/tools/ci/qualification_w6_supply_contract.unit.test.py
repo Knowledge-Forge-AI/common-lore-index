@@ -10,6 +10,9 @@ import pytest
 
 import rc010_w6_hosted_activation as activation
 from ci.qualification_native_contracts import load_native_amd64_job_fragment, validate_d12_native_amd64_job
+from ci.qualification_w6_supply_contract import (
+    NATIVE_PREPARATION, NATIVE_PREPARATION_VIOLATION, STEPS, W6_ROUTE_VIOLATION,
+)
 from ci.workflow_model import Workflow
 from rc010_w6_hosted_installed_evidence import HostedCandidate, InstalledPins
 from rc010_w6_hosted_probe_lifecycle import ProbeExit, ProbePaths, run_probe
@@ -39,6 +42,49 @@ def test_maintained_fragment_requires_exact_readonly_artifact_route() -> None:
             del job["steps"][index - 1:index + 2]
             del job["permissions"]
         assert any("exact read-only W6 artifact route" in item for item in _contract(job)), mutation
+
+
+def _move_native(job: dict[str, Any], before: str) -> None:
+    job["steps"].remove(NATIVE_PREPARATION)
+    target = next(i for i, step in enumerate(job["steps"]) if step.get("name") == before)
+    job["steps"].insert(target, deepcopy(NATIVE_PREPARATION))
+
+
+def _move_native_after_prepare(job: dict[str, Any]) -> None:
+    job["steps"].remove(NATIVE_PREPARATION)
+    target = next(i for i, step in enumerate(job["steps"]) if step.get("name") == "Prepare native D12 qualification")
+    job["steps"].insert(target + 1, deepcopy(NATIVE_PREPARATION))
+
+
+def _native(job: dict[str, Any]) -> dict[str, Any]:
+    [step] = [step for step in job["steps"] if step.get("id") == "native-preparation"]
+    return step
+
+
+BOTH = {W6_ROUTE_VIOLATION, NATIVE_PREPARATION_VIOLATION}
+
+
+@pytest.mark.parametrize(("mutation", "expected"), [
+    (lambda job: job["steps"].remove(NATIVE_PREPARATION), BOTH),
+    (lambda job: _move_native(job, "Verify Rust installed-input artifact metadata"), BOTH),
+    (_move_native_after_prepare, BOTH),
+    (lambda job: job["steps"].append(deepcopy(NATIVE_PREPARATION)), {NATIVE_PREPARATION_VIOLATION}),
+    (lambda job: _native(job)["env"].pop("W6_SUPPLY_ROOT"), {NATIVE_PREPARATION_VIOLATION}),
+    (lambda job: _native(job).__setitem__("continue-on-error", True), {NATIVE_PREPARATION_VIOLATION}),
+    (lambda job: _native(job).__setitem__("if", "always()"), {NATIVE_PREPARATION_VIOLATION}),
+    (lambda job: _native(job).__setitem__("run", NATIVE_PREPARATION["run"] + " --skip-pull"),
+     {NATIVE_PREPARATION_VIOLATION}),
+])
+def test_native_image_preparation_is_exact_and_immediately_before_d12_prepare(
+    mutation: Any, expected: set[str],
+) -> None:
+    baseline = load_native_amd64_job_fragment()["d12-native-amd64"]
+    prepare = next(i for i, step in enumerate(baseline["steps"]) if step.get("name") == "Prepare native D12 qualification")
+    assert baseline["steps"][prepare - 4:prepare] == [*STEPS, NATIVE_PREPARATION]
+    job = deepcopy(baseline)
+    mutation(job)
+    findings = _contract(job)
+    assert {item.removeprefix("qualification.yml: ") for item in findings} == expected, findings
 
 
 @pytest.mark.parametrize(("event", "attempt", "run_id"), [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from ci.qualification_native_contracts import (
     D12_NATIVE_AMD64_JOB_ID, D12_NATIVE_AMD64_MAX_TIMEOUT_MINUTES,
@@ -47,6 +48,19 @@ INSTALLED_UPLOAD = {
         "name": ("cloe-rust-installed-amd64-" + "$" + "{{ github.run_id }}-a" +
                  "$" + "{{ github.run_attempt }}-" + "$" + "{{ github.sha }}"),
         "path": "$" + "{{ runner.temp }}/cloe-rust-installed-amd64-report/rust-installed-guest-receipt.json",
+        "if-no-files-found": "error",
+        "retention-days": 14,
+    },
+}
+# NATIVEPREP per-pull receipts: uploaded whenever preparation ran (success, failure or cancellation).
+NATIVE_PREPARATION_UPLOAD: dict[str, Any] = {
+    "name": "Upload native image preparation evidence",
+    "if": "$" + "{{ always() && steps.native-preparation.outcome != 'skipped' }}",
+    "uses": PINNED_PUBLIC_ACTIONS["upload_artifact"],
+    "with": {
+        "name": ("cloe-native-image-preparation-" + "$" + "{{ github.run_id }}-a" +
+                 "$" + "{{ github.run_attempt }}-" + "$" + "{{ github.sha }}"),
+        "path": "$" + "{{ runner.temp }}/cloe-native-image-preparation/*.json",
         "if-no-files-found": "error",
         "retention-days": 14,
     },
@@ -125,8 +139,10 @@ def validate_rust_qualification_job(workflow: Workflow) -> list[str]:
         errors.append(prefix + "Rust upload retention/error policy changed")
     installed = [step for step in steps if step.get("name") in
                  (INSTALLED_RUN["name"], INSTALLED_UPLOAD["name"]) or step.get("id") == "w6-installed"]
-    if installed != [INSTALLED_RUN, INSTALLED_UPLOAD] or list(steps[uploads[0] + 1:]) != installed:
+    if installed != [INSTALLED_RUN, INSTALLED_UPLOAD] or list(steps[uploads[0] + 1:uploads[0] + 3]) != installed:
         errors.append(prefix + "installed Rust run and receipt upload differ from the ordered projection")
-    if sum(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps) != 3:
-        errors.append(prefix + "AMD job must retain exactly three uploads")
+    if list(steps[uploads[0] + 3:]) != [NATIVE_PREPARATION_UPLOAD]:
+        errors.append(prefix + "native image preparation upload must be the exact final step")
+    if sum(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps) != 4:
+        errors.append(prefix + "AMD job must retain exactly four uploads")
     return errors
