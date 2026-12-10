@@ -23,7 +23,7 @@ from retrieval_w5_matched_launch import (
     MatchedLaunchPlan, MatchedRuntimeWitness, require_matched_worker_admission, run_matched_ranking,
 )
 from retrieval_w5_matched_publications import GradeConfigurationBinding, MatchedPublications
-from retrieval_w5_matched_rank_plan import decode_ranking_plan, read_ranking_plan
+from retrieval_w5_matched_rank_plan import decode_ranking_plan, ranking_plan_identity, read_ranking_plan
 
 
 @pytest.fixture
@@ -54,6 +54,20 @@ def test_rank_authorization_requires_exact_bytes_and_independent_scope(tmp_path:
     reused = replace(rank_plan, split_runtime=None)
     with pytest.raises(ValueError, match="split_authority_required"):
         decode_ranking_plan(canonical_bytes(asdict(reused)), expected_plan_sha256=reused.identity(), mode="held_out")
+
+
+def test_observed_rank_identity_is_the_typed_plan_identity(rank_plan: MatchedLaunchPlan) -> None:
+    raw = canonical_bytes(asdict(rank_plan))
+    assert ranking_plan_identity(raw, mode="held_out") == rank_plan.identity() != sha256(raw).hexdigest()
+    with pytest.raises(ValueError, match="rank_plan_mode"):
+        ranking_plan_identity(raw, mode="synthetic")
+    with pytest.raises(ValueError, match="wire_noncanonical"):
+        ranking_plan_identity(raw + b" ", mode="held_out")
+    legacy = canonical_bytes(asdict(replace(rank_plan, split_runtime=None)))
+    for decode in (lambda: ranking_plan_identity(legacy, mode="held_out"),
+                   lambda: decode_ranking_plan(legacy, expected_plan_sha256="0" * 64, mode="held_out")):
+        with pytest.raises(ValueError, match="launch_split_authority_required"):
+            decode()
 
 
 @pytest.mark.parametrize("fault", ("same_login", "same_config"))

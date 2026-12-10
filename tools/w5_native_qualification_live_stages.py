@@ -1,0 +1,107 @@
+"""Relay exact, ordered rank, model and grade approvals through the outer owner."""
+
+import os
+from time import monotonic, sleep
+
+from retrieval_body_study_files import publish_pinned_root_member, read_member, read_pinned_root
+from w5_heldout_authority_channel import private_authority_backing
+from retrieval_supplement_primitives import digest_bytes, is_digest
+from w5_native_qualification_pin import await_pin
+from w5_native_role_inspection import Backing, check_role_backings
+from w5_native_qualification_stage_frames import read_stage_frame, verify_stage_reply
+
+_STAGES = ("activation", "rank", "model", "grade")
+
+
+def verify_outer_backings(approval_mount, control_root, role_roots):
+    """Refuse every role backing overlapping the outer approval or digest channel."""
+    def identity(path):
+        info = path.stat()
+        return info.st_dev, info.st_ino
+
+    def backing(root):
+        if root.resolve(strict=True) != root or not root.is_dir():
+            raise ValueError("generated qualification outer backing")
+        return Backing(identity(root), frozenset(identity(parent) for parent in root.parents))
+
+    outer = (backing(approval_mount), backing(control_root))
+    if outer[0].overlaps(outer[1]):
+        raise ValueError("generated qualification outer backing overlap")
+    guests = check_role_backings(rank=role_roots["rank"], grade=role_roots["grade"], model=role_roots["model"])
+    for role in guests.values():
+        if any(backing.overlaps(guest) for backing in outer for guest in role.values()):
+            raise ValueError("generated qualification outer authority overlaps guest")
+    return outer
+
+
+def bind_stage_exchange(*, approval_mount, private_approval, emit, timeout):
+    """Read hash-bound stage replies without mapping the approval root into any guest."""
+    if (approval_mount.resolve(strict=True) != approval_mount or not approval_mount.is_mount()
+            or not os.statvfs(approval_mount).f_flag & os.ST_RDONLY):
+        raise ValueError("generated qualification stage approval mount")
+
+    backing = private_authority_backing(private_approval)
+
+    def exchange(stage, frame):
+        emit(frame + b"\n")
+        expected = await_pin(stage=stage, timeout=timeout)
+        if not os.statvfs(approval_mount).f_flag & os.ST_RDONLY:
+            raise ValueError("generated qualification stage approval mount changed")
+        member = f"{stage}-approval.json"
+        reply = read_member(approval_mount, member, max_bytes=4096, expected_sha256=expected)
+        verify_stage_reply(reply, stage=stage, request=frame)
+        publish_pinned_root_member(private_approval, member, reply, expected_identity=backing.identity)
+        with read_pinned_root(private_approval, expected_identity=backing.identity) as read:
+            return read(member, max_bytes=4096, expected_sha256=expected)
+
+    return exchange
+
+
+def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False):
+    while clock() < deadline:
+        current = verify(None if terminal else "running")
+        observed = engine["logs"](identifier)
+        if type(observed) is not bytes or not observed.startswith(prefix):
+            raise ValueError("generated qualification stage history changed")
+        remainder = observed[len(prefix):]
+        if remainder:
+            if len(remainder) > 4097 or remainder.count(b"\n") > 1:
+                raise ValueError("generated qualification stage stream")
+            if b"\n" not in remainder:
+                if terminal and current == "exited":
+                    raise ValueError("generated qualification exited with partial terminal")
+                pause(min(0.25, max(0, deadline - clock())))
+                continue
+            if not remainder.endswith(b"\n"):
+                raise ValueError("generated qualification stage stream")
+            return remainder
+        if terminal and current == "exited":
+            raise ValueError("generated qualification exited without terminal")
+        pause(min(0.25, max(0, deadline - clock())))
+    raise TimeoutError("generated qualification stage observation timed out")
+
+
+def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, clock=monotonic, pause=sleep):
+    """Close the ordered stage stream over the same exact container identity."""
+    def finish(engine, identifier, verify, publication_line, deadline):
+        prefix = publication_line
+        publication = digest_bytes(publication_line[:-1])
+        previous = publication
+        for stage in _STAGES:
+            line = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause)
+            prefix += line
+            frame = read_stage_frame(line[:-1], stage=stage, publication_sha256=publication, previous_sha256=previous)
+            pin = approve(stage, frame, deadline, lambda: verify("running"))
+            if not is_digest(pin) or clock() >= deadline:
+                raise ValueError("generated qualification stage approval digest or deadline")
+            verify("running")
+            if engine["logs"](identifier) != prefix:
+                raise ValueError("generated qualification stage changed during approval")
+            if engine["deliver_approval_pin"](identifier, bundle_sha256, grant_sha256, stage, pin,
+                                              timeout=min(10, deadline - clock())) is not True:
+                raise ValueError("generated qualification stage approval delivery refused")
+            previous = digest_bytes(line[:-1])
+        terminal = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause, terminal=True)
+        return terminal, prefix + terminal
+
+    return finish

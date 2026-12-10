@@ -12,6 +12,8 @@ from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_generated_grade_predecessor import read_generated_grade_predecessor
 from w5_guest_member_publisher import bind_guest_member_publisher
 from w5_host_evidence_backing import host_evidence_identity
+from w5_heldout_prepare_primary import PreparedPrimary
+from w5_native_qualification_authority import require_native_qualification_commitment
 from w5_native_control_issuer import issue_grade_controls, issue_rank_controls
 
 
@@ -50,6 +52,31 @@ def stage_generated_rank(
     *, fixture, files, program, owners, release, decision_sha256, protocol_sha256, guest_uid, guest_gid,
 ):
     """Use the measured guest owners and separate database grants for the rank plan."""
+    return _stage_rank(
+        fixture=fixture, files=files, program=program, owners=owners, release=release,
+        decision_sha256=decision_sha256, protocol_sha256=protocol_sha256,
+        guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=None,
+    )
+
+
+def stage_native_qualification_rank(
+    *, fixture, files, program, owners, release, prepared_primary: PreparedPrimary, guest_uid, guest_gid,
+):
+    """Issue operational-shaped rank controls only for the exact generated cohort."""
+    require_native_qualification_commitment(fixture.inputs.commitment)
+    require_match(type(prepared_primary) is PreparedPrimary, "w5_qualification_primary")
+    return _stage_rank(
+        fixture=fixture, files=files, program=program, owners=owners, release=release,
+        decision_sha256=prepared_primary.activation.decision_sha256.removeprefix("sha256:"),
+        protocol_sha256=prepared_primary.runtime.pins["protocol"].removeprefix("sha256:"),
+        guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=prepared_primary,
+    )
+
+
+def _stage_rank(
+    *, fixture, files, program, owners, release, decision_sha256, protocol_sha256,
+    guest_uid, guest_gid, prepared_primary,
+):
     require_match(type(owners) is ObservedGuestOwnership and type(release) is ReleaseInputs,
                   "w5_generated_rank_inputs")
     owners.verify()
@@ -69,7 +96,7 @@ def stage_generated_rank(
         configuration=rank.configuration_grant(owners.rank_configuration), commitment=fixture.inputs.commitment,
         split=split, decision=decision_sha256, protocol=protocol_sha256, runtime=runtime,
         attempt_owner=owners.attempt, evaluator_owner=owners.evaluator, authority_owner=owners.rank_authority,
-        grade_authority_owner=owners.grade_authority,
+        grade_authority_owner=owners.grade_authority, prepared_primary=prepared_primary,
     )
 
 
@@ -77,6 +104,32 @@ def bind_generated_grade_release(
     *, fixture, files, program, owners, rank, rank_approval_sha256, approve_grade, guest_uid, guest_gid,
 ):
     """Issue the exact successor controls after rank exit and a distinct grade authorization."""
+    return _bind_grade_release(
+        fixture=fixture, files=files, program=program, owners=owners, rank=rank,
+        rank_approval_sha256=rank_approval_sha256, approve_grade=approve_grade,
+        guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=None,
+    )
+
+
+def bind_native_qualification_grade_release(
+    *, fixture, files, program, owners, rank, rank_approval_sha256, approve_grade,
+    guest_uid, guest_gid, prepared_primary: PreparedPrimary,
+):
+    """Bind a separate approval for the generated cohort after rank retirement."""
+    require_native_qualification_commitment(fixture.inputs.commitment)
+    require_match(type(prepared_primary) is PreparedPrimary and rank.commitment == fixture.inputs.commitment
+                  and rank.mode == "held_out", "w5_qualification_grade_rank")
+    return _bind_grade_release(
+        fixture=fixture, files=files, program=program, owners=owners, rank=rank,
+        rank_approval_sha256=rank_approval_sha256, approve_grade=approve_grade,
+        guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=prepared_primary,
+    )
+
+
+def _bind_grade_release(
+    *, fixture, files, program, owners, rank, rank_approval_sha256, approve_grade,
+    guest_uid, guest_gid, prepared_primary,
+):
     require_match(type(owners) is ObservedGuestOwnership and type(rank) is MatchedLaunchPlan
                   and rank.identity() == digest_value(rank_approval_sha256)
                   and rank.split_runtime is not None, "w5_generated_grade_release_rank")
@@ -112,6 +165,7 @@ def bind_generated_grade_release(
             configuration=fixture.database_roles["grade"].configuration_grant(owners.grade_configuration),
             rank_custody_sha256=predecessor.rank_custody_sha256, assessment_owner=owners.assessment,
             grade_owner=owners.grader, grade_binding=predecessor.binding, runtime=runtime,
+            prepared_primary=prepared_primary,
         )
         expected = plan.identity()
         evidence = digest_value(approve_grade(expected, terminal, database))

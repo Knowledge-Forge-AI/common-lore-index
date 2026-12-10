@@ -40,9 +40,7 @@ def split_runtime_fields(value: object) -> SplitRuntimeAuthority:
     )
 
 
-def decode_ranking_plan(
-    raw: bytes, *, expected_plan_sha256: str, mode: Literal["synthetic", "held_out"],
-) -> MatchedLaunchPlan:
+def _decode_rank(raw: bytes, mode: Literal["synthetic", "held_out"]) -> MatchedLaunchPlan:
     row = decode_plan_fields(raw, MatchedLaunchPlan, "rank_plan")
     require_match(row["mode"] == mode, "rank_plan_mode")
     row["commitment"] = InputCommitment(**plan_fields(row["commitment"], InputCommitment, "rank_commitment"))
@@ -52,8 +50,20 @@ def decode_ranking_plan(
     if row["split_runtime"] is not None:
         row["split_runtime"] = split_runtime_fields(row["split_runtime"])
     plan = MatchedLaunchPlan(**row)
-    require_match(plan.identity() == digest_value(expected_plan_sha256), "rank_plan_binding")
     require_match(plan.split_runtime is not None, "launch_split_authority_required")
+    return plan
+
+
+def ranking_plan_identity(raw: bytes, *, mode: Literal["synthetic", "held_out"]) -> str:
+    """Derive the canonical identity of the observed, typed rank plan."""
+    return _decode_rank(raw, mode).identity()
+
+
+def decode_ranking_plan(
+    raw: bytes, *, expected_plan_sha256: str, mode: Literal["synthetic", "held_out"],
+) -> MatchedLaunchPlan:
+    plan = _decode_rank(raw, mode)
+    require_match(plan.identity() == digest_value(expected_plan_sha256), "rank_plan_binding")
     return plan
 
 

@@ -13,7 +13,10 @@ from retrieval_w5_matched_launch import MatchedRuntimeWitness
 from w5_docker_native_study import run_docker_native_study
 from w5_docker_role_launcher import DatabaseAttachment
 from w5_heldout_authority_channel import (
-    HeldOutApprovalPins, bind_authority_backings, private_authority_backing, read_rank_approval,
+    HeldOutApprovalPins,
+    bind_authority_backings,
+    private_authority_backing,
+    read_rank_approval,
 )
 from w5_heldout_owner_lease import HeldOutOwnerLease, bind_heldout_owner_lease
 from w5_heldout_prepare_primary import PreparedPrimary, prepare_primary
@@ -86,6 +89,33 @@ def run_heldout_primary_owner(
     docker: Path, socket: Path, wait_timeout: int, controller_timeout: int,
 ):
     """Spend once, provision the database and return after verified teardown."""
+    prepared, custody = _prepare_custodied_primary(
+        ledger=ledger, decision_raw=decision_raw, expected_decision=expected_decision,
+        runtime_envelope=runtime_envelope, review_receipt=review_receipt, review_result=review_result,
+        expected_cohort=expected_cohort, source=source, database_plan=database_plan, approval_root=approval_root,
+    )
+
+    def run_guests(database: DatabaseAttachment):
+        offer = provision_rank(prepared, database)
+        return _run_custodied_guests(
+            prepared=prepared, custody=custody, offer=offer, ledger=ledger, approval_root=approval_root,
+            database=database, database_plan=database_plan, engine=engine, approve_rank=approve_rank,
+            bind_guest_controls=bind_guest_controls, docker=docker, socket=socket, wait_timeout=wait_timeout,
+            controller_timeout=controller_timeout,
+        )
+
+    return run_owned_database(
+        engine=engine, image=database_plan.image, phase=database_plan.phase, args=database_plan.command,
+        approved_args_sha256=database_plan.command_sha256, environment=database_plan.environment,
+        await_ready=await_database_ready, run_rehearsal=run_guests,
+    )
+
+
+def _prepare_custodied_primary(
+    *, ledger, decision_raw, expected_decision, runtime_envelope, review_receipt,
+    review_result, expected_cohort, source, database_plan, approval_root,
+):
+    """Authenticate the owner and reserve against the private host roots."""
     require_match(type(database_plan) is HeldOutDatabasePlan, "w5_heldout_owner_plan_type")
     owner_identity = digest_json(asdict(database_plan))
     reviewed = bind_reviewed_runtime(runtime_envelope, review_receipt, expected_cohort=expected_cohort, source=source)
@@ -98,68 +128,71 @@ def run_heldout_primary_owner(
         runtime_envelope=runtime_envelope, review_receipt=review_receipt,
         expected_cohort=expected_cohort, source=source,
     )
+    return prepared, custody
 
-    def run_guests(database: DatabaseAttachment):
-        offer = provision_rank(prepared, database)
-        require_match(type(offer) is HeldOutRankOffer, "w5_heldout_owner_rank_offer")
-        mounts = MappingProxyType({role: MappingProxyType(dict(paths)) for role, paths in offer.role_roots.items()})
 
-        def observe_authority_backings():
-            return bind_authority_backings(
-                ledger, approval_root, mounts, ledger_identity=prepared.activation.ledger_identity,
-            )
+def _run_custodied_guests(
+    *, prepared, custody, offer, ledger, approval_root, database, database_plan, engine,
+    approve_rank, bind_guest_controls, docker, socket, wait_timeout, controller_timeout,
+    verify_outer_authority=None,
+):
+    """Bind approved guest controls inside an already owned disposable database."""
+    require_match(type(offer) is HeldOutRankOffer, "w5_heldout_owner_rank_offer")
+    mounts = MappingProxyType({role: MappingProxyType(dict(paths)) for role, paths in offer.role_roots.items()})
 
-        backings = observe_authority_backings()
-        require_match(backings.custody == custody, "w5_heldout_owner_authority_drift")
-
-        def observe_owned_endpoint() -> Endpoint:
-            return observe_endpoint(
-                database, inspect=engine["inspect"], port=database_plan.postgres_port,
-                postgres_uid=database_plan.postgres_uid,
-            )
-
-        endpoint = observe_owned_endpoint()
-        pins = approve_rank(HeldOutRankObservation(
-            offer.rank_raw, endpoint, offer.database_route, offer.catalog_identity, backings.guest_identities,
-        ))
-        require_match(type(pins) is HeldOutApprovalPins, "w5_heldout_owner_rank_approval")
-        require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
-        approval = read_rank_approval(
-            approval_root, measured=backings.custody, expected_rank=pins.rank_sha256,
-            expected_retirement=pins.retirement_sha256,
-        )
-        runtime = HostRuntime(
-            database_plan.sdk_image, database_plan.phase, database_plan.guest_uid,
-            database_plan.guest_gid, database.identifier,
-        )
-        lease, retirement = bind_heldout_owner_lease(
-            prepared, runtime=runtime, database=database, database_route=offer.database_route,
-            postgres_port=database_plan.postgres_port, postgres_uid=database_plan.postgres_uid,
-            role_roots=mounts, owner_plan_sha256=owner_identity.removeprefix("sha256:"),
-            rank_raw=offer.rank_raw, rank_template=offer.rank_template, expected_rank=approval.rank_sha256,
-            commitment=offer.commitment, observed_runtime=offer.observed_runtime,
-            retirement_raw=approval.retirement_raw, expected_retirement=approval.retirement_sha256,
-            retirement_scope_raw=approval.retirement_scope_raw, endpoint=endpoint,
-            observe_endpoint=observe_owned_endpoint, catalog_identity=offer.catalog_identity,
-        )
-        controls = bind_guest_controls(prepared, lease)
-        require_match(type(controls) is HeldOutGuestControls, "w5_heldout_owner_controls")
-        require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
-        return run_docker_native_study(
-            owned_runtime=nullcontext(lease), docker=docker, socket=socket,
-            bootstrap_sha256=controls.role_bootstrap_sha256,
-            model_bootstrap=controls.model_bootstrap, model_pins=controls.model_pins,
-            wait_timeout=wait_timeout, controller_timeout=controller_timeout,
-            worker_source_closure=controls.worker_source_closure, attempt_id=controls.attempt_id,
-            issue_admission=controls.issue_admission, catalog_identity=offer.catalog_identity,
-            await_grade_authorization=controls.await_grade_authorization, load_grade_plan=controls.load_grade_plan,
-            load_grade_template=controls.load_grade_template, reviewed_grade_source=controls.reviewed_grade_source,
-            reviewed_grade_owner=controls.reviewed_grade_owner, retirement_runtime=retirement,
-            prepared_primary=prepared,
+    def observe_authority_backings():
+        return bind_authority_backings(
+            ledger, approval_root, mounts, ledger_identity=prepared.activation.ledger_identity,
         )
 
-    return run_owned_database(
-        engine=engine, image=database_plan.image, phase=database_plan.phase, args=database_plan.command,
-        approved_args_sha256=database_plan.command_sha256, environment=database_plan.environment,
-        await_ready=await_database_ready, run_rehearsal=run_guests,
+    outer_backings = None if verify_outer_authority is None else verify_outer_authority(mounts)
+    backings = observe_authority_backings()
+    require_match(backings.custody == custody, "w5_heldout_owner_authority_drift")
+
+    def observe_owned_endpoint() -> Endpoint:
+        return observe_endpoint(
+            database, inspect=engine["inspect"], port=database_plan.postgres_port,
+            postgres_uid=database_plan.postgres_uid,
+        )
+
+    endpoint = observe_owned_endpoint()
+    pins = approve_rank(HeldOutRankObservation(
+        offer.rank_raw, endpoint, offer.database_route, offer.catalog_identity, backings.guest_identities,
+    ))
+    require_match(type(pins) is HeldOutApprovalPins, "w5_heldout_owner_rank_approval")
+    require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
+    approval = read_rank_approval(
+        approval_root, measured=backings.custody, expected_rank=pins.rank_sha256,
+        expected_retirement=pins.retirement_sha256,
+    )
+    runtime = HostRuntime(
+        database_plan.sdk_image, database_plan.phase, database_plan.guest_uid,
+        database_plan.guest_gid, database.identifier,
+    )
+    lease, retirement = bind_heldout_owner_lease(
+        prepared, runtime=runtime, database=database, database_route=offer.database_route,
+        postgres_port=database_plan.postgres_port, postgres_uid=database_plan.postgres_uid,
+        role_roots=mounts, owner_plan_sha256=digest_json(asdict(database_plan)).removeprefix("sha256:"),
+        rank_raw=offer.rank_raw, rank_template=offer.rank_template, expected_rank=approval.rank_sha256,
+        commitment=offer.commitment, observed_runtime=offer.observed_runtime,
+        retirement_raw=approval.retirement_raw, expected_retirement=approval.retirement_sha256,
+        retirement_scope_raw=approval.retirement_scope_raw, endpoint=endpoint,
+        observe_endpoint=observe_owned_endpoint, catalog_identity=offer.catalog_identity,
+    )
+    controls = bind_guest_controls(prepared, lease)
+    require_match(type(controls) is HeldOutGuestControls, "w5_heldout_owner_controls")
+    require_match(observe_authority_backings() == backings, "w5_heldout_owner_authority_drift")
+    if verify_outer_authority is not None:
+        require_match(verify_outer_authority(mounts) == outer_backings, "w5_qualification_outer_backing_drift")
+    return run_docker_native_study(
+        owned_runtime=nullcontext(lease), docker=docker, socket=socket,
+        bootstrap_sha256=controls.role_bootstrap_sha256,
+        model_bootstrap=controls.model_bootstrap, model_pins=controls.model_pins,
+        wait_timeout=wait_timeout, controller_timeout=controller_timeout,
+        worker_source_closure=controls.worker_source_closure, attempt_id=controls.attempt_id,
+        issue_admission=controls.issue_admission, catalog_identity=offer.catalog_identity,
+        await_grade_authorization=controls.await_grade_authorization, load_grade_plan=controls.load_grade_plan,
+        load_grade_template=controls.load_grade_template, reviewed_grade_source=controls.reviewed_grade_source,
+        reviewed_grade_owner=controls.reviewed_grade_owner, retirement_runtime=retirement,
+        prepared_primary=prepared,
     )
