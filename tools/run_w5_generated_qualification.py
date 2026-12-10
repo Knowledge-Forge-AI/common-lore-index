@@ -10,6 +10,11 @@ reviewed preflight and the optimized-Python guard keep their RuntimeError. Nothi
 
 A documented supervisor refusal after any stage is recorded as a clean exit-2 refusal
 (evidence/<PHASE>-REFUSAL.json), and this runner then exits 2.
+
+The successor boundary accepts exactly one reviewed predecessor kind from the binding. A refused predecessor keeps
+the NATIVE7 checks. A passed predecessor (a requalification after source changes) must be a closed passed result
+whose runner-written terminal receipt is hash-bound by name and digest, with cleanup verified, all five stages
+approved, zero residue, no sealed study, one consumed start, and a successor candidate and tree that each differ.
 """
 
 import sys
@@ -21,6 +26,7 @@ import argparse  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
 from pathlib import Path  # noqa: E402
+import re  # noqa: E402
 import shutil  # noqa: E402
 from time import monotonic, sleep  # noqa: E402
 from uuid import uuid4  # noqa: E402
@@ -28,9 +34,11 @@ from uuid import uuid4  # noqa: E402
 from retrieval_body_study_files import publish_pinned_root_member, read_member, read_pinned_root  # noqa: E402
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json  # noqa: E402
 from w5_generated_outer_engine import bind_qualification_outer_engine  # noqa: E402
+from w5_generated_supervisor_lifecycle import TERMINAL  # noqa: E402
 from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
 from w5_native_qualification_attempt import (  # noqa: E402
-    enc, git, load, protect, put, read_attempt_binding, require_host, sha, verify_loaded_sources,
+    PREDECESSOR_KINDS, STAGES, enc, git, load, protect, put, read_attempt_binding, require_host, sha,
+    verify_loaded_sources,
 )
 from w5_native_qualification_host_replies import (  # noqa: E402
     ReviewedPublication, publish_publication_reply, publish_stage_reply,
@@ -50,6 +58,28 @@ HOST_SOURCES = frozenset({
 WHEEL = "common_lore_index-0.1.0-py3-none-any.whl"
 FORBIDDEN_DIRECTORY_NAMES = frozenset({".claude", ".serena", ".cc-writes"})
 PREFLIGHT_ROOTS = ("bundle_dir", "owner", "publisher", "guest", "worker", "artifacts", "approval")
+RESIDUE = ("residual_cloe_w5_containers", "residual_cloe_networks", "residual_cloe_volumes")
+REFUSED_RESULT_FIELDS = frozenset({
+    "launcher_exit", "phase", "candidate", "tree", "bundle_sha256", "grant_sha256", "sealed_study_executed", *RESIDUE,
+    "stages_approved", "refusal", "preflight_passed", "successor_starts_consumed", "terminal_receipt_sha256",
+})
+PASSED_MARKERS = frozenset({"outcome", "cleanup_verified", "terminal_evidence", "terminal_evidence_sha256",
+                            "terminal_sha256"})
+PASSED_RESULT_FIELDS = frozenset({
+    "launcher_exit", "phase", "candidate", "tree", "bundle_sha256", "grant_sha256", "sealed_study_executed", *RESIDUE,
+    "stages_approved", "successor_starts_consumed", *PASSED_MARKERS,
+})
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_PASSED_HEX = ("bundle_sha256", "grant_sha256", "terminal_evidence_sha256", "terminal_sha256")
+_TEXT_LIST = lambda value: type(value) is list and all(type(item) is str and item for item in value)  # noqa: E731
+PASSED_RESULT_OPTIONAL = {
+    "exact_review_sha256": lambda value: type(value) is str and _HEX64.fullmatch(value) is not None,
+    "preparation_identity_sha256": lambda value: (type(value) is str and value.startswith("sha256:")
+                                                  and _HEX64.fullmatch(value[7:]) is not None),
+    "generated_only_exceptions": _TEXT_LIST, "sealed_study_preconditions": _TEXT_LIST,
+}
+TERMINAL_RECEIPT_FIELDS = frozenset({"schema", "bundle_sha256", "terminal_sha256", "terminal_bytes",
+                                     "cleanup_verified", "generated_only"})
 
 
 def wait_for_reply(directory, identity, name, deadline, check_live):
@@ -106,24 +136,65 @@ def preflight_input_roots(inputs, run_root):
             "forbidden_directories": [], "approval_empty": True}
 
 
+def verify_passed_record(predecessor, terminal_receipt):
+    """A closed passed result, and the runner-written terminal receipt it names by run-root path and digest."""
+    keys = set(predecessor)
+    require_host(PASSED_RESULT_FIELDS <= keys <= PASSED_RESULT_FIELDS | set(PASSED_RESULT_OPTIONAL)
+                 and all(type(predecessor[name]) is str and _HEX64.fullmatch(predecessor[name]) for name in _PASSED_HEX)
+                 and all(type(predecessor[name]) is int for name in (*RESIDUE, "successor_starts_consumed"))
+                 and type(predecessor["terminal_evidence"]) is str
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_OPTIONAL.items() if name in keys),
+                 "predecessor_passed_fields")
+    require_host(predecessor["outcome"] == "passed" and type(predecessor["launcher_exit"]) is int
+                 and predecessor["launcher_exit"] == 0, "predecessor_outcome")
+    require_host(predecessor["cleanup_verified"] is True, "predecessor_cleanup")
+    require_host(type(terminal_receipt) is tuple and len(terminal_receipt) == 2 and type(terminal_receipt[1]) is bytes
+                 and terminal_receipt[0] == predecessor["terminal_evidence"]
+                 and sha(terminal_receipt[1]) == predecessor["terminal_evidence_sha256"],
+                 "predecessor_terminal_evidence")
+    try:
+        receipt = strict_json(terminal_receipt[1], maximum_bytes=4096)
+    except ValueError:
+        receipt = None
+    require_host(type(receipt) is dict and set(receipt) == TERMINAL_RECEIPT_FIELDS and receipt["schema"] == TERMINAL
+                 and receipt["cleanup_verified"] is True and receipt["generated_only"] is True
+                 and receipt["bundle_sha256"] == predecessor["bundle_sha256"]
+                 and receipt["terminal_sha256"] == predecessor["terminal_sha256"]
+                 and type(receipt["terminal_bytes"]) is int and receipt["terminal_bytes"] > 0,
+                 "predecessor_terminal_receipt")
+
+
 def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bundle_sha256, predecessor_grant_sha256,
-                              *, expected):
-    """Bind a single fresh preparation to an exact, unused successor grant after a refused predecessor."""
+                              *, expected, terminal_receipt=None):
+    """Bind a single fresh preparation to an exact, unused successor grant after a refused or passed predecessor."""
     source = tuple(expected.source)
     require_host(type(reviewed["successor_starts"]) is int and reviewed["successor_starts"] == 1, "successor_starts")
-    require_host(type(predecessor["launcher_exit"]) is int and predecessor["launcher_exit"] != 0, "predecessor_passed")
+    require_host(expected.kind in PREDECESSOR_KINDS and type(predecessor) is dict, "predecessor_kind")
+    refused = expected.kind == "refused"
+    if refused:
+        require_host(REFUSED_RESULT_FIELDS <= set(predecessor) and terminal_receipt is None, "predecessor_fields")
+        require_host(type(predecessor["launcher_exit"]) is int and predecessor["launcher_exit"] != 0,
+                     "predecessor_passed")
+    else:
+        verify_passed_record(predecessor, terminal_receipt)
     require_host(predecessor["phase"] == expected.phase, "predecessor_phase")
-    require_host(predecessor["residual_cloe_w5_containers"] == 0 and predecessor["sealed_study_executed"] is False,
-                 "predecessor_residue")
-    require_host(predecessor["residual_cloe_networks"] == 0 and predecessor["residual_cloe_volumes"] == 0,
-                 "predecessor_residue")
+    require_host(all(type(predecessor[name]) is int and predecessor[name] == 0 for name in RESIDUE)
+                 and predecessor["sealed_study_executed"] is False, "predecessor_residue")
     require_host((predecessor["candidate"], predecessor["tree"]) == source, "predecessor_source")
-    require_host((projection["candidate"], projection["tree"]) != source, "successor_source")
-    require_host(predecessor["stages_approved"] == expected.stages_approved, "predecessor_stages")
-    require_host(predecessor["refusal"] == expected.refusal, "predecessor_refusal")
-    require_host(predecessor["preflight_passed"] is True and predecessor["successor_starts_consumed"] == 1,
-                 "predecessor_start")
-    require_host(predecessor["terminal_receipt_sha256"] is None, "predecessor_terminal_receipt")
+    if refused:
+        require_host((projection["candidate"], projection["tree"]) != source, "successor_source")
+    else:
+        require_host(projection["candidate"] != source[0] and projection["tree"] != source[1], "successor_source")
+    require_host(predecessor["stages_approved"] == expected.stages_approved
+                 and (refused or expected.stages_approved == list(STAGES)), "predecessor_stages")
+    if refused:
+        require_host(predecessor["refusal"] == expected.refusal, "predecessor_refusal")
+        require_host(predecessor["preflight_passed"] is True and predecessor["successor_starts_consumed"] == 1,
+                     "predecessor_start")
+        require_host(predecessor["terminal_receipt_sha256"] is None, "predecessor_terminal_receipt")
+        require_host(not PASSED_MARKERS & set(predecessor), "predecessor_ambiguous")
+    else:
+        require_host(predecessor["successor_starts_consumed"] == 1, "predecessor_start")
     require_host((predecessor["bundle_sha256"], predecessor["grant_sha256"])
                  == (predecessor_bundle_sha256, predecessor_grant_sha256), "predecessor_preparation")
     require_host(projection["bundle_sha256"] != predecessor_bundle_sha256, "successor_bundle")
@@ -184,12 +255,13 @@ def main(argv=None):
                  == sha(prior_terminal.read_bytes()), "review_predecessor_terminal")
     require_host(reviewed["preparation_identity_sha256"] == projection["preparation_identity_sha256"],
                  "review_preparation_identity")
-    predecessor_root = binding.predecessor.projection
+    predecessor_root, receipt = binding.predecessor.projection, binding.predecessor.terminal_receipt
     verify_successor_boundary(
         reviewed, projection, load(prior_terminal),
         sha((predecessor_root / "bundle.json").read_bytes()),
         sha((predecessor_root / "grant-review-draft.json").read_bytes()),
         expected=binding.predecessor,
+        terminal_receipt=None if receipt is None else (receipt.relative_to(R).as_posix(), receipt.read_bytes()),
     )
     host = reviewed["host_source_sha256s"]
     verify_host_sources(host)

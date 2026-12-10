@@ -4,6 +4,10 @@ The NATIVE7 host kept its per-attempt constants (phase, predecessor, mailbox, pr
 mailbox helper, and imported its custody helpers (git, state, put, ...) from an out-of-tree context module with
 private checkout paths. In-tree, the attempt is one reviewed JSON binding: the exact review names its digest, and
 every path in it is validated here. The custody helpers keep the reviewed semantics with the run root explicit.
+
+Binding v2 names the predecessor kind. A ``refused`` predecessor carries its refusal code and no terminal receipt,
+with a stage-order prefix approved. A ``passed`` predecessor carries no refusal, all five stages and a run-root
+terminal receipt distinct from its result record. No v1 binding was ever executed, and v1 is refused.
 """
 
 import sys
@@ -26,13 +30,16 @@ from retrieval_supplement_primitives import strict_json
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
 
-BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v1"
+BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v2"
 BINDING_FIELDS = frozenset({
     "schema", "phase", "run_root", "mailbox", "projection", "projection_evidence", "inputs", "predecessor",
     "protected_checkouts",
 })
 INPUT_FIELDS = frozenset({"owner", "publisher", "guest", "prior"})
-PREDECESSOR_FIELDS = frozenset({"phase", "terminal", "projection", "source", "stages_approved", "refusal"})
+PREDECESSOR_FIELDS = frozenset({
+    "kind", "phase", "terminal", "terminal_receipt", "projection", "source", "stages_approved", "refusal",
+})
+PREDECESSOR_KINDS = ("refused", "passed")
 STAGES = ("publication", "activation", "rank", "model", "grade")
 LOADED_SOURCE_ROOTS = ("tools", "src/main/python", "src/test/support/python")
 _PHASE = re.compile(r"RC010-W5-GENERATED-QUALIFICATION-NATIVE[0-9]{1,3}")
@@ -53,12 +60,15 @@ def require_host(condition, code):
 
 @dataclass(frozen=True, slots=True)
 class Predecessor:
+    """A refused predecessor names its refusal; a passed one names its hash-bound terminal receipt instead."""
+    kind: str
     phase: str
     terminal: Path
+    terminal_receipt: Path | None
     projection: Path
     source: tuple[str, str]
     stages_approved: list
-    refusal: str
+    refusal: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,8 +182,18 @@ def parse_attempt_binding(raw, *, expected_sha256):
     require_host(type(source) is list and len(source) == 2
                  and all(type(item) is str and _OBJECT.fullmatch(item) for item in source), "binding_predecessor_source")
     require_host(type(stages) is list and stages == list(STAGES[:len(stages)]), "binding_predecessor_stages")
-    require_host(type(prior["refusal"]) is str and _REFUSAL.fullmatch(prior["refusal"]) is not None,
-                 "binding_predecessor_refusal")
+    kind = prior["kind"]
+    require_host(type(kind) is str and kind in PREDECESSOR_KINDS, "binding_predecessor_kind")
+    if kind == "refused":
+        require_host(type(prior["refusal"]) is str and _REFUSAL.fullmatch(prior["refusal"]) is not None,
+                     "binding_predecessor_refusal")
+        require_host(prior["terminal_receipt"] is None, "binding_predecessor_terminal_receipt")
+        receipt = None
+    else:
+        require_host(prior["refusal"] is None, "binding_predecessor_refusal")
+        require_host(stages == list(STAGES), "binding_predecessor_stages")
+        require_host(prior["terminal_receipt"] != prior["terminal"], "binding_predecessor_terminal_receipt")
+        receipt = _relative(run_root, prior["terminal_receipt"], "binding_predecessor_terminal_receipt")
     checkouts = value["protected_checkouts"]
     require_host(type(checkouts) is list and all(type(row) is dict and set(row) == {"root", "baseline"}
                                                  for row in checkouts), "binding_protected")
@@ -188,7 +208,8 @@ def parse_attempt_binding(raw, *, expected_sha256):
         projection_evidence=_relative(run_root, value["projection_evidence"], "binding_projection_evidence"),
         inputs={name: _relative(run_root, inputs[name], "binding_input_" + name) for name in sorted(INPUT_FIELDS)},
         predecessor=Predecessor(
-            phase=prior["phase"], terminal=_relative(run_root, prior["terminal"], "binding_predecessor_terminal"),
+            kind=kind, phase=prior["phase"],
+            terminal=_relative(run_root, prior["terminal"], "binding_predecessor_terminal"), terminal_receipt=receipt,
             projection=_relative(run_root, prior["projection"], "binding_predecessor_projection"),
             source=tuple(source), stages_approved=list(stages), refusal=prior["refusal"],
         ),

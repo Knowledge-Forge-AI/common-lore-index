@@ -44,9 +44,12 @@
         "src/test/unit/python/tools/w5_native_qualification_entry.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_frames.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_live_stages.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_predecessor.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_refusal.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
-        "src/test/unit/python/tools/w5_native_source_projection.unit.test.py"
+        "src/test/unit/python/tools/w5_native_qualification_prepare.unit.test.py",
+        "src/test/unit/python/tools/w5_native_source_projection.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_entry_render.unit.test.py"
       ],
       "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
       "root": "test_owners"
@@ -132,6 +135,7 @@
         "tools/w5_native_qualification_owner.py",
         "tools/w5_native_qualification_pin.py",
         "tools/w5_native_qualification_preparation.py",
+        "tools/w5_native_qualification_prepare.py",
         "tools/w5_native_qualification_provision.py",
         "tools/w5_native_qualification_publication_exchange.py",
         "tools/w5_native_qualification_publisher_bootstrap.py",
@@ -165,6 +169,7 @@
         "tools/w5_rank_auxiliary.py",
         "tools/w5_rank_command_adapter.py",
         "tools/w5_rank_custody_envelope.py",
+        "tools/w5_rank_entry_render.py",
         "tools/w5_rank_existing_study_role_read.py",
         "tools/w5_rank_guest_command.py",
         "tools/w5_rank_public_text_readback.py",
@@ -74411,6 +74416,51 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
       "rationale": "Verify the in-tree runner boundary, preflight, review binding, optimized-Python refusal and order.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_entry_render.py",
+      "rationale": "Render the W5 rank role entry from its in-tree template and build the checked rank role capsule.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_prepare.py",
+      "rationale": "Emit the reviewed qualification attempt binding and the mechanical exact-review fields the runner reads.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_entry_render.unit.test.py",
+      "rationale": "Verify the rank entry render reproduces the executed qualification pins and the capsule builder refusals.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_prepare.unit.test.py",
+      "rationale": "Verify the preparation entry point emits exactly the binding and review fields the runner reads.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_predecessor.unit.test.py",
+      "rationale": "Verify the successor boundary's refused and passed predecessor kinds and every ambiguous-record reject.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

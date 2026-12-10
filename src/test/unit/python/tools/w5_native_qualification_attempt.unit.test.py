@@ -9,8 +9,8 @@ from types import ModuleType
 import pytest
 
 from w5_native_qualification_attempt import (
-    BINDING_FIELDS, BINDING_SCHEMA, INPUT_FIELDS, PREDECESSOR_FIELDS, enc, git, git_blob_id, head_blobs,
-    parse_attempt_binding, protect, put, read_attempt_binding, sha, state, verify_loaded_sources,
+    BINDING_FIELDS, BINDING_SCHEMA, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS, STAGES, enc, git, git_blob_id,
+    head_blobs, parse_attempt_binding, protect, put, read_attempt_binding, sha, state, verify_loaded_sources,
 )
 
 PHASE = "RC010-W5-GENERATED-QUALIFICATION-NATIVE8"
@@ -23,17 +23,26 @@ def attempt(run_root: Path) -> dict:
     (run_root / "private/mailbox").mkdir(mode=0o700, exist_ok=True)
     for name in ("proj/approval", "prior-proj", "owner", "publisher", "guest", "prior", "evidence"):
         (run_root / name).mkdir(parents=True, exist_ok=True)
-    for name in ("evidence/projection.json", "evidence/predecessor.json"):
+    for name in ("evidence/projection.json", "evidence/predecessor.json", "evidence/receipt.json"):
         (run_root / name).write_bytes(b"{}")
     return {
         "schema": BINDING_SCHEMA, "phase": PHASE, "run_root": str(run_root), "mailbox": "private/mailbox",
         "projection": "proj", "projection_evidence": "evidence/projection.json",
         "inputs": {"owner": "owner", "publisher": "publisher", "guest": "guest", "prior": "prior"},
-        "predecessor": {"phase": PRIOR, "terminal": "evidence/predecessor.json", "projection": "prior-proj",
+        "predecessor": {"kind": "refused", "phase": PRIOR, "terminal": "evidence/predecessor.json",
+                        "terminal_receipt": None, "projection": "prior-proj",
                         "source": ["1" * 40, "2" * 40], "stages_approved": ["publication", "activation"],
                         "refusal": "matched_input:w5_grade_predecessor_plan"},
         "protected_checkouts": [],
     }
+
+
+def passed(run_root: Path) -> dict:
+    """The same binding after a passed predecessor: no refusal, all five stages and a terminal receipt."""
+    value = attempt(run_root)
+    value["predecessor"].update(kind="passed", refusal=None, stages_approved=list(STAGES),
+                                terminal_receipt="evidence/receipt.json")
+    return value
 
 
 def parse(value: dict):
@@ -48,6 +57,14 @@ def test_a_complete_binding_resolves_every_member_under_its_run_root(tmp_path: P
     assert binding.inputs == {name: root / name for name in ("guest", "owner", "prior", "publisher")}
     assert binding.predecessor.terminal == root / "evidence/predecessor.json"
     assert binding.predecessor.source == ("1" * 40, "2" * 40) and binding.protected_checkouts == ()
+    assert binding.predecessor.kind == "refused" and binding.predecessor.terminal_receipt is None
+
+
+def test_a_passed_predecessor_binding_names_its_terminal_receipt(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    prior = parse(passed(root)).predecessor
+    assert (prior.kind, prior.refusal, prior.stages_approved) == ("passed", None, list(STAGES))
+    assert prior.terminal_receipt == root / "evidence/receipt.json" and prior.terminal == root / "evidence/predecessor.json"
 
 
 def _symlinked(root: Path, value: dict) -> None:
@@ -72,6 +89,16 @@ FAULTS = {
     "stage_order": (lambda root, value: value["predecessor"].update(stages_approved=["activation"]),
                     "binding_predecessor_stages"),
     "refusal_code": (lambda root, value: value["predecessor"].update(refusal="Other"), "binding_predecessor_refusal"),
+    "v1_schema": (lambda root, value: value.update(schema="cloe-w5-native-qualification-attempt-binding-v1"),
+                  "binding_fields"),
+    "v1_predecessor": (lambda root, value: [value["predecessor"].pop(name) for name in ("kind", "terminal_receipt")],
+                       "binding_predecessor"),
+    "kind": (lambda root, value: value["predecessor"].update(kind="aborted"), "binding_predecessor_kind"),
+    "kind_type": (lambda root, value: value["predecessor"].update(kind=None), "binding_predecessor_kind"),
+    "refused_with_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/receipt.json"),
+                             "binding_predecessor_terminal_receipt"),
+    "refused_without_refusal": (lambda root, value: value["predecessor"].update(refusal=None),
+                                "binding_predecessor_refusal"),
     "protected_shape": (lambda root, value: value.update(protected_checkouts=[{"root": str(root)}]), "binding_protected"),
     "public_baseline": (lambda root, value: value.update(protected_checkouts=[
         {"root": str(root), "baseline": "evidence/projection.json"}]), "binding_protected_baseline"),
@@ -83,6 +110,33 @@ def test_binding_refuses_every_malformed_or_escaping_member(tmp_path: Path, faul
     root = tmp_path.resolve()
     value = attempt(root)
     mutate, code = FAULTS[fault]
+    mutate(root, value)
+    with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        parse(value)
+
+
+PASSED_FAULTS = {
+    "with_refusal": (lambda root, value: value["predecessor"].update(refusal="matched_input:w5_other"),
+                     "binding_predecessor_refusal"),
+    "partial_stages": (lambda root, value: value["predecessor"].update(stages_approved=list(STAGES[:4])),
+                       "binding_predecessor_stages"),
+    "no_stages": (lambda root, value: value["predecessor"].update(stages_approved=[]), "binding_predecessor_stages"),
+    "missing_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt=None),
+                        "binding_predecessor_terminal_receipt"),
+    "absent_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/absent.json"),
+                       "binding_predecessor_terminal_receipt"),
+    "escaping_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt="../receipt.json"),
+                         "binding_predecessor_terminal_receipt"),
+    "receipt_is_terminal": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/predecessor.json"),
+                            "binding_predecessor_terminal_receipt"),
+}
+
+
+@pytest.mark.parametrize("fault", sorted(PASSED_FAULTS))
+def test_a_passed_predecessor_binding_refuses_every_ambiguous_shape(tmp_path: Path, fault: str) -> None:
+    root = tmp_path.resolve()
+    value = passed(root)
+    mutate, code = PASSED_FAULTS[fault]
     mutate(root, value)
     with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
         parse(value)
@@ -232,10 +286,12 @@ def test_loaded_sources_refuse_a_non_canonical_module_path(loaded) -> None:
 
 
 def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:
-    assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v1"
+    assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v2"
+    assert PREDECESSOR_KINDS == ("refused", "passed")
     assert BINDING_FIELDS == {"schema", "phase", "run_root", "mailbox", "projection", "projection_evidence",
                               "inputs", "predecessor", "protected_checkouts"}
     assert INPUT_FIELDS == {"owner", "publisher", "guest", "prior"}
-    assert PREDECESSOR_FIELDS == {"phase", "terminal", "projection", "source", "stages_approved", "refusal"}
+    assert PREDECESSOR_FIELDS == {"kind", "phase", "terminal", "terminal_receipt", "projection", "source",
+                                  "stages_approved", "refusal"}
     value = json.loads(enc(attempt(tmp_path.resolve())))
     assert set(value) == BINDING_FIELDS and set(value["predecessor"]) == PREDECESSOR_FIELDS

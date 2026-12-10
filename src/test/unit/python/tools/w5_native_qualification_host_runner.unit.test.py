@@ -2,6 +2,7 @@
 
 Ports the NATIVE7 successor preparation proof (18 predecessor rejections, 5 preflight refusals, call order) to the
 binding-driven runner, and proves the adopted host refuses optimized Python and contains no assert statement.
+The passed-predecessor kind is owned by w5_native_qualification_host_predecessor.unit.test.py.
 """
 
 import ast
@@ -17,7 +18,8 @@ import run_w5_generated_qualification as runner
 import w5_native_qualification_mailbox as mailbox_helper
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS
-from w5_native_qualification_attempt import BINDING_SCHEMA, Predecessor, enc, sha
+from w5_generated_supervisor_lifecycle import TERMINAL
+from w5_native_qualification_attempt import BINDING_SCHEMA, STAGES, Predecessor, enc, sha
 from w5_native_qualification_host_replies import publish_stage_reply
 from w5_native_qualification_runtime_offer import render_runtime_offer
 from w5_native_qualification_stage_frames import _STAGE_FIELDS, make_stage_frame
@@ -35,8 +37,8 @@ PREDECESSOR = {
     "terminal_receipt_sha256": None, "bundle_sha256": "a" * 64, "grant_sha256": "b" * 64,
 }
 PROJECTION = {"candidate": NEW[0], "tree": NEW[1], "bundle_sha256": "c" * 64, "draft_grant_sha256": "d" * 64}
-EXPECTED = Predecessor(phase=PRIOR, terminal=Path("/unused"), projection=Path("/unused"), source=OLD,
-                       stages_approved=FOUR, refusal=REFUSAL)
+EXPECTED = Predecessor(kind="refused", phase=PRIOR, terminal=Path("/unused"), terminal_receipt=None,
+                       projection=Path("/unused"), source=OLD, stages_approved=FOUR, refusal=REFUSAL)
 ADOPTED = ("run_w5_generated_qualification.py", "w5_native_qualification_mailbox.py",
            "w5_native_qualification_attempt.py", "w5_native_qualification_supervisor.py",
            "w5_generated_supervisor_lifecycle.py", "w5_generated_supervisor_envelope.py",
@@ -100,6 +102,14 @@ def test_a_passed_predecessor_is_refused_with_its_own_code() -> None:
         boundary(predecessor=passed)
 
 
+# The attempt fixture can bind a passed NATIVE7-shaped predecessor; its boundary is proved in the predecessor owner.
+SEVEN = "RC010-W5-GENERATED-QUALIFICATION-NATIVE7"
+FIVE = list(STAGES)
+RECEIPT_NAME = f"evidence/{SEVEN}-TERMINAL.json"
+RECEIPT = {"bundle_sha256": "a" * 64, "cleanup_verified": True, "generated_only": True, "schema": TERMINAL,
+           "terminal_bytes": 1913, "terminal_sha256": "f" * 64}
+
+
 def _inputs(root: Path, litter: str) -> dict:
     inputs = {"bundle": root / "proj/bundle.json", "approval": root / "proj/approval"}
     for name in ("owner", "publisher", "guest", "worker", "artifacts"):
@@ -132,23 +142,30 @@ def test_preflight_refuses_tool_litter_and_an_occupied_approval_root(tmp_path: P
         runner.preflight_input_roots(_inputs(root, litter), root)
 
 
-def _attempt(root: Path) -> tuple[Path, str]:
+def _attempt(root: Path, kind: str = "refused") -> tuple[Path, str]:
     (root / "private").mkdir(mode=0o700)
     (root / "private/mailbox").mkdir(mode=0o700)
     for name in ("proj/approval", "prior-proj", "owner", "publisher", "guest", "prior", "evidence"):
         (root / name).mkdir(parents=True)
     (root / "evidence/predecessor.json").write_bytes(b"{}")
+    (root / RECEIPT_NAME).write_bytes(enc(RECEIPT))
+    for name in ("prior-proj/bundle.json", "prior-proj/grant-review-draft.json"):
+        (root / name).write_bytes(b"{}")
     bundle = canonical_bytes({"mode": "generated-native-qualification", "slots": 72})
     (root / "proj/bundle.json").write_bytes(bundle)
     (root / "evidence/projection.json").write_bytes(enc({
-        "native_start": False, "sealed_inputs_opened": False, "bundle_sha256": sha(bundle)}))
+        "native_start": False, "sealed_inputs_opened": False, "bundle_sha256": sha(bundle),
+        "draft_grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
+        "preparation_identity_sha256": "sha256:" + "9" * 64}))
+    prior = {"kind": "refused", "phase": SEVEN, "terminal": "evidence/predecessor.json", "terminal_receipt": None,
+             "projection": "prior-proj", "source": list(OLD), "stages_approved": FOUR, "refusal": REFUSAL}
+    if kind == "passed":
+        prior |= {"kind": "passed", "terminal_receipt": RECEIPT_NAME, "stages_approved": FIVE, "refusal": None}
     raw = enc({
         "schema": BINDING_SCHEMA, "phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE8", "run_root": str(root),
         "mailbox": "private/mailbox", "projection": "proj", "projection_evidence": "evidence/projection.json",
         "inputs": {"owner": "owner", "publisher": "publisher", "guest": "guest", "prior": "prior"},
-        "predecessor": {"phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE7", "terminal": "evidence/predecessor.json",
-                        "projection": "prior-proj", "source": list(OLD), "stages_approved": FOUR, "refusal": REFUSAL},
-        "protected_checkouts": [],
+        "predecessor": prior, "protected_checkouts": [],
     })
     (root / "private/binding.json").write_bytes(raw)
     return root / "private/binding.json", sha(raw)
@@ -165,6 +182,32 @@ def test_the_exact_review_must_name_the_attempt_binding(tmp_path: Path, monkeypa
             "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
     with pytest.raises(ValueError, match="w5_qualification_host_review_binding$"):
         runner.main(argv)
+
+
+@pytest.mark.parametrize("kind", ("refused", "passed"))
+def test_main_hands_the_bound_predecessor_kind_and_receipt_to_the_boundary(tmp_path: Path, monkeypatch, kind) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root, kind)
+    projection = runner.load(root / "evidence/projection.json")
+    review = canonical_bytes({
+        "verdict": "pass", "attempt_binding_sha256": digest, "bundle_sha256": projection["bundle_sha256"],
+        "grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
+        "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
+        "host_source_sha256s": {}})
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    seen: dict[str, object] = {}
+
+    def boundary_seen(*args, expected, terminal_receipt=None):
+        seen.update(predecessor_bundle=args[3], kind=expected.kind, terminal_receipt=terminal_receipt)
+        raise LookupError("boundary reached")
+    monkeypatch.setattr(runner, "verify_successor_boundary", boundary_seen)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(LookupError, match="boundary reached"):
+        runner.main(argv)
+    assert seen["kind"] == kind and seen["predecessor_bundle"] == sha(b"{}")
+    assert seen["terminal_receipt"] == (None if kind == "refused" else (RECEIPT_NAME, enc(RECEIPT)))
 
 
 def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
