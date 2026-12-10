@@ -575,6 +575,186 @@ no exception specific to the generated run.
 - **Map digest and `base_head`.** The map's own digest is now `fa5f4fce…`.
   `base_head` is unchanged and isn't read by the reader.
 
+## Operational held-out caller
+
+`CLOE-RC010-W5-HELDOUT-CALLER1` adds a separate operational owner around the
+existing owned Docker study. It adds new modules only. No owner-census member
+changes, so the role-source map and the host import census are unchanged.
+
+| Module | Role |
+|---|---|
+| `tools/run_w5_heldout_primary.py` | `__main__`: argument parsing, clean-checkout source, Docker endpoint |
+| `tools/w5_heldout_operational_caller.py` | Input loading, refusals, ledger precheck, Docker-quiet gate, authorization channel |
+| `tools/w5_heldout_qualification_owner.py` | Separate qualification owner and its test observer |
+
+The caller imports neither `common_lore_index_test_support` nor any
+qualification owner. A unit test checks both statically and in a fresh
+interpreter.
+
+### Invocation
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH="$REPO/src/main/python" \
+python "$REPO/tools/run_w5_heldout_primary.py" \
+  --authorization-dir "$AUTH" --ledger "$LEDGER" --observation-outbox "$OUTBOX" \
+  --runtime-envelope-sha256 "$ENVELOPE_SHA" --review-receipt-sha256 "$RECEIPT_SHA" \
+  --review-result-sha256 "$RESULT_SHA" --activation-decision-sha256 "$DECISION_SHA" \
+  --launch-manifest-sha256 "$MANIFEST_SHA" --cohort-sha256 "$COHORT_SHA" \
+  --docker "$DOCKER" --docker-socket "$SOCKET" \
+  --wait-timeout 60 --controller-timeout 600 --reply-timeout 3600
+```
+
+The parser accepts exactly these options. It has no interruption, fixture or
+successor option. Optimized Python is refused. The checkout must be clean,
+including untracked files. Its `HEAD` commit and tree are the source the
+reviewed envelope must name. On refusal the caller prints one bounded code and
+exits 1; it never prints paths or record bytes.
+
+### Inputs
+
+- **Authorization directory.** The private operator and custody channel. It
+  must be absolute and canonical, mode 0700, owned by the effective uid, and
+  must not overlap the ledger, the outbox or any guest role root. At launch it
+  holds exactly five members: `runtime-envelope.json`, `review-receipt.json`,
+  `review-result.json`, `activation-decision.json` and `launch-manifest.json`.
+  Each is read through the pinned root under its argument digest. Any other
+  member refuses, including a generated grant or a reply supplied early.
+- **Launch manifest.** Schema `cloe-w5-heldout-operational-launch-v1`, with
+  `cohort_sha256` and the owner `database_plan`. Both images must be
+  `sha256:` image IDs, never tags. Every field is pinned elsewhere: the plan by
+  the envelope's `owner_plan` pin, and the cohort by the decision and the
+  `--cohort-sha256` argument. Publication, model and capsule inputs belong to
+  the provisioner (see "Current limit" below). Downstream, the envelope pins
+  and `bind_pre_guest_approvals` check them.
+- **Ledger.** The private activation ledger, with the same mode and ownership
+  rules. The decision pins its device and inode.
+- **Observation outbox.** Where the caller publishes digest-only observations.
+  It has the same mode and ownership rules, must be empty at launch, and must
+  not overlap the ledger, the authorization directory or any guest root.
+
+### Authorization points
+
+| When | The caller publishes | The maintainer supplies, in the authorization directory |
+|---|---|---|
+| Before launch | Nothing | The five static members and their digests as arguments, plus the sealed cohort commitment |
+| After provisional setup, with both guests stopped | `rank-observation.json`: decision, endpoint digest, database route, catalog identity, guest backing identities | `retirement-runtime.json`, `retirement-scope.json` and `rank-pins.json` (`cloe-w5-heldout-rank-pins-v1`: `observation_sha256`, bare-hex `rank_sha256` and `retirement_sha256`) |
+| After rank exit, the ranking-login retirement and observer admission | `grade-observation.json`: terminal and database digests, bound to the rank observation | `grade-approval.json` (`cloe-w5-heldout-grade-approval-v1`: `observation_sha256`, bare-hex `grade_plan_sha256`) |
+
+Each reply must be canonical and private. It must name the digest of the
+observation it answers, and it is checked against that digest. The rank plan
+file and the runtime owner's output never supply an expected digest: neither
+observation carries the rank-plan, retirement or grade-plan digest. The
+maintainer computes those from a separate view of the reviewed runtime, the
+observed owners and endpoint, and the verified terminal, and the host compares
+each against the plan it actually issued. The host
+checks the two rank digests through `bind_rank_plan` and
+`bind_retirement_runtime` before either guest starts. The grade digest goes
+through the existing grade-release binder. The supervisor's existing transition
+does the terminal and journal readback, the `NOLOGIN` retirement and session
+drain, observer admission and the grade-runtime comparison with the envelope
+pins. The sealed grade archive opens only inside the verified grade role.
+
+### Order and refusals
+
+1. Before any Docker work, the caller loads the inputs. It refuses
+   `fixture_control`, `interrupt_after_reservation`, attempt bindings,
+   preparation identities, grants, `generated` and `native-qualification`
+   schemas, `predecessor` or `successor` fields
+   (`w5_heldout_successor_unsupported`), the native qualification cohort, and
+   any path under a qualification home.
+2. It then authenticates the decision and the reviewed runtime (a stale source
+   refuses as `w5_reviewed_runtime:source_changed`) and checks the owner plan
+   pin and the review result.
+3. It prechecks the ledger. It opens the ledger with `O_NOFOLLOW` and compares
+   the device and inode on the descriptor. An existing primary slot refuses as
+   `w5_heldout_primary_slot_exists`. A replaced root refuses as
+   `w5_heldout_ledger_identity`.
+4. It checks that the provisioner is available. All four checks so far run
+   before the primary slot is spent.
+5. `run_heldout_primary_owner` reserves the slot exclusively and starts the
+   disposable database.
+6. Before and after provisioning, rank approval and control binding, the
+   Docker-quiet gate refuses any container carrying the study phase label, or
+   named `cloe-w5-{rank,grade,model}-*`, beside the owned database
+   (`w5_heldout_guest_started_before_binding`). It ignores unrelated
+   containers.
+
+Spent records are never removed, whatever the outcome. The slot name is
+`primary-<sha256("cloe-w5-matched-heldout-v1\n<cohort>\n")>.json`. A different
+decision for the same cohort hits the same slot. This slice admits primary
+attempts only.
+
+### Current limit
+
+No in-tree operational provisioner exists. Every existing publication setup
+and role configuration is gated to the generated cohort and uses test-support
+fixtures. The entrypoint therefore refuses at step 4 with
+`w5_heldout_operational_publication_unavailable`, after every pre-setup check
+and before the slot is spent. The unit tests drive the full ordering with an
+injected test provisioner and the existing fake-engine conventions. A later
+phase must add the operational publication and role staging behind the same
+`OperationalProvisioner` seam.
+
+### Qualification owner
+
+`run_heldout_qualification` wraps `run_generated_native_qualification`. It uses
+the fabricated non-dry native qualification cohort and dummy source, questions
+and golds. `create_qualification_home` makes a fresh 0700 home that holds a
+marker, the ledger and the approvals. The operational caller refuses that
+marker on any ancestor of its paths. Every approval must name the home's ledger
+and approval root.
+
+`RankInterruptionObserver` is the separate test observer. It fails a run at one
+of two points:
+
+- **`before_observer`.** At model admission, after the rank's `held_out`
+  72-slot reservation is visible, it verifies the single rank container by
+  phase label, name, image, running state and pid. It sends `SIGINT` through
+  `docker container kill` and refuses the model request.
+- **`after_observer`.** It refuses the grade approval. That callback runs after
+  the observer was admitted.
+
+`verify_qualification_failure` checks these after either failure:
+
+- one spent primary record and exactly one observer event;
+- the rank's `held_out` 72-slot reservation still present;
+- a canonical `held_out` rank terminal for the exact plan. For
+  `before_observer` its status must be `technical_failure` or
+  `cleanup_unverified` with no ranked slot, so an interrupt that let the rank
+  finish refuses. For `after_observer` its digest must equal the terminal
+  digest the observer saw at grade admission;
+- no assessment or grade-authority output;
+- no owned rank, grade or model container;
+- the database container removed. The study catalog and the observer login
+  existed only inside it; this check infers their absence and does not query
+  them.
+
+**Open design deviation.** The design requires that the interruption emits no
+grade plan. The existing grade-release binder publishes `grade-plan.json`
+before it asks for grade approval, so an `after_observer` failure leaves an
+issued, never-approved plan in the disposable grade controls root. The grade
+guest never starts and the plan is never loaded. This is not accepted residue:
+it needs a design-owner disposition, or a reviewed change to that census member
+that moves issuance after approval or removes the plan on refusal.
+
+A native generated qualification must still exercise:
+
+- in-container signal delivery to the held-out rank, and the failure terminal
+  that results;
+- Docker-level removal of the rank and model;
+- the removal of the PostgreSQL observer login and catalog, checked directly
+  on every exit;
+- this owner inside a re-rendered capsule, which needs a reviewed map update;
+- the operational caller itself. The qualification owner wraps the generated
+  path, so the caller's authorization channel, Docker-quiet gate, ledger
+  precheck and input refusals have unit coverage only until an operational
+  provisioner gives them a native route.
+
+W5 ledger row text: "W5 held-out: operational caller in source; primary only;
+operational provisioner pending; native generated qualification of the caller
+pending; operator activation not granted."
+
 ## Open items and consequences
 
 - **Older rehearsal path retired.** `launch_generated_supervisor` in
@@ -605,4 +785,7 @@ no exception specific to the generated run.
   Preparation does not refuse that split. Its report says
   `reproduction_only: true`, and the runner's `candidate_source` check refuses
   such a bundle at run time.
-- **Operational held-out caller.** Not added here; that is the next phase.
+- **Operational held-out caller.** In source (see "Operational held-out
+  caller"). It refuses before spending the primary slot until an operational
+  provisioner exists. Neither the caller nor its qualification owner has run
+  natively yet.

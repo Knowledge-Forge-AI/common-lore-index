@@ -1,0 +1,238 @@
+"""Qualify the held-out wire for the fabricated cohort under one disposable qualification home.
+
+The operational caller refuses any path under a home carrying ``QUALIFICATION_HOME_MARKER``. A separate
+test observer, never a flag on an owner, may fail the run either by interrupting the ownership-verified
+rank after its reservation is visible (before observer creation) or by refusing the grade approval after
+the read-only observer was admitted.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from hashlib import sha256
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+from typing import Any, Literal
+
+from retrieval_body_study_files import read_member
+from retrieval_supplement_primitives import canonical_bytes, strict_json
+from retrieval_w5_matched_inputs import digest_value, require_match
+from w5_heldout_authority_channel import private_authority_backing
+from w5_heldout_operational_caller import QUALIFICATION_HOME_MARKER
+from w5_native_postgres_admission import LABEL
+from w5_native_qualification_owner import QualificationApproval, run_generated_native_qualification
+
+_MARKER_BYTES = b"cloe-w5-heldout-qualification-home-v1\n"
+_RANK_NAME = re.compile(r"/cloe-w5-rank-[0-9a-f]{32}\Z")
+_GUEST_NAME = re.compile(r"/cloe-w5-(?:rank|grade|model)-[0-9a-f]{32}\Z")
+_ID = re.compile(r"[0-9a-f]{64}\Z")
+_IMAGE = re.compile(r"sha256:[0-9a-f]{64}\Z")
+INTERRUPTED = "matched_input:w5_heldout_qualification_observer_interrupt"
+
+
+@dataclass(frozen=True, slots=True)
+class QualificationHome:
+    root: Path
+    ledger: Path
+    approvals: Path
+    identity: tuple[int, int]
+
+
+def create_qualification_home(root: Path) -> QualificationHome:
+    """Create a fresh private home whose marker the operational caller refuses."""
+    require_match(isinstance(root, Path) and root.is_absolute() and not os.path.lexists(root)
+                  and root.parent.resolve(strict=True) == root.parent, "w5_heldout_qualification_home_path")
+    root.mkdir(mode=0o700)
+    descriptor = os.open(root / QUALIFICATION_HOME_MARKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(descriptor, _MARKER_BYTES)
+    finally:
+        os.close(descriptor)
+    for name in ("ledger", "approvals"):
+        (root / name).mkdir(mode=0o700)
+    return QualificationHome(root, root / "ledger", root / "approvals", private_authority_backing(root).identity)
+
+
+def verify_home(home: QualificationHome) -> None:
+    require_match(type(home) is QualificationHome and private_authority_backing(home.root).identity == home.identity,
+                  "w5_heldout_qualification_home")
+    marker = os.stat(home.root / QUALIFICATION_HOME_MARKER, follow_symlinks=False)
+    require_match(stat.S_ISREG(marker.st_mode) and (home.root / QUALIFICATION_HOME_MARKER).read_bytes() == _MARKER_BYTES,
+                  "w5_heldout_qualification_home_marker")
+    for path in (home.ledger, home.approvals):
+        require_match(path.parent == home.root, "w5_heldout_qualification_home")
+        private_authority_backing(path)
+
+
+def bind_docker_interrupt(docker: Path, socket: Path, *, run=subprocess.run) -> Callable[[str], None]:
+    """Deliver SIGINT to one exact container through the selected local endpoint."""
+    require_match(isinstance(docker, Path) and docker.is_absolute() and isinstance(socket, Path)
+                  and socket.is_absolute(), "w5_heldout_qualification_endpoint")
+
+    def interrupt(identifier: str) -> None:
+        require_match(type(identifier) is str and _ID.fullmatch(identifier) is not None, "w5_engine_identifier")
+        result = run((str(docker), "--host", "unix://" + str(socket), "container", "kill", "--signal", "INT",
+                      identifier), stdin=subprocess.DEVNULL, capture_output=True, timeout=35, check=False)
+        require_match(result.returncode == 0 and result.stdout.decode("ascii", "replace").strip() == identifier,
+                      "w5_heldout_qualification_signal")
+
+    return interrupt
+
+
+@dataclass(slots=True)
+class RankInterruptionObserver:
+    """Separate test observer; the operational caller never constructs or accepts one."""
+
+    point: Literal["before_observer", "after_observer"]
+    engine: Mapping[str, Callable[..., Any]]
+    phase: str
+    image: str
+    rank_authority: Path
+    signal_rank: Callable[[str], None]
+    events: list[tuple[str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        require_match(self.point in ("before_observer", "after_observer") and type(self.phase) is str
+                      and type(self.image) is str and _IMAGE.fullmatch(self.image) is not None,
+                      "w5_heldout_qualification_observer")
+
+    def _reservation(self, plan: str) -> bytes:
+        raw = read_member(self.rank_authority, f"reservation-{plan}.json", max_bytes=4096)
+        require_match(raw == canonical_bytes({"schema": "cloe-w5-matched-reservation-v1", "plan_sha256": plan,
+                                              "mode": "held_out", "planned_slots": 72}),
+                      "w5_heldout_qualification_reservation")
+        return raw
+
+    def _owned_rank(self) -> tuple[str, int]:
+        owned = []
+        for identifier in sorted(self.engine["census"]()):
+            item = self.engine["inspect"](identifier)
+            labels = (item.get("Config") or {}).get("Labels") or {}
+            if labels.get(LABEL) == self.phase and _RANK_NAME.fullmatch(str(item.get("Name", ""))):
+                owned.append((identifier, item))
+        require_match(len(owned) == 1, "w5_heldout_qualification_rank_owner")
+        identifier, item = owned[0]
+        state: dict[str, Any] = item.get("State") or {}
+        pid: Any = state.get("Pid")
+        require_match(item.get("Id") == identifier and item.get("Image") == self.image
+                      and state.get("Running") is True and state.get("Status") == "running"
+                      and type(pid) is int and pid > 1, "w5_heldout_qualification_rank_owner")
+        return identifier, pid
+
+    def interrupt(self, rank_sha256: str) -> str:
+        """Signal only the verified rank, and only after its held-out reservation is visible."""
+        require_match(not self.events, "w5_heldout_qualification_observer_replay")
+        plan = digest_value(rank_sha256)
+        reservation = self._reservation(plan)
+        identifier, pid = self._owned_rank()
+        require_match(self._owned_rank() == (identifier, pid) and self._reservation(plan) == reservation,
+                      "w5_heldout_qualification_rank_drift")
+        self.signal_rank(identifier)
+        self.events.append(("interrupted", identifier))
+        return sha256(reservation).hexdigest()
+
+    def admit_model(self, approve_model: Callable[[str, str], bool]) -> Callable[[str, str], bool]:
+        def admit(rank_sha256: str, request_sha256: str) -> bool:
+            if self.point == "before_observer":
+                self.interrupt(rank_sha256)
+                return False
+            return approve_model(rank_sha256, request_sha256)
+
+        return admit
+
+    def admit_grade(self, approve_grade: Callable[[str, str, str], str]) -> Callable[[str, str, str], str]:
+        def admit(plan: str, terminal: str, database: str) -> str:
+            if self.point == "after_observer":
+                require_match(not self.events, "w5_heldout_qualification_observer_replay")
+                digest_value(plan)
+                # Record the verified terminal digest so the failure check can prove it stayed intact.
+                self.events.append(("grade_refused", digest_value(terminal)))
+                raise ValueError(INTERRUPTED)
+            return approve_grade(plan, terminal, database)
+
+        return admit
+
+
+def run_heldout_qualification(*, home: QualificationHome, observer: RankInterruptionObserver | None,
+                              approve_runtime: Callable[..., QualificationApproval], **qualification: Any):
+    """Drive the shared held-out binders with custody and approvals confined to the disposable home."""
+    verify_home(home)
+    require_match(observer is None or type(observer) is RankInterruptionObserver, "w5_heldout_qualification_observer")
+
+    def approve(observation):
+        approval = approve_runtime(observation)
+        require_match(type(approval) is QualificationApproval and approval.ledger == home.ledger
+                      and approval.approval_root == home.approvals, "w5_heldout_qualification_custody")
+        verify_home(home)
+        if observer is None:
+            return approval
+        return replace(approval, approve_model=observer.admit_model(approval.approve_model),
+                       approve_grade=observer.admit_grade(approval.approve_grade))
+
+    result = run_generated_native_qualification(approve_runtime=approve, **qualification)
+    verify_home(home)
+    return result
+
+
+@dataclass(frozen=True, slots=True)
+class QualificationFailure:
+    reservation_sha256: str
+    terminal_sha256: str
+    unreleased_grade_plan: bool
+
+
+_FAILURE_STATUSES = ("technical_failure", "cleanup_unverified")
+
+
+def _verify_rank_terminal(rank_authority: Path, plan: str, observer: RankInterruptionObserver) -> str:
+    """Require the rank terminal both failure points must leave intact, bound to the observer's view."""
+    raw = read_member(rank_authority, f"terminal-{plan}.json", max_bytes=8192)
+    terminal = strict_json(raw, maximum_bytes=8192)
+    require_match(type(terminal) is dict and raw == canonical_bytes(terminal)
+                  and set(terminal) == {"schema", "mode", "stage", "report"}
+                  and terminal["schema"] == "cloe-w5-matched-ranking-terminal-v1"
+                  and terminal["mode"] == "held_out" and type(terminal["report"]) is dict
+                  and terminal["report"].get("plan_sha256") == plan, "w5_heldout_qualification_terminal")
+    report = terminal["report"]
+    digest = sha256(raw).hexdigest()
+    if observer.point == "before_observer":
+        # An interrupt before model admission must not let the rank finish or rank any slot.
+        require_match(report.get("status") in _FAILURE_STATUSES and report.get("ranked_slots") == 0,
+                      "w5_heldout_qualification_terminal_status")
+    else:
+        require_match(observer.events[:1] == [("grade_refused", digest)], "w5_heldout_qualification_terminal_drift")
+    return digest
+
+
+def verify_qualification_failure(
+    *, home: QualificationHome, rank_sha256: str, rank_authority: Path, grade_controls: Path,
+    grade_authority: Path, assessment: Path, census: Callable[[], set[str]], inspect: Callable[[str], dict],
+    database: str, phase: str, observer: RankInterruptionObserver,
+) -> QualificationFailure:
+    """After either failure: spent record kept, no grade output, no owned container or database left."""
+    verify_home(home)
+    spent = sorted(os.listdir(home.ledger))
+    require_match(len(spent) == 1 and spent[0].startswith("primary-"), "w5_heldout_qualification_spent_record")
+    record = read_member(home.ledger, spent[0], max_bytes=4096)
+    require_match(strict_json(record, maximum_bytes=4096).get("schema") == "cloe-w5-primary-reservation-v1",
+                  "w5_heldout_qualification_spent_record")
+    plan = digest_value(rank_sha256)
+    require_match(len(observer.events) == 1, "w5_heldout_qualification_observer_signal")
+    observer._reservation(plan)
+    terminal = _verify_rank_terminal(rank_authority, plan, observer)
+    # Known deviation pending design-owner disposition: the shared grade binder issues grade-plan.json before
+    # it asks for approval, so an after-observer refusal can leave an issued, never-approved plan.
+    unreleased = os.path.lexists(grade_controls / "grade-plan.json")
+    require_match(not unreleased or observer.point == "after_observer", "w5_heldout_qualification_grade_plan")
+    require_match(not any(assessment.iterdir()) and not any(grade_authority.iterdir()),
+                  "w5_heldout_qualification_grade_output")
+    current = census()
+    require_match(database not in current, "w5_heldout_qualification_database_scope")
+    for identifier in sorted(current):
+        item = inspect(identifier)
+        labels = (item.get("Config") or {}).get("Labels") or {}
+        require_match(labels.get(LABEL) != phase and _GUEST_NAME.fullmatch(str(item.get("Name", ""))) is None,
+                      "w5_heldout_qualification_guest_residue")
+    return QualificationFailure(sha256(record).hexdigest(), terminal, unreleased)

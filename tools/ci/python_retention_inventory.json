@@ -208,7 +208,9 @@
       "id": "adr0233.w5-heldout-host.test-owners",
       "members": [
         "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
-        "src/test/unit/python/tools/w5_heldout_primary.unit.test.py"
+        "src/test/unit/python/tools/w5_heldout_operational_caller.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_primary.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "test_owners"
@@ -218,13 +220,16 @@
       "governing_profile": "clean_tooling",
       "id": "adr0233.w5-heldout-host.tools",
       "members": [
+        "tools/run_w5_heldout_primary.py",
         "tools/w5_heldout_activation_decision.py",
         "tools/w5_heldout_authority_channel.py",
         "tools/w5_heldout_native_owner.py",
+        "tools/w5_heldout_operational_caller.py",
         "tools/w5_heldout_owner_lease.py",
         "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
+        "tools/w5_heldout_qualification_owner.py",
         "tools/w5_heldout_reviewed_runtime.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
@@ -74166,6 +74171,51 @@
       "rationale": "Bind independently supplied W5 approval artifacts outside guest mounts.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/run_w5_heldout_primary.py",
+      "rationale": "Run the operational W5 held-out primary from private authorization inputs only.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_operational_caller.py",
+      "rationale": "Bind operator and custody authorization for the operational W5 held-out caller.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_qualification_owner.py",
+      "rationale": "Qualify the W5 held-out wire for the fabricated cohort under a disposable home.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_caller.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out caller and its separate qualification owner under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out caller and its separate qualification owner under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     },
     {
       "confidence": 0.95,
