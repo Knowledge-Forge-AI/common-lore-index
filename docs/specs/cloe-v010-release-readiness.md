@@ -32,7 +32,7 @@ claims for their specific inputs.
 | W5 optional semantic search and JSONB | [ADR 0218](../adr/2026/11/0218-w5-prospective-matched-heldout-design.md) defines the matched comparison. [ADR 0233](../adr/2026/11/0233-w5-heldout-separate-postgres-authority.md) has generated native evidence for split rank and grade logins. The [JSONB disposition](../../tools/ci/cloe-semantic1-exit.md) retains the relational baseline. | The operator approved classifying a verified over-limit fit as an inconclusive attempt before ranking. A generated over-limit response closed all 72 scheduled slots without ranking or importing a vector generation. Review the exact runtime before sealed activation. Obtain the actual comparison and close lifecycle and platform qualification for the selected optional scope. |
 | W6 Rust | [Containerized Rust pilot](../adr/2026/11/0155-isolated-rust-source-parser-pilot.md) has bounded source and native evidence. | Qualify the opt-in refresh/query/change/delete path through shared semantics. The operator selected opt-in PostgreSQL Server refresh and authorized the bounded rust-analyzer comparison. The bounded native ARM64 comparison retained Tree-sitter as the incumbent. Complete the opt-in authority implementation and installed qualification before advertising the capability. |
 | W7 resources and first use | The 36 required observations and terminal cleanup passed across the [disposable first-use recipes](#w7-disposable-workload-acceptance). The retained wheel met the declared command ceilings in the tested macOS Local and Linux arm64 Server workloads. | Verify the owned deployment and bind the results to the final release artifacts and supported platforms. |
-| W8 release readiness | Version 0.1.0 and the retained wheel and sdist are bound locally. The [support matrix](#w8-release-support-matrix) records exact preview conversion and recovery for SQLite Local and the disposable native ARM64 Server upgrade. The [v0.2 search decision packet](cloe-v020-search-decision.md) records the current direction. | Qualify native AMD64 Local and Server, select advertised platforms, and bind the actual deployment, same-attempt hosted reports, and final distribution set. |
+| W8 release readiness | Version 0.1.0 and the retained wheel and sdist are bound locally. The [support matrix](#w8-release-support-matrix) records exact preview conversion and recovery for SQLite Local and the disposable native ARM64 Server upgrade. The [v0.2 search decision packet](cloe-v020-search-decision.md) records the current direction. | Qualify native AMD64 Local and Server. The release-qualification workflow's `w8-native-amd64` job now builds both kits from the exact candidate and runs them on a hosted native x86-64 runner; its first hosted attempt is pending. Select advertised platforms, and bind the actual deployment, same-attempt hosted reports, and final distribution set. |
 
 ## Protected source reconciliation
 
@@ -1789,9 +1789,9 @@ until the corresponding runtime and input class are accepted.
 | macOS arm64 SQLite Local | On macOS 27.2.1 with CPython 3.13.12, the retained 0.1.0 wheel passed file-index installation, fresh source-blind MCP, exact v0.0.5 conversion, backup replay, generation advance and rollback. | Bind the retained evidence to the selected final artifact and distribution route. |
 | Owned service and MCP deployment | Disposable conversion and recovery establish the procedure. | Apply the reviewed transition to the owned deployment, verify canonical process and module origins, then restart and confirm useful read-only client results. Repeat on final artifacts. |
 | Linux arm64 SQLite Local on Python 3.12 | The retained 0.1.0 wheel passed offline fresh use, conversion from the v0.0.5 preview, backup replay and rollback on native Linux arm64 with CPython 3.12.16. | Bind this result to the selected release artifact and decide the advertised platform matrix. |
-| Linux amd64 SQLite Local | The retained wheel and exact preview predecessor passed an offline ARM64 control of the portable Local qualification kit. | Install the exact release wheel in a fresh amd64 environment, verify Local refresh and source-blind CLI/MCP, and confirm no Server, parser, or semantic dependency is required. |
+| Linux amd64 SQLite Local | The retained wheel and exact preview predecessor passed an offline ARM64 control of the portable Local qualification kit. The hosted `w8-native-amd64` job is defined; no hosted attempt has run. | Install the exact release wheel in a fresh amd64 environment, verify Local refresh and source-blind CLI/MCP, and confirm no Server, parser, or semantic dependency is required. |
 | Linux arm64 PostgreSQL Server | The retained wheel passed file-index installation, lifecycle, source-blind read-only MCP and managed restore on CPython 3.12.16 and 3.13.12 with dynamic Psycopg and PostgreSQL 16.15. | Bind the evidence to the final wheel and selected support matrix. |
-| Linux amd64 PostgreSQL Server | The retained wheel passed an offline ARM64 control of the Server qualification kit on PostgreSQL 16.15. The kit includes the AMD64 Go helper built from the same Go source tree. | Qualify the selected PostgreSQL 16 release environment on amd64 with exact artifact correspondence, managed backup and recovery, upgrade and installed application startup. |
+| Linux amd64 PostgreSQL Server | The retained wheel passed an offline ARM64 control of the Server qualification kit on PostgreSQL 16.15. The kit includes the AMD64 Go helper built from the same Go source tree. The hosted `w8-native-amd64` job is defined; no hosted attempt has run. | Qualify the selected PostgreSQL 16 release environment on amd64 with exact artifact correspondence, managed backup and recovery, upgrade and installed application startup. |
 | PostgreSQL optional pgvector | Core MCP unavailable-path proof and disposable native ARM provider evidence. | Accept a bounded installed runtime, supported platform and input classes, plus lifecycle and the independent study outcome. |
 | Optional Rust | Retained native AMD pilot qualification and scoped publication checks. | Qualify the selected installed Server workflow and the parser decision. Advertise any Local or other platform combination only after its own artifact proof. |
 
@@ -1805,6 +1805,21 @@ install, managed backup and restore, and source-blind read-only MCP.
 Both disposable containers were removed. The Server run exercised
 recovery within 0.1.0. The Local kit rehearsed SQLite conversion from
 the preview. Native AMD64 Local and Server runs remain required.
+
+The release-qualification workflow now has a `w8-native-amd64` job on a
+hosted `ubuntu-24.04` x86-64 runner. It refuses a non-native host, engine
+or registered x86-64 emulation. It rebuilds both kits in-tree from the
+exact merge candidate: the candidate wheel is rebuilt from its sdist, the
+v0.0.5 preview is rebuilt from its pinned commit and package input census,
+and the locked wheels, psycopg-c sdist, pinned images and public fixtures
+are taken by digest. It then runs the Local worker in a network-less,
+read-only, unprivileged container and the Server file-index and read-only
+MCP rehearsal on PostgreSQL 16.15. It uploads receipts with exit status,
+architecture, input and container digests, worker output and verified
+container removal. Its first hosted attempt is pending, so this
+requirement still stands. The rebuilt preview wheel is bound by its pinned
+commit and input census; its wheel digest is recorded in `kit-inputs.json`
+but is not yet pinned, and should be pinned from the first hosted attempt.
 
 A separate offline native ARM64 Server rehearsal started with the exact
 v0.0.5 source wheel, which reports 0.0.4. Both wheels contained the same

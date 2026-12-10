@@ -9,6 +9,7 @@ from ci.qualification_shell_syntax import (
     ShellWord, parse_shell_script, validate_command_option_var_expansion, validate_var_path_expansion,
 )
 from ci.qualification_w6_supply_contract import DOWNLOAD, violations as w6_supply_violations
+from ci.w8_native_contracts import load_w8_job_fragment, w8_job_text
 from ci.workflow_model import Workflow, parse_yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -36,8 +37,7 @@ D12_NATIVE_AMD64_REQUIRED_TOKENS: tuple[str, ...] = (
     '--d12-core-image-source-sha256 "${D12_EXPECTED_SOURCE_SHA256}"',
     '--report-dir "${RUNNER_TEMP}/d12-native-amd64-report"', f"-- {D12_NATIVE_AMD64_NODE_ID}",
 )
-_NATIVE_VALUES = {"--suite": "int", "--jobs": "1", "--pg-container-port": "55433",
-                  "--d12-core-image-profile": "linux/amd64"}
+_NATIVE_VALUES = {"--suite": "int", "--jobs": "1", "--pg-container-port": "55433", "--d12-core-image-profile": "linux/amd64"}
 _NATIVE_FLAGS = ("--sandbox", "--no-coverage", "--d12-core-image-preflight")
 _NATIVE_OPTIONS = frozenset({*_NATIVE_VALUES, "--d12-core-image-source-sha256", "--report-dir",
                              "--smoke-image-reference"})
@@ -115,7 +115,7 @@ def _project_workflow_text(
     marker_job = "  staging-integration-gate:\n"
     if marker_job not in text:
         raise ValueError("base workflow text missing staging-integration-gate job")
-    with_job = text.replace(marker_job, "\n".join(job_lines) + "\n\n" + marker_job, 1)
+    with_job = text.replace(marker_job, "\n".join(job_lines) + "\n\n" + w8_job_text() + marker_job, 1)
     main_idx = with_job.find("  main-system-gate:\n")
     if main_idx == -1:
         raise ValueError("base workflow text missing main-system-gate job")
@@ -159,7 +159,7 @@ def project_public_qualification_workflow(
         return _project_workflow_text(
             base_workflow, job_fragment_path=job_fragment_path, hold_step_fragment_path=hold_step_fragment_path
         )
-    job_frag = load_native_amd64_job_fragment(job_fragment_path)
+    job_frag = load_native_amd64_job_fragment(job_fragment_path) | load_w8_job_fragment()
     hold_steps = load_system_hold_step_fragment(hold_step_fragment_path)
     new_jobs, inserted_job = {}, False
     for name, body in base_workflow.jobs.items():

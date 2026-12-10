@@ -1,0 +1,62 @@
+schema_version = 1
+[storage]
+backend = "sqlite"
+[service]
+mode = "local"
+mcp_transport = "stdio"
+log_level = "info"
+[[graphs]]
+id = "tiny"
+name = "tiny"
+enabled = true
+mcp_visible = true
+refresh_policy = "manual"
+[[graphs.source_bindings]]
+schema_version = 1
+source_definition_id = "src1:code"
+alias = "code"
+revision = 1
+kind = "folder"
+root_path = "/tmp/minimum/material/code"
+repository_name = "code"
+logical_root = "code"
+privacy = "public-dev"
+evidence_retention = "inherit"
+extractor_profile = "default"
+resolution_policy = "isolated"
+role = "source"
+enabled = true
+[[graphs.source_bindings]]
+schema_version = 1
+source_definition_id = "src1:docs"
+alias = "docs"
+revision = 1
+kind = "folder"
+root_path = "/tmp/minimum/material/docs"
+repository_name = "docs"
+logical_root = "docs"
+privacy = "public-dev"
+evidence_retention = "inherit"
+extractor_profile = "default"
+resolution_policy = "isolated"
+role = "source"
+enabled = true
+[[graphs.source_bindings]]
+schema_version = 1
+source_definition_id = "src1:messages"
+alias = "messages"
+revision = 1
+kind = "folder"
+root_path = "/tmp/minimum/material/messages"
+repository_name = "messages"
+logical_root = "messages"
+privacy = "public-dev"
+evidence_retention = "inherit"
+extractor_profile = "default"
+resolution_policy = "isolated"
+role = "source"
+enabled = true
+[server_memory]
+enabled = false
+path = "./server-memory"
+mode = "read_only"

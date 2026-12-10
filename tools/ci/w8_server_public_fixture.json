@@ -1,0 +1,416 @@
+{
+  "generation_receipts": {
+    "generation-1": {
+      "bytes": 409505,
+      "files": 39,
+      "members": [
+        {
+          "bytes": 10492,
+          "path": "generation-1/docs/docs/ops/compact-context.md",
+          "sha256": "2821b364869323ce61c105029a00d801671c2140b4981420c19906affe97dc8d"
+        },
+        {
+          "bytes": 5775,
+          "path": "generation-1/go/src/main/go/internal/extraction/callables.go",
+          "sha256": "521dd417bf66fada9a3464450c97b9b082129b27c707f87403bff08f542832ec"
+        },
+        {
+          "bytes": 6406,
+          "path": "generation-1/go/src/main/go/internal/extraction/callables_test.go",
+          "sha256": "bb89c4fa35b463e78ebf4662d992cdfda4ee7497b55dc9a362ae8d2929542312"
+        },
+        {
+          "bytes": 4728,
+          "path": "generation-1/go/src/main/go/internal/extraction/composites.go",
+          "sha256": "a12f0984a73b0423d99a6757c80d4fda02e83b4f84d0db630abb7ad3d192ef5a"
+        },
+        {
+          "bytes": 2032,
+          "path": "generation-1/go/src/main/go/internal/extraction/composites_test.go",
+          "sha256": "13eb22cf9f4cbacc34ff5f956e9745ad220f5fd00268eff65dcc8faa161b1710"
+        },
+        {
+          "bytes": 3305,
+          "path": "generation-1/go/src/main/go/internal/extraction/control.go",
+          "sha256": "9da5445cece75076f1d67364a58f0b663850683f3aed0c3a42321a0cb748ae9d"
+        },
+        {
+          "bytes": 1768,
+          "path": "generation-1/go/src/main/go/internal/extraction/control_test.go",
+          "sha256": "4261e2c6f3f1291a0ba649f1c641867307ff523ca6833f518c439e45ed5f8e06"
+        },
+        {
+          "bytes": 6282,
+          "path": "generation-1/go/src/main/go/internal/extraction/expressions.go",
+          "sha256": "638d36954814e1464ca66906f9f52f088c4654d29236bdc07696bcddd1a4ccdc"
+        },
+        {
+          "bytes": 2421,
+          "path": "generation-1/go/src/main/go/internal/extraction/expressions_test.go",
+          "sha256": "59de013e549d2f40f157755d7e8f57b863b9ae7a937a9b65e817b164961d340f"
+        },
+        {
+          "bytes": 11026,
+          "path": "generation-1/go/src/main/go/internal/extraction/extraction.go",
+          "sha256": "481f9f5247eae49b63f14bda89677fcc6ab56b707bc412f69c901c7eb91def85"
+        },
+        {
+          "bytes": 9166,
+          "path": "generation-1/go/src/main/go/internal/extraction/extraction_test.go",
+          "sha256": "ed84b150d74c0c637569020e165b848f202dea474e9ca2f9285d01aa12ec43f8"
+        },
+        {
+          "bytes": 7024,
+          "path": "generation-1/go/src/main/go/internal/extraction/repository_context.go",
+          "sha256": "807374f6f06699b55945c8dbd619d571073f537ae872d89b6ef548f8ed8d9dc2"
+        },
+        {
+          "bytes": 3467,
+          "path": "generation-1/go/src/main/go/internal/extraction/repository_context_test.go",
+          "sha256": "b76b3102b2ab1a620a9fbe15e331fa091f63b5fb27ba751a988a06676dbdd29d"
+        },
+        {
+          "bytes": 2838,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/__init__.py",
+          "sha256": "2bb3049b50981a8ac95b47ff881a76c4a01f42060f03741c41adcf29f6ccbafa"
+        },
+        {
+          "bytes": 16266,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/advisory_freshness.py",
+          "sha256": "ba599117abcfe842272e95240d3bb8bf8f47c1f74b78cff3066f278a2a01a0a2"
+        },
+        {
+          "bytes": 15974,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_admission.py",
+          "sha256": "101bfb3c7e40408e8098b6a706bf65539b63a326b9aed2316e743ae3dc747c61"
+        },
+        {
+          "bytes": 16092,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_assembly.py",
+          "sha256": "73a54638dbd237837fac168de714fd87d4f204fd5a59e9bfba719597f01830e8"
+        },
+        {
+          "bytes": 9292,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_budget.py",
+          "sha256": "61865c8660c4964fb018f5167ffe7e57d5788acba7f11db58cb99e2c789f5e96"
+        },
+        {
+          "bytes": 8861,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_budget_reservation.py",
+          "sha256": "824568ace6e3f8ef8f5a2995d7a42c5f5b98cb785ee66ede9f9b44a9970a7b54"
+        },
+        {
+          "bytes": 15272,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_contracts.py",
+          "sha256": "a5afe28ac7cbe20c6cabbae9e84a068d3ad713a1c38ab3eca70a7e7e740018c5"
+        },
+        {
+          "bytes": 8622,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_identity.py",
+          "sha256": "dc671f9992542daae64a4417044d4b882ac44ec7bd69ed2a4749e0d327deb7f2"
+        },
+        {
+          "bytes": 23448,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_packet_builder.py",
+          "sha256": "e7599d6ce873e101ff85e3d1e7737fa4decb49bbb83924936930a82a904401fa"
+        },
+        {
+          "bytes": 2529,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_relation_identity.py",
+          "sha256": "9a1b35770e26dbcef1f838971e01c642350223e475a10ff73fbb986b30b449c2"
+        },
+        {
+          "bytes": 7824,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/context_work.py",
+          "sha256": "86918bda0a3a735813152bc0fdd86132e8020f39c8074a58487169fecea19d6d"
+        },
+        {
+          "bytes": 13137,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/intent_policy.py",
+          "sha256": "343f82b1374a9597dd0c16ebddfbb693cba2a50ffe9d0660902dfab01506184e"
+        },
+        {
+          "bytes": 8701,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/intent_ranking.py",
+          "sha256": "506f0319aeb6b4db7ac21a1ad62d32ddff2202e161e2b2ba98d976b79d5fad78"
+        },
+        {
+          "bytes": 4469,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/lexical_aliases.py",
+          "sha256": "b60a4ab9bdad7db3a5f29c2f4388655eff522d470d3f294cabbc074ca4c5bf6d"
+        },
+        {
+          "bytes": 21808,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/lexical_capture.py",
+          "sha256": "f43cd118d0d504cb5ed821f28082d25c5fde69bffec95a2bd833ab4536578efc"
+        },
+        {
+          "bytes": 16517,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/lexical_envelopes.py",
+          "sha256": "bae4bec80c776ef7aa080c32f4e100e094d7c99f7bcdf4d145fc113285b6f382"
+        },
+        {
+          "bytes": 13355,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/lexical_policy.py",
+          "sha256": "814ecf8fc0f6b72f406602045f8206c5c700acf6403065c3f3a8bc0348f32672"
+        },
+        {
+          "bytes": 16768,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_build.py",
+          "sha256": "c38637a3cc0d587496bfe6fb68b2904632c2ad5972e6c9b9e89b98ad576ede2e"
+        },
+        {
+          "bytes": 10790,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_chunks.py",
+          "sha256": "96df2e2af386cd4a36377f1c3c8dedbcf4125c5a20b75a16929af15e2f09c098"
+        },
+        {
+          "bytes": 6728,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_evidence.py",
+          "sha256": "c8c9fb86a8e552140a2b5f69b3b01f69b70a1151fe20cc9cd6e2e2d462f9f420"
+        },
+        {
+          "bytes": 13897,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_policy.py",
+          "sha256": "97c594fb3edbd633b6ac14c2c55dea60f98feaf40caa9401bfed43d9b3ddccb8"
+        },
+        {
+          "bytes": 15843,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_query.py",
+          "sha256": "52e6b8ca0a7bdfa123d2c6561ceaafb37d8f85f09c5135dff77091e7baf316da"
+        },
+        {
+          "bytes": 7037,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/projection_text.py",
+          "sha256": "12df7af3098245ad561b46d44468f14d86397f8d0dbe6414405cf164af4bc456"
+        },
+        {
+          "bytes": 18789,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/publication_binding.py",
+          "sha256": "6fe0e94d974caeb781398172a2a9a21e07088698c19f8251cc07eecc663c6a86"
+        },
+        {
+          "bytes": 21224,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/query_contracts.py",
+          "sha256": "70ac9f181e5d380f55573a8467646a2888ddbb3941fef1d11a2d2537f15df935"
+        },
+        {
+          "bytes": 19532,
+          "path": "generation-1/python/src/main/python/common_lore_index/retrieval/source_selection.py",
+          "sha256": "8937d2c7725ee4efbd23a53b06db0a1696e3183ece95ee3284b1cb3505191965"
+        }
+      ]
+    },
+    "generation-2": {
+      "bytes": 409520,
+      "files": 39,
+      "members": [
+        {
+          "bytes": 10507,
+          "path": "generation-2/docs/docs/ops/compact-context.md",
+          "sha256": "03a680b06b4178e3ef460364fc7cdf4c46d977916cdebea2478954ee905baf2c"
+        },
+        {
+          "bytes": 5775,
+          "path": "generation-2/go/src/main/go/internal/extraction/callables.go",
+          "sha256": "521dd417bf66fada9a3464450c97b9b082129b27c707f87403bff08f542832ec"
+        },
+        {
+          "bytes": 6406,
+          "path": "generation-2/go/src/main/go/internal/extraction/callables_test.go",
+          "sha256": "bb89c4fa35b463e78ebf4662d992cdfda4ee7497b55dc9a362ae8d2929542312"
+        },
+        {
+          "bytes": 4728,
+          "path": "generation-2/go/src/main/go/internal/extraction/composites.go",
+          "sha256": "a12f0984a73b0423d99a6757c80d4fda02e83b4f84d0db630abb7ad3d192ef5a"
+        },
+        {
+          "bytes": 2032,
+          "path": "generation-2/go/src/main/go/internal/extraction/composites_test.go",
+          "sha256": "13eb22cf9f4cbacc34ff5f956e9745ad220f5fd00268eff65dcc8faa161b1710"
+        },
+        {
+          "bytes": 3305,
+          "path": "generation-2/go/src/main/go/internal/extraction/control.go",
+          "sha256": "9da5445cece75076f1d67364a58f0b663850683f3aed0c3a42321a0cb748ae9d"
+        },
+        {
+          "bytes": 1768,
+          "path": "generation-2/go/src/main/go/internal/extraction/control_test.go",
+          "sha256": "4261e2c6f3f1291a0ba649f1c641867307ff523ca6833f518c439e45ed5f8e06"
+        },
+        {
+          "bytes": 6282,
+          "path": "generation-2/go/src/main/go/internal/extraction/expressions.go",
+          "sha256": "638d36954814e1464ca66906f9f52f088c4654d29236bdc07696bcddd1a4ccdc"
+        },
+        {
+          "bytes": 2421,
+          "path": "generation-2/go/src/main/go/internal/extraction/expressions_test.go",
+          "sha256": "59de013e549d2f40f157755d7e8f57b863b9ae7a937a9b65e817b164961d340f"
+        },
+        {
+          "bytes": 11026,
+          "path": "generation-2/go/src/main/go/internal/extraction/extraction.go",
+          "sha256": "481f9f5247eae49b63f14bda89677fcc6ab56b707bc412f69c901c7eb91def85"
+        },
+        {
+          "bytes": 9166,
+          "path": "generation-2/go/src/main/go/internal/extraction/extraction_test.go",
+          "sha256": "ed84b150d74c0c637569020e165b848f202dea474e9ca2f9285d01aa12ec43f8"
+        },
+        {
+          "bytes": 7024,
+          "path": "generation-2/go/src/main/go/internal/extraction/repository_context.go",
+          "sha256": "807374f6f06699b55945c8dbd619d571073f537ae872d89b6ef548f8ed8d9dc2"
+        },
+        {
+          "bytes": 3467,
+          "path": "generation-2/go/src/main/go/internal/extraction/repository_context_test.go",
+          "sha256": "b76b3102b2ab1a620a9fbe15e331fa091f63b5fb27ba751a988a06676dbdd29d"
+        },
+        {
+          "bytes": 2838,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/__init__.py",
+          "sha256": "2bb3049b50981a8ac95b47ff881a76c4a01f42060f03741c41adcf29f6ccbafa"
+        },
+        {
+          "bytes": 16266,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/advisory_freshness.py",
+          "sha256": "ba599117abcfe842272e95240d3bb8bf8f47c1f74b78cff3066f278a2a01a0a2"
+        },
+        {
+          "bytes": 15974,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_admission.py",
+          "sha256": "101bfb3c7e40408e8098b6a706bf65539b63a326b9aed2316e743ae3dc747c61"
+        },
+        {
+          "bytes": 16092,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_assembly.py",
+          "sha256": "73a54638dbd237837fac168de714fd87d4f204fd5a59e9bfba719597f01830e8"
+        },
+        {
+          "bytes": 9292,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_budget.py",
+          "sha256": "61865c8660c4964fb018f5167ffe7e57d5788acba7f11db58cb99e2c789f5e96"
+        },
+        {
+          "bytes": 8861,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_budget_reservation.py",
+          "sha256": "824568ace6e3f8ef8f5a2995d7a42c5f5b98cb785ee66ede9f9b44a9970a7b54"
+        },
+        {
+          "bytes": 15272,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_contracts.py",
+          "sha256": "a5afe28ac7cbe20c6cabbae9e84a068d3ad713a1c38ab3eca70a7e7e740018c5"
+        },
+        {
+          "bytes": 8622,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_identity.py",
+          "sha256": "dc671f9992542daae64a4417044d4b882ac44ec7bd69ed2a4749e0d327deb7f2"
+        },
+        {
+          "bytes": 23448,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_packet_builder.py",
+          "sha256": "e7599d6ce873e101ff85e3d1e7737fa4decb49bbb83924936930a82a904401fa"
+        },
+        {
+          "bytes": 2529,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_relation_identity.py",
+          "sha256": "9a1b35770e26dbcef1f838971e01c642350223e475a10ff73fbb986b30b449c2"
+        },
+        {
+          "bytes": 7824,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/context_work.py",
+          "sha256": "86918bda0a3a735813152bc0fdd86132e8020f39c8074a58487169fecea19d6d"
+        },
+        {
+          "bytes": 13137,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/intent_policy.py",
+          "sha256": "343f82b1374a9597dd0c16ebddfbb693cba2a50ffe9d0660902dfab01506184e"
+        },
+        {
+          "bytes": 8701,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/intent_ranking.py",
+          "sha256": "506f0319aeb6b4db7ac21a1ad62d32ddff2202e161e2b2ba98d976b79d5fad78"
+        },
+        {
+          "bytes": 4469,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/lexical_aliases.py",
+          "sha256": "b60a4ab9bdad7db3a5f29c2f4388655eff522d470d3f294cabbc074ca4c5bf6d"
+        },
+        {
+          "bytes": 21808,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/lexical_capture.py",
+          "sha256": "f43cd118d0d504cb5ed821f28082d25c5fde69bffec95a2bd833ab4536578efc"
+        },
+        {
+          "bytes": 16517,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/lexical_envelopes.py",
+          "sha256": "bae4bec80c776ef7aa080c32f4e100e094d7c99f7bcdf4d145fc113285b6f382"
+        },
+        {
+          "bytes": 13355,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/lexical_policy.py",
+          "sha256": "814ecf8fc0f6b72f406602045f8206c5c700acf6403065c3f3a8bc0348f32672"
+        },
+        {
+          "bytes": 16768,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_build.py",
+          "sha256": "c38637a3cc0d587496bfe6fb68b2904632c2ad5972e6c9b9e89b98ad576ede2e"
+        },
+        {
+          "bytes": 10790,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_chunks.py",
+          "sha256": "96df2e2af386cd4a36377f1c3c8dedbcf4125c5a20b75a16929af15e2f09c098"
+        },
+        {
+          "bytes": 6728,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_evidence.py",
+          "sha256": "c8c9fb86a8e552140a2b5f69b3b01f69b70a1151fe20cc9cd6e2e2d462f9f420"
+        },
+        {
+          "bytes": 13897,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_policy.py",
+          "sha256": "97c594fb3edbd633b6ac14c2c55dea60f98feaf40caa9401bfed43d9b3ddccb8"
+        },
+        {
+          "bytes": 15843,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_query.py",
+          "sha256": "52e6b8ca0a7bdfa123d2c6561ceaafb37d8f85f09c5135dff77091e7baf316da"
+        },
+        {
+          "bytes": 7037,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/projection_text.py",
+          "sha256": "12df7af3098245ad561b46d44468f14d86397f8d0dbe6414405cf164af4bc456"
+        },
+        {
+          "bytes": 18789,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/publication_binding.py",
+          "sha256": "6fe0e94d974caeb781398172a2a9a21e07088698c19f8251cc07eecc663c6a86"
+        },
+        {
+          "bytes": 21224,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/query_contracts.py",
+          "sha256": "70ac9f181e5d380f55573a8467646a2888ddbb3941fef1d11a2d2537f15df935"
+        },
+        {
+          "bytes": 19532,
+          "path": "generation-2/python/src/main/python/common_lore_index/retrieval/source_selection.py",
+          "sha256": "8937d2c7725ee4efbd23a53b06db0a1696e3183ece95ee3284b1cb3505191965"
+        }
+      ]
+    }
+  },
+  "purpose": "Public 39-file W8 Server workload replayed from public Git objects",
+  "schema": "cloe-w8-server-public-fixture-v1",
+  "sources": {
+    "generation_overrides": {
+      "generation-2": {
+        "docs/ops/compact-context.md": "7fd2966abf2d49787c3b000257f588087e9d4859"
+      }
+    },
+    "release_tag": "739bbb644944d508b83a74f7bf6363687257c821"
+  }
+}

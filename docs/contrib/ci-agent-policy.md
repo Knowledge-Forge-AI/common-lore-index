@@ -85,6 +85,7 @@ run identity in the current campaign reservation.
 | Pre-review static | 40 minutes |
 | Canonical unit at 85/85 coverage | 60 minutes |
 | Native amd64 component and Rust qualification | 90 minutes |
+| Native amd64 W8 Local and Server kits | 90 minutes on every campaign, concurrent after source and export policy |
 | Staging smoke | 30 minutes |
 | Three measured integration parts and one abrupt part | 240 minutes each, concurrent after smoke |
 | Staging integration aggregate | 20 minutes, requires all same-attempt producers |

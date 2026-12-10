@@ -312,6 +312,90 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  w8-native-amd64:
+    name: w8-native-amd64
+    needs: [source-and-export-policy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout merge candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Bind candidate merge identity
+        id: bind
+        run: |
+          {
+            echo "CANDIDATE_SHA=$(git rev-parse HEAD)"
+            echo "CANDIDATE_TREE=$(git rev-parse 'HEAD^{tree}')"
+            echo "CANDIDATE_BASE_PARENT=$(git rev-parse HEAD^1)"
+            echo "CANDIDATE_HEAD_PARENT=$(git rev-parse HEAD^2)"
+          } >> "${GITHUB_ENV}"
+
+      - name: Setup Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.13"
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: src/main/go/go.mod
+          cache: false
+
+      - name: Assert native x86-64 host and engine
+        id: preflight
+        run: |
+          python3 -B tools/ci/w8_native_amd64.py preflight \
+            --state-dir "${RUNNER_TEMP}/w8-native-amd64-state" \
+            --evidence-dir "${RUNNER_TEMP}/w8-native-amd64-evidence"
+
+      - name: Build W8 Local and Server kits from the candidate
+        id: kits
+        run: |
+          python3 -B tools/ci/w8_native_kits.py build \
+            --repo-root "${GITHUB_WORKSPACE}" \
+            --work-dir "${RUNNER_TEMP}/w8-kit-work" \
+            --out-dir "${RUNNER_TEMP}/w8-native-amd64-evidence/kits"
+
+      - name: Prepare pinned images, SDK and donors
+        id: images
+        run: |
+          python3 -B tools/ci/w8_native_amd64.py prepare \
+            --repo-root "${GITHUB_WORKSPACE}" \
+            --state-dir "${RUNNER_TEMP}/w8-native-amd64-state" \
+            --evidence-dir "${RUNNER_TEMP}/w8-native-amd64-evidence"
+
+      - name: Run the W8 Local kit worker
+        id: local
+        run: |
+          python3 -B tools/ci/w8_native_amd64.py local \
+            --repo-root "${GITHUB_WORKSPACE}" \
+            --state-dir "${RUNNER_TEMP}/w8-native-amd64-state" \
+            --evidence-dir "${RUNNER_TEMP}/w8-native-amd64-evidence"
+
+      - name: Run the W8 Server rehearsal on PostgreSQL 16
+        id: server
+        if: ${{ always() && steps.kits.outcome == 'success' && steps.images.outcome == 'success' }}
+        run: |
+          python3 -B tools/ci/w8_native_amd64.py server \
+            --repo-root "${GITHUB_WORKSPACE}" \
+            --state-dir "${RUNNER_TEMP}/w8-native-amd64-state" \
+            --evidence-dir "${RUNNER_TEMP}/w8-native-amd64-evidence"
+
+      - name: Upload W8 native AMD64 receipts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-w8-native-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/w8-native-amd64-evidence
+          if-no-files-found: error
+          retention-days: 14
+
   staging-smoke:
     name: staging-smoke
     needs: [source-and-export-policy]

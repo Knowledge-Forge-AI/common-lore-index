@@ -20152,6 +20152,41 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w8_hosted_amd64.test_owners",
+      "members": [
+        "src/test/unit/python/tools/ci/w8_native_amd64.unit.test.py",
+        "src/test/unit/python/tools/ci/w8_native_contracts.unit.test.py",
+        "src/test/unit/python/tools/ci/w8_native_kits.unit.test.py"
+      ],
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w8_hosted_amd64.tools",
+      "members": [
+        "tools/ci/w8_native_amd64.py",
+        "tools/ci/w8_native_amd64_containers.py",
+        "tools/ci/w8_native_amd64_server.py",
+        "tools/ci/w8_native_contracts.py",
+        "tools/ci/w8_native_kit_inputs.py",
+        "tools/ci/w8_native_kits.py",
+        "tools/w8_native_kit/local/worker.py",
+        "tools/w8_native_kit/server/check.py",
+        "tools/w8_native_kit/server/measurements.py",
+        "tools/w8_native_kit/server/recovery.py",
+        "tools/w8_native_kit/server/run.py",
+        "tools/w8_native_kit/server/server_index.py",
+        "tools/w8_native_kit/server/source_blind.py",
+        "tools/w8_native_kit/server/workflow.py"
+      ],
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_resource_governance8.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/coordinator/materialization_custody.int.test.py",
@@ -74463,6 +74498,159 @@
       "rationale": "Verify the successor boundary's refused and passed predecessor kinds and every ambiguous-record reject.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/w8_native_amd64.unit.test.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/w8_native_contracts.unit.test.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/w8_native_kits.unit.test.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_amd64.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_amd64_containers.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_amd64_server.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_contracts.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_kit_inputs.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/w8_native_kits.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/local/worker.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/check.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/measurements.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/recovery.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/run.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/server_index.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/source_blind.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w8_native_kit/server/workflow.py",
+      "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
+      "root": "tools",
+      "status": "active_tool"
     }
   ],
   "historical_revise10_counts": {
