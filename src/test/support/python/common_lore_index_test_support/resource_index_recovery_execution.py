@@ -17,8 +17,8 @@ from common_lore_index_test_support.resource_index_bootstrap import (
     canonical_json,
     filesystem_identity,
 )
-from common_lore_index_test_support.resource_index_physical_membership import (
-    RECOVERY_PHYSICAL_INVENTORY_SCHEMA,
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    ACCOUNTING_SCOPE, RECOVERY_OWNED_INVENTORY_SCHEMA, owned_entries,
 )
 from common_lore_index_test_support.resource_index_records import (
     SUMMARY_SCHEMA,
@@ -169,6 +169,7 @@ def execute_recover_index(
         raise IndexRecoveryError("maintenance binding is invalid")
     from common_lore_index_test_support.resource_index_recovery import (
         acquire_admission_barrier,
+        owned_scan_inputs,
         release_admission_barrier,
         require_admission_barrier,
         scan_run_population,
@@ -187,7 +188,11 @@ def execute_recover_index(
     )
     require_admission_barrier(binding, registry, maintenance, barrier)
     try:
-        scan = scan_run_population(binding.scratch_root, registry.project)
+        claimed, prior = owned_scan_inputs(binding.records_path, binding.inventory_path)
+        scan = scan_run_population(
+            binding.scratch_root, registry.project,
+            claimed_run_ids=claimed, prior_members=prior,
+        )
         binding.revalidate()
         plan = plan_recovery_records(
             binding.records_path,
@@ -202,18 +207,18 @@ def execute_recover_index(
             raise RecordCapUnresolved()
         generation, basis, prior = _generation_rule(binding.summary_path)
         seed = {
-            "schema": RECOVERY_PHYSICAL_INVENTORY_SCHEMA,
+            "schema": RECOVERY_OWNED_INVENTORY_SCHEMA,
             "scratch_filesystem_id": binding.filesystem_id,
             "initialization_mode": "maintenance_inventory",
-            "inventory_at_seconds": now,
+            "inventory_at_seconds": now, "accounting_scope": ACCOUNTING_SCOPE,
             "allocated_bytes": scan.allocated_bytes, "inode_count": scan.inode_count,
             "population_entry_count": scan.entry_count,
-            "valid_run_count": scan.valid_run_count,
-            "ambiguous_run_count": scan.ambiguous_run_count,
+            "owned_run_count": scan.valid_run_count,
+            "uncounted_entry_count": scan.ambiguous_run_count,
             "internal_unsafe_link_count": scan.internal_unsafe_link_count,
             "recovery_record_id": intent.stem.removesuffix(".intent"),
             "generation_basis": basis, "prior_generation": prior,
-            "measured_physical_entries": _measured_physical_entries(scan.identities),
+            "measured_owned_entries": owned_entries(scan.identities),
         }
         provenance_id = hashlib.sha256(canonical_json(seed)).hexdigest()
         inventory = {**seed, "provenance_record_id": provenance_id}
@@ -371,15 +376,6 @@ def _validate_legacy_summary(payload: Any) -> dict[str, Any]:
     nonnegative_int(payload["allocated_bytes"], "allocated_bytes")
     nonnegative_int(payload["inode_count"], "inode_count")
     return payload
-
-
-def _measured_physical_entries(
-    identities: tuple[tuple[str, str | None, int, int], ...],
-) -> list[dict[str, int | str | None]]:
-    return [
-        {"entry_key": k, "valid_run_id": r, "device": d, "inode": i}
-        for k, r, d, i in identities
-    ]
 
 
 __all__ = [

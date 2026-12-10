@@ -1172,3 +1172,170 @@ scale29_started: false
 
 Agents acquire no reclamation authority from this ADR; decision 4's
 explicit-authorization rule governs.
+
+## Amendment (2026-12-09): Watermarks Scoped To Harness-Owned Runs (CLOE-RC010-TEST-ADMISSION-SCOPE1)
+
+### Status
+
+Accepted for implementation as the operator-approved phase
+CLOE-RC010-TEST-ADMISSION-SCOPE1, subject to that phase's review
+checkpoints. This amendment is additive. It clarifies the "Soft/hard
+watermark" definition, decision 2's "RepoMap-owned run subtree", and decision
+5's full-inventory clause, and it narrows decision 5's no-undercount invariant
+only as stated under Decision item 6 below. Every other statement of this ADR,
+including the per-run quotas, the watermark values, the architectural clamps,
+the free-disk and free-inode reserves, the admission inequality, the record
+cap, and all deletion, GC, quarantine, and operator-reclamation rules, remains
+in force unchanged.
+
+### Context
+
+When this ADR was accepted, `/Users/Shared/agent-scratch/r/` held only
+Common Lore Index test runs, so "the RepoMap-owned run subtree" and "every
+immediate entry of `r/`" meant the same set. `r/` has since become the single
+shared scratch root for every agent family and project: dispatcher worktrees,
+other projects' runs, and prompter work folders now sit beside harness runs.
+The definitions became ambiguous. The implementation (`scan_run_population`)
+measured every immediate entry, valid or ambiguous, into the inventory
+aggregate that seeds `summary.json`, and that aggregate is where the
+admission bound starts.
+
+Observed live evidence (advisory index taken 2026-12-05, schema
+`repomap-test-hygiene-index-recovery-inventory-v4`, `maintenance_inventory`):
+1,261 population entries, 0 valid runs, 1,261 ambiguous entries,
+506,168,860,672 allocated bytes, and 9,402,527 inodes. That is above even the
+256 GiB / 8 M architectural maximum. Every managed run, including a
+single-file scoped unit run, was therefore refused with
+`host_admission_refused: hard_byte_watermark`, whatever its own size.
+Configuration overrides could not recover because the clamps forbid it.
+
+Two smaller consequences of whole-population scanning also blocked recovery.
+First, any foreign immediate symlink, special file, or other-uid entry
+refused the entire inventory. Second, any foreign change to the listing
+during the scan refused it with `shared_state_changed`.
+
+### Decision
+
+1. **Ownership.** An immediate entry of `<scratch-root>/r` is
+   *harness-owned* only when it passes every structural check below, read
+   with `lstat` and never following links:
+   - it is a real directory;
+   - its owner is the current uid;
+   - it is on the same device as `r/`;
+   - its name passes `safe_run_id`.
+
+   It must also meet at least one of these conditions:
+   - its name appears in an admission or close record filename under
+     `.index/repo-map_dev/runs/`;
+   - it carries an exact `repomap-test-scratch-manifest-v1` manifest for
+     project `repo-map_dev`, run kind `test`, whose `run_id` equals the
+     directory name and whose `physical_run_root` resolves to the directory.
+     The manifest must be a regular, uid-owned, non-symlink file of at most
+     64 KiB. A ledger is **not** required for accounting: direct-pytest runs
+     and runs that abort before ledger creation still consume harness bytes.
+   - it was a member of the previous owned-only inventory and keeps the same
+     `(device, inode)` identity (carry-forward).
+
+   All other entries are *uncounted*. They are tallied, so population =
+   owned + uncounted, but they are never walked, measured, listed as members,
+   adopted, mutated, or made GC-eligible.
+
+2. **Watermark scope.** The soft and hard watermarks in decision 2 apply to
+   harness-owned runs only. The reconciled conservative bound is computed as
+   before (decision 5): summary aggregate, plus uncompacted close-record
+   sizes, plus the full profile quota of every admitted-but-not-closed run.
+   The summary aggregate now comes from an owned-only inventory.
+
+3. **Full inventory.** `inventory` and `recover-index` measure only
+   harness-owned entries.
+   - A record-claimed entry that is not a safe directory refuses with
+     `physical_entry_unsafe`.
+   - A case-insensitive alias refuses only when it involves an owned entry.
+   - Foreign churn during the scan is ignored. An owned entry that vanishes,
+     is replaced, or newly appears refuses with `shared_state_changed`.
+
+4. **Schemas.** Owned-only inventories use two new schemas:
+   - `repomap-test-hygiene-index-inventory-v4` (`inventory`);
+   - `repomap-test-hygiene-index-recovery-inventory-v5` (`recover-index`).
+
+   Both carry the following fields:
+   - `accounting_scope: "harness_owned_runs"`;
+   - `population_entry_count`, `owned_run_count`, and
+     `uncounted_entry_count`;
+   - a sorted `measured_owned_entries` list of `{run_id, device, inode}`.
+
+   Uncounted names and identities are never persisted. Compaction's no-fold
+   snapshot reads only these owned members, so a close record for an
+   uncounted directory always folds its measured bytes.
+
+5. **Foreign-inclusive authority is refused, not trusted.** A summary whose
+   provenance is a pre-amendment inventory is refused even when its integrity
+   is otherwise valid. Those inventories use these schemas:
+   - `repomap-test-hygiene-index-inventory-v1`, `-v2`, or `-v3`;
+   - `repomap-test-hygiene-index-recovery-inventory-v2`, `-v3`, or `-v4`.
+
+   The refusal is `host_admission_refused` with `maintenance_required`, and
+   the message names the recovery command:
+
+   ```text
+   REPOMAP_TEST_SCRATCH_ROOT=<scratch-root> python3 tools/test_hygiene_maintenance.py recover-index
+   ```
+
+   `recover-index` never trusts the old summary's aggregate. It preserves
+   the old generation (`preserved_increment`) and installs an owned-only
+   baseline. A pre-amendment membership list is never used for carry-forward.
+
+6. **Invariant narrowing.** Decision 5's "can never undercount and wrongly
+   admit" invariant now holds over harness-owned runs as defined in item 1.
+   Carry-forward keeps a counted run counted when its manifest is later
+   damaged.
+
+   One residual is accepted explicitly. Suppose a harness run directory has
+   no index record, no valid manifest, and no prior owned-inventory
+   membership, for example because it was created, closed, and compacted
+   between two inventories and its manifest was then damaged. That run
+   cannot be distinguished from a foreign entry, so it is uncounted. The
+   first migration from a foreign-inclusive baseline has no owned prior
+   membership, so it relies on records and manifests alone.
+
+7. **Unchanged guards.** The `statvfs` free-disk reserve (20 GiB / 5 %) and the
+   free-inode reserve remain independent admission checks and are now the
+   only guard against whole-filesystem pressure caused by foreign growth.
+   Deletion, GC, quarantine, and reclamation eligibility are not widened.
+   Those surfaces keep their own ledger, manifest, and identity requirements.
+
+### Consequences
+
+- Ordinary scoped runs are admitted again once the operator runs
+  `recover-index` under the fixed code. Until then, every managed run and
+  every maintenance subcommand that opens the index refuses with the
+  recovery command named. Only `recover-index` proceeds.
+- The bound no longer reflects foreign scratch growth. Pressure from other
+  projects is caught only by the free-disk reserve.
+- `inventory` and `recover-index` now read each candidate's manifest, but
+  only for structurally eligible directories. They should run while no
+  harness run is starting, because a new owned run appearing mid-scan
+  refuses with `shared_state_changed`, and the right response is to retry
+  once the run has started.
+- **Not changed here (residual risk):** `operator-reclaim` (decision 4)
+  still binds the whole immediate `r/` population. On the shared root that
+  population includes other projects' and agents' work. It must not be used
+  on the shared root until a separate phase or ADR re-scopes it.
+- **Not changed here:** safe-empty bootstrap still refuses whenever `r/`
+  has any entry other than the requesting run. A missing index therefore
+  cannot self-bootstrap on the shared root and needs `recover-index`. This
+  fails closed.
+
+### What would prove this amendment wrong
+
+- A live harness run that consumed scratch bytes yet stayed outside the
+  ownership definition, beyond the residual named in Decision item 6, so
+  that the bound undercounted harness usage.
+- An admission decision that moved because of the size of a foreign entry,
+  or an inventory that measured, opened beyond its manifest, or mutated a
+  foreign entry.
+- A pre-amendment inventory accepted as summary provenance under the fixed
+  code.
+- Foreign growth that exhausted the scratch filesystem while the free-disk
+  reserve still admitted runs, which would show the reserve is not a
+  sufficient whole-filesystem guard.

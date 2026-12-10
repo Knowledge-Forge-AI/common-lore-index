@@ -332,7 +332,7 @@ def test_e17_fix3_null_physical_authority_remains_separate(tmp_path: Path) -> No
 
     assert scan.entry_count == 1
     assert scan.ambiguous_run_count == 1
-    assert scan.identities[0][1] is None
+    assert scan.identities == ()  # SCOPE1: uncounted entries carry no identity.
     assert not scan.measured_names
 
 

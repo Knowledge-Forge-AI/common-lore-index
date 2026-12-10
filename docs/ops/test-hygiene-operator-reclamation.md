@@ -20,6 +20,12 @@ identities. It never expands automated-GC authority.
 
 There is no rollback promise.
 
+On a shared scratch root, such as `/Users/Shared/agent-scratch`, where `r`
+also holds other projects' and agents' work, this scope includes all of that
+work. The ADR 0048 2026-12-09 amendment scopes the advisory index to
+harness-owned runs but deliberately leaves `operator-reclaim` unchanged. Do
+not use it on a shared root until a separate phase re-scopes it.
+
 ## Required authorization
 
 The scratch root must already exist, be explicitly selected through
@@ -177,3 +183,73 @@ Private intent and completion/interruption evidence live beneath the existing
 maintenance root. The command does not reclaim runs, reconstruct the index, or
 acquire the dead maintenance lease first. Normal test startup never invokes it.
 A refused or interrupted attempt is not authorization to retry or broaden scope.
+
+## Advisory-index accounting scope and `recover-index`
+
+Since the ADR 0048 2026-12-09 amendment (CLOE-RC010-TEST-ADMISSION-SCOPE1),
+the host-admission watermarks count only harness-owned runs. An immediate
+entry of `r` is harness-owned when it is a real, uid-owned directory on the
+`r` device with a safe run-ID name, and at least one of these holds:
+
+- an index admission or close record names it;
+- it carries an exact Common Lore Index test manifest (no ledger required);
+- it was a member of the previous owned-only inventory with the same
+  device/inode identity.
+
+Every other entry is tallied, but it is never measured, opened beyond its
+manifest, adopted, or mutated. The free-disk reserve remains the guard
+against whole-filesystem pressure from foreign work.
+
+`tools/test_hygiene_maintenance.py inventory` and `recover-index` write
+owned-only inventories (`repomap-test-hygiene-index-inventory-v4` and
+`repomap-test-hygiene-index-recovery-inventory-v5`). Their counts-only
+output keeps its keys with these meanings:
+
+- `run_roots` is the whole immediate population;
+- `valid_runs` is the harness-owned runs;
+- `ambiguous_runs` is the uncounted entries;
+- `allocated_bytes` and `inode_count` are owned usage only.
+
+An index whose summary still rests on a pre-amendment, foreign-inclusive
+inventory is refused. This covers inventory v1–v3 and recovery-inventory
+v2–v4. Every managed run and every maintenance subcommand except
+`recover-index` fails with:
+
+```text
+host_admission_refused: index inventory counts foreign scratch entries; re-establish owned-only authority with: REPOMAP_TEST_SCRATCH_ROOT=<scratch-root> python3 tools/test_hygiene_maintenance.py recover-index; maintenance_required
+```
+
+To re-establish authority, run this from a checkout that contains the fix:
+
+```sh
+REPOMAP_TEST_SCRATCH_ROOT=/Users/Shared/agent-scratch \
+  python3 tools/test_hygiene_maintenance.py recover-index
+```
+
+What the command does:
+
+- It takes global maintenance and the admission barrier.
+- It writes a private recovery intent.
+- It measures only harness-owned entries.
+- It installs `inventory.json` and `summary.json`, preserving the old
+  generation plus one.
+- It removes only redundant terminal admission/close record pairs whose run
+  directory was measured.
+- It never walks, deletes, or mutates foreign entries.
+
+Run it while no harness run is starting. A new owned run that appears
+mid-scan refuses with `shared_state_changed`; retry once that run has
+started. Refusals use these closed categories:
+
+- `recovery_refused` (for example, "terminal record pair is not redundant" for
+  a closed pair whose run directory is gone);
+- `shared_state_changed`;
+- `physical_entry_unsafe` (a record-claimed entry that is not a safe
+  directory);
+- `physical_entry_unmeasurable`;
+- `recovery_intent_exists`;
+- `record_cap_unresolved`;
+- index-parent and maintenance-lock refusals.
+
+A refusal is diagnostic. It is not authorization to delete or edit scratch
+entries.

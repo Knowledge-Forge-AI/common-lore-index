@@ -18,6 +18,10 @@ from common_lore_index_test_support.resource_index_bootstrap import (
     validate_existing_index_directories,
     validate_index_binding,
 )
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    RECOVER_INDEX_COMMAND,
+    ForeignInclusiveInventoryError,
+)
 from common_lore_index_test_support.resource_index_records import (
     ADMISSION_SCHEMA,
     CLOSE_SCHEMA,
@@ -266,6 +270,12 @@ class AdvisoryIndex:
                 self.scratch_root,
                 self.inventory_path,
             )
+        except ForeignInclusiveInventoryError as error:
+            raise HostAdmissionRefused(
+                "index inventory counts foreign scratch entries; re-establish"
+                f" owned-only authority with: {RECOVER_INDEX_COMMAND}",
+                maintenance_required=True,
+            ) from error
         except (PrivateJsonError, HygieneValidationError, OSError) as error:
             raise HostAdmissionRefused(
                 "index summary is invalid", maintenance_required=True

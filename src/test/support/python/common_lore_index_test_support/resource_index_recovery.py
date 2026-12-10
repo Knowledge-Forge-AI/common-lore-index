@@ -12,8 +12,12 @@ from common_lore_index_test_support.resource_index import (
     lifecycle_record_capacity,
 )
 from common_lore_index_test_support.resource_index_operations import profile_headroom
-from common_lore_index_test_support.resource_index_physical_membership import (
-    physical_entry_key,
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    OwnedEntryChanged,
+    OwnedEntryUnsafe,
+    harness_record_run_ids,
+    is_owned_entry,
+    prior_owned_members,
 )
 from common_lore_index_test_support.resource_index_records import (
     LOCK_SCHEMA,
@@ -37,11 +41,6 @@ from common_lore_index_test_support.resource_index_recovery_execution import (
     _generation_rule as _generation_rule,
     execute_recover_index,
 )
-from common_lore_index_test_support.resource_ledger import (
-    ResourceLedger,
-    ResourceLedgerError,
-    RunIdentity,
-)
 from common_lore_index_test_support.resource_ledger_io import (
     PrivateJsonError,
     read_private_json,
@@ -56,19 +55,13 @@ from common_lore_index_test_support.resource_scratch import (
     ScratchAccountingError,
     measure_scratch,
 )
-from common_lore_index_test_support.resource_validation import (
-    HygieneValidationError,
-    nonnegative_int,
-)
-from common_lore_index_test_support.test_scratch import (
-    MANIFEST_SCHEMA,
-    TestScratchError,
-    read_run_manifest,
-)
+from common_lore_index_test_support.resource_validation import nonnegative_int
 
 
 @dataclass(frozen=True)
 class PopulationScan:
+    """Owned-only scan: ``valid`` counts owned runs, ``ambiguous`` the rest."""
+
     entry_count: int
     valid_run_count: int
     ambiguous_run_count: int
@@ -76,7 +69,7 @@ class PopulationScan:
     inode_count: int
     internal_unsafe_link_count: int
     measured_names: frozenset[str]
-    identities: tuple[tuple[str, str | None, int, int], ...]
+    identities: tuple[tuple[str, int, int], ...]
 
 
 @dataclass(frozen=True)
@@ -86,8 +79,25 @@ class AdmissionBarrier:
     inode: int
 
 
-def scan_run_population(scratch_root: Path, project: str) -> PopulationScan:
-    """Measure every immediate entry before classifying its authority."""
+def owned_scan_inputs(
+    records_path: Path, inventory_path: Path
+) -> tuple[frozenset[str], dict[str, tuple[int, int]]]:
+    """Return record-claimed run IDs and the previous owned-only membership."""
+    try:
+        claimed = harness_record_run_ids(records_path)
+    except OSError as error:
+        raise IndexRecoveryError("index records are unreadable") from error
+    return claimed, prior_owned_members(inventory_path)
+
+
+def scan_run_population(
+    scratch_root: Path,
+    project: str,
+    *,
+    claimed_run_ids: frozenset[str] = frozenset(),
+    prior_members: dict[str, tuple[int, int]] | None = None,
+) -> PopulationScan:
+    """Measure only harness-owned immediate entries; tally the rest unread."""
     project = safe_run_id(project)
     runs_root = Path(scratch_root) / "r"
     if runs_root.is_symlink():
@@ -95,15 +105,32 @@ def scan_run_population(scratch_root: Path, project: str) -> PopulationScan:
     if not runs_root.exists():
         return PopulationScan(0, 0, 0, 0, 0, 0, frozenset(), ())
     runs_metadata = _owned_directory(runs_root, "run population")
+    prior = dict(prior_members or {})
+
+    def owned(entry: tuple[str, int, int]) -> bool:
+        try:
+            return is_owned_entry(
+                runs_root / entry[0], project=project,
+                runs_device=runs_metadata.st_dev,
+                claimed_run_ids=claimed_run_ids, prior_members=prior,
+            )
+        except OwnedEntryUnsafe as error:
+            raise IndexRecoveryError(
+                "immediate run entry is unsafe", category="physical_entry_unsafe"
+            ) from error
+        except OwnedEntryChanged as error:
+            raise SharedStateChanged() from error
+
     before = _population_snapshot(runs_root)
-    allocated = inodes = unsafe_links = valid = ambiguous = 0
-    names: set[str] = set()
-    identities: list[tuple[str, str | None, int, int]] = []
-    folded_names: set[str] = set()
-    for name, device, inode in before:
-        if name.casefold() in folded_names:
-            raise IndexRecoveryError("run population identity is ambiguous")
-        folded_names.add(name.casefold())
+    selected = tuple(entry for entry in before if owned(entry))
+    folded: dict[str, int] = {}
+    for name, _device, _inode in before:
+        folded[name.casefold()] = folded.get(name.casefold(), 0) + 1
+    if any(folded[name.casefold()] > 1 for name, _d, _i in selected):
+        raise IndexRecoveryError("run population identity is ambiguous")
+    allocated = inodes = unsafe_links = 0
+    identities: list[tuple[str, int, int]] = []
+    for name, device, inode in selected:
         run_root = runs_root / name
         metadata = _measurable_immediate(
             run_root, device, inode, expected_device=runs_metadata.st_dev
@@ -126,32 +153,21 @@ def scan_run_population(scratch_root: Path, project: str) -> PopulationScan:
         allocated += measurement.allocated_bytes
         inodes += measurement.inode_count
         unsafe_links += measurement.unsafe_link_count
-        try:
-            valid_run_id = safe_run_id(name)
-        except HygieneValidationError:
-            valid_run_id = None
-        else:
-            if stat.S_ISDIR(metadata.st_mode) and valid_run_id is not None:
-                names.add(valid_run_id)
-        identities.append(
-            (physical_entry_key(name), valid_run_id, device, inode)
-        )
-        if valid_run_id is not None and _is_valid_run(run_root, project):
-            valid += 1
-        else:
-            ambiguous += 1
+        identities.append((name, device, inode))
     after = _population_snapshot(runs_root)
-    if after != before:
+    if not set(selected) <= set(after) or any(
+        owned(entry) for entry in after if entry not in set(selected)
+    ):
         raise SharedStateChanged()
     return PopulationScan(
         len(before),
-        valid,
-        ambiguous,
+        len(selected),
+        len(before) - len(selected),
         allocated,
         inodes,
         unsafe_links,
-        frozenset(names),
-        tuple(sorted(identities, key=lambda item: item[0])),
+        frozenset(name for name, _device, _inode in selected),
+        tuple(sorted(identities)),
     )
 
 
@@ -260,10 +276,16 @@ def release_admission_barrier(
 
 
 def _population_snapshot(root: Path) -> tuple[tuple[str, int, int], ...]:
+    # An entry that vanishes between iterdir and lstat is treated as absent:
+    # foreign churn is ignored, and a vanished owned run fails the
+    # before/after comparison in scan_run_population.
     try:
         values = []
         for path in root.iterdir():
-            metadata = path.lstat()
+            try:
+                metadata = path.lstat()
+            except FileNotFoundError:
+                continue
             values.append((path.name, metadata.st_dev, metadata.st_ino))
         return tuple(sorted(values))
     except OSError as error:
@@ -296,34 +318,6 @@ def _measurable_immediate(
     return metadata
 
 
-def _is_valid_run(run_root: Path, project: str) -> bool:
-    if not run_root.is_dir():
-        return False
-    try:
-        manifest = read_run_manifest(run_root)
-        if (
-            manifest.get("schema") != MANIFEST_SCHEMA
-            or manifest.get("project") != project
-            or manifest.get("run_kind") != "test"
-            or manifest.get("run_id") != run_root.name
-            or Path(manifest.get("physical_run_root", "")).resolve()
-            != run_root.resolve()
-        ):
-            return False
-        identity = RunIdentity(project, manifest["phase"], run_root.name)
-        ResourceLedger.open(run_root / "resource-ledger.json", identity)
-    except (
-        KeyError,
-        OSError,
-        ResourceLedgerError,
-        TestScratchError,
-        TypeError,
-        ValueError,
-    ):
-        return False
-    return True
-
-
 def _owned_directory(path: Path, label: str):
     try:
         metadata = path.lstat()
@@ -350,6 +344,7 @@ __all__ = [
     "RecoveryResult",
     "SharedStateChanged",
     "acquire_admission_barrier",
+    "owned_scan_inputs",
     "profile_headroom",
     "release_admission_barrier",
     "recover_index",

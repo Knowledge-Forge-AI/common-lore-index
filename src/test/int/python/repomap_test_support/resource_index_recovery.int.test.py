@@ -15,9 +15,9 @@ from common_lore_index_test_support import resource_index_recovery as recovery
 from common_lore_index_test_support.resource_hygiene_policy import GIB, HygieneProfile
 from common_lore_index_test_support.resource_index import AdvisoryIndex, HostAdmissionRefused
 from common_lore_index_test_support.resource_index_maintenance import compact_index
-from common_lore_index_test_support.resource_index_physical_membership import (
-    RECOVERY_PHYSICAL_INVENTORY_SCHEMA,
-    validate_recovery_physical_inventory,
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    RECOVERY_OWNED_INVENTORY_SCHEMA,
+    validate_recovery_owned_inventory,
 )
 from common_lore_index_test_support.resource_ledger import ResourceLedger, RunIdentity
 from common_lore_index_test_support.resource_ledger_io import (
@@ -69,11 +69,11 @@ def test_isolated_corrupt_index_recovery_cli(tmp_path: Path) -> None:
         path.name: _tree_identity(path)
         for path in (closed, active, ambiguous, invalid_name, invalid_file)
     }
-    # Recovery inventories each immediate run root. The managed ``r``
-    # container itself is not a run root and is intentionally excluded.
+    # SCOPE1: recovery measures only harness-owned run roots (record-claimed
+    # or exact-manifest); the other immediate entries are tallied unread.
     physical = tuple(
         measure_scratch(path, reject_unsafe_links=False)
-        for path in (closed, active, ambiguous, invalid_name, invalid_file)
+        for path in (closed, active)
     )
     physical_allocated = sum(item.allocated_bytes for item in physical)
     physical_inodes = sum(item.inode_count for item in physical)
@@ -131,15 +131,14 @@ def test_isolated_corrupt_index_recovery_cli(tmp_path: Path) -> None:
     assert tuple(path.name for path in records.iterdir()) == (
         "active.admitted.json",
     )
-    inventory = validate_recovery_physical_inventory(
+    inventory = validate_recovery_owned_inventory(
         read_private_json(index.inventory_path)
     )
-    assert inventory["schema"] == RECOVERY_PHYSICAL_INVENTORY_SCHEMA
-    assert len(inventory["measured_physical_entries"]) == 5
-    assert sum(
-        entry["valid_run_id"] is None
-        for entry in inventory["measured_physical_entries"]
-    ) == 2
+    assert inventory["schema"] == RECOVERY_OWNED_INVENTORY_SCHEMA
+    assert [
+        entry["run_id"] for entry in inventory["measured_owned_entries"]
+    ] == ["active", "closed"]
+    assert (inventory["owned_run_count"], inventory["uncounted_entry_count"]) == (2, 3)
     assert "legacy entry" not in json.dumps(inventory, sort_keys=True)
     assert "legacy file" not in json.dumps(inventory, sort_keys=True)
     assert {

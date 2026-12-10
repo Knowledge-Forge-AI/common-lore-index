@@ -10,11 +10,14 @@ from pathlib import Path
 
 from common_lore_index_test_support.resource_index import AdvisoryIndex, HostAdmissionRefused
 from common_lore_index_test_support.resource_index_bootstrap import canonical_json, filesystem_identity
-from common_lore_index_test_support.resource_index_physical_membership import (
-    PHYSICAL_INVENTORY_SCHEMA,
-    RECOVERY_PHYSICAL_INVENTORY_SCHEMA,
-    validate_physical_inventory,
-    validate_recovery_physical_inventory,
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    ACCOUNTING_SCOPE,
+    FOREIGN_INCLUSIVE_INVENTORY_SCHEMAS,
+    OWNED_INVENTORY_SCHEMA,
+    RECOVERY_OWNED_INVENTORY_SCHEMA,
+    owned_entries,
+    validate_owned_inventory,
+    validate_recovery_owned_inventory,
 )
 from common_lore_index_test_support.resource_index_reconciliation import (
     DeletedIndexRecoveryResult,
@@ -26,17 +29,13 @@ from common_lore_index_test_support.resource_index_reconciliation import (
     recover_stale_admission_lock,
 )
 from common_lore_index_test_support.resource_index_records import (
-    INVENTORY_MEMBERSHIP_SCHEMA,
-    RECOVERY_INVENTORY_MEMBERSHIP_SCHEMA,
     SUMMARY_SCHEMA,
-    safe_run_id,
     validate_admission,
     validate_close,
-    validate_inventory_membership,
-    validate_recovery_inventory_membership,
 )
 from common_lore_index_test_support.resource_index_recovery import (
     IndexRecoveryError,
+    owned_scan_inputs,
     scan_run_population,
 )
 from common_lore_index_test_support.resource_ledger_io import (
@@ -123,7 +122,9 @@ def compact_index(
     if summary["initialization_mode"] == "maintenance_inventory":
         snapshot_entries = _snapshot_entries(index, summary)
         if snapshot_entries:
-            physical_entries = _current_run_entries(index)
+            physical_entries = _current_run_entries(
+                index, frozenset(snapshot_entries)
+            )
     for run_id, records in groups.items():
         admitted = records.get("admitted")
         closed = records.get("closed")
@@ -217,27 +218,34 @@ def rebuild_inventory(
             raise IndexMaintenanceError("previous inventory authority is invalid") from error
         if now - previous_at < INVENTORY_MIN_INTERVAL_SECONDS:
             raise IndexMaintenanceError("maintenance inventory cadence has not elapsed")
+    current = index._read_summary()
     try:
-        scan = scan_run_population(index.scratch_root, registry.project)
+        claimed, prior = owned_scan_inputs(index.records_path, index.inventory_path)
+        scan = scan_run_population(
+            index.scratch_root, registry.project,
+            claimed_run_ids=claimed, prior_members=prior,
+        )
     except IndexRecoveryError as error:
         raise IndexMaintenanceError("run metadata inventory is unsafe") from error
     allocated = scan.allocated_bytes
     inodes = scan.inode_count
     filesystem_id = filesystem_identity(index.scratch_root)
     seed = {
-        "schema": PHYSICAL_INVENTORY_SCHEMA,
+        "schema": OWNED_INVENTORY_SCHEMA,
         "scratch_filesystem_id": filesystem_id,
         "initialization_mode": "maintenance_inventory",
         "inventory_at_seconds": now,
+        "accounting_scope": ACCOUNTING_SCOPE,
         "allocated_bytes": allocated,
         "inode_count": inodes,
-        "measured_physical_entries": _measured_physical_entries(
-            scan.identities
-        ),
+        "population_entry_count": scan.entry_count,
+        "owned_run_count": scan.valid_run_count,
+        "uncounted_entry_count": scan.ambiguous_run_count,
+        "internal_unsafe_link_count": scan.internal_unsafe_link_count,
+        "measured_owned_entries": owned_entries(scan.identities),
     }
     provenance_id = hashlib.sha256(canonical_json(seed)).hexdigest()
     inventory = {**seed, "provenance_record_id": provenance_id}
-    current = index._read_summary()
     summary = {
         "schema": SUMMARY_SCHEMA,
         "scratch_filesystem_id": filesystem_id,
@@ -274,75 +282,58 @@ def _snapshot_entries(
     try:
         raw = read_private_json(index.inventory_path)
         schema = raw.get("schema")
-        if schema == INVENTORY_MEMBERSHIP_SCHEMA:
-            payload = validate_inventory_membership(raw)
-        elif schema == RECOVERY_INVENTORY_MEMBERSHIP_SCHEMA:
-            payload = validate_recovery_inventory_membership(raw)
-        elif schema == PHYSICAL_INVENTORY_SCHEMA:
-            payload = validate_physical_inventory(raw)
-        elif schema == RECOVERY_PHYSICAL_INVENTORY_SCHEMA:
-            payload = validate_recovery_physical_inventory(raw)
+        if schema in FOREIGN_INCLUSIVE_INVENTORY_SCHEMAS:
+            raise IndexMaintenanceError(
+                "inventory counts foreign scratch entries; run recover-index"
+            )
+        if schema == OWNED_INVENTORY_SCHEMA:
+            payload = validate_owned_inventory(raw)
+        elif schema == RECOVERY_OWNED_INVENTORY_SCHEMA:
+            payload = validate_recovery_owned_inventory(raw)
         else:
             return {}
     except (PrivateJsonError, HygieneValidationError) as error:
         raise IndexMaintenanceError("inventory membership is invalid") from error
     if payload["inventory_at_seconds"] != summary["inventory_at_seconds"]:
         raise IndexMaintenanceError("inventory membership cutoff is inconsistent")
-    if schema in {PHYSICAL_INVENTORY_SCHEMA, RECOVERY_PHYSICAL_INVENTORY_SCHEMA}:
-        return {
-            entry["valid_run_id"]: (entry["device"], entry["inode"])
-            for entry in payload["measured_physical_entries"]
-            if entry["valid_run_id"] is not None
-        }
     return {
         entry["run_id"]: (entry["device"], entry["inode"])
-        for entry in payload["measured_run_entries"]
+        for entry in payload["measured_owned_entries"]
     }
 
 
-def _current_run_entries(index: AdvisoryIndex) -> dict[str, tuple[int, int]]:
+def _current_run_entries(
+    index: AdvisoryIndex, names: frozenset[str]
+) -> dict[str, tuple[int, int]]:
+    """Return current identities for snapshot members only; foreign names are ignored."""
     runs_root = index.scratch_root / "r"
     if runs_root.is_symlink():
         raise IndexMaintenanceError("run population is unsafe")
     if not runs_root.exists():
         return {}
+    folded_members = {name.casefold() for name in names}
     try:
         scratch_device = index.scratch_root.stat().st_dev
         entries = {}
-        folded = set()
+        aliases: dict[str, int] = {}
         for path in runs_root.iterdir():
-            metadata = path.lstat()
-            if path.name.casefold() in folded:
-                raise IndexMaintenanceError("run population identity is ambiguous")
-            folded.add(path.name.casefold())
-            try:
-                run_id = safe_run_id(path.name)
-            except HygieneValidationError:
+            folded = path.name.casefold()
+            if folded not in folded_members:
                 continue
+            aliases[folded] = aliases.get(folded, 0) + 1
+            if aliases[folded] > 1:
+                raise IndexMaintenanceError("run population identity is ambiguous")
+            metadata = path.lstat()
             if (
-                stat.S_ISDIR(metadata.st_mode)
-                and not stat.S_ISLNK(metadata.st_mode)
+                path.name in names
+                and stat.S_ISDIR(metadata.st_mode)
                 and metadata.st_uid == os.getuid()
                 and metadata.st_dev == scratch_device
             ):
-                entries[run_id] = (metadata.st_dev, metadata.st_ino)
+                entries[path.name] = (metadata.st_dev, metadata.st_ino)
         return entries
     except OSError as error:
         raise IndexMaintenanceError("run population is unreadable") from error
-
-
-def _measured_physical_entries(
-    identities: tuple[tuple[str, str | None, int, int], ...],
-) -> list[dict[str, int | str | None]]:
-    return [
-        {
-            "entry_key": entry_key,
-            "valid_run_id": run_id,
-            "device": device,
-            "inode": inode,
-        }
-        for entry_key, run_id, device, inode in identities
-    ]
 
 
 

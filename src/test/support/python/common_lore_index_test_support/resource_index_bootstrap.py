@@ -10,26 +10,20 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from common_lore_index_test_support.resource_index_owned_inventory import (
+    FOREIGN_INCLUSIVE_INVENTORY_SCHEMAS,
+    OWNED_INVENTORY_SCHEMA,
+    RECOVERY_OWNED_INVENTORY_SCHEMA,
+    ForeignInclusiveInventoryError,
+    validate_owned_inventory,
+    validate_recovery_owned_inventory,
+)
 from common_lore_index_test_support.resource_index_records import (
     BOOTSTRAP_SCHEMA,
-    INVENTORY_SCHEMA,
-    INVENTORY_MEMBERSHIP_SCHEMA,
-    RECOVERY_INVENTORY_SCHEMA,
-    RECOVERY_INVENTORY_MEMBERSHIP_SCHEMA,
     SUMMARY_SCHEMA,
     safe_run_id,
     validate_bootstrap,
-    validate_inventory,
-    validate_inventory_membership,
-    validate_recovery_inventory,
-    validate_recovery_inventory_membership,
     validate_summary,
-)
-from common_lore_index_test_support.resource_index_physical_membership import (
-    PHYSICAL_INVENTORY_SCHEMA,
-    RECOVERY_PHYSICAL_INVENTORY_SCHEMA,
-    validate_physical_inventory,
-    validate_recovery_physical_inventory,
 )
 from common_lore_index_test_support.resource_ledger_io import (
     PrivateJsonError,
@@ -159,18 +153,17 @@ def read_summary_authority(
         description = "bootstrap"
     elif summary["initialization_mode"] == "maintenance_inventory" and inventory_path:
         raw_inventory = read_private_json(inventory_path)
-        if raw_inventory.get("schema") == INVENTORY_SCHEMA:
-            provenance = validate_inventory(raw_inventory)
-        elif raw_inventory.get("schema") == INVENTORY_MEMBERSHIP_SCHEMA:
-            provenance = validate_inventory_membership(raw_inventory)
-        elif raw_inventory.get("schema") == RECOVERY_INVENTORY_SCHEMA:
-            provenance = validate_recovery_inventory(raw_inventory)
-        elif raw_inventory.get("schema") == RECOVERY_INVENTORY_MEMBERSHIP_SCHEMA:
-            provenance = validate_recovery_inventory_membership(raw_inventory)
-        elif raw_inventory.get("schema") == PHYSICAL_INVENTORY_SCHEMA:
-            provenance = validate_physical_inventory(raw_inventory)
-        elif raw_inventory.get("schema") == RECOVERY_PHYSICAL_INVENTORY_SCHEMA:
-            provenance = validate_recovery_physical_inventory(raw_inventory)
+        schema = raw_inventory.get("schema")
+        if schema in FOREIGN_INCLUSIVE_INVENTORY_SCHEMAS:
+            # Pre-amendment inventories measured every entry of the shared
+            # run root; their aggregate is never trusted as the bound.
+            raise ForeignInclusiveInventoryError(
+                "maintenance inventory counts foreign scratch entries"
+            )
+        if schema == OWNED_INVENTORY_SCHEMA:
+            provenance = validate_owned_inventory(raw_inventory)
+        elif schema == RECOVERY_OWNED_INVENTORY_SCHEMA:
+            provenance = validate_recovery_owned_inventory(raw_inventory)
         else:
             raise HygieneValidationError(
                 "maintenance inventory authority is unsupported"

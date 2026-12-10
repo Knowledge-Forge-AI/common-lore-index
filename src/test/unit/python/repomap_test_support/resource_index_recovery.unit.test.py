@@ -162,9 +162,9 @@ def test_r4_provenance_mismatch_cannot_be_rebuilt_by_inventory(
         maintenance_tool.main(["inventory"])
 
 
-def test_r5_ambiguous_physical_root_contributes_bytes_and_inodes(
+def test_r5_ambiguous_physical_root_contributes_nothing(
     tmp_path: Path,
-) -> None:
+) -> None:  # SCOPE1 supersedes foreign-inclusive accounting.
     index = _valid_index(tmp_path)
     _synthetic_run(tmp_path, "ambiguous", valid=False)
     registry, maintenance = _maintenance(tmp_path, "inventory")
@@ -178,29 +178,27 @@ def test_r5_ambiguous_physical_root_contributes_bytes_and_inodes(
     )
 
     assert result.ambiguous_count == 1
-    assert result.allocated_bytes > 0
-    assert result.inode_count >= 3
+    assert (result.allocated_bytes, result.inode_count) == (0, 0)
     reopened = AdvisoryIndex.open(index.root, scratch_root=tmp_path).reconcile()
     assert reopened.allocated_bytes == result.allocated_bytes
     assert reopened.inode_count == result.inode_count
 
 
-def test_r6_immediate_symlink_refuses_without_new_summary(tmp_path: Path) -> None:
+def test_r6_foreign_immediate_symlink_is_ignored_not_followed(tmp_path: Path) -> None:
     _invalid_index(tmp_path, _legacy_summary())
     outside = tmp_path / "outside"
     outside.mkdir(mode=0o700)
+    (outside / "payload.bin").write_bytes(b"x" * 65_536)
     runs = tmp_path / "r"
     runs.mkdir(mode=0o700)
     (runs / "linked").symlink_to(outside, target_is_directory=True)
-    original = (tmp_path / ".index/repo-map_dev/summary.json").read_bytes()
     recovery, registry, maintenance, binding = _bind(tmp_path)
 
-    with pytest.raises(recovery.IndexRecoveryError, match="unsafe"):
-        recovery.recover_index(
-            binding, registry, maintenance, now_seconds=20
-        )
+    result = recovery.recover_index(binding, registry, maintenance, now_seconds=20)
 
-    assert (tmp_path / ".index/repo-map_dev/summary.json").read_bytes() == original
+    assert (result.run_root_count, result.ambiguous_run_count) == (1, 1)
+    assert (result.allocated_bytes, result.inode_count) == (0, 0)
+    assert (runs / "linked").is_symlink()
 
 
 def test_r7_ordinary_open_remains_fail_closed_before_recovery(tmp_path: Path) -> None:
@@ -337,7 +335,7 @@ def test_r19_real_cli_recovery_is_counts_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _invalid_index(tmp_path, _legacy_summary())
-    _synthetic_run(tmp_path, "ambiguous", valid=False)
+    _synthetic_run(tmp_path, "owned", valid=True)  # SCOPE1: owned bytes count.
     monkeypatch.setenv("REPOMAP_TEST_SCRATCH_ROOT", str(tmp_path))
 
     assert maintenance_tool.main(["recover-index"]) == 0

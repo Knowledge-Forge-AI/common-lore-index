@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import common_lore_index_test_support.resource_index_recovery as resource_index_recovery_owner
 
+import json
 import os
 from pathlib import Path
 
@@ -191,8 +192,12 @@ def test_r10_partial_installation_never_allows_admission(
 def test_r13_maintenance_inventory_compaction_removes_present_pair_without_fold(
     tmp_path: Path,
 ) -> None:
-    root = _root(tmp_path)
-    _physical(root, "closed")
+    root = _root(tmp_path)  # SCOPE1: only an owned (manifest) run is a member.
+    run = _physical(root, "closed")
+    (run / "manifest.json").write_text(json.dumps({
+        "schema": "repomap-test-scratch-manifest-v1", "project": "repo-map_dev",
+        "run_kind": "test", "run_id": "closed", "physical_run_root": str(run),
+    }), encoding="utf-8")
     recovery, registry, maintenance, binding = _bind(root)
     recovery.recover_index(binding, registry, maintenance, now_seconds=20)
     registry.release_maintenance(maintenance)
