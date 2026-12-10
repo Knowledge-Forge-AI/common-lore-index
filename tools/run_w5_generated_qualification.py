@@ -1,0 +1,286 @@
+"""Run one separately approved successor W5 native qualification supervisor with a private operator mailbox.
+
+Adopted from the NATIVE7 (v11) handoff runner that passed on b1b116f9. The reviewed call order, preflight,
+start reservation, refusal and terminal recording are unchanged. Per-attempt constants (phase, predecessor
+binding, mailbox, projection paths) come from one reviewed attempt binding (w5_native_qualification_attempt),
+whose digest the exact review must name. Host modules are the in-tree tools/ modules of this checkout; every
+loaded repository module must equal its HEAD blob and be compiled from source. Former asserts are require_host
+checks that raise ValueError (never RuntimeError, which the supervisor owner treats as a refusal path); the
+reviewed preflight and the optimized-Python guard keep their RuntimeError. Nothing depends on assert.
+
+A documented supervisor refusal after any stage is recorded as a clean exit-2 refusal
+(evidence/<PHASE>-REFUSAL.json), and this runner then exits 2.
+"""
+
+import sys
+
+if not __debug__ or sys.flags.optimize:
+    raise RuntimeError("generated qualification requires non-optimized Python")
+
+import argparse  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+from pathlib import Path  # noqa: E402
+import shutil  # noqa: E402
+from time import monotonic, sleep  # noqa: E402
+from uuid import uuid4  # noqa: E402
+
+from retrieval_body_study_files import publish_pinned_root_member, read_member, read_pinned_root  # noqa: E402
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json  # noqa: E402
+from w5_generated_outer_engine import bind_qualification_outer_engine  # noqa: E402
+from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
+from w5_native_qualification_attempt import (  # noqa: E402
+    enc, git, load, protect, put, read_attempt_binding, require_host, sha, verify_loaded_sources,
+)
+from w5_native_qualification_host_replies import (  # noqa: E402
+    ReviewedPublication, publish_publication_reply, publish_stage_reply,
+)
+from w5_native_qualification_live_stages import bind_host_stage_driver  # noqa: E402
+from w5_native_qualification_supervisor import REFUSAL_RESULT, run_owned_qualification_supervisor  # noqa: E402
+
+SOURCE = Path(__file__).resolve().parents[1]
+RUNNER = "tools/run_w5_generated_qualification.py"
+HOST_SOURCES = frozenset({
+    RUNNER, "tools/w5_native_qualification_attempt.py", "tools/w5_generated_outer_engine.py",
+    "tools/w5_generated_supervisor_envelope.py", "tools/w5_generated_supervisor_lifecycle.py",
+    "tools/w5_native_qualification_host_replies.py", "tools/w5_native_qualification_supervisor.py",
+    "tools/w5_native_qualification_stage_frames.py", "tools/w5_native_qualification_observation.py",
+    "tools/w5_native_qualification_pin.py", "tools/w5_native_qualification_live_stages.py",
+})
+WHEEL = "common_lore_index-0.1.0-py3-none-any.whl"
+FORBIDDEN_DIRECTORY_NAMES = frozenset({".claude", ".serena", ".cc-writes"})
+PREFLIGHT_ROOTS = ("bundle_dir", "owner", "publisher", "guest", "worker", "artifacts", "approval")
+
+
+def wait_for_reply(directory, identity, name, deadline, check_live):
+    """Wait for one explicitly committed artifact under an exact private mailbox."""
+    next_check = 0.0
+    while (now := monotonic()) < deadline:
+        if now >= next_check:
+            check_live()
+            next_check = now + 1
+        require_host(private_authority_backing(directory).identity == identity, "mailbox_identity")
+        if (directory / name).exists() or (directory / name).is_symlink():
+            candidate = read_member(directory, name, max_bytes=4096)
+            with read_pinned_root(directory, expected_identity=identity) as read:
+                raw = read(name, max_bytes=4096, expected_sha256=digest_bytes(candidate))
+            check_live()
+            return strict_json(raw, maximum_bytes=4096)
+        sleep(0.1)
+    raise TimeoutError("generated qualification operator reply did not arrive")
+
+
+def input_roots(binding):
+    """The exact supervisor inputs; directory roots are the ones the preflight walks."""
+    projection, prior = binding.projection, binding.inputs["prior"]
+    return {
+        "bundle": projection / "bundle.json", "grant": projection / "grant-review-draft.json",
+        "startup": projection / "startup.py", "approval": projection / "approval",
+        "owner": binding.inputs["owner"], "publisher": binding.inputs["publisher"],
+        "guest": binding.inputs["guest"], "worker": prior / "worker",
+        "artifacts": prior / "artifacts", "sdk": prior / "sdk.tar", "postgres": prior / "postgres.tar",
+        "wheel": prior / WHEEL,
+    }
+
+
+def preflight_input_roots(inputs, run_root):
+    """Refuse before reservation if harness/tool litter sits in any input root or approval is non-empty."""
+    roots = {"bundle_dir": inputs["bundle"].parent} | {name: inputs[name] for name in PREFLIGHT_ROOTS if name != "bundle_dir"}
+    def fail(error):
+        raise error
+    findings: list[str] = []
+    walked: dict[str, int] = {}
+    for label, root in roots.items():
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError(f"w5_preflight_input_root_not_directory:{label}")
+        count = 0
+        for parent, directories, files in os.walk(root, onerror=fail, followlinks=False):
+            count += len(directories) + len(files)
+            findings.extend(str(Path(parent, name).relative_to(run_root)) for name in directories if name in FORBIDDEN_DIRECTORY_NAMES)
+        walked[label] = count
+    if findings:
+        raise RuntimeError("w5_preflight_forbidden_directory:" + ",".join(sorted(findings)))
+    if any(inputs["approval"].iterdir()):
+        raise RuntimeError("w5_preflight_approval_not_empty")
+    return {"roots": {label: str(root.relative_to(run_root)) for label, root in roots.items()}, "entries": walked,
+            "forbidden_directories": [], "approval_empty": True}
+
+
+def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bundle_sha256, predecessor_grant_sha256,
+                              *, expected):
+    """Bind a single fresh preparation to an exact, unused successor grant after a refused predecessor."""
+    source = tuple(expected.source)
+    require_host(type(reviewed["successor_starts"]) is int and reviewed["successor_starts"] == 1, "successor_starts")
+    require_host(type(predecessor["launcher_exit"]) is int and predecessor["launcher_exit"] != 0, "predecessor_passed")
+    require_host(predecessor["phase"] == expected.phase, "predecessor_phase")
+    require_host(predecessor["residual_cloe_w5_containers"] == 0 and predecessor["sealed_study_executed"] is False,
+                 "predecessor_residue")
+    require_host(predecessor["residual_cloe_networks"] == 0 and predecessor["residual_cloe_volumes"] == 0,
+                 "predecessor_residue")
+    require_host((predecessor["candidate"], predecessor["tree"]) == source, "predecessor_source")
+    require_host((projection["candidate"], projection["tree"]) != source, "successor_source")
+    require_host(predecessor["stages_approved"] == expected.stages_approved, "predecessor_stages")
+    require_host(predecessor["refusal"] == expected.refusal, "predecessor_refusal")
+    require_host(predecessor["preflight_passed"] is True and predecessor["successor_starts_consumed"] == 1,
+                 "predecessor_start")
+    require_host(predecessor["terminal_receipt_sha256"] is None, "predecessor_terminal_receipt")
+    require_host((predecessor["bundle_sha256"], predecessor["grant_sha256"])
+                 == (predecessor_bundle_sha256, predecessor_grant_sha256), "predecessor_preparation")
+    require_host(projection["bundle_sha256"] != predecessor_bundle_sha256, "successor_bundle")
+    require_host(projection["draft_grant_sha256"] != predecessor_grant_sha256, "successor_grant")
+
+
+def host_module_file(relative, modules=None):
+    """The loaded module for one host source; the runner may be __main__ but never also imported by name."""
+    modules = sys.modules if modules is None else modules
+    stem = Path(relative).stem
+    main = modules.get("__main__")
+    if relative == RUNNER and getattr(main, "__file__", None) == str(SOURCE / RUNNER):
+        require_host(stem not in modules, "host_runner_imported_twice")
+        return Path(main.__file__)
+    module = modules.get(stem)
+    require_host(module is not None and type(getattr(module, "__file__", None)) is str, "host_module_missing:" + stem)
+    return Path(module.__file__)
+
+
+def verify_host_sources(host):
+    """The reviewed in-tree host set: exact pins, HEAD blobs, loaded origins, then every loaded source."""
+    require_host(type(host) is dict and set(host) == HOST_SOURCES, "host_source_census")
+    for name, pin in sorted(host.items()):
+        require_host(sha((SOURCE / name).read_bytes()) == pin, "host_source_digest:" + name)
+        require_host(sha(git(SOURCE, "show", "HEAD:" + name)) == pin, "host_source_head:" + name)
+        require_host(host_module_file(name) == SOURCE / name, "host_module_origin:" + name)
+    verify_loaded_sources(SOURCE)
+
+
+def main(argv=None):
+    if not __debug__ or sys.flags.optimize:
+        raise RuntimeError("generated qualification requires non-optimized Python")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binding", required=True, type=Path)
+    parser.add_argument("--binding-sha256", required=True)
+    parser.add_argument("--review", required=True, type=Path)
+    parser.add_argument("--review-sha256", required=True)
+    parser.add_argument("--mailbox", required=True, type=Path)
+    args = parser.parse_args(argv)
+    binding = read_attempt_binding(args.binding, args.binding_sha256)
+    R, PHASE = binding.run_root, binding.phase
+    protect(binding, SOURCE)
+    require_host(args.review.resolve(strict=True) == args.review and args.review.is_relative_to(R / "private"),
+                 "review_path")
+    review_owner = private_authority_backing(args.review.parent)
+    with read_pinned_root(args.review.parent, expected_identity=review_owner.identity) as read:
+        result = read(args.review.name, max_bytes=16384, expected_sha256="sha256:" + args.review_sha256)
+    require_host(sha(result) == args.review_sha256, "review_digest")
+    reviewed = strict_json(result, maximum_bytes=16384)
+    require_host(type(reviewed) is dict and reviewed.get("attempt_binding_sha256") == binding.sha256,
+                 "review_binding")
+    projection = load(binding.projection_evidence)
+    require_host(reviewed["verdict"] == "pass" and reviewed["bundle_sha256"] == projection["bundle_sha256"],
+                 "review_bundle")
+    require_host(reviewed["grant_sha256"] == projection["draft_grant_sha256"], "review_grant")
+    prior_terminal = binding.predecessor.terminal
+    require_host(reviewed["predecessor_terminal_sha256"] == projection["predecessor_terminal_sha256"]
+                 == sha(prior_terminal.read_bytes()), "review_predecessor_terminal")
+    require_host(reviewed["preparation_identity_sha256"] == projection["preparation_identity_sha256"],
+                 "review_preparation_identity")
+    predecessor_root = binding.predecessor.projection
+    verify_successor_boundary(
+        reviewed, projection, load(prior_terminal),
+        sha((predecessor_root / "bundle.json").read_bytes()),
+        sha((predecessor_root / "grant-review-draft.json").read_bytes()),
+        expected=binding.predecessor,
+    )
+    host = reviewed["host_source_sha256s"]
+    verify_host_sources(host)
+    require_host(args.mailbox == binding.mailbox, "mailbox_binding")
+    require_host(args.mailbox.resolve(strict=True) == args.mailbox, "mailbox_path")
+    mailbox = private_authority_backing(args.mailbox)
+    require_host(not any(args.mailbox.iterdir()), "mailbox_not_empty")
+    head, tree = git(SOURCE, "show", "-s", "--format=%H %T").decode().split()
+    require_host((projection["candidate"], projection["tree"]) == (head, tree), "candidate_source")
+    git(SOURCE, "merge-base", "--is-ancestor", binding.predecessor.source[0], head)
+    inputs = input_roots(binding)
+    require_host(not any(inputs["approval"].iterdir()), "approval_not_empty")
+    print(json.dumps({"preflight": preflight_input_roots(inputs, R)}, sort_keys=True), flush=True)
+    bundle_sha, grant_sha = projection["bundle_sha256"], projection["draft_grant_sha256"]
+    require_host(sha(inputs["bundle"].read_bytes()) == bundle_sha and sha(inputs["grant"].read_bytes()) == grant_sha,
+                 "input_bundle_grant")
+    bundle = load(inputs["bundle"])
+    require_host(bundle["preparation_identity_sha256"] == projection["preparation_identity_sha256"],
+                 "input_preparation_identity")
+    for path, pin in ((inputs["startup"], bundle["supervisor_startup_sha256"]),
+                      (inputs["owner"] / "source-manifest.json", bundle["owner_source_sha256"]),
+                      (inputs["publisher"] / "source-manifest.json", bundle["publisher_source_sha256"]),
+                      (inputs["wheel"], bundle["release_wheel_sha256"])):
+        require_host(sha(path.read_bytes()) == pin, "input_digest:" + path.name)
+    for role, pins in bundle["roles"].items():
+        require_host(sha((inputs["guest"] / role / "controls/role-source-manifest.json").read_bytes())
+                     == pins["source_manifest_sha256"], "input_role_source:" + role)
+        require_host(sha((inputs["guest"] / role / "controls/role-runtime.json").read_bytes())
+                     == pins["runtime_receipt_sha256"], "input_role_runtime:" + role)
+    require_host(sha((inputs["guest"] / "rank/controls/rank-auxiliary.json").read_bytes())
+                 == bundle["rank_auxiliary_sha256"], "input_rank_auxiliary")
+    def reserve(bundle_pin, grant_pin, arguments):
+        require_host((bundle_pin, grant_pin) == (bundle_sha, grant_sha), "reservation_pins")
+        put(R, f"private/{PHASE}-INTENT.json", enc({
+            "candidate": head, "tree": tree, "bundle_sha256": bundle_pin, "grant_sha256": grant_pin,
+            "review_sha256": args.review_sha256, "command_sha256": sha(enc(arguments)),
+            "generated_only": True, "preparation_identity_sha256": bundle["preparation_identity_sha256"],
+        }))
+        return True
+
+    def request(stage, observation):
+        name = f"{stage}-observation.json"
+        raw = canonical_bytes(observation)
+        publish_pinned_root_member(args.mailbox, name, raw, expected_identity=mailbox.identity)
+        print(json.dumps({"stage": stage, "observation_sha256": digest_bytes(raw)}), flush=True)
+        return digest_bytes(raw)
+
+    def approve_publication(observation, deadline, check_live):
+        expected = request("publication", observation)
+        chosen = wait_for_reply(args.mailbox, mailbox.identity, "publication-selection.json", deadline, check_live)
+        require_host(chosen["observation_sha256"] == expected, "publication_selection")
+        with read_pinned_root(args.mailbox, expected_identity=mailbox.identity) as read:
+            selected = ReviewedPublication(
+                read("runtime-envelope.json", max_bytes=8192, expected_sha256=chosen["runtime_envelope_sha256"]),
+                read("review-receipt.json", max_bytes=8192, expected_sha256=chosen["review_receipt_sha256"]),
+                read("review-result.txt", max_bytes=65536, expected_sha256=chosen["review_result_sha256"]),
+                read("activation-template.json", max_bytes=4096, expected_sha256=chosen["activation_template_sha256"]),
+            )
+        return publish_publication_reply(inputs["approval"], observation, selected, source=(head,tree),
+                                         owner_plan=projection["owner_plan_sha256"], cohort=projection["cohort_sha256"])
+
+    def approve_stage(stage, observation, deadline, check_live):
+        expected = request(stage, observation)
+        selected = wait_for_reply(args.mailbox, mailbox.identity, f"{stage}-selection.json", deadline, check_live)
+        require_host(selected.get("request_sha256") == expected, "stage_selection")
+        return publish_stage_reply(inputs["approval"], stage, observation, review=canonical_bytes(selected))
+
+    docker = shutil.which("docker")
+    if docker is None:
+        raise ValueError("matched_input:w5_qualification_host_docker_executable")
+    engine = bind_qualification_outer_engine(Path(docker))
+    try:
+        preflight_input_roots(inputs, R)
+        verify_loaded_sources(SOURCE)
+        terminal = run_owned_qualification_supervisor(
+            engine=engine, root=R, inputs=inputs, image=bundle["supervisor_image"], bundle_sha256=bundle_sha,
+            grant_sha256=grant_sha, name="cloe-w5-supervisor-" + uuid4().hex,
+            reserve_start=reserve, timeout=1200, source=(head,tree),
+            owner_plan=projection["owner_plan_sha256"], cohort=projection["cohort_sha256"],
+            approve=approve_publication, finish=bind_host_stage_driver(
+                bundle_sha256=bundle_sha, grant_sha256=grant_sha, approve=approve_stage,
+            ),
+        )
+    finally:
+        protect(binding, SOURCE)
+    if terminal.get("schema") == REFUSAL_RESULT:
+        put(R, f"evidence/{PHASE}-REFUSAL.json", enc(terminal | {"generated_only": True}))
+        print(json.dumps({"refusal": terminal["reason"], "exit_status": terminal["exit_status"]}), flush=True)
+        raise SystemExit(2)
+    put(R, f"evidence/{PHASE}-TERMINAL.json", enc(terminal | {"cleanup_verified":True,"generated_only":True}))
+
+
+if __name__ == "__main__":
+    main()

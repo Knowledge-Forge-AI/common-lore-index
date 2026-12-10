@@ -1,0 +1,282 @@
+"""Prove the in-tree qualification runner and mailbox helper keep the reviewed NATIVE7 boundary checks.
+
+Ports the NATIVE7 successor preparation proof (18 predecessor rejections, 5 preflight refusals, call order) to the
+binding-driven runner, and proves the adopted host refuses optimized Python and contains no assert statement.
+"""
+
+import ast
+import inspect
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+import run_w5_generated_qualification as runner
+import w5_native_qualification_mailbox as mailbox_helper
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes
+from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS
+from w5_native_qualification_attempt import BINDING_SCHEMA, Predecessor, enc, sha
+from w5_native_qualification_host_replies import publish_stage_reply
+from w5_native_qualification_runtime_offer import render_runtime_offer
+from w5_native_qualification_stage_frames import _STAGE_FIELDS, make_stage_frame
+
+TOOLS = Path(runner.__file__).resolve().parent
+REPO = TOOLS.parent
+PRIOR = "RC010-W5-GENERATED-QUALIFICATION-NATIVE6"
+REFUSAL = "matched_input:w5_grade_predecessor_plan"
+OLD, NEW = ("1" * 40, "2" * 40), ("3" * 40, "4" * 40)
+FOUR = ["publication", "activation", "rank", "model"]
+PREDECESSOR = {
+    "launcher_exit": 2, "phase": PRIOR, "residual_cloe_w5_containers": 0, "sealed_study_executed": False,
+    "residual_cloe_networks": 0, "residual_cloe_volumes": 0, "candidate": OLD[0], "tree": OLD[1],
+    "stages_approved": FOUR, "refusal": REFUSAL, "preflight_passed": True, "successor_starts_consumed": 1,
+    "terminal_receipt_sha256": None, "bundle_sha256": "a" * 64, "grant_sha256": "b" * 64,
+}
+PROJECTION = {"candidate": NEW[0], "tree": NEW[1], "bundle_sha256": "c" * 64, "draft_grant_sha256": "d" * 64}
+EXPECTED = Predecessor(phase=PRIOR, terminal=Path("/unused"), projection=Path("/unused"), source=OLD,
+                       stages_approved=FOUR, refusal=REFUSAL)
+ADOPTED = ("run_w5_generated_qualification.py", "w5_native_qualification_mailbox.py",
+           "w5_native_qualification_attempt.py", "w5_native_qualification_supervisor.py",
+           "w5_generated_supervisor_lifecycle.py", "w5_generated_supervisor_envelope.py",
+           "w5_generated_outer_engine.py", "w5_native_qualification_host_replies.py",
+           "w5_native_qualification_runtime_offer.py")
+
+
+def boundary(reviewed=None, projection=None, predecessor=None):
+    runner.verify_successor_boundary(reviewed or {"successor_starts": 1}, PROJECTION | (projection or {}),
+                                     PREDECESSOR | (predecessor or {}), "a" * 64, "b" * 64, expected=EXPECTED)
+
+
+def test_the_refused_predecessor_boundary_accepts_one_fresh_successor() -> None:
+    boundary()
+
+
+REJECTIONS: dict[str, tuple[dict, str]] = {
+    "successor_starts=2": (dict(reviewed={"successor_starts": 2}), "successor_starts"),
+    "predecessor projection as projection": (dict(projection={"candidate": OLD[0], "tree": OLD[1]}), "successor_source"),
+    "earlier result as predecessor": (dict(predecessor={"phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE5",
+                                                        "stages_approved": FOUR[:3]}), "predecessor_phase"),
+    "predecessor on the new candidate": (dict(predecessor={"candidate": NEW[0], "tree": NEW[1]}), "predecessor_source"),
+    "predecessor with a terminal receipt": (dict(predecessor={"terminal_receipt_sha256": "0" * 64}),
+                                            "predecessor_terminal_receipt"),
+    "residual container": (dict(predecessor={"residual_cloe_w5_containers": 1}), "predecessor_residue"),
+    "residual network": (dict(predecessor={"residual_cloe_networks": 1}), "predecessor_residue"),
+    "residual volume": (dict(predecessor={"residual_cloe_volumes": 1}), "predecessor_residue"),
+    "sealed study executed": (dict(predecessor={"sealed_study_executed": True}), "predecessor_residue"),
+    "earlier stage list": (dict(predecessor={"stages_approved": FOUR[:3]}), "predecessor_stages"),
+    "grade approved too": (dict(predecessor={"stages_approved": FOUR + ["grade"]}), "predecessor_stages"),
+    "stages reordered": (dict(predecessor={"stages_approved": ["publication", "rank", "activation", "model"]}),
+                         "predecessor_stages"),
+    "other refusal": (dict(predecessor={"refusal": "w5_other"}), "predecessor_refusal"),
+    "launcher exit 0": (dict(predecessor={"launcher_exit": 0}), "predecessor_passed"),
+    "preflight not passed": (dict(predecessor={"preflight_passed": False}), "predecessor_start"),
+    "two starts consumed": (dict(predecessor={"successor_starts_consumed": 2}), "predecessor_start"),
+    "other predecessor bundle": (dict(predecessor={"bundle_sha256": "0" * 64}), "predecessor_preparation"),
+    "earlier phase": (dict(predecessor={"phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE5"}), "predecessor_phase"),
+}
+
+
+@pytest.mark.parametrize("label", list(REJECTIONS))
+def test_successor_boundary_rejects_each_recorded_predecessor_fault(label: str) -> None:
+    changes, code = REJECTIONS[label]
+    with pytest.raises(ValueError, match="matched_input:w5_qualification_host_" + code + "$"):
+        boundary(**changes)
+
+
+def test_the_boundary_census_matches_the_native7_proof_and_reuse_is_refused() -> None:
+    assert len(REJECTIONS) == 18
+    with pytest.raises(ValueError, match="w5_qualification_host_successor_bundle"):
+        boundary(projection={"bundle_sha256": "a" * 64})
+    with pytest.raises(ValueError, match="w5_qualification_host_successor_grant"):
+        boundary(projection={"draft_grant_sha256": "b" * 64})
+
+
+def test_a_passed_predecessor_is_refused_with_its_own_code() -> None:
+    passed = {"launcher_exit": 0, "outcome": "passed", "stages_approved": FOUR + ["grade"],
+              "terminal_receipt_sha256": "e" * 64}
+    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_passed$"):
+        boundary(predecessor=passed)
+
+
+def _inputs(root: Path, litter: str) -> dict:
+    inputs = {"bundle": root / "proj/bundle.json", "approval": root / "proj/approval"}
+    for name in ("owner", "publisher", "guest", "worker", "artifacts"):
+        inputs[name] = root / name
+        (root / name / "source/tools").mkdir(parents=True)
+    inputs["approval"].mkdir(parents=True)
+    if litter == "approval-file":
+        (inputs["approval"] / "x.json").write_bytes(b"{}")
+    elif litter:
+        (root / litter).mkdir(parents=True)
+    return inputs
+
+
+def test_preflight_walks_every_input_root(tmp_path: Path) -> None:
+    root = tmp_path.resolve()
+    report = runner.preflight_input_roots(_inputs(root, ""), root)
+    assert report["roots"] == {"bundle_dir": "proj", "owner": "owner", "publisher": "publisher", "guest": "guest",
+                               "worker": "worker", "artifacts": "artifacts", "approval": "proj/approval"}
+    assert report["approval_empty"] is True and report["forbidden_directories"] == []
+
+
+@pytest.mark.parametrize("litter, code", (
+    ("owner/source/tools/.claude/.cc-writes", "w5_preflight_forbidden_directory"),
+    ("publisher/.serena", "w5_preflight_forbidden_directory"), ("guest/.cc-writes", "w5_preflight_forbidden_directory"),
+    ("proj/.claude", "w5_preflight_forbidden_directory"), ("approval-file", "w5_preflight_approval_not_empty"),
+))
+def test_preflight_refuses_tool_litter_and_an_occupied_approval_root(tmp_path: Path, litter: str, code: str) -> None:
+    root = tmp_path.resolve()
+    with pytest.raises(RuntimeError, match=code):
+        runner.preflight_input_roots(_inputs(root, litter), root)
+
+
+def _attempt(root: Path) -> tuple[Path, str]:
+    (root / "private").mkdir(mode=0o700)
+    (root / "private/mailbox").mkdir(mode=0o700)
+    for name in ("proj/approval", "prior-proj", "owner", "publisher", "guest", "prior", "evidence"):
+        (root / name).mkdir(parents=True)
+    (root / "evidence/predecessor.json").write_bytes(b"{}")
+    bundle = canonical_bytes({"mode": "generated-native-qualification", "slots": 72})
+    (root / "proj/bundle.json").write_bytes(bundle)
+    (root / "evidence/projection.json").write_bytes(enc({
+        "native_start": False, "sealed_inputs_opened": False, "bundle_sha256": sha(bundle)}))
+    raw = enc({
+        "schema": BINDING_SCHEMA, "phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE8", "run_root": str(root),
+        "mailbox": "private/mailbox", "projection": "proj", "projection_evidence": "evidence/projection.json",
+        "inputs": {"owner": "owner", "publisher": "publisher", "guest": "guest", "prior": "prior"},
+        "predecessor": {"phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE7", "terminal": "evidence/predecessor.json",
+                        "projection": "prior-proj", "source": list(OLD), "stages_approved": FOUR, "refusal": REFUSAL},
+        "protected_checkouts": [],
+    })
+    (root / "private/binding.json").write_bytes(raw)
+    return root / "private/binding.json", sha(raw)
+
+
+@pytest.mark.parametrize("named", ("other", None))
+def test_the_exact_review_must_name_the_attempt_binding(tmp_path: Path, monkeypatch, named) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root)
+    review = canonical_bytes({"verdict": "pass"} | ({} if named is None else {"attempt_binding_sha256": "0" * 64}))
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(ValueError, match="w5_qualification_host_review_binding$"):
+        runner.main(argv)
+
+
+def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
+    source = inspect.getsource(runner.main)
+    needles = ("read_attempt_binding(", "protect(binding, SOURCE)", '"review_binding"', "verify_successor_boundary(",
+               "verify_host_sources(host)", '"mailbox_not_empty"', '"candidate_source"', '"approval_not_empty"',
+               'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
+               "verify_loaded_sources(SOURCE)", "terminal = run_owned_qualification_supervisor(",
+               'f"evidence/{PHASE}-REFUSAL.json"', 'f"evidence/{PHASE}-TERMINAL.json"')
+    positions = [source.index(needle) for needle in needles]
+    assert positions == sorted(positions)
+
+
+def test_input_roots_render_exactly_the_qualification_supervisor_members(tmp_path: Path) -> None:
+    from w5_native_qualification_attempt import read_attempt_binding
+
+    binding = read_attempt_binding(*_attempt(tmp_path.resolve()))
+    inputs = runner.input_roots(binding)
+    assert set(inputs) == set(_QUALIFICATION_MEMBERS)
+    assert inputs["wheel"] == binding.inputs["prior"] / runner.WHEEL
+    assert inputs["approval"] == binding.projection / "approval"
+
+
+def test_host_source_census_and_pins_are_exact() -> None:
+    assert {name.removeprefix("tools/") for name in runner.HOST_SOURCES} >= {
+        "run_w5_generated_qualification.py", "w5_native_qualification_supervisor.py",
+        "w5_native_qualification_attempt.py", "w5_native_qualification_live_stages.py"}
+    assert all((REPO / name).is_file() for name in runner.HOST_SOURCES) and len(runner.HOST_SOURCES) == 11
+    with pytest.raises(ValueError, match="w5_qualification_host_host_source_census"):
+        runner.verify_host_sources({name: "0" * 64 for name in sorted(runner.HOST_SOURCES)[1:]})
+    first = sorted(runner.HOST_SOURCES)[0]
+    with pytest.raises(ValueError, match="host_source_digest:" + first):
+        runner.verify_host_sources(dict.fromkeys(runner.HOST_SOURCES, "0" * 64))
+
+
+def test_the_runner_may_be_main_but_never_also_imported_by_name() -> None:
+    main = type(sys)("__main__")
+    main.__file__ = str(runner.SOURCE / runner.RUNNER)
+    assert runner.host_module_file(runner.RUNNER, {"__main__": main}) == runner.SOURCE / runner.RUNNER
+    with pytest.raises(ValueError, match="host_runner_imported_twice"):
+        runner.host_module_file(runner.RUNNER, {"__main__": main, "run_w5_generated_qualification": runner})
+    with pytest.raises(ValueError, match="host_module_missing:w5_native_qualification_pin"):
+        runner.host_module_file("tools/w5_native_qualification_pin.py", {})
+
+
+@pytest.mark.parametrize("module", ("run_w5_generated_qualification", "w5_native_qualification_mailbox",
+                                    "w5_native_qualification_attempt"))
+@pytest.mark.parametrize("flag", ("-O", "-OO", "PYTHONOPTIMIZE=1"))
+def test_entry_modules_refuse_optimized_python_at_import(tmp_path: Path, module: str, flag: str) -> None:
+    environment = {key: value for key, value in os.environ.items() if key != "PYTHONOPTIMIZE"} | {
+        "PYTHONPATH": os.pathsep.join(str(REPO / root) for root in ("tools", "src/main/python",
+                                                                     "src/test/support/python")),
+        "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(tmp_path)}
+    options = []
+    if flag.startswith("-"):
+        options.append(flag)
+    else:
+        environment["PYTHONOPTIMIZE"] = "1"
+    result = subprocess.run([sys.executable, *options, "-c", f"import {module}"], env=environment, cwd=tmp_path,
+                            capture_output=True, check=False, timeout=60)
+    assert result.returncode == 1
+    assert result.stderr.rstrip().endswith(b"RuntimeError: generated qualification requires non-optimized Python")
+
+
+@pytest.mark.parametrize("name", ADOPTED)
+def test_adopted_host_modules_contain_no_assert_statement(name: str) -> None:
+    tree = ast.parse((TOOLS / name).read_bytes())
+    assert not [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+
+
+@pytest.mark.parametrize("name", ADOPTED[:3])
+def test_entry_module_guard_precedes_every_other_import(name: str) -> None:
+    body = ast.parse((TOOLS / name).read_bytes()).body
+    assert isinstance(body[1], ast.Import) and [alias.name for alias in body[1].names] == ["sys"]
+    assert isinstance(body[2], ast.If) and ast.unparse(body[2].test) == "not __debug__ or sys.flags.optimize"
+    assert isinstance(body[2].body[0], ast.Raise)
+
+
+def test_mailbox_helper_publishes_one_exact_stage_reply(tmp_path: Path, monkeypatch) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root)
+    box = root / "private/mailbox"
+    publication = b'{"generated":"publication"}'
+    pin = digest_bytes(publication)
+    frame = make_stage_frame("activation", publication_sha256=pin, previous_sha256=pin,
+                             observed=dict.fromkeys(_STAGE_FIELDS["activation"], pin))
+    (box / "publication-observation.json").write_bytes(publication)
+    (box / "activation-observation.json").write_bytes(frame)
+    monkeypatch.setattr(mailbox_helper, "verify_loaded_sources", lambda source: 1)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--mailbox", str(box), "--stage", "activation",
+            "--expected-observation", digest_bytes(frame)]
+    with pytest.raises(ValueError, match="w5_qualification_host_mailbox_stage_review"):
+        mailbox_helper.main(argv + ["--review-result", str(root / "private/x")])
+    mailbox_helper.main(argv)
+    assert (box / "activation-selection.json").read_bytes() == canonical_bytes({
+        "schema": "cloe-w5-native-qualification-stage-reply-v1", "stage": "activation",
+        "request_sha256": digest_bytes(frame), "approved": True})
+    outside = root / "outside"
+    outside.mkdir(mode=0o700)
+    with pytest.raises(ValueError, match="w5_qualification_host_mailbox_path"):
+        mailbox_helper.main(argv[:4] + ["--mailbox", str(outside)] + argv[6:])
+    unbound = root / "private/other-mailbox"
+    unbound.mkdir(mode=0o700)
+    with pytest.raises(ValueError, match="w5_qualification_host_mailbox_binding$"):
+        mailbox_helper.main(argv[:4] + ["--mailbox", str(unbound)] + argv[6:])
+
+
+def test_runtime_offer_and_stage_reply_refuse_out_of_scope_requests(tmp_path: Path) -> None:
+    bundle = {"candidate_commit": NEW[0], "candidate_tree": NEW[1], "cohort_sha256": "sha256:" + "c" * 64}
+    for scope, protocol in (({"cohort_sha256": "sha256:" + "d" * 64}, "sha256:" + "e" * 64),
+                            ({"cohort_sha256": bundle["cohort_sha256"]}, "e" * 64)):
+        with pytest.raises(ValueError, match="w5_qualification_offer_scope"):
+            render_runtime_offer(b"{}", bundle=bundle, scope=scope, role_bootstrap=b"", protocol=protocol)
+    with pytest.raises(ValueError, match="w5_qualification_host_stage"):
+        publish_stage_reply(tmp_path.resolve(), "retire", {"stage": "retire"}, review=b"{}")

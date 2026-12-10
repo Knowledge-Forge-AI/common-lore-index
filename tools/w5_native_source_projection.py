@@ -11,6 +11,8 @@ from retrieval_w5_matched_inputs import digest_value, require_match
 _PYTHON = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.py")
 _ROLE_NAMES = {"rank", "grade", "owner", "model"}
 _MODEL_PIN_FILE = "tools/retrieval_semantic_generator_pins.json"
+_RDBMS = "src/main/resources/rdbms/"
+_RDBMS_SUFFIXES = (".sql", ".yaml")
 _MAX_MODULE = 1024 * 1024
 _MAX_CENSUS = 1024 * 1024
 
@@ -21,6 +23,10 @@ def tracked_origins(role: str, member: str) -> set[str]:
     if role == "owner" and member.startswith("support/"):
         relative = member.removeprefix("support/")
         return {"src/test/support/python/" + relative} if safe_member(relative) and relative.endswith(".py") else set()
+    if role == "owner" and member.startswith("resources/rdbms/"):
+        # The owner capsule carries the Liquibase changelog tree; its bytes are the tracked resource files.
+        relative = member.removeprefix("resources/rdbms/")
+        return {_RDBMS + relative} if safe_member(relative) and relative.endswith(_RDBMS_SUFFIXES) else set()
     if member == _MODEL_PIN_FILE and role in {"rank", "owner"}:
         return {member}
     if not member.startswith("tools/") or not _PYTHON.fullmatch(member.removeprefix("tools/")):

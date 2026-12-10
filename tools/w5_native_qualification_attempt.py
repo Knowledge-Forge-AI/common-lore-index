@@ -1,0 +1,259 @@
+"""Bind one W5 native qualification attempt and keep host custody of the candidate and protected checkouts.
+
+The NATIVE7 host kept its per-attempt constants (phase, predecessor, mailbox, projection paths) in the runner and
+mailbox helper, and imported its custody helpers (git, state, put, ...) from an out-of-tree context module with
+private checkout paths. In-tree, the attempt is one reviewed JSON binding: the exact review names its digest, and
+every path in it is validated here. The custody helpers keep the reviewed semantics with the run root explicit.
+"""
+
+import sys
+
+if not __debug__ or sys.flags.optimize:
+    raise RuntimeError("generated qualification requires non-optimized Python")
+
+from dataclasses import dataclass
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+
+from retrieval_body_study_files import read_pinned_root
+from retrieval_supplement_primitives import strict_json
+from retrieval_w5_matched_inputs import require_match
+from w5_heldout_authority_channel import private_authority_backing
+
+BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v1"
+BINDING_FIELDS = frozenset({
+    "schema", "phase", "run_root", "mailbox", "projection", "projection_evidence", "inputs", "predecessor",
+    "protected_checkouts",
+})
+INPUT_FIELDS = frozenset({"owner", "publisher", "guest", "prior"})
+PREDECESSOR_FIELDS = frozenset({"phase", "terminal", "projection", "source", "stages_approved", "refusal"})
+STAGES = ("publication", "activation", "rank", "model", "grade")
+LOADED_SOURCE_ROOTS = ("tools", "src/main/python", "src/test/support/python")
+_PHASE = re.compile(r"RC010-W5-GENERATED-QUALIFICATION-NATIVE[0-9]{1,3}")
+_REFUSAL = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}")
+_OBJECT = re.compile(r"[0-9a-f]{40}")
+_HEX = re.compile(r"[0-9a-f]{64}")
+_MAX_BINDING = 16384
+
+sha = lambda raw: hashlib.sha256(raw).hexdigest()  # noqa: E731 - adopted custody helper
+enc = lambda value: (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()  # noqa: E731
+load = lambda path: json.loads(path.read_bytes())  # noqa: E731
+
+
+def require_host(condition, code):
+    """Every host safety check raises ValueError, never RuntimeError, and never depends on assert."""
+    require_match(condition, "w5_qualification_host_" + code)
+
+
+@dataclass(frozen=True, slots=True)
+class Predecessor:
+    phase: str
+    terminal: Path
+    projection: Path
+    source: tuple[str, str]
+    stages_approved: list
+    refusal: str
+
+
+@dataclass(frozen=True, slots=True)
+class AttemptBinding:
+    sha256: str
+    phase: str
+    run_root: Path
+    mailbox: Path
+    projection: Path
+    projection_evidence: Path
+    inputs: dict
+    predecessor: Predecessor
+    protected_checkouts: tuple
+
+
+def git(root, *args):
+    result = subprocess.run(["git", *args], cwd=root,
+                            env=os.environ | {"GIT_OPTIONAL_LOCKS": "0"},
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, check=False)
+    if result.returncode:
+        raise RuntimeError("bounded Git observation failed")
+    return result.stdout
+
+
+def snapshot(root):
+    names = set(git(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0")) - {b""}
+    rows = {}
+    for raw in sorted(names):
+        name = raw.decode("utf-8")
+        path = root / name
+        if path.is_symlink():
+            rows[name] = {"symlink": os.readlink(path)}
+        elif path.is_file():
+            rows[name] = {"mode": stat.S_IMODE(path.stat().st_mode), "sha256": sha(path.read_bytes())}
+        else:
+            raise RuntimeError("tracked/untracked source unavailable")
+    return rows
+
+
+def state(root):
+    index = Path(git(root, "rev-parse", "--git-path", "index").decode().strip())
+    if not index.is_absolute():
+        index = root / index
+    return {"head": git(root, "rev-parse", "HEAD").decode().strip(),
+            "staged": git(root, "ls-files", "--stage", "-z").decode(),
+            "physical_index_sha256": sha(index.read_bytes()), "snapshot": snapshot(root)}
+
+
+def put(run_root, name, raw):
+    """Write one new private-mode record under the bound run root; never replace one."""
+    path = run_root / name
+    require_host(path.resolve().is_relative_to(run_root.resolve()) and not path.is_symlink(), "record_path")
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with path.open("xb") as stream:
+        stream.write(raw)
+    path.chmod(0o600)
+
+
+def protect(binding, source):
+    """At least one protected checkout, each equal to its baseline, and a clean candidate checkout."""
+    require_host(len(binding.protected_checkouts) > 0, "protected_empty")
+    for root, baseline in binding.protected_checkouts:
+        require_host(Path(git(root, "rev-parse", "--show-toplevel").decode().strip()) == root, "protected_toplevel")
+        require_host(state(root) == load(baseline), "protected_checkout")
+    require_host(not git(source, "status", "--porcelain"), "source_dirty")
+
+
+def _relative(run_root, value, code, *, private=False):
+    """A run-root member: relative, no traversal, and resolving to itself (no symlinked component)."""
+    require_host(type(value) is str and value and not value.startswith("/")
+                 and not any(part in {"", ".", ".."} for part in value.split("/"))
+                 and not any(ord(c) < 32 or c in "\\:" for c in value)
+                 and (not private or value.startswith("private/")), code)
+    path = run_root / value
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError:
+        resolved = None
+    require_host(resolved == path, code)
+    return path
+
+
+def _absolute_directory(value, code):
+    require_host(type(value) is str and value.startswith("/") and not any(ord(c) < 32 for c in value), code)
+    path = Path(value)
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError:
+        resolved = None
+    require_host(resolved == path and path.is_dir(), code)
+    return path
+
+
+def parse_attempt_binding(raw, *, expected_sha256):
+    """Validate the exact binding bytes; paths are checked against the live filesystem."""
+    require_host(type(expected_sha256) is str and _HEX.fullmatch(expected_sha256) is not None
+                 and type(raw) is bytes and sha(raw) == expected_sha256, "binding_digest")
+    value = strict_json(raw, maximum_bytes=_MAX_BINDING)
+    require_host(type(value) is dict and set(value) == BINDING_FIELDS and value["schema"] == BINDING_SCHEMA,
+                 "binding_fields")
+    phase = value["phase"]
+    require_host(type(phase) is str and _PHASE.fullmatch(phase) is not None, "binding_phase")
+    run_root = _absolute_directory(value["run_root"], "binding_run_root")
+    inputs, prior = value["inputs"], value["predecessor"]
+    require_host(type(inputs) is dict and set(inputs) == INPUT_FIELDS, "binding_inputs")
+    require_host(type(prior) is dict and set(prior) == PREDECESSOR_FIELDS, "binding_predecessor")
+    source, stages = prior["source"], prior["stages_approved"]
+    require_host(type(prior["phase"]) is str and _PHASE.fullmatch(prior["phase"]) is not None
+                 and prior["phase"] != phase, "binding_predecessor_phase")
+    require_host(type(source) is list and len(source) == 2
+                 and all(type(item) is str and _OBJECT.fullmatch(item) for item in source), "binding_predecessor_source")
+    require_host(type(stages) is list and stages == list(STAGES[:len(stages)]), "binding_predecessor_stages")
+    require_host(type(prior["refusal"]) is str and _REFUSAL.fullmatch(prior["refusal"]) is not None,
+                 "binding_predecessor_refusal")
+    checkouts = value["protected_checkouts"]
+    require_host(type(checkouts) is list and all(type(row) is dict and set(row) == {"root", "baseline"}
+                                                 for row in checkouts), "binding_protected")
+    protected = tuple((_absolute_directory(row["root"], "binding_protected_root"),
+                       _relative(run_root, row["baseline"], "binding_protected_baseline", private=True))
+                      for row in checkouts)
+    require_host(len({root for root, _ in protected}) == len(protected), "binding_protected")
+    return AttemptBinding(
+        sha256=expected_sha256, phase=phase, run_root=run_root,
+        mailbox=_relative(run_root, value["mailbox"], "binding_mailbox", private=True),
+        projection=_relative(run_root, value["projection"], "binding_projection"),
+        projection_evidence=_relative(run_root, value["projection_evidence"], "binding_projection_evidence"),
+        inputs={name: _relative(run_root, inputs[name], "binding_input_" + name) for name in sorted(INPUT_FIELDS)},
+        predecessor=Predecessor(
+            phase=prior["phase"], terminal=_relative(run_root, prior["terminal"], "binding_predecessor_terminal"),
+            projection=_relative(run_root, prior["projection"], "binding_predecessor_projection"),
+            source=tuple(source), stages_approved=list(stages), refusal=prior["refusal"],
+        ),
+        protected_checkouts=protected,
+    )
+
+
+def read_attempt_binding(path, expected_sha256):
+    """Read the binding from a private 0700 directory under its own run root."""
+    require_host(isinstance(path, Path) and path.is_absolute() and path.resolve(strict=True) == path, "binding_path")
+    owner = private_authority_backing(path.parent)
+    with read_pinned_root(path.parent, expected_identity=owner.identity) as read:
+        raw = read(path.name, max_bytes=_MAX_BINDING, expected_sha256="sha256:" + str(expected_sha256))
+    binding = parse_attempt_binding(raw, expected_sha256=expected_sha256)
+    require_host(path.is_relative_to(binding.run_root / "private"), "binding_path")
+    return binding
+
+
+def git_blob_id(raw):
+    return hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
+
+
+def head_blobs(repo):
+    """Exact HEAD blob identities for every file under the loaded-source roots."""
+    rows = {}
+    for entry in git(repo, "ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", *LOADED_SOURCE_ROOTS).split(b"\0"):
+        if entry:
+            meta, name = entry.split(b"\t", 1)
+            _mode, kind, oid = meta.decode("ascii").split(" ")
+            require_host(kind in ("blob", "commit") and _OBJECT.fullmatch(oid) is not None, "head_tree")
+            rows[name.decode("utf-8")] = oid
+    return rows
+
+
+def verify_loaded_sources(repo, *, modules=None, dont_write_bytecode=None, blobs=None, prefixes=None):
+    """Every loaded repository module is the HEAD blob compiled from source; nothing shadows the repository.
+
+    Modules come only from the three repository roots or from the interpreter's own prefixes. A module from any
+    other origin, an interpreter-side module whose top-level name the repository also provides, a repository
+    module that differs from HEAD, and a repository module with a bytecode cache present all refuse.
+    """
+    modules = sys.modules if modules is None else modules
+    require_host(sys.dont_write_bytecode if dont_write_bytecode is None else dont_write_bytecode, "bytecode_writes")
+    roots = tuple(repo / root for root in LOADED_SOURCE_ROOTS)
+    if prefixes is None:
+        prefixes = {Path(p).resolve() for p in (sys.prefix, sys.base_prefix, sys.exec_prefix, sys.base_exec_prefix)}
+    blobs = head_blobs(repo) if blobs is None else blobs
+    checked = 0
+    for name, module in sorted(list(modules.items()), key=lambda item: item[0]):
+        filename = getattr(module, "__file__", None)
+        if filename is None:
+            continue
+        path = Path(filename)
+        require_host(path.is_absolute() and path.resolve() == path, "loaded_source_path:" + name)
+        if any(path.is_relative_to(root) for root in roots):
+            relative = path.relative_to(repo).as_posix()
+            require_host(blobs.get(relative) == git_blob_id(path.read_bytes()), "loaded_source_head:" + relative)
+            require_host(not Path(importlib.util.cache_from_source(str(path))).exists(),
+                         "loaded_source_bytecode:" + relative)
+            checked += 1
+        else:
+            require_host(not path.is_relative_to(repo) and any(path.is_relative_to(p) for p in prefixes),
+                         "loaded_source_origin:" + name)
+            top = name.split(".")[0]
+            require_host(not any((root / (top + ".py")).exists() or (root / top).is_dir() for root in roots),
+                         "loaded_source_shadow:" + name)
+    require_host(checked > 0, "loaded_source_empty")
+    return checked

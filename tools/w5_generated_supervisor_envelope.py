@@ -1,9 +1,9 @@
 """Render the pinned outer supervisor command without invoking Docker."""
 
-from pathlib import Path
+import os
 import re
 import stat
-
+from pathlib import Path
 
 MEMBERS = {
     "bundle": ("bundle.json", False),
@@ -25,24 +25,53 @@ TMPFS = (
     "/tmp:rw,exec,nosuid,nodev,mode=1777,size=768m",
 )
 PHASE = "rc010-w5-generated-execution1"
+_QUALIFICATION_PHASE = "rc010-w5-native-qualification1"
+_QUALIFICATION_MEMBERS = MEMBERS | {"approval": ("approval", True)}
 
 
 def render_supervisor(*, root, inputs, image, bundle_sha256, grant_sha256, name):
     """Close the host mount and executable surface before the create command is reviewed."""
-    if (root.resolve(strict=True) != root or not root.is_dir() or set(inputs) != set(MEMBERS)
+    return _render_supervisor(
+        root=root, inputs=inputs, image=image, bundle_sha256=bundle_sha256, grant_sha256=grant_sha256,
+        name=name, phase=PHASE, members=MEMBERS,
+    )
+
+
+def render_qualification_supervisor(*, root, inputs, image, bundle_sha256, grant_sha256, name):
+    """Render the generated qualification with a private outer authority mount."""
+    _check_approval_root(inputs)
+    if any(inputs["approval"].iterdir()):
+        raise ValueError("generated qualification approval mount occupied")
+    return _render_supervisor(
+        root=root, inputs=inputs, image=image, bundle_sha256=bundle_sha256, grant_sha256=grant_sha256,
+        name=name, phase=_QUALIFICATION_PHASE, members=_QUALIFICATION_MEMBERS,
+    )
+
+
+def _check_approval_root(inputs):
+    root = inputs.get("approval")
+    if not isinstance(root, Path) or root.resolve(strict=True) != root:
+        raise ValueError("invalid qualification approval mount")
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
+        raise ValueError("invalid qualification approval mount")
+
+
+def _render_supervisor(*, root, inputs, image, bundle_sha256, grant_sha256, name, phase, members):
+    if (root.resolve(strict=True) != root or not root.is_dir() or set(inputs) != set(members)
             or re.fullmatch(r"cloe-w5-supervisor-[0-9a-f]{32}", name) is None
             or re.fullmatch(r"sha256:[0-9a-f]{64}", image) is None
             or any(re.fullmatch(r"[0-9a-f]{64}", pin) is None for pin in (bundle_sha256, grant_sha256))):
         raise ValueError("invalid generated supervisor envelope")
     arguments = [
-        "--name", name, "--label", "org.common-lore-index.phase=" + PHASE, "--pull", "never",
+        "--name", name, "--label", "org.common-lore-index.phase=" + phase, "--pull", "never",
         "--platform", "linux/arm64", "--network", "none", "--privileged", "--cgroupns", "host",
         "--read-only", "--restart", "no", "--log-driver", "json-file",
     ]
     for specification in TMPFS:
         arguments.extend(("--tmpfs", specification))
     tracked: list[Path] = []
-    for key, (target, directory) in MEMBERS.items():
+    for key, (target, directory) in members.items():
         path = inputs[key]
         if (not path.is_absolute() or not path.is_relative_to(root) or path.resolve(strict=True) != path
                 or any(character in str(path) for character in ',\r\n\0"')):
@@ -61,12 +90,42 @@ def render_supervisor(*, root, inputs, image, bundle_sha256, grant_sha256, name)
 
 def verify_supervisor(row, *, name, identifier, image, inputs, bundle_sha256, grant_sha256, status):
     """Compare the owned object to its exact outer isolation plan."""
+    return _verify_supervisor(
+        row, name=name, identifier=identifier, image=image, inputs=inputs, bundle_sha256=bundle_sha256,
+        grant_sha256=grant_sha256, status=status, phase=PHASE, members=MEMBERS,
+    )
+
+
+def verify_qualification_supervisor(row, *, name, identifier, image, inputs, bundle_sha256, grant_sha256, status, environment):
+    """Verify the measured container still has the exact qualification authority mount."""
+    _check_approval_root(inputs)
+    host, config = row["HostConfig"], row["Config"]
+    if (config.get("User") != "" or config.get("Volumes") or config.get("OpenStdin") is not False
+            or config.get("Tty") is not False or tuple(config["Env"]) != environment
+            or any(host.get(key) for key in ("Devices", "DeviceRequests", "DeviceCgroupRules"))):
+        raise ValueError("generated qualification supervisor extra authority")
+    top_mounts = row["Mounts"]
+    expected_binds = {"/inputs/" + target: str(inputs[key]) for key, (target, _) in _QUALIFICATION_MEMBERS.items()}
+    observed_binds = {m["Destination"]: m["Source"] for m in top_mounts
+                      if m["Type"] == "bind" and m["RW"] is False}
+    allowed_tmpfs = {spec.split(":", 1)[0] for spec in TMPFS}
+    if (observed_binds != expected_binds or len({m["Destination"] for m in top_mounts}) != len(top_mounts)
+            or any(m["Destination"] not in expected_binds if m["Type"] == "bind"
+                   else m["Type"] != "tmpfs" or m["Destination"] not in allowed_tmpfs for m in top_mounts)):
+        raise ValueError("generated qualification supervisor realized mounts")
+    return _verify_supervisor(
+        row, name=name, identifier=identifier, image=image, inputs=inputs, bundle_sha256=bundle_sha256,
+        grant_sha256=grant_sha256, status=status, phase=_QUALIFICATION_PHASE, members=_QUALIFICATION_MEMBERS,
+    )
+
+
+def _verify_supervisor(row, *, name, identifier, image, inputs, bundle_sha256, grant_sha256, status, phase, members):
     host, config, state = (row[key] for key in ("HostConfig", "Config", "State"))
-    expected_mounts = {"/inputs/" + target: str(inputs[key]) for key, (target, _) in MEMBERS.items()}
+    expected_mounts = {"/inputs/" + target: str(inputs[key]) for key, (target, _) in members.items()}
     actual_mounts = host["Mounts"]
     observed = {item["Target"]: item["Source"] for item in actual_mounts}
     if (re.fullmatch(r"[0-9a-f]{64}", identifier) is None or row["Id"] != identifier or row["Name"] != "/" + name
-            or row["Image"] != image or config["Labels"].get("org.common-lore-index.phase") != PHASE
+            or row["Image"] != image or config["Labels"].get("org.common-lore-index.phase") != phase
             or config["Entrypoint"] != ["/usr/local/bin/python"]
             or config["Cmd"] != ["-I", "-B", "/inputs/startup.py", bundle_sha256, grant_sha256]
             or status not in ("created", "running", "exited") or state["Status"] != status

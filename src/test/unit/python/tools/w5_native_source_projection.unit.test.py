@@ -1,5 +1,6 @@
 """Prove the W5 role-source map reader accepts only exact pinned census bytes."""
 
+import ast
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -122,7 +123,14 @@ def test_origin_and_artifact_policies_are_closed() -> None:
     assert tracked_origins("model", "nested/generated.py") == set()
     assert tracked_origins("owner", "support/package/module.py") == {"src/test/support/python/package/module.py"}
     assert tracked_origins("owner", "support/../escape.py") == set()
-    assert tracked_origins("owner", "resources/rdbms/changelog.yaml") == set()
+    assert tracked_origins("owner", "resources/rdbms/changelog.yaml") == {"src/main/resources/rdbms/changelog.yaml"}
+    assert tracked_origins("owner", "resources/rdbms/2026/06/28-001-core.sql") == {
+        "src/main/resources/rdbms/2026/06/28-001-core.sql"}
+    for refused in ("resources/rdbms/../escape.sql", "resources/rdbms/notes.txt", "resources/rdbms/x.py",
+                    "resources/other/changelog.yaml", "resources/rdbms/"):
+        assert tracked_origins("owner", refused) == set()
+    for role in ("rank", "grade", "model"):
+        assert tracked_origins(role, "resources/rdbms/changelog.yaml") == set()
     assert tracked_origins("grade", "tools/generated.py") == {
         "tools/generated.py", "tools/w5_role_sources/grade/generated.py", "tools/w5_role_sources/guest/generated.py",
     }
@@ -131,3 +139,68 @@ def test_origin_and_artifact_policies_are_closed() -> None:
     assert artifact_source("owner", "entry/rank.py") is None
     assert artifact_source("model", "installed/generated.py") is None
     assert not safe_member("tools/../generated.py") and not safe_member("tools\\generated.py")
+
+
+_REPO = Path(__file__).resolve().parents[5]
+_MAP = _REPO / "tools/w5_role_sources/source-map-v1.json"
+# The capsule manifests NATIVE7 executed on b1b116f9 (owner projection v11 and role capsules v11, model worker).
+_EXECUTED = {
+    "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
+    "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
+    "owner": "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5",
+    "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b",
+}
+_QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
+
+
+def _real() -> tuple[bytes, dict]:
+    raw = _MAP.read_bytes()
+    return raw, json.loads(raw)
+
+
+def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
+    raw, mapping = _real()
+    assert raw == json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
+    assert mapping["manifest_sha256"] == _EXECUTED
+    for role in _ROLES:
+        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _EXECUTED[role]
+
+
+@pytest.mark.parametrize("role", _ROLES)
+def test_real_map_projects_every_executed_role_from_the_repository(role: str) -> None:
+    raw, mapping = _real()
+    result = _project(_REPO, raw, role)
+    assert set(result) == {member for member, row in mapping["roles"][role].items() if "tracked_origin" in row}
+
+
+def test_owner_rdbms_members_are_the_tracked_changelog_and_equal_their_wheel_twins() -> None:
+    owner = _real()[1]["roles"]["owner"]
+    resources = {member: row for member, row in owner.items() if member.startswith("resources/")}
+    tracked = {path.relative_to(_REPO / "src/main/resources/rdbms").as_posix()
+               for path in (_REPO / "src/main/resources/rdbms").rglob("*") if path.is_file()}
+    # The executed capsule is pinned; a later tracked changelog addition must not invalidate it.
+    assert len(resources) == 19 and {member.removeprefix("resources/rdbms/") for member in resources} <= tracked
+    for member, row in resources.items():
+        relative = member.removeprefix("resources/rdbms/")
+        assert row == {"sha256": row["sha256"], "tracked_origin": "src/main/resources/rdbms/" + relative}
+        assert owner["installed/share/common-lore-index/rdbms/" + relative] == {
+            "artifact_source": "release_wheel", "sha256": row["sha256"]}
+
+
+def test_rehearsal_grant_is_outside_the_owner_census_and_its_import_closure() -> None:
+    raw, mapping = _real()
+    owner = mapping["roles"]["owner"]
+    assert "tools/w5_generated_rehearsal_grant.py" not in owner and (_REPO / "tools/w5_generated_rehearsal_grant.py").is_file()
+    members = _project(_REPO, raw, "owner")
+    for member, source in members.items():
+        assert b"rehearsal_grant" not in source, member
+        if member.endswith(".py"):
+            for node in ast.walk(ast.parse(source)):
+                names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                         else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+                assert not any(name.split(".")[-1] == "w5_generated_rehearsal_grant" for name in names), member
+
+
+def test_rank_entry_pin_is_the_held_out_capable_qualification_render() -> None:
+    rank = _real()[1]["roles"]["rank"]
+    assert rank["entry/rank.py"] == {"artifact_source": "rendered_entry", "sha256": _QUALIFICATION_RANK_ENTRY}

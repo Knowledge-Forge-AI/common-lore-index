@@ -3,8 +3,8 @@
   "manifest_sha256": {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "4d82845d6a054fa90b909ca96bad9765a7be2a7998c87110a3a508e78e5da8a2",
-    "rank": "6c157abfebb7da627d9115e6f0638183e78fcf659b019744cc9034b8934e8468"
+    "owner": "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5",
+    "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b"
   },
   "roles": {
     "grade": {
@@ -7668,6 +7668,82 @@
         "artifact_source": "release_wheel",
         "sha256": "394c23aec8df97709798b9894fb9dec48fe4d8c3f51f583f0947a32c1381b201"
       },
+      "resources/rdbms/2026/06/28-001-core-create_graph_tables.sql": {
+        "sha256": "cd1f959cca5ea45ce742f65a4333e427847fa9e8882ffd2a1b9a7dcf744d1681",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/28-001-core-create_graph_tables.sql"
+      },
+      "resources/rdbms/2026/06/28-002-core-add_file_run_tracking.sql": {
+        "sha256": "39f37ae17384330a82bc6817ea904ab3d9120e39f9f681a4d29fbc0137fac9a4",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/28-002-core-add_file_run_tracking.sql"
+      },
+      "resources/rdbms/2026/06/28-003-core-add_evidence_stable_key.sql": {
+        "sha256": "37b0a1b9d381bc0ea37d3b29ced71c47a48dea96828fdd6c7c2f7e0e7c39fc23",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/28-003-core-add_evidence_stable_key.sql"
+      },
+      "resources/rdbms/2026/06/28-004-core-add_edge_stable_key.sql": {
+        "sha256": "71d5acdf200939f1c5b327616c1c673e400ad1b637611ae3295552cb0a6cd172",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/28-004-core-add_edge_stable_key.sql"
+      },
+      "resources/rdbms/2026/06/29-001-core-create_raw_observations.sql": {
+        "sha256": "ffa7392ee1b0cc8728245c94aa75580780e268a1c6ed8f828680577706df39e7",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/29-001-core-create_raw_observations.sql"
+      },
+      "resources/rdbms/2026/06/29-002-core-create_canonical_graph_tables.sql": {
+        "sha256": "bbb210bdf84d7dfe9d1f1ff864a974f6c038211ee844cbc6ed9513ad5abb180e",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/29-002-core-create_canonical_graph_tables.sql"
+      },
+      "resources/rdbms/2026/06/30-001-core-add_styles_edge_kind.sql": {
+        "sha256": "c7dd1f315f873a9f906518bcc671be0b97f067904486f6742f4a0f9d02039bae",
+        "tracked_origin": "src/main/resources/rdbms/2026/06/30-001-core-add_styles_edge_kind.sql"
+      },
+      "resources/rdbms/2026/07/04-001-core-extend_canonical_edge_kinds.sql": {
+        "sha256": "9fbf8cf64bf97f25abaf00ae9384242fb7115f840ca7b22afd0dac946961f5b4",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/04-001-core-extend_canonical_edge_kinds.sql"
+      },
+      "resources/rdbms/2026/07/12-001-core-add-go-canonical-edge-kinds.sql": {
+        "sha256": "9192360948b9b2cf90d5f1009b98d3a5b0afee9cde7a73ebc94a6a4a42408864",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/12-001-core-add-go-canonical-edge-kinds.sql"
+      },
+      "resources/rdbms/2026/07/12-002-core-add-go-source-instance-edge-kind.sql": {
+        "sha256": "dc8dcb5b372c24804e37749fed68773c9a4032a9575ea562a7b683beed48fc7f",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/12-002-core-add-go-source-instance-edge-kind.sql"
+      },
+      "resources/rdbms/2026/07/13-001-core-add-run-publication-generations.sql": {
+        "sha256": "1408861ece552a09f34ef214673887dd9d9beaf793b39259b2e290860d64de1d",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/13-001-core-add-run-publication-generations.sql"
+      },
+      "resources/rdbms/2026/07/13-002-core-add-run-publication-attempts.sql": {
+        "sha256": "04751a1e6e4aa66f0ca46b64d4e75d3cc6802f16d72df4e32fa9dc5589173aec",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/13-002-core-add-run-publication-attempts.sql"
+      },
+      "resources/rdbms/2026/07/14-001-scale1-create_staging_contract.sql": {
+        "sha256": "af3197db5aa42df11a29b35c7d3f4bda276051772e89df52a0b49264dfb36865",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/14-001-scale1-create_staging_contract.sql"
+      },
+      "resources/rdbms/2026/07/16-001-arch5c-add-repository-identity.sql": {
+        "sha256": "3f1e6f547bb7dd37880e6dbb0cf977d4f1a241587e8b84e05945afce6dd91e98",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/16-001-arch5c-add-repository-identity.sql"
+      },
+      "resources/rdbms/2026/07/16-002-arch5d-drop-legacy-graph-schema.sql": {
+        "sha256": "ef2611e0c71fc27d6bb0cb80ad27839c53e471f0991e996d5f2dc2edf5bcfaa8",
+        "tracked_origin": "src/main/resources/rdbms/2026/07/16-002-arch5d-drop-legacy-graph-schema.sql"
+      },
+      "resources/rdbms/2026/09/02-001-str-pub5-add-portable-publication-binding.sql": {
+        "sha256": "deda9b508f32497eaa0ca6b39793638e3d060191d6d0359d64a3e943e257ab96",
+        "tracked_origin": "src/main/resources/rdbms/2026/09/02-001-str-pub5-add-portable-publication-binding.sql"
+      },
+      "resources/rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql": {
+        "sha256": "7c616ba4e1efc18170ff1720c12477dab48c7bf6eb296d5e5f352d59cc0e51d4",
+        "tracked_origin": "src/main/resources/rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql"
+      },
+      "resources/rdbms/2026/11/27-001-cloe-rust-direct-authority.sql": {
+        "sha256": "6807679522a38554b00b51aad77288ce22dd137c4a3835432e99e46905a2e460",
+        "tracked_origin": "src/main/resources/rdbms/2026/11/27-001-cloe-rust-direct-authority.sql"
+      },
+      "resources/rdbms/changelog.yaml": {
+        "sha256": "394c23aec8df97709798b9894fb9dec48fe4d8c3f51f583f0947a32c1381b201",
+        "tracked_origin": "src/main/resources/rdbms/changelog.yaml"
+      },
       "support/common_lore_index_test_support/__init__.py": {
         "sha256": "e60c8680307d81d9ca2e11d6048b6d3a68adcd42a0adc9a92dafe13ba581a039",
         "tracked_origin": "src/test/support/python/common_lore_index_test_support/__init__.py"
@@ -8748,10 +8824,6 @@
         "sha256": "6c29345e27751fa2de422914e8714ad6fd827dd757360ba84dfbd221d3a4e83e",
         "tracked_origin": "tools/w5_generated_rehearsal_fixture.py"
       },
-      "tools/w5_generated_rehearsal_grant.py": {
-        "sha256": "cafe044444f2a38e3310a38b82d424b3c2065d6aa19523640abcd9e3a8ba621a",
-        "tracked_origin": "tools/w5_generated_rehearsal_grant.py"
-      },
       "tools/w5_generated_rehearsal_owner.py": {
         "sha256": "87fce7ad1932f3235be4c68e1ef39e1eba1adb31ba68a62f8e266dbe48c7b453",
         "tracked_origin": "tools/w5_generated_rehearsal_owner.py"
@@ -9064,7 +9136,7 @@
     "rank": {
       "entry/rank.py": {
         "artifact_source": "rendered_entry",
-        "sha256": "72ed43af49d617c8b06e739ed4aab51a3bb32577614a94f70eacdea5bc93e7d4"
+        "sha256": "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
       },
       "installed/common_lore_index-0.1.0.dist-info/METADATA": {
         "artifact_source": "release_wheel",

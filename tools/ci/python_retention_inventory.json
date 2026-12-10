@@ -40,8 +40,12 @@
         "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py",
         "src/test/unit/python/tools/w5_generated_publisher_lifecycle.unit.test.py",
         "src/test/unit/python/tools/w5_live_rank_runtime.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_attempt.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_entry.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_frames.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_live_stages.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_refusal.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
         "src/test/unit/python/tools/w5_native_source_projection.unit.test.py"
       ],
       "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
@@ -52,6 +56,7 @@
       "governing_profile": "clean_tooling",
       "id": "adr0233.w5-generated-runtime.tools",
       "members": [
+        "tools/run_w5_generated_qualification.py",
         "tools/w5_docker_native_study.py",
         "tools/w5_docker_role_engine.py",
         "tools/w5_docker_role_launcher.py",
@@ -116,9 +121,12 @@
         "tools/w5_native_postgres_admission.py",
         "tools/w5_native_postgres_supervision.py",
         "tools/w5_native_qualification_activation.py",
+        "tools/w5_native_qualification_attempt.py",
         "tools/w5_native_qualification_authority.py",
+        "tools/w5_native_qualification_host_replies.py",
         "tools/w5_native_qualification_inner.py",
         "tools/w5_native_qualification_live_stages.py",
+        "tools/w5_native_qualification_mailbox.py",
         "tools/w5_native_qualification_model_admission.py",
         "tools/w5_native_qualification_observation.py",
         "tools/w5_native_qualification_owner.py",
@@ -128,9 +136,11 @@
         "tools/w5_native_qualification_publication_exchange.py",
         "tools/w5_native_qualification_publisher_bootstrap.py",
         "tools/w5_native_qualification_publisher_entry.py",
+        "tools/w5_native_qualification_runtime_offer.py",
         "tools/w5_native_qualification_stage_authority.py",
         "tools/w5_native_qualification_stage_frames.py",
         "tools/w5_native_qualification_startup.py",
+        "tools/w5_native_qualification_supervisor.py",
         "tools/w5_native_qualification_transport.py",
         "tools/w5_native_rank_command_io.py",
         "tools/w5_native_rank_custody.py",
@@ -74311,6 +74321,96 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_generated_grade_predecessor.unit.test.py",
       "rationale": "Verify grade predecessor reads and grade release follow the caller-established rank mode.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/run_w5_generated_qualification.py",
+      "rationale": "Run one reviewed, binding-driven W5 native qualification supervisor attempt from in-tree host code.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_attempt.py",
+      "rationale": "Validate the reviewed qualification attempt binding and keep host custody and loaded-source provenance.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_host_replies.py",
+      "rationale": "Publish exact host-approved publication and stage replies to the supervisor approval mount.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_mailbox.py",
+      "rationale": "Prepare exact digest-bound qualification replies in the private operator mailbox.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_runtime_offer.py",
+      "rationale": "Render the exact runtime offer awaiting review of the observed qualification publication.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_supervisor.py",
+      "rationale": "Own one generated qualification supervisor through publication, stages and a clean refusal.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_attempt.unit.test.py",
+      "rationale": "Verify the qualification attempt binding, host custody and loaded-source provenance checks.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_live_stages.unit.test.py",
+      "rationale": "Verify ordered live stage relays and every supervisor refusal position in the host driver.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_refusal.unit.test.py",
+      "rationale": "Verify clean exit-2 refusals after each stage and the recorded fail-closed endings of the host.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
+      "rationale": "Verify the in-tree runner boundary, preflight, review binding, optimized-Python refusal and order.",
       "root": "test_owners",
       "status": "active_unit_test"
     }
