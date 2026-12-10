@@ -24,7 +24,7 @@ from w5_postgres_grade_transition import StudyDatabase
 from w5_restored_runtime_role_bindings import bind_grade_plan
 from w5_retirement_attachment_draft import Endpoint
 from w5_retirement_runtime_authority_draft import endpoint_sha256
-from w5_heldout_prepare_primary import prepare_primary
+from w5_heldout_prepare_primary import PreparedPrimary, prepare_primary
 from w5_native_model_runner import ModelInputPins
 from w5_role_command_envelope import (
     reviewed_command_shape_sha256, role_command_template, role_command_template_sha256,
@@ -205,6 +205,10 @@ def test_native_rank_must_match_spent_approval_and_reviewed_pins(tmp_path):
         _verify_held_out_rank(prepared, lease, model, grade_source, closure)
 
 
+class _ForgedPrepared(PreparedPrimary):
+    """Statically a PreparedPrimary; the exact-type gate must still refuse it."""
+
+
 def _plain_sha(raw: bytes) -> str:
     return sha256(raw).hexdigest()
 
@@ -250,7 +254,8 @@ def test_heldout_control_issuance_requires_pinned_stages(tmp_path):
     prepared = _prepare(ledger, envelope)
     decision = prepared.activation.decision_sha256.removeprefix("sha256:")
     protocol = prepared.runtime.pins["protocol"].removeprefix("sha256:")
-    rank_writes, grade_writes = {}, {}
+    rank_writes: dict[str, bytes] = {}
+    grade_writes: dict[str, bytes] = {}
     rank_args = dict(
         root=ranking, publish=rank_writes.__setitem__, files=files,
         program=rank_program, configuration=rank_config,
@@ -302,8 +307,8 @@ def test_heldout_control_issuance_requires_pinned_stages(tmp_path):
             "w5_runtime_retirement_approval_pin")
     refused(lambda: bind_pre_guest_approvals(prepared, **(rank_stage | {"observed_runtime": retagged})),
             "w5_reviewed_runtime:rank_witness_pins")
-    refused(lambda: bind_pre_guest_approvals(SimpleNamespace(runtime=prepared.runtime), **rank_stage),
-            "w5_pre_guest_prepared")
+    forged = _ForgedPrepared(prepared.activation, prepared.runtime, prepared.reservation_sha256)
+    refused(lambda: bind_pre_guest_approvals(forged, **rank_stage), "w5_pre_guest_prepared")
     admitted_rank, retirement_runtime = bind_pre_guest_approvals(prepared, **rank_stage)
     assert admitted_rank == rank and retirement_runtime.endpoint == endpoint
     terminal = "2" * 64

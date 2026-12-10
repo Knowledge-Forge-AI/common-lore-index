@@ -20207,7 +20207,9 @@
         "src/test/int/python/repomap_kg/ops/rust_server_cli.int.test.py",
         "src/test/int/python/repomap_kg/storage/rust_direct_authority.int.test.py",
         "src/test/unit/python/repomap_kg/extractors/rust_pilot/server_docker.unit.test.py",
-        "src/test/unit/python/repomap_kg/storage/rust_direct_authority.unit.test.py"
+        "src/test/unit/python/repomap_kg/ops/rust_server_refresh.unit.test.py",
+        "src/test/unit/python/repomap_kg/storage/rust_direct_authority.unit.test.py",
+        "src/test/unit/python/repomap_kg/storage/rust_prepared_publication.unit.test.py"
       ],
       "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "test_owners"
@@ -48088,7 +48090,25 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/ops/rust_server_refresh.unit.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/unit/python/repomap_kg/storage/rust_direct_authority.unit.test.py",
+      "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_kg/storage/rust_prepared_publication.unit.test.py",
       "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
       "root": "test_owners",
       "status": "active_unit_test"
