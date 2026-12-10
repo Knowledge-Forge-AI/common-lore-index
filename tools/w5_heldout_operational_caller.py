@@ -19,6 +19,7 @@ from w5_heldout_native_owner import (
 )
 from w5_heldout_primary_reservation import _PROTOCOL
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
 from w5_retirement_runtime_authority_draft import endpoint_sha256
@@ -70,21 +71,17 @@ class OperationalInputs:
 
 @dataclass(frozen=True, slots=True)
 class OperationalProvisioner:
-    """Owner-side publication and role staging; the grade binder receives the channel's approval."""
+    """Owner-side setup, publication and role staging; the grade binder receives the channel's approval.
+
+    ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the owned
+    database still runs. ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
+    """
 
     require_available: Callable[[], None]
     await_database_ready: Callable[..., None]
     provision_rank: Callable[..., HeldOutRankOffer]
     bind_guest_controls: Callable[..., HeldOutGuestControls]
-
-
-def unavailable_operational_provisioner() -> OperationalProvisioner:
-    """No in-tree operational publication exists yet; refuse before the primary slot is spent."""
-
-    def refuse(*_args: object, **_kwargs: object) -> Any:
-        require_match(False, "w5_heldout_operational_publication_unavailable")
-
-    return OperationalProvisioner(refuse, refuse, refuse, refuse)
+    close_scope: Callable[..., ScopeClosure]
 
 
 def refuse_non_operational(value: object, label: str) -> None:
@@ -346,6 +343,7 @@ def run_operational_primary(
         review_result=inputs.review_result, expected_cohort=inputs.expected_cohort, source=source,
         database_plan=inputs.database_plan, engine=engine, await_database_ready=provisioner.await_database_ready,
         provision_rank=provision, approval_root=inputs.authorization, approve_rank=authorize_rank,
-        bind_guest_controls=bind, docker=docker, socket=socket, wait_timeout=wait_timeout,
+        bind_guest_controls=bind, close_scope=provisioner.close_scope, docker=docker, socket=socket,
+        wait_timeout=wait_timeout,
         controller_timeout=controller_timeout,
     )

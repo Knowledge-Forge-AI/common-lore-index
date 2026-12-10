@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal
+from unittest.mock import patch
 
 import pytest
 
@@ -27,6 +28,7 @@ from w5_native_control_issuer import PublicationFiles, RoleProgram
 from w5_native_custody_base import ConfigurationEvidence, RankCustodyEvidence
 from w5_native_qualification_authority import native_qualification_commitment
 from w5_rank_custody_envelope import publish_rank_custody
+import w5_heldout_role_staging as staging
 from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
 
 PAIR = "9" * 64
@@ -219,3 +221,60 @@ def test_grade_release_follows_the_rank_mode_its_caller_established(tmp_path: Pa
         path.name for path in controls.iterdir()}
     with pytest.raises(ValueError, match="w5_generated_grade_release_replay"):
         authorize(rank_exit, rank_exit.ranking_terminal_sha256, database)
+
+
+def _bind(mode: Mode, common, prepared):
+    if mode == "held_out":
+        return bind_native_qualification_grade_release(prepared_primary=prepared, **common)
+    return bind_generated_grade_release(**common)
+
+
+def _substitute(expected: str, *_: str) -> str:
+    return "0" * 64
+
+
+def _refuse(*_: str) -> str:
+    raise ValueError("matched_input:w5_fixture_grade_refused")
+
+
+@pytest.mark.parametrize("mode", ("synthetic", "held_out"))
+@pytest.mark.parametrize(("approval", "code"), (
+    (_refuse, "w5_fixture_grade_refused"), (_substitute, "w5_generated_grade_release_approval"),
+))
+def test_no_grade_control_is_written_before_the_grade_approval_matches(tmp_path: Path, mode: Mode, approval, code):
+    _rank, rank_exit, prepared, controls, _approvals, common = _release(tmp_path.resolve(), mode)
+    authorize, load_plan, _ = _bind(mode, common | {"approve_grade": approval}, prepared)
+    # Failure before observer creation: the release is bound but never asked for, so only program members exist.
+    assert sorted(path.name for path in controls.iterdir()) == ["role-source-manifest.json"]
+    with pytest.raises(ValueError, match=code):
+        authorize(rank_exit, rank_exit.ranking_terminal_sha256, "a" * 64)
+    # Failure after observer admission: the issued plan was never approved, so nothing was released.
+    assert sorted(path.name for path in controls.iterdir()) == ["role-source-manifest.json"]
+    with pytest.raises(ValueError, match="w5_generated_grade_release_unapproved"):
+        load_plan()
+
+
+def test_a_partial_release_write_never_leaves_a_grade_plan(tmp_path: Path) -> None:
+    _rank, rank_exit, prepared, controls, approvals, common = _release(tmp_path.resolve(), "held_out")
+    real = staging.bind_guest_member_publisher
+    written: list[str] = []
+
+    def failing(*args, **kwargs):
+        publish = real(*args, **kwargs)
+
+        def write(name: str, raw: bytes) -> None:
+            if len(written) == 2:
+                raise OSError("fixture write failure")
+            written.append(name)
+            publish(name, raw)
+
+        return write
+
+    with patch.object(staging, "bind_guest_member_publisher", failing):
+        authorize, load_plan, _ = _bind("held_out", common, prepared)
+    with pytest.raises(OSError, match="fixture write failure"):
+        authorize(rank_exit, rank_exit.ranking_terminal_sha256, "a" * 64)
+    assert len(approvals) == 1 and len(written) == 2 and "grade-plan.json" not in written
+    assert not (controls / "grade-plan.json").exists()
+    with pytest.raises(ValueError, match="w5_generated_grade_release_unapproved"):
+        load_plan()

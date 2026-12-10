@@ -516,7 +516,10 @@ for byte:
 | input projection | 3 files and an empty `approval/` | bundle `1f023381…`, grant `e808115e…` |
 | projection evidence | 1 | `61905ac4…` |
 
-The owner and publisher are built from this checkout's `HEAD`.
+The owner and publisher are built from this checkout's `HEAD`. Since
+`CLOE-RC010-W5-HELDOUT-CALLER2` the map's owner census is the re-rendered
+`a9492e19…` (see "Role-source map"), so the owner projection row above
+reproduces only from the NATIVE7 checkout.
 
 Only run inputs remain out of tree: the prior worker, artifacts, `sdk.tar`,
 `postgres.tar`, release wheel and its installed tree, the grant, the prior
@@ -555,7 +558,7 @@ no exception specific to the generated run.
 |---|---|
 | grade | `35d3109e…` (unchanged) |
 | model | `98c44973…` (unchanged) |
-| owner | `731b22d8…` |
+| owner | `a9492e19…` (re-rendered by CALLER2; NATIVE7 executed `731b22d8…`) |
 | rank | `6cbc2a43…` |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -572,23 +575,51 @@ no exception specific to the generated run.
   qualification render `844a5184…`, with auxiliary `e880c6af…`. It replaces the
   synthetic-only `72ed43af…`. The in-tree renderer reproduces it (see "Rank
   entry renderer").
-- **Map digest and `base_head`.** The map's own digest is now `fa5f4fce…`.
-  `base_head` is unchanged and isn't read by the reader.
+- **Owner re-render (CALLER2).** The qualification startup now enters
+  `run_heldout_qualification`, so the owner import closure grows from 347 to
+  353 tracked members. It adds `w5_heldout_qualification_owner.py`,
+  `w5_heldout_operational_caller.py` (for its home marker) and the
+  cohort-neutral `w5_heldout_role_staging.py`, `w5_heldout_role_provision.py`,
+  `w5_heldout_model_admission.py` and `w5_heldout_study_scope.py`. Ten
+  existing owner members changed bytes. The 901 `installed/` and `resources/`
+  rows are unchanged. The rank, grade and model sections and manifests are
+  unchanged: no changed module is in a guest census. The operational
+  entrypoint and `w5_heldout_operational_provisioner.py` are outside the
+  owner census.
+- **Map digest and `base_head`.** The map's own digest is now `df454f59…`
+  (was `fa5f4fce…`). `base_head` is unchanged and isn't read by the reader.
+- **Re-rendering.** Recompute the owner rows from
+  `closure_members(repo, OWNER_ENTRIES)`: each `tools/` or `support/` member
+  gets its sha256 and `tracked_origin`, and the `installed/` and `resources/`
+  rows stay. Then set `manifest_sha256.owner` to the sha256 of the canonical
+  member-to-digest manifest, and write the map as two-space indented,
+  key-sorted JSON. `w5_native_qualification_capsules.unit.test.py` and
+  `w5_native_source_projection.unit.test.py` pin the result. A capsule build
+  also requires every census member to equal its `HEAD` blob, so building the
+  owner capsule byte for byte is possible only after the change is committed.
 
 ## Operational held-out caller
 
-`CLOE-RC010-W5-HELDOUT-CALLER1` adds a separate operational owner around the
-existing owned Docker study. It adds new modules only. No owner-census member
-changes, so the role-source map and the host import census are unchanged.
+`CLOE-RC010-W5-HELDOUT-CALLER1` added a separate operational owner around the
+existing owned Docker study. `CLOE-RC010-W5-HELDOUT-CALLER2` added its
+provisioner and the direct study-scope closure. It moved the shared rank,
+grade, model and provisioning bodies into cohort-neutral modules, which the
+generated qualification reuses through cohort-gated wrappers. The host import
+census is unchanged. The owner census changed (see "Role-source map").
 
 | Module | Role |
 |---|---|
 | `tools/run_w5_heldout_primary.py` | `__main__`: argument parsing, clean-checkout source, Docker endpoint |
 | `tools/w5_heldout_operational_caller.py` | Input loading, refusals, ledger precheck, Docker-quiet gate, authorization channel |
+| `tools/w5_heldout_operational_provisioner.py` | Owned PostgreSQL bootstrap, role roots, catalog-publisher seam, publisher retirement, scope closer |
+| `tools/w5_heldout_role_provision.py` | Rank offer and approved guest controls from one provisioned role world |
+| `tools/w5_heldout_role_staging.py` | Rank control staging; grade release written only after grade approval |
+| `tools/w5_heldout_model_admission.py` | One model admission per approved `held_out` rank |
+| `tools/w5_heldout_study_scope.py` | Admin readiness; drop and query the study catalog and logins on every exit |
 | `tools/w5_heldout_qualification_owner.py` | Separate qualification owner and its test observer |
 
-The caller imports neither `common_lore_index_test_support` nor any
-qualification owner. A unit test checks both statically and in a fresh
+None of the operational modules imports `common_lore_index_test_support` or
+any qualification owner. A unit test checks this statically and in a fresh
 interpreter.
 
 ### Invocation
@@ -670,31 +701,76 @@ pins. The sealed grade archive opens only inside the verified grade role.
    the device and inode on the descriptor. An existing primary slot refuses as
    `w5_heldout_primary_slot_exists`. A replaced root refuses as
    `w5_heldout_ledger_identity`.
-4. It checks that the provisioner is available. All four checks so far run
-   before the primary slot is spent.
+4. It checks that the provisioner is available: a bound catalog publisher, a
+   provisioning record, an empty private role root, and a matching phase. All
+   four checks so far run before the primary slot is spent.
 5. `run_heldout_primary_owner` reserves the slot exclusively and starts the
    disposable database.
 6. Before and after provisioning, rank approval and control binding, the
    Docker-quiet gate refuses any container carrying the study phase label, or
    named `cloe-w5-{rank,grade,model}-*`, beside the owned database
    (`w5_heldout_guest_started_before_binding`). It ignores unrelated
-   containers.
+   containers. The owner-measurement probes are named
+   `cloe-w5-owner-probe-{rank,grade}-*`, never a study guest name, and are
+   removed before the gate runs.
+7. On every exit, while the database container still runs, the provisioner's
+   `close_scope` drops the study database (`WITH (FORCE)`) and the publisher,
+   rank, observer (grade) and study-owner roles through the supervised
+   bootstrap route. It then queries `pg_database` and `pg_roles`. If any
+   remains, a completed run fails with `w5_heldout_study_scope_open`. After a
+   refusal, a closure failure is added as a bounded note and the refusal stays
+   the reported cause.
 
 Spent records are never removed, whatever the outcome. The slot name is
 `primary-<sha256("cloe-w5-matched-heldout-v1\n<cohort>\n")>.json`. A different
 decision for the same cohort hits the same slot. This slice admits primary
 attempts only.
 
+### Provisioner
+
+`bind_operational_provisioner` performs the provisional infrastructure setup
+inside the owned database, after `prepare_primary` reserved the slot and
+rechecked the route:
+
+1. `await_database_ready` waits for the supervised bootstrap route.
+2. `provision_rank` bootstraps the fresh cluster with
+   `prepare_generated_postgres`. That creates the sole study database, a
+   setup-only publisher login, and `NOLOGIN` rank and grade roles with PUBLIC
+   privileges revoked. It allocates fresh role roots under the private,
+   empty `roles_root` and calls the `CatalogPublisher` seam. The seam's
+   evaluator commitment must equal the reviewed `input_commitment` pin. It
+   then retires the publisher login, measures the guest owners and stages
+   the `held_out` rank controls. The caller's Docker-quiet gate brackets this
+   step.
+3. `bind_guest_controls` runs after the lease binds the maintainer's rank
+   pins. It binds the grade release to the channel's grade approval. It
+   admits the rank login last. **The operational wire has no model
+   approval.** Model admission rests only on the approved rank pins. The
+   provisioner's `confirm_model_authorization` ignores the request digest and
+   only re-checks the rank pin that `bind_controls` already bound, so it
+   always passes. Adding a real model approval would be new authority
+   surface and needs its own review.
+
 ### Current limit
 
-No in-tree operational provisioner exists. Every existing publication setup
-and role configuration is gated to the generated cohort and uses test-support
-fixtures. The entrypoint therefore refuses at step 4 with
-`w5_heldout_operational_publication_unavailable`, after every pre-setup check
-and before the slot is spent. The unit tests drive the full ordering with an
-injected test provisioner and the existing fake-engine conventions. A later
-phase must add the operational publication and role staging behind the same
-`OperationalProvisioner` seam.
+No maintained operational catalog publisher exists in tree. The study
+publication primitives (`publish_body_fixture`, `install_candidate_schema`,
+`create_study_relations`) live in test support, and every existing publisher
+is gated to the generated cohorts. The entrypoint therefore binds the
+provisioner with no publisher and no provisioning record. It still refuses at
+step 4, now with `w5_heldout_operational_catalog_publisher_unavailable`,
+after every pre-setup check and before the slot is spent. **The sealed W5
+study therefore remains blocked.**
+
+The catalog publisher is not the only missing input. Nothing in tree produces
+an `OperationalProvisioning` record (roles root, role programs, release
+inputs, model bootstrap and pins, worker source closure) for an operational
+run, or an operational `measure_guest_owners`. Activation needs three things,
+and each is a separate, reviewed phase:
+
+- a reviewed publication producer moved out of test support;
+- a launch-manifest provisioning record that names these inputs;
+- an operational owner-measurement binding.
 
 ### Qualification owner
 
@@ -724,36 +800,56 @@ of two points:
   `cleanup_unverified` with no ranked slot, so an interrupt that let the rank
   finish refuses. For `after_observer` its digest must equal the terminal
   digest the observer saw at grade admission;
+- no grade plan at either point. The grade controls root holds only the
+  staged program members `role-source-manifest.json` and `role-runtime.json`;
 - no assessment or grade-authority output;
-- no owned rank, grade or model container;
-- the database container removed. The study catalog and the observer login
-  existed only inside it; this check infers their absence and does not query
-  them.
+- the owner's direct scope closure: the study catalog, the observer login and
+  every study login queried absent while the database still ran. A missing
+  closure record refuses. The closer reads the observer's login flag once,
+  just before it drops the roles. That reading must show the login enabled
+  for `after_observer`: grade approval is asked only after the observer was
+  enabled and verified, and nothing disables it before closure. It must show
+  the login disabled for `before_observer`. This is a closure-time reading,
+  not a history: it can't show that a login was never enabled and later
+  disabled;
+- no owned rank, grade or model container, and the database container
+  removed.
 
-**Open design deviation.** The design requires that the interruption emits no
-grade plan. The existing grade-release binder publishes `grade-plan.json`
-before it asks for grade approval, so an `after_observer` failure leaves an
-issued, never-approved plan in the disposable grade controls root. The grade
-guest never starts and the plan is never loaded. This is not accepted residue:
-it needs a design-owner disposition, or a reviewed change to that census member
-that moves issuance after approval or removes the plan on refusal.
+**Grade release order.** The shared grade-release binder issues the grade
+controls in memory. It writes them, `grade-plan.json` last, only after the
+grade approval equals the issued plan. A refused or substituted approval, or a
+failure before observer creation, therefore leaves no grade plan, rank exit or
+entry policy. A write that fails partway leaves no grade plan. This applies to
+the synthetic rehearsal binder (`bind_generated_grade_release`) and both
+`held_out` binders.
 
-A native generated qualification must still exercise:
+The qualification startup enters `run_heldout_qualification` under
+`/work/qualification-home` and passes a `StudyScopeCloser` for the owned
+database. The approvals directory and ledger the startup names are the home's.
 
-- in-container signal delivery to the held-out rank, and the failure terminal
-  that results;
-- Docker-level removal of the rank and model;
-- the removal of the PostgreSQL observer login and catalog, checked directly
-  on every exit;
-- this owner inside a re-rendered capsule, which needs a reviewed map update;
-- the operational caller itself. The qualification owner wraps the generated
-  path, so the caller's authorization channel, Docker-quiet gate, ledger
-  precheck and input refusals have unit coverage only until an operational
-  provisioner gives them a native route.
+The NATIVE8 generated qualification must exercise:
 
-W5 ledger row text: "W5 held-out: operational caller in source; primary only;
-operational provisioner pending; native generated qualification of the caller
-pending; operator activation not granted."
+1. the re-rendered owner capsule entering `run_heldout_qualification` under a
+   qualification home;
+2. both failure points natively. No native trigger exists: the bundle refuses
+   `fixture_control` and the caller exposes no switch, so NATIVE8 preparation
+   must add a reviewed failure-point selection;
+3. in-container `SIGINT` delivery to the ownership-verified held-out rank, and
+   its failure terminal;
+4. Docker-level removal of the rank, model and owner-probe containers;
+5. direct PostgreSQL queries showing the study catalog and observer login
+   absent on every exit, before the database container is removed;
+6. no grade plan, grade control or assessment after either failure;
+7. the shared provisioner primitives: bootstrap, staging after reservation,
+   and grade release deferred until approval.
+
+The operational caller and provisioner keep unit coverage only, because the
+caller refuses the qualification cohort and no operational publisher exists.
+
+W5 ledger row text: "W5 held-out: operational caller and provisioner in
+source; primary only; operational catalog publisher pending (entrypoint
+refuses before spending); native generated qualification (NATIVE8) pending;
+operator activation not granted."
 
 ## Open items and consequences
 
@@ -785,7 +881,7 @@ pending; operator activation not granted."
   Preparation does not refuse that split. Its report says
   `reproduction_only: true`, and the runner's `candidate_source` check refuses
   such a bundle at run time.
-- **Operational held-out caller.** In source (see "Operational held-out
-  caller"). It refuses before spending the primary slot until an operational
-  provisioner exists. Neither the caller nor its qualification owner has run
-  natively yet.
+- **Operational held-out caller.** In source with its provisioner (see
+  "Operational held-out caller"). It refuses before spending the primary slot
+  until a maintained operational catalog publisher exists. Neither the caller
+  nor its qualification owner has run natively yet.

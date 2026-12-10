@@ -21,6 +21,7 @@ from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_operational_caller import QUALIFICATION_HOME_MARKER
+from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval, run_generated_native_qualification
 
@@ -30,6 +31,8 @@ _GUEST_NAME = re.compile(r"/cloe-w5-(?:rank|grade|model)-[0-9a-f]{32}\Z")
 _ID = re.compile(r"[0-9a-f]{64}\Z")
 _IMAGE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 INTERRUPTED = "matched_input:w5_heldout_qualification_observer_interrupt"
+# The grade guest's staged program members; the released controls are written only after grade approval.
+GRADE_PROGRAM_MEMBERS = frozenset({"role-source-manifest.json", "role-runtime.json"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,7 +183,7 @@ def run_heldout_qualification(*, home: QualificationHome, observer: RankInterrup
 class QualificationFailure:
     reservation_sha256: str
     terminal_sha256: str
-    unreleased_grade_plan: bool
+    scope: ScopeClosure
 
 
 _FAILURE_STATUSES = ("technical_failure", "cleanup_unverified")
@@ -209,9 +212,13 @@ def _verify_rank_terminal(rank_authority: Path, plan: str, observer: RankInterru
 def verify_qualification_failure(
     *, home: QualificationHome, rank_sha256: str, rank_authority: Path, grade_controls: Path,
     grade_authority: Path, assessment: Path, census: Callable[[], set[str]], inspect: Callable[[str], dict],
-    database: str, phase: str, observer: RankInterruptionObserver,
+    database: str, phase: str, observer: RankInterruptionObserver, scope: ScopeClosure | None,
 ) -> QualificationFailure:
-    """After either failure: spent record kept, no grade output, no owned container or database left."""
+    """After either failure: spent record kept, no grade plan or output, catalog and observer login queried absent.
+
+    ``scope`` is the owner's direct closure observation, recorded by its scope closer while the database
+    container still ran; a missing record refuses.
+    """
     verify_home(home)
     spent = sorted(os.listdir(home.ledger))
     require_match(len(spent) == 1 and spent[0].startswith("primary-"), "w5_heldout_qualification_spent_record")
@@ -222,12 +229,19 @@ def verify_qualification_failure(
     require_match(len(observer.events) == 1, "w5_heldout_qualification_observer_signal")
     observer._reservation(plan)
     terminal = _verify_rank_terminal(rank_authority, plan, observer)
-    # Known deviation pending design-owner disposition: the shared grade binder issues grade-plan.json before
-    # it asks for approval, so an after-observer refusal can leave an issued, never-approved plan.
-    unreleased = os.path.lexists(grade_controls / "grade-plan.json")
-    require_match(not unreleased or observer.point == "after_observer", "w5_heldout_qualification_grade_plan")
+    # Grade controls are written only after approval, so neither failure point may leave a grade plan.
+    require_match(not os.path.lexists(grade_controls / "grade-plan.json")
+                  and set(os.listdir(grade_controls)) <= GRADE_PROGRAM_MEMBERS, "w5_heldout_qualification_grade_plan")
     require_match(not any(assessment.iterdir()) and not any(grade_authority.iterdir()),
                   "w5_heldout_qualification_grade_output")
+    require_match(type(scope) is ScopeClosure and scope.catalog_absent is True and scope.observer_absent is True
+                  and scope.logins_absent is True, "w5_heldout_qualification_scope")
+    assert scope is not None
+    # The closer reads the observer's login flag once, just before it drops the roles. Grade approval is asked
+    # only after the observer was enabled and verified, and nothing disables it before closure, so an
+    # after_observer failure must show it enabled and a before_observer failure must show it disabled.
+    require_match(scope.observer_was_login is (observer.point == "after_observer"),
+                  "w5_heldout_qualification_observer_login")
     current = census()
     require_match(database not in current, "w5_heldout_qualification_database_scope")
     for identifier in sorted(current):
@@ -235,4 +249,4 @@ def verify_qualification_failure(
         labels = (item.get("Config") or {}).get("Labels") or {}
         require_match(labels.get(LABEL) != phase and _GUEST_NAME.fullmatch(str(item.get("Name", ""))) is None,
                       "w5_heldout_qualification_guest_residue")
-    return QualificationFailure(sha256(record).hexdigest(), terminal, unreleased)
+    return QualificationFailure(sha256(record).hexdigest(), terminal, scope)

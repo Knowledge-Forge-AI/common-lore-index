@@ -21,6 +21,7 @@ from w5_heldout_authority_channel import (
 from w5_heldout_owner_lease import HeldOutOwnerLease, bind_heldout_owner_lease
 from w5_heldout_prepare_primary import PreparedPrimary, prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_study_scope import ScopeClosure, run_in_study_scope
 from w5_native_database_owner import run_owned_database
 from w5_native_model_runner import ModelInputPins
 from w5_native_role_host import HostRuntime
@@ -86,9 +87,10 @@ def run_heldout_primary_owner(
     provision_rank: Callable[[PreparedPrimary, DatabaseAttachment], HeldOutRankOffer],
     approval_root: Path, approve_rank: Callable[[HeldOutRankObservation], HeldOutApprovalPins],
     bind_guest_controls: Callable[[PreparedPrimary, HeldOutOwnerLease], HeldOutGuestControls],
+    close_scope: Callable[[DatabaseAttachment], ScopeClosure],
     docker: Path, socket: Path, wait_timeout: int, controller_timeout: int,
 ):
-    """Spend once, provision the database and return after verified teardown."""
+    """Spend once, provision the database, close its study scope directly and return after verified teardown."""
     prepared, custody = _prepare_custodied_primary(
         ledger=ledger, decision_raw=decision_raw, expected_decision=expected_decision,
         runtime_envelope=runtime_envelope, review_receipt=review_receipt, review_result=review_result,
@@ -96,13 +98,16 @@ def run_heldout_primary_owner(
     )
 
     def run_guests(database: DatabaseAttachment):
-        offer = provision_rank(prepared, database)
-        return _run_custodied_guests(
-            prepared=prepared, custody=custody, offer=offer, ledger=ledger, approval_root=approval_root,
-            database=database, database_plan=database_plan, engine=engine, approve_rank=approve_rank,
-            bind_guest_controls=bind_guest_controls, docker=docker, socket=socket, wait_timeout=wait_timeout,
-            controller_timeout=controller_timeout,
-        )
+        def body():
+            offer = provision_rank(prepared, database)
+            return _run_custodied_guests(
+                prepared=prepared, custody=custody, offer=offer, ledger=ledger, approval_root=approval_root,
+                database=database, database_plan=database_plan, engine=engine, approve_rank=approve_rank,
+                bind_guest_controls=bind_guest_controls, docker=docker, socket=socket, wait_timeout=wait_timeout,
+                controller_timeout=controller_timeout,
+            )
+
+        return run_in_study_scope(database, body, close_scope=close_scope)
 
     return run_owned_database(
         engine=engine, image=database_plan.image, phase=database_plan.phase, args=database_plan.command,

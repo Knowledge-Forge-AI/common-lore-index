@@ -7,7 +7,7 @@ import subprocess
 from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_docker_role_engine import bind_role_engine
-from w5_generated_role_staging import ObservedGuestOwnership
+from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_native_role_inspection import check_role_backings
 from w5_native_role_lifecycle import RoleOwnershipUnverified, retain_unverified, run_owned_role
 
@@ -47,7 +47,8 @@ def bind_generated_guest_owner_probe(*, docker, socket, probe, probe_sha256, tim
             selected = {target: mounts[role][target] for target in targets}
             require_match(all(not any(character in str(path) for character in (",", '"', "\n", "\r"))
                               for path in selected.values()), "w5_guest_owner_probe_path")
-            name = f"cloe-w5-{role}-{token_hex(16)}"
+            # Never a study guest name: Docker inspection must show no rank or grade start before binding.
+            name = f"cloe-w5-owner-probe-{role}-{token_hex(16)}"
             command = ("-I", "-B", "-c", code, role, str(runtime.uid), str(runtime.gid))
             options = ["--name", name, "--pull", "never", "--platform", "linux/arm64", "--network", "none",
                        "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges=true",

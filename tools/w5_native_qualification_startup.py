@@ -104,9 +104,9 @@ def run_verified(bundle, grant, bundle_pin):
         sys.stdout.buffer.flush()
 
     def approve_runtime(observation):
-        authority = Path("/work/qualification-approval")
-        ledger = Path("/work/qualification-ledger")
-        ledger.mkdir(mode=0o700)
+        # The held-out qualification owner created both under its disposable home and requires these exact paths.
+        authority = Path("/work/qualification-home/approvals")
+        ledger = Path("/work/qualification-home/ledger")
         handoff = publication_exchange(observation, private_approval=authority, emit=emit, timeout=240)
         publication = "sha256:" + sha256(publication_frame(observation)).hexdigest()
         exchange = bind_stage_exchange(approval_mount=APPROVAL_MOUNT, private_approval=authority, emit=emit, timeout=90)

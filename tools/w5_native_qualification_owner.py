@@ -19,6 +19,7 @@ from w5_heldout_native_owner import (
     _run_custodied_guests,
 )
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_study_scope import run_in_study_scope
 from w5_native_database_owner import run_owned_database
 from w5_native_qualification_authority import (
     native_qualification_commitment,
@@ -71,9 +72,13 @@ def run_generated_native_qualification(
     *, fixture, root, source, confirm_preparation, approve_runtime, database_plan: HeldOutDatabasePlan,
     engine, publisher, catalog_identity, programs, release, measure_guest_owners,
     model_bootstrap, model_pins, worker_source_closure, attempt_id,
-    docker, socket, wait_timeout, controller_timeout,
+    docker, socket, wait_timeout, controller_timeout, close_scope,
 ):
-    """Review measured generated publications before reservation and rank admission."""
+    """Review measured generated publications before reservation and rank admission.
+
+    ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the
+    database container still runs.
+    """
     require_native_qualification_commitment(fixture.inputs.commitment)
     require_match(type(database_plan) is HeldOutDatabasePlan and database_plan.phase == attempt_id, "w5_qualification_phase")
     scope = QualificationScope(source, digest_json(asdict(database_plan)), digest_json(asdict(native_qualification_commitment())),
@@ -83,6 +88,9 @@ def run_generated_native_qualification(
     graph, = config.graphs
 
     def after_database_start(database):
+        return run_in_study_scope(database, lambda: qualify(database), close_scope=close_scope)
+
+    def qualify(database):
         publication = prepare_qualification_publication(
             fixture=fixture, root=root, database=database, inspect=engine["inspect"],
             publisher=publisher, catalog_identity=catalog_identity,

@@ -12,6 +12,7 @@ import pytest
 
 from retrieval_body_study_contracts import BodyStudyRefusal
 from retrieval_supplement_primitives import canonical_bytes
+from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval
 import w5_heldout_qualification_owner as qualification
@@ -168,6 +169,9 @@ def _failed_world(tmp_path, point):
     roots = {name: tmp_path / name for name in ("grade-controls", "grade-authority", "assessment")}
     for path in roots.values():
         path.mkdir()
+    # The grade guest's staged program members are the only grade-controls members before approval.
+    for name in sorted(qualification.GRADE_PROGRAM_MEMBERS):
+        (roots["grade-controls"] / name).write_bytes(b"{}")
     engine = Engine()
     rank = engine.add(RANK)
     watcher = observer(tmp_path, point, engine)
@@ -178,7 +182,6 @@ def _failed_world(tmp_path, point):
     else:
         raw = rank_terminal("ranking_complete", ranked=72)
         (watcher.rank_authority / f"terminal-{PLAN}.json").write_bytes(raw)
-        (roots["grade-controls"] / "grade-plan.json").write_bytes(b"{}")
         with pytest.raises(ValueError):
             watcher.admit_grade(lambda *_: "")("9" * 64, sha256(raw).hexdigest(), "b" * 64)
     del engine.rows[rank]
@@ -186,7 +189,8 @@ def _failed_world(tmp_path, point):
     arguments = dict(home=home, rank_sha256=PLAN, rank_authority=watcher.rank_authority,
                      grade_controls=roots["grade-controls"], grade_authority=roots["grade-authority"],
                      assessment=roots["assessment"], census=engine.bound()["census"], inspect=engine.bound()["inspect"],
-                     database=DATABASE, phase=PHASE, observer=watcher)
+                     database=DATABASE, phase=PHASE, observer=watcher,
+                     scope=ScopeClosure(True, True, point == "after_observer", True))
     return engine, roots, arguments
 
 
@@ -199,7 +203,7 @@ def test_failure_keeps_spent_record_and_leaves_no_grade_output_or_owned_residue(
     assert first.terminal_sha256 == sha256(terminal).hexdigest()
     assert first.reservation_sha256 == sha256(
         (arguments["home"].ledger / ("primary-" + "c" * 64 + ".json")).read_bytes()).hexdigest()
-    assert first.unreleased_grade_plan == (point == "after_observer")
+    assert first.scope == arguments["scope"]
     engine.rows[DATABASE] = {"Id": DATABASE, "Name": "/cloe-w5-database-" + "0" * 32, "Config": {"Labels": {}}}
     with pytest.raises(ValueError, match="w5_heldout_qualification_database_scope"):
         qualification.verify_qualification_failure(**arguments)
@@ -253,11 +257,30 @@ def test_after_observer_failure_refuses_a_terminal_changed_since_grade_admission
         qualification.verify_qualification_failure(**arguments)
 
 
-def test_before_observer_failure_refuses_any_grade_plan(tmp_path):
-    _engine, roots, arguments = _failed_world(tmp_path, "before_observer")
-    (roots["grade-controls"] / "grade-plan.json").write_bytes(b"{}")
+@pytest.mark.parametrize("point", ["before_observer", "after_observer"])
+@pytest.mark.parametrize("member", ["grade-plan.json", "rank-exit.json", "entry-policy.json"])
+def test_either_failure_refuses_any_grade_plan_or_released_grade_control(tmp_path, point, member):
+    _engine, roots, arguments = _failed_world(tmp_path, point)
+    (roots["grade-controls"] / member).write_bytes(b"{}")
     with pytest.raises(ValueError, match="w5_heldout_qualification_grade_plan"):
         qualification.verify_qualification_failure(**arguments)
+
+
+@pytest.mark.parametrize("point", ["before_observer", "after_observer"])
+@pytest.mark.parametrize("scope", [None, ScopeClosure(False, True, False, True), ScopeClosure(True, False, False, True),
+                                   ScopeClosure(True, True, False, False)])
+def test_either_failure_requires_the_directly_queried_scope_closure(tmp_path, point, scope):
+    _engine, _roots, arguments = _failed_world(tmp_path, point)
+    with pytest.raises(ValueError, match="w5_heldout_qualification_scope"):
+        qualification.verify_qualification_failure(**(arguments | {"scope": scope}))
+
+
+@pytest.mark.parametrize(("point", "was_login"), [("before_observer", True), ("after_observer", False)])
+def test_the_observer_login_at_closure_must_match_the_failure_point(tmp_path, point, was_login):
+    _engine, _roots, arguments = _failed_world(tmp_path, point)
+    with pytest.raises(ValueError, match="w5_heldout_qualification_observer_login"):
+        qualification.verify_qualification_failure(
+            **(arguments | {"scope": ScopeClosure(True, True, was_login, True)}))
 
 
 def test_docker_interrupt_addresses_one_exact_container():

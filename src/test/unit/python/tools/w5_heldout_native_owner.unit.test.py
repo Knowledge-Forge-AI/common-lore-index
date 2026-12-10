@@ -21,6 +21,7 @@ from w5_role_command_envelope import reviewed_command_shape_sha256, role_command
 from w5_native_model_runner import ModelInputPins
 from w5_native_postgres_admission import LABEL, TEMPORARY_FILESYSTEMS
 from w5_postgres_grade_transition import StudyDatabase
+from w5_heldout_study_scope import ScopeClosure
 import w5_heldout_native_owner as owner
 
 
@@ -202,6 +203,11 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         events.append("dispatch-bound-guests")
         return b"generated terminal"
 
+    def close_scope(current):
+        assert current == database and row["State"]["Running"] is True
+        events.append("scope-closed")
+        return ScopeClosure(True, True, False, True)
+
     def refuse_approval(*_):
         events.append("refuse-rank-approval")
         raise ValueError("generated rank approval refusal")
@@ -222,7 +228,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             review_receipt=review_raw, review_result=b"fixture review result",
             expected_cohort=cohort, source=source,
             database_plan=plan, engine=engine, await_database_ready=ready, provision_rank=provision,
-            approval_root=approval_root, approve_rank=authorize, bind_guest_controls=bind,
+            approval_root=approval_root, approve_rank=authorize, bind_guest_controls=bind, close_scope=close_scope,
             docker=Path("/fixture/docker"), socket=Path("/fixture/socket"), wait_timeout=1, controller_timeout=1,
         )
 
@@ -251,7 +257,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         assert owner.run_heldout_primary_owner(**arguments(fixture_root, approve)) == b"generated terminal"
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "observe-endpoint", "approve-rank", "observe-endpoint", "bind-approved-controls",
-                          "dispatch-bound-guests", "database-stopped", "database-removed"]
+                          "dispatch-bound-guests", "scope-closed", "database-stopped", "database-removed"]
         assert not row
         fixture_root = root / "second"
         fixture_root.mkdir(mode=0o700)
@@ -264,7 +270,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             raise AssertionError("Accepted a stage approval refusal")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "observe-endpoint", "refuse-rank-approval",
-                          "database-stopped", "database-removed"]
+                          "scope-closed", "database-stopped", "database-removed"]
         assert not row
         assert len(tuple(fixture_root.iterdir())) == 1
 
@@ -283,7 +289,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             raise AssertionError("Accepted an altered retirement approval")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "observe-endpoint", "approve-rank",
-                          "database-stopped", "database-removed"]
+                          "scope-closed", "database-stopped", "database-removed"]
         assert not row
 
         fixture_root = root / "drifted-endpoint"
@@ -304,7 +310,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
             raise AssertionError("Accepted a database endpoint change after approval")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
                           "observe-endpoint", "approve-rank", "observe-endpoint",
-                          "database-stopped", "database-removed"]
+                          "scope-closed", "database-stopped", "database-removed"]
         assert not row
 
         fixture_root = root / "nested-approval"
@@ -319,7 +325,7 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         else:
             raise AssertionError("Accepted a guest-mounted authority backing")
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
-                          "database-stopped", "database-removed"]
+                          "scope-closed", "database-stopped", "database-removed"]
         assert not row
 
         fixture_root = root / "preflight"
@@ -350,5 +356,5 @@ def test_owner_binds_independent_approvals_before_guest_dispatch(tmp_path):
         with pytest.raises(ValueError, match="w5_heldout_owner_authority_drift"):
             owner.run_heldout_primary_owner(**arguments(fixture_root, approve_then_replace_backing))
         assert events == ["database-created", "database-started", "database-ready", "rank-offer",
-                          "observe-endpoint", "approve-rank", "database-stopped", "database-removed"]
+                          "observe-endpoint", "approve-rank", "scope-closed", "database-stopped", "database-removed"]
         assert not row

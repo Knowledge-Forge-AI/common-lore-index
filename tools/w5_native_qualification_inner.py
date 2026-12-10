@@ -24,21 +24,24 @@ from w5_generated_inner_rehearsal import (
 )
 from w5_generated_owned_postgres_setup import PublisherRuntime
 from w5_generated_rehearsal_fixture import prepare_native_qualification_fixture
-from w5_generated_role_staging import ReleaseInputs
+from w5_heldout_role_staging import ReleaseInputs
 from w5_generated_runtime_archive_load import load_native_pair, open_verified_archive
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
+from w5_heldout_qualification_owner import create_qualification_home, run_heldout_qualification
+from w5_heldout_study_scope import StudyScopeCloser
 from w5_native_qualification_authority import native_qualification_commitment
 from w5_native_qualification_owner import (
     PublicationObservation,
     QualificationApproval,
     QualificationScope,
-    run_generated_native_qualification,
 )
 from w5_postgres_archive_identity import archive_process_identity
 
 PHASE = "rc010-w5-native-qualification1"
+# The startup's runtime approval names this home's ledger and approvals; the operational caller refuses it.
+QUALIFICATION_HOME = WORK / "qualification-home"
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,10 +121,13 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
         engine = bind_role_engine(docker, socket, verify_database=None, wait_timeout=wait_timeout, database_owner=True)
         measure = bind_generated_guest_owner_probe(docker=docker, socket=socket, probe=ownership_probe,
                                                    probe_sha256=bundle["ownership_probe_sha256"])
-        return run_generated_native_qualification(
-            fixture=fixture, root=root, source=source, confirm_preparation=authority.confirm_preparation,
-            approve_runtime=authority.approve_runtime, database_plan=plan, engine=engine, publisher=publisher,
+        close_scope = StudyScopeCloser(engine["inspect"], plan.postgres_port, postgres_uid)
+        return run_heldout_qualification(
+            home=create_qualification_home(QUALIFICATION_HOME), observer=None,
+            approve_runtime=authority.approve_runtime, fixture=fixture, root=root, source=source,
+            confirm_preparation=authority.confirm_preparation, database_plan=plan, engine=engine, publisher=publisher,
             catalog_identity=catalog, programs=programs, release=release, measure_guest_owners=measure,
             model_bootstrap=model_bootstrap, model_pins=pins, worker_source_closure=closure, attempt_id=PHASE,
             docker=docker, socket=socket, wait_timeout=wait_timeout, controller_timeout=controller_timeout,
+            close_scope=close_scope,
         )

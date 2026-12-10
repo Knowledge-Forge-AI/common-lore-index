@@ -132,7 +132,8 @@ def test_inner_owner_and_provisioner_refuse_substituted_authority_first() -> Non
                                 wait_timeout=1, controller_timeout=1)
     names: tuple[str, ...] = ("root", "source", "confirm_preparation", "approve_runtime", "database_plan", "engine", "publisher",
              "catalog_identity", "programs", "release", "measure_guest_owners", "model_bootstrap", "model_pins",
-             "worker_source_closure", "attempt_id", "docker", "socket", "wait_timeout", "controller_timeout")
+             "worker_source_closure", "attempt_id", "docker", "socket", "wait_timeout", "controller_timeout",
+             "close_scope")
     with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
         run_generated_native_qualification(fixture=_wrong_fixture(), **cast(dict[str, Any], dict.fromkeys(names)))
     names = ("database_plan", "publication", "catalog_identity", "programs", "release", "measure_guest_owners",

@@ -3,8 +3,9 @@
 
 Every authority input is a pinned member of ``--authorization-dir`` whose digest is an explicit argument.
 The caller refuses qualification records, generated grants and fixture controls, and it has no
-interruption or fixture option. Until an operational provisioner exists it refuses before the primary
-slot is spent (``w5_heldout_operational_publication_unavailable``).
+interruption or fixture option. The operational provisioner owns the PostgreSQL bootstrap, role roots and
+direct scope closure, but no maintained operational catalog publisher exists in tree, so the entrypoint
+refuses before the primary slot is spent (``w5_heldout_operational_catalog_publisher_unavailable``).
 """
 
 import sys
@@ -19,8 +20,9 @@ import subprocess  # noqa: E402
 
 from w5_docker_role_engine import bind_role_engine  # noqa: E402
 from w5_heldout_operational_caller import (  # noqa: E402
-    STATIC_MEMBERS, load_operational_inputs, run_operational_primary, unavailable_operational_provisioner,
+    STATIC_MEMBERS, load_operational_inputs, run_operational_primary,
 )
+from w5_heldout_operational_provisioner import bind_operational_provisioner  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _GIT_OBJECT = re.compile(r"[0-9a-f]{40}\Z")
@@ -77,8 +79,11 @@ def main(argv: list[str] | None = None) -> int:
         source = checkout_source()
         engine = bind_role_engine(args.docker, args.docker_socket, verify_database=None,
                                   wait_timeout=args.wait_timeout, database_owner=True)
+        # No maintained operational catalog publisher or provisioning record is bound yet.
+        provisioner = bind_operational_provisioner(database_plan=inputs.database_plan, engine=engine,
+                                                   provisioning=None, publish_catalog=None, measure_guest_owners=None)
         run_operational_primary(
-            inputs, source=source, provisioner=unavailable_operational_provisioner(), engine=engine,
+            inputs, source=source, provisioner=provisioner, engine=engine,
             docker=args.docker, socket=args.docker_socket, wait_timeout=args.wait_timeout,
             controller_timeout=args.controller_timeout, reply_timeout=args.reply_timeout,
         )

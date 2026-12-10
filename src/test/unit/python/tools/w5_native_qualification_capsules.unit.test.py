@@ -1,7 +1,8 @@
 """Prove the owner and publisher capsule builders and the static import closure they share.
 
 The real-repository check requires the owner closure at this checkout to be exactly the role-source map's owner
-census (347 tracked members at NATIVE7, ``731b22d8``). Builder behavior is proved on a synthetic Git checkout with
+census (347 tracked members at NATIVE7, ``731b22d8``; 353 since CALLER2 re-rendered the owner capsule around the
+held-out qualification owner, ``OWNER_MANIFEST``). Builder behavior is proved on a synthetic Git checkout with
 the real publisher bootstrap, whose own ``verify_publisher_source`` re-verifies every written capsule.
 """
 
@@ -19,7 +20,7 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
+OWNER_MANIFEST = "a9492e196849189be9f764e5fcc0824dcec85e315d7a5ad470a5cebb4872b7e5"
 
 
 def sha(raw: bytes) -> str:
@@ -41,9 +42,31 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 347
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 353
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
+
+
+HELDOUT_OWNER_MEMBERS = ("tools/w5_heldout_qualification_owner.py", "tools/w5_heldout_study_scope.py",
+                         "tools/w5_heldout_role_provision.py", "tools/w5_heldout_role_staging.py",
+                         "tools/w5_heldout_model_admission.py", "tools/w5_heldout_operational_caller.py")
+
+
+def test_the_owner_capsule_enters_the_heldout_qualification_owner_under_its_home() -> None:
+    rows = json.loads((REPO / MAP).read_bytes())["roles"]["owner"]
+    assert all(member in rows for member in HELDOUT_OWNER_MEMBERS)
+    # The operational entrypoint and provisioner never enter the qualification capsule.
+    assert "tools/run_w5_heldout_primary.py" not in rows and "tools/w5_heldout_operational_provisioner.py" not in rows
+    inner = ast.parse((REPO / "tools/w5_native_qualification_inner.py").read_text(encoding="utf-8"))
+    called = {node.func.id for node in ast.walk(inner) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    assert {"run_heldout_qualification", "create_qualification_home", "StudyScopeCloser"} <= called
+    assert "run_generated_native_qualification" not in called
+    import w5_native_qualification_inner as inner_module
+
+    startup = (REPO / "tools/w5_native_qualification_startup.py").read_text(encoding="utf-8")
+    for name in ("ledger", "approvals"):
+        assert f'Path("{inner_module.QUALIFICATION_HOME / name}")' in startup
+    assert "ledger.mkdir" not in startup
 
 
 def test_the_closure_follows_runtime_root_order_packages_and_function_imports(tmp_path: Path) -> None:

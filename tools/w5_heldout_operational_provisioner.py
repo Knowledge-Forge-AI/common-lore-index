@@ -1,0 +1,168 @@
+"""Provision the operational held-out run inside the disposable PostgreSQL owner.
+
+Provisional infrastructure (ADR 0233): the owned cluster is bootstrapped with a setup-only publisher login and
+separate ``NOLOGIN`` rank and grade roles, fresh role roots are allocated, and the catalog is published through
+one ``CatalogPublisher`` seam. The publisher login is retired before the rank offer. Both study guests stay
+stopped: the caller's Docker-quiet gate brackets this step, rank is admitted only after the lease binds the
+maintainer-approved plan, and grade controls are released only after the maintainer's grade approval.
+On every exit ``close_scope`` drops the study catalog and logins and queries their absence directly.
+
+No maintained operational catalog publisher exists in tree: the study publication primitives live in test
+support. Until one is bound, ``require_available`` refuses before the primary slot is spent.
+Cohort-neutral: no test support and no qualification module is imported.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, dataclass
+import os
+from pathlib import Path
+from secrets import token_hex
+from time import monotonic, sleep
+from types import MappingProxyType
+from typing import Any
+
+from retrieval_supplement_primitives import digest_json
+from retrieval_w5_matched_inputs import InputCommitment, require_match
+from w5_docker_role_launcher import DatabaseAttachment
+from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, GeneratedCredentials, prepare_generated_postgres
+from w5_generated_rank_admission import admit_generated_rank, retire_generated_publisher
+from w5_generated_role_roots import allocate_generated_role_roots
+from w5_heldout_authority_channel import private_authority_backing
+from w5_heldout_model_admission import bind_heldout_model_admission
+from w5_heldout_native_owner import HeldOutDatabasePlan, HeldOutGuestControls, HeldOutRankOffer
+from w5_heldout_operational_caller import OperationalProvisioner
+from w5_heldout_prepare_primary import PreparedPrimary
+from w5_heldout_role_provision import HeldOutPublication, HeldOutRoleWorld, bind_heldout_role_provisioner
+from w5_heldout_role_staging import ReleaseInputs
+from w5_heldout_study_scope import StudyScopeCloser, await_admin_ready
+from w5_native_control_issuer import PublicationFiles, RoleProgram
+from w5_native_model_runner import ModelInputPins
+from w5_native_postgres_supervision import bind_postgres_supervision
+from w5_postgres_grade_transition import StudyDatabase, verify_admin_route
+
+
+@dataclass(frozen=True, slots=True)
+class OperationalCatalog:
+    """What the catalog publisher staged: the evaluator commitment, role grants and publication files."""
+
+    commitment: InputCommitment
+    database_roles: Mapping[str, Any]
+    files: PublicationFiles
+
+
+@dataclass(frozen=True, slots=True)
+class OperationalProvisioning:
+    """Reviewed operational inputs the provisioner stages; the reviewed envelope pins each downstream."""
+
+    roles_root: Path
+    catalog_identity: str
+    programs: Mapping[str, RoleProgram]
+    release: ReleaseInputs
+    model_bootstrap: bytes
+    model_pins: ModelInputPins
+    worker_source_closure: Mapping[str, str]
+    attempt_id: str
+
+
+CatalogPublisher = Callable[..., OperationalCatalog]
+
+
+def _require_roles_root(path: Path) -> None:
+    require_match(isinstance(path, Path), "w5_heldout_operational_roles_root")
+    private_authority_backing(path)
+    require_match(not os.listdir(path), "w5_heldout_operational_roles_root")
+
+
+def bind_operational_provisioner(
+    *, database_plan: HeldOutDatabasePlan, engine: Mapping[str, Callable[..., Any]],
+    provisioning: OperationalProvisioning | None, publish_catalog: CatalogPublisher | None,
+    measure_guest_owners: Callable[..., Any] | None, supervise=bind_postgres_supervision, timeout: int = 20,
+    now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep,
+) -> OperationalProvisioner:
+    """Bind the operational provisioner; every unavailable input refuses before the primary slot is spent."""
+    require_match(type(database_plan) is HeldOutDatabasePlan, "w5_heldout_operational_plan")
+    plan = database_plan
+    state: dict[str, Any] = {}
+    close_scope = StudyScopeCloser(engine["inspect"], plan.postgres_port, plan.postgres_uid, timeout=timeout,
+                                   supervise=supervise, now=now, pause=pause)
+
+    def require_available() -> None:
+        require_match(publish_catalog is not None, "w5_heldout_operational_catalog_publisher_unavailable")
+        require_match(type(provisioning) is OperationalProvisioning and callable(measure_guest_owners),
+                      "w5_heldout_operational_provisioning_unavailable")
+        assert provisioning is not None
+        _require_roles_root(provisioning.roles_root)
+        require_match(provisioning.attempt_id == plan.phase, "w5_heldout_operational_phase")
+        if "binders" not in state:
+            state["binders"] = bind_heldout_role_provisioner(
+                database_plan=plan, catalog_identity=provisioning.catalog_identity, programs=provisioning.programs,
+                release=provisioning.release, measure_guest_owners=measure_guest_owners,
+                model_bootstrap=provisioning.model_bootstrap, model_pins=provisioning.model_pins,
+                worker_source_closure=provisioning.worker_source_closure, attempt_id=provisioning.attempt_id,
+            )
+
+    def await_database_ready(database: DatabaseAttachment) -> None:
+        await_admin_ready(database, inspect=engine["inspect"], port=plan.postgres_port,
+                          postgres_uid=plan.postgres_uid, timeout=timeout, supervise=supervise, now=now, pause=pause)
+
+    def supervised(database: DatabaseAttachment, route: StudyDatabase):
+        return supervise(database=database, inspect=engine["inspect"], route=route, port=plan.postgres_port,
+                         postgres_uid=plan.postgres_uid)
+
+    def provision_rank(prepared: PreparedPrimary, database: DatabaseAttachment) -> HeldOutRankOffer:
+        """Stage evaluator inputs only here, after the primary slot was reserved and its route rechecked."""
+        require_match("binders" in state and "world" not in state and type(prepared) is PreparedPrimary,
+                      "w5_heldout_operational_provision_order")
+        assert provisioning is not None and publish_catalog is not None
+        credentials = GeneratedCredentials(publisher=token_hex(24), rank=token_hex(24), grade=token_hex(24))
+        open_admin, verify_admin = supervised(database, BOOTSTRAP_ROUTE)
+        with open_admin() as connection:
+            verify_admin_route(connection, BOOTSTRAP_ROUTE, verify_admin)
+            route = prepare_generated_postgres(connection, credentials=credentials, verify_owned_database=verify_admin)
+        mounts = allocate_generated_role_roots(provisioning.roles_root, guest_uid=plan.guest_uid,
+                                               guest_gid=plan.guest_gid)
+        open_study, verify_study = supervised(database, route)
+        catalog = publish_catalog(prepared=prepared, database=database, route=route, mounts=mounts,
+                                  credentials=credentials, catalog_identity=provisioning.catalog_identity)
+        require_match(type(catalog) is OperationalCatalog and type(catalog.commitment) is InputCommitment
+                      and digest_json(asdict(catalog.commitment)) == prepared.runtime.pins["input_commitment"]
+                      and set(catalog.database_roles) == {"rank", "grade"}
+                      and type(catalog.files) is PublicationFiles, "w5_heldout_operational_catalog")
+        with open_study() as connection:
+            retire_generated_publisher(connection, route=route, verify_owned_database=verify_study, now=now,
+                                       pause=pause)
+
+        def admit_rank() -> None:
+            with open_study() as connection:
+                admit_generated_rank(connection, route=route, catalog_identity=provisioning.catalog_identity,
+                                     verify_owned_database=verify_study)
+
+        world = HeldOutRoleWorld(mounts, catalog.commitment, MappingProxyType(dict(catalog.database_roles)),
+                                 HeldOutPublication(database, route, catalog.files, admit_rank))
+        state["world"] = world
+        provision, _bind = state["binders"]
+        return provision(prepared, database, world)
+
+    def bind_guest_controls(prepared: PreparedPrimary, lease, grade_approval) -> HeldOutGuestControls:
+        """Release model and grade only through the maintainer-approved rank plan and grade reply."""
+        require_match("world" in state, "w5_heldout_operational_provision_order")
+        assert provisioning is not None
+        world: HeldOutRoleWorld = state["world"]
+
+        def verify_commitment(commitment: InputCommitment) -> None:
+            require_match(commitment == world.commitment, "w5_heldout_operational_commitment")
+
+        # The operational wire has NO model approval. The request digest is ignored, and this pin comparison
+        # is a redundant guard: ``bind_controls`` already requires the lease approval to equal the rank plan
+        # identity, and the admission passes that identity here. Model admission therefore rests only on the
+        # rank pins the maintainer approved through ``rank-pins.json``.
+        issue_admission = bind_heldout_model_admission(
+            attempt_id=provisioning.attempt_id, worker_source_closure=provisioning.worker_source_closure,
+            confirm_model_authorization=lambda rank_pin, _request: rank_pin == lease.rank_approval_sha256,
+            verify_commitment=verify_commitment,
+        )
+        _provision, bind_controls = state["binders"]
+        return bind_controls(prepared, lease, approve_grade=grade_approval, issue_admission=issue_admission)
+
+    return OperationalProvisioner(require_available, await_database_ready, provision_rank, bind_guest_controls,
+                                  close_scope)

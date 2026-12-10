@@ -143,13 +143,15 @@ def test_origin_and_artifact_policies_are_closed() -> None:
 
 _REPO = Path(__file__).resolve().parents[5]
 _MAP = _REPO / "tools/w5_role_sources/source-map-v1.json"
-# The capsule manifests NATIVE7 executed on b1b116f9 (owner projection v11 and role capsules v11, model worker).
+# The guest capsule manifests NATIVE7 executed on b1b116f9 (role capsules v11, model worker). The owner census was
+# re-rendered by CALLER2 around the held-out qualification owner; NATIVE7 executed owner projection 731b22d8.
 _EXECUTED = {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5",
+    "owner": "a9492e196849189be9f764e5fcc0824dcec85e315d7a5ad470a5cebb4872b7e5",
     "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b",
 }
+_NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 
 
@@ -204,3 +206,15 @@ def test_rehearsal_grant_is_outside_the_owner_census_and_its_import_closure() ->
 def test_rank_entry_pin_is_the_held_out_capable_qualification_render() -> None:
     rank = _real()[1]["roles"]["rank"]
     assert rank["entry/rank.py"] == {"artifact_source": "rendered_entry", "sha256": _QUALIFICATION_RANK_ENTRY}
+
+
+def test_owner_rerender_keeps_every_guest_census_and_the_owner_wheel_members() -> None:
+    raw, mapping = _real()
+    assert mapping["manifest_sha256"]["owner"] != _NATIVE7_OWNER
+    owner = mapping["roles"]["owner"]
+    assert "tools/w5_heldout_qualification_owner.py" in owner and "tools/w5_heldout_study_scope.py" in owner
+    assert sum(member.startswith(("installed/", "resources/")) for member in owner) == 901
+    for role in ("rank", "grade", "model"):
+        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _EXECUTED[role]
+        assert not any("heldout" in member for member in mapping["roles"][role])
+    assert set(_project(_REPO, raw, "owner")) == {member for member, row in owner.items() if "tracked_origin" in row}

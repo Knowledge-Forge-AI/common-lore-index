@@ -6,8 +6,6 @@ from hashlib import sha256
 from pathlib import Path
 from time import monotonic, sleep
 
-from psycopg import OperationalError
-
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_inputs import digest_value, require_match
@@ -17,6 +15,7 @@ from w5_generated_postgres_launch import run_generated_postgres_publisher
 from w5_generated_publication_controls import bind_generated_publication_controls
 from w5_generated_rank_admission import admit_generated_rank, retire_generated_publisher
 from w5_generated_role_config import PORT
+from w5_heldout_study_scope import wait_for_admin
 from w5_native_postgres_supervision import bind_postgres_supervision
 from w5_native_qualification_authority import require_native_qualification_commitment
 from w5_native_qualification_publisher_bootstrap import verify_publisher_source
@@ -33,21 +32,6 @@ class PublisherRuntime:
     psql: Path
     database_port: int
     database_uid: int
-
-
-def _wait_for_admin(stack, open_admin, *, now, pause, timeout):
-    deadline = now() + timeout
-    while True:
-        try:
-            return stack.enter_context(open_admin())
-        except (FileNotFoundError, OperationalError):
-            pass
-        except ValueError as error:
-            if str(error) != "matched_input:w5_postgres_supervisor_process":
-                raise
-        remaining = deadline - now()
-        require_match(remaining > 0, "w5_generated_postgres_not_ready")
-        pause(min(remaining, 0.2))
 
 
 def prepare_owned_generated_postgres(
@@ -98,7 +82,7 @@ def _prepare_owned_postgres(
         port=publisher.database_port, postgres_uid=publisher.database_uid,
     )
     with ExitStack() as stack:
-        connection = _wait_for_admin(stack, open_admin, now=now, pause=pause, timeout=min(20, timeout))
+        connection = wait_for_admin(stack, open_admin, now=now, pause=pause, timeout=min(20, timeout))
         verify_admin_route(connection, BOOTSTRAP_ROUTE, verify_owned)
         study_database = prepare_generated_postgres(connection, credentials=fixture.credentials, verify_owned_database=verify_owned)
 

@@ -209,11 +209,24 @@
       "members": [
         "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_caller.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_operational_provisioner.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_operational_run.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_primary.unit.test.py",
-        "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py"
+        "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "adr0233.w5-heldout-host.test-support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w5_heldout_operational_world.py"
+      ],
+      "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
+      "root": "test_support"
     },
     {
       "admission": "admitted",
@@ -223,14 +236,19 @@
         "tools/run_w5_heldout_primary.py",
         "tools/w5_heldout_activation_decision.py",
         "tools/w5_heldout_authority_channel.py",
+        "tools/w5_heldout_model_admission.py",
         "tools/w5_heldout_native_owner.py",
         "tools/w5_heldout_operational_caller.py",
+        "tools/w5_heldout_operational_provisioner.py",
         "tools/w5_heldout_owner_lease.py",
         "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
         "tools/w5_heldout_qualification_owner.py",
-        "tools/w5_heldout_reviewed_runtime.py"
+        "tools/w5_heldout_reviewed_runtime.py",
+        "tools/w5_heldout_role_provision.py",
+        "tools/w5_heldout_role_staging.py",
+        "tools/w5_heldout_study_scope.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "tools"
@@ -74216,6 +74234,87 @@
       "rationale": "Maintain the operational W5 held-out caller and its separate qualification owner under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_model_admission.py",
+      "rationale": "Release one model request for an approved held_out rank plan.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_operational_provisioner.py",
+      "rationale": "Provision the operational W5 held-out run inside the disposable PostgreSQL owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_role_provision.py",
+      "rationale": "Supply the W5 held-out rank offer and approved guest controls from one role world.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_role_staging.py",
+      "rationale": "Stage W5 rank controls and release grade controls only after grade approval.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_study_scope.py",
+      "rationale": "Await and directly close the disposable W5 PostgreSQL study scope.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_provisioner.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out caller, provisioner and study scope under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_run.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out caller, provisioner and study scope under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out caller, provisioner and study scope under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w5_heldout_operational_world.py",
+      "rationale": "Maintain the operational W5 held-out caller's disposable owner world under ADR0233.",
+      "root": "test_support",
+      "status": "active_test_support"
     },
     {
       "confidence": 0.95,
