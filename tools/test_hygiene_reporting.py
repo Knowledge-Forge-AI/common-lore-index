@@ -70,13 +70,19 @@ def report_operator_reclamation_result(
 def report_index_recovery_refused(
     category: str,
     *,
+    reason: str | None = None,
     action: str | None = None,
     count: int | None = None,
 ) -> None:
-    """Print refusal payload for index recovery."""
+    """Print refusal payload for index recovery.
+
+    ``reason`` is a stable counts-only code (a fixed literal, never a path or
+    identifier) that tells refusals sharing one category apart.
+    """
     payload: dict[str, object] = {
         "outcome": "index_recovery_refused",
         "category": category,
+        "reason": reason or category,
     }
     if action is not None:
         payload["index_parent_mode_action"] = action
@@ -105,6 +111,9 @@ def report_index_recovery_success(
                 "records_remaining": result.records_remaining,
                 "terminal_pairs_reconciled": (
                     result.redundant_terminal_pairs_reconciled
+                ),
+                "vanished_terminal_pairs_retired": (
+                    result.vanished_terminal_pairs_retired
                 ),
             },
             sort_keys=True,

@@ -315,14 +315,14 @@ def _private_directory(path: Path, label: str):
     try:
         metadata = path.lstat()
     except OSError as error:
-        raise IndexRecoveryError(f"{label} is unavailable") from error
+        raise IndexRecoveryError(f"{label} is unavailable", reason="index_binding_unavailable") from error
     if (
         stat.S_ISLNK(metadata.st_mode)
         or not stat.S_ISDIR(metadata.st_mode)
         or metadata.st_uid != os.getuid()
         or stat.S_IMODE(metadata.st_mode) != 0o700
     ):
-        raise IndexRecoveryError(f"{label} is unsafe")
+        raise IndexRecoveryError(f"{label} is unsafe", reason="index_binding_unsafe")
     return metadata
 
 
@@ -339,16 +339,16 @@ def _validate_index_entries(root: Path) -> None:
     try:
         names = {path.name for path in root.iterdir()}
     except OSError as error:
-        raise IndexRecoveryError("index directory is unreadable") from error
+        raise IndexRecoveryError("index directory is unreadable", reason="index_directory_unreadable") from error
     if names - ALLOWED_PROJECT_INDEX_ENTRIES:
-        raise IndexRecoveryError("index directory contains unknown entries")
+        raise IndexRecoveryError("index directory contains unknown entries", reason="index_directory_unknown_entries")
 
 
 def _record_count(path: Path) -> int:
     try:
         return len(tuple(path.iterdir()))
     except OSError as error:
-        raise IndexRecoveryError("index record count is unavailable") from error
+        raise IndexRecoveryError("index record count is unavailable", reason="record_count_unavailable") from error
 
 
 def _sha256_file(path: Path) -> str:

@@ -353,6 +353,7 @@ def test_r19_real_cli_recovery_is_counts_only(
         "run_roots",
         "terminal_pairs_reconciled",
         "valid_runs",
+        "vanished_terminal_pairs_retired",
     }
     assert str(tmp_path) not in output
     assert AdvisoryIndex.open(

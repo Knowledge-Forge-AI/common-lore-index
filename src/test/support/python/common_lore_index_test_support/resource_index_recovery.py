@@ -70,6 +70,7 @@ class PopulationScan:
     internal_unsafe_link_count: int
     measured_names: frozenset[str]
     identities: tuple[tuple[str, int, int], ...]
+    observed_names: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ def owned_scan_inputs(
     try:
         claimed = harness_record_run_ids(records_path)
     except OSError as error:
-        raise IndexRecoveryError("index records are unreadable") from error
+        raise IndexRecoveryError("index records are unreadable", reason="records_unreadable") from error
     return claimed, prior_owned_members(inventory_path)
 
 
@@ -101,7 +102,7 @@ def scan_run_population(
     project = safe_run_id(project)
     runs_root = Path(scratch_root) / "r"
     if runs_root.is_symlink():
-        raise IndexRecoveryError("run population is unsafe")
+        raise IndexRecoveryError("run population is unsafe", reason="run_population_unsafe")
     if not runs_root.exists():
         return PopulationScan(0, 0, 0, 0, 0, 0, frozenset(), ())
     runs_metadata = _owned_directory(runs_root, "run population")
@@ -127,7 +128,7 @@ def scan_run_population(
     for name, _device, _inode in before:
         folded[name.casefold()] = folded.get(name.casefold(), 0) + 1
     if any(folded[name.casefold()] > 1 for name, _d, _i in selected):
-        raise IndexRecoveryError("run population identity is ambiguous")
+        raise IndexRecoveryError("run population identity is ambiguous", reason="run_population_ambiguous")
     allocated = inodes = unsafe_links = 0
     identities: list[tuple[str, int, int]] = []
     for name, device, inode in selected:
@@ -168,6 +169,7 @@ def scan_run_population(
         unsafe_links,
         frozenset(name for name, _device, _inode in selected),
         tuple(sorted(identities)),
+        frozenset(name for name, _d, _i in before + after),
     )
 
 
@@ -216,7 +218,7 @@ def acquire_admission_barrier(
     try:
         write_private_json_exclusive(binding.lock_path, payload)
     except FileExistsError as error:
-        raise IndexRecoveryError("admission barrier is already held") from error
+        raise IndexRecoveryError("admission barrier is already held", reason="admission_barrier_held") from error
     metadata = binding.lock_path.stat(follow_symlinks=False)
     return AdmissionBarrier(token, metadata.st_dev, metadata.st_ino)
 
@@ -230,19 +232,19 @@ def require_admission_barrier(
     registry.require_maintenance(maintenance)
     binding.revalidate()
     if not isinstance(barrier, AdmissionBarrier):
-        raise IndexRecoveryError("admission barrier handle is invalid")
+        raise IndexRecoveryError("admission barrier handle is invalid", reason="admission_barrier_invalid")
     try:
         payload = read_private_json(binding.lock_path)
         metadata = binding.lock_path.stat(follow_symlinks=False)
     except (OSError, PrivateJsonError) as error:
-        raise IndexRecoveryError("admission barrier is unavailable") from error
+        raise IndexRecoveryError("admission barrier is unavailable", reason="admission_barrier_unavailable") from error
     if (
         payload.get("schema") != LOCK_SCHEMA
         or payload.get("owner_token") != barrier.owner_token
         or barrier.owner_token != maintenance.owner_token
         or (metadata.st_dev, metadata.st_ino) != (barrier.device, barrier.inode)
     ):
-        raise IndexRecoveryError("admission barrier ownership changed")
+        raise IndexRecoveryError("admission barrier ownership changed", reason="admission_barrier_changed")
 
 
 def release_admission_barrier(
@@ -256,7 +258,7 @@ def release_admission_barrier(
         f"admission-release-{barrier.owner_token}.tmp"
     )
     if tombstone.exists() or tombstone.is_symlink():
-        raise IndexRecoveryError("admission barrier release tombstone exists")
+        raise IndexRecoveryError("admission barrier release tombstone exists", reason="admission_barrier_tombstone_exists")
     try:
         os.rename(binding.lock_path, tombstone)
         payload = read_private_json(tombstone)
@@ -266,13 +268,13 @@ def release_admission_barrier(
             or payload.get("owner_token") != barrier.owner_token
             or (metadata.st_dev, metadata.st_ino) != (barrier.device, barrier.inode)
         ):
-            raise IndexRecoveryError("admission barrier ownership changed")
+            raise IndexRecoveryError("admission barrier ownership changed", reason="admission_barrier_changed")
         tombstone.unlink()
         _fsync_directory(binding.root)
     except (OSError, PrivateJsonError) as error:
         if tombstone.exists() and not binding.lock_path.exists():
             os.rename(tombstone, binding.lock_path)
-        raise IndexRecoveryError("admission barrier release failed") from error
+        raise IndexRecoveryError("admission barrier release failed", reason="admission_barrier_release_failed") from error
 
 
 def _population_snapshot(root: Path) -> tuple[tuple[str, int, int], ...]:
@@ -289,7 +291,7 @@ def _population_snapshot(root: Path) -> tuple[tuple[str, int, int], ...]:
             values.append((path.name, metadata.st_dev, metadata.st_ino))
         return tuple(sorted(values))
     except OSError as error:
-        raise IndexRecoveryError("run population is unreadable") from error
+        raise IndexRecoveryError("run population is unreadable", reason="run_population_unreadable") from error
 
 
 def _measurable_immediate(
@@ -322,13 +324,13 @@ def _owned_directory(path: Path, label: str):
     try:
         metadata = path.lstat()
     except OSError as error:
-        raise IndexRecoveryError(f"{label} is unavailable") from error
+        raise IndexRecoveryError(f"{label} is unavailable", reason="run_population_unavailable") from error
     if (
         stat.S_ISLNK(metadata.st_mode)
         or not stat.S_ISDIR(metadata.st_mode)
         or metadata.st_uid != os.getuid()
     ):
-        raise IndexRecoveryError(f"{label} is unsafe")
+        raise IndexRecoveryError(f"{label} is unsafe", reason="run_population_unsafe")
     return metadata
 
 

@@ -107,6 +107,7 @@ def test_isolated_corrupt_index_recovery_cli(tmp_path: Path) -> None:
         "run_roots": 5,
         "terminal_pairs_reconciled": 1,
         "valid_runs": 2,
+        "vanished_terminal_pairs_retired": 0,
     }
     index_parent_after = (tmp_path / ".index").lstat()
     assert (

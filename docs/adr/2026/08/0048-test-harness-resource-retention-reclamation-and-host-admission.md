@@ -1339,3 +1339,102 @@ during the scan refused it with `shared_state_changed`.
 - Foreign growth that exhausted the scratch filesystem while the free-disk
   reserve still admitted runs, which would show the reserve is not a
   sufficient whole-filesystem guard.
+
+## Amendment (2026-12-09): Vanished Terminal Runs Retire During Recovery (CLOE-RC010-TEST-ADMISSION-SCOPE1-FIX1)
+
+### Status
+
+Accepted for implementation as the operator-approved correction
+CLOE-RC010-TEST-ADMISSION-SCOPE1-FIX1 of CLOE-RC010-TEST-ADMISSION-SCOPE1,
+subject to that phase's review checkpoints. This amendment is additive. It
+extends the SCOPE1 amendment's Decision item 3 for `recover-index` only. Item
+3's `shared_state_changed` rule for an owned entry that vanishes, is replaced,
+or appears *during* the scan is unchanged.
+
+### Context
+
+Under SCOPE1, `recover-index` removed a terminal admission/close pair only when
+its run directory was measured in the scan, kept it only when the caller named
+it as preserved (only `operator-reclaim` did, for quarantined runs), and
+otherwise refused with "terminal record pair is not redundant".
+
+Observed live evidence (prompter, after backing up the index):
+`REPOMAP_TEST_SCRATCH_ROOT=/Users/Shared/agent-scratch python3
+tools/test_hygiene_maintenance.py recover-index` exited 2 with
+`index_recovery_refused / recovery_refused`, raised by
+`plan_recovery_records`. The records directory held 28 terminal pairs (phase
+`run-tests-unit`, matching phase and version) whose run directories had
+already been removed, for example by operator reclaim. Recovery could never
+succeed, and nothing in the index changed. Every refusal also printed the same
+category, so operators could not tell refusals apart.
+
+### Decision
+
+1. **Vanished terminal runs retire.** A terminal pair (admission and close
+   with equal phase and record version) whose run is neither measured nor
+   preserved is retired, meaning it is removed by the existing exact
+   unlink/fsync cleanup and contributes nothing to the bound, only when its
+   run directory is verifiably absent. The absence proof requires all of the
+   following:
+   - the population scan did not observe the run's name, exactly or
+     casefolded, in either listing snapshot;
+   - `r/` is a non-symlink, uid-owned directory on the bound scratch device, or
+     `lstat` reports it missing; its listing has no exact or casefolded match;
+     and `lstat(r/<run_id>)` raises `FileNotFoundError`;
+   - the same holds for `.quarantine/` and `.quarantine/<project>/`.
+2. **Quarantined runs are kept.** An exact, safe (non-symlink, uid-owned,
+   same-device directory) `.quarantine/<project>/<run_id>` keeps its pair as a
+   remaining record, as `operator-reclaim` already did. An unsafe quarantine
+   entry refuses.
+3. **Still refused.** These cases still refuse:
+   - a phase or record-version mismatch (`terminal_pair_mismatch`);
+   - an alias or a scan-observed name (`terminal_run_alias`);
+   - a directory that is present but unmeasured
+     (`terminal_run_present_unmeasured`);
+   - an unsafe or other-device parent, or an unexpected `lstat` error
+     (`terminal_run_unobservable`);
+   - ambiguous or duplicate record identities;
+   - any SCOPE1 refusal.
+
+   Absence is re-proved just before the new authority is installed (a refusal
+   there releases the barrier and changes no record, inventory, or summary;
+   the recovery intent written at the start is retained), and again before each
+   unlink (`record_cleanup_failed`, with the records kept, so the bound
+   overcounts).
+4. **Active admissions are never retired.** An admitted-but-not-closed run
+   whose directory is absent is kept and reserves its full profile quota, as
+   before. This deliberately departs from the phase prompt's "keep refusing
+   for active admissions whose directory is absent": the prior code never
+   refused that case, existing contracts depend on it (the record-cap
+   refusal), and a new refusal could re-block live recovery on a crashed run.
+   The safety intent, never retire and never undercount, is met.
+5. **Counts-only reporting.** The success report adds
+   `vanished_terminal_pairs_retired` (also included in
+   `terminal_pairs_reconciled`). Every refusal carries a stable `reason`
+   code: a fixed literal with no path or identifier, equal to the category
+   when there is no finer code. The operator reclamation document lists the
+   codes.
+
+### Consequences
+
+- The live index can be re-established by `recover-index` without editing
+  records by hand; the retired pairs' run IDs are not reported.
+- `operator-reclaim` also calls `recover_index`, so it now retires vanished
+  terminal pairs instead of refusing.
+- A cleanup failure after installation keeps the admission barrier and the
+  recovery intent. The existing stale admission-lock recovery clears them.
+- Cleanup keeps the existing order (closed record first, then admission). An
+  interruption between the two unlinks leaves a lone admission, which under
+  item 4 reserves its full quota. That overcounts rather than undercounts;
+  this amendment does not add a path that retires such an admission.
+
+### What would prove this amendment wrong
+
+- A retired pair whose run's bytes still existed on the scratch filesystem
+  outside `r/` and `.quarantine/<project>/`, so the bound undercounted harness
+  usage.
+- A retired active admission, or a retired pair with a phase or version
+  mismatch.
+- A retirement that went ahead even though the directory reappeared, under
+  the exact name or an alias, before the authority install or the unlink.
+- A refusal `reason` that carried a path or a run identifier.

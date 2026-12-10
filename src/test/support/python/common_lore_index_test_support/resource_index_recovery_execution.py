@@ -29,6 +29,7 @@ from common_lore_index_test_support.resource_index_recovery_records import (
     cleanup_recovery_records,
     plan_recovery_records,
 )
+from common_lore_index_test_support.resource_index_vanished_runs import vanished_run_probe
 from common_lore_index_test_support.resource_index_reconciliation import (
     _ensure_private_directory,
     _fsync_directory,
@@ -69,7 +70,7 @@ class SharedStateChanged(IndexRecoveryError):
 
 class RecordCapUnresolved(IndexRecoveryError):
     def __init__(self) -> None:
-        super().__init__("record cap is unresolved", category="record_cap_unresolved")
+        super().__init__("record cap is unresolved", category="record_cap_unresolved")  # reason = category
 
 
 class PostRecoveryLifecycleUnresolved(IndexRecoveryError):
@@ -104,7 +105,7 @@ class MaintenanceIndexBinding:
             or registry.project != "repo-map_dev"
             or Path(registry.scratch_root) != scratch
         ):
-            raise IndexRecoveryError("maintenance scratch binding is invalid")
+            raise IndexRecoveryError("maintenance scratch binding is invalid", reason="scratch_binding_invalid")
         scratch_meta = _private_directory(scratch, "scratch root")
         index_parent = scratch / ".index"
         parent_meta = _private_directory(index_parent, "index parent")
@@ -113,7 +114,7 @@ class MaintenanceIndexBinding:
         records = root / "runs"
         records_meta = _private_directory(records, "index records")
         if len({scratch_meta.st_dev, parent_meta.st_dev, index_meta.st_dev, records_meta.st_dev}) != 1:
-            raise IndexRecoveryError("index filesystem binding changed")
+            raise IndexRecoveryError("index filesystem binding changed", reason="index_filesystem_binding_changed")
         _validate_index_entries(root)
         return cls(
             scratch, root, records,
@@ -153,6 +154,7 @@ class RecoveryResult:
     lifecycle_committed_records: int
     redundant_terminal_pairs_reconciled: int
     recovery_intent_path: Path
+    vanished_terminal_pairs_retired: int = 0
 
 
 def execute_recover_index(
@@ -166,7 +168,7 @@ def execute_recover_index(
 ) -> RecoveryResult:
     """Install conservative authority without trusting the current summary."""
     if not isinstance(binding, MaintenanceIndexBinding):
-        raise IndexRecoveryError("maintenance binding is invalid")
+        raise IndexRecoveryError("maintenance binding is invalid", reason="maintenance_binding_invalid")
     from common_lore_index_test_support.resource_index_recovery import (
         acquire_admission_barrier,
         owned_scan_inputs,
@@ -188,16 +190,19 @@ def execute_recover_index(
     )
     require_admission_barrier(binding, registry, maintenance, barrier)
     try:
-        claimed, prior = owned_scan_inputs(binding.records_path, binding.inventory_path)
+        claimed, prior_members = owned_scan_inputs(binding.records_path, binding.inventory_path)
         scan = scan_run_population(
             binding.scratch_root, registry.project,
-            claimed_run_ids=claimed, prior_members=prior,
+            claimed_run_ids=claimed, prior_members=prior_members,
         )
         binding.revalidate()
         plan = plan_recovery_records(
             binding.records_path,
             scan.measured_names,
             preserved_terminal_names=preserved_terminal_names,
+            absence_probe=vanished_run_probe(
+                binding.scratch_root, registry.project, binding.scratch_device, scan.observed_names,
+            ),
         )
         planned_capacity = lifecycle_capacity_fn(
             record_count=plan.remaining_count,
@@ -231,6 +236,7 @@ def execute_recover_index(
             "allocated_bytes": scan.allocated_bytes, "inode_count": scan.inode_count,
         }
         checkpoint("before_inventory_write")
+        plan.recheck_vanished()
     except BaseException:
         if owns_barrier and barrier is not None:
             release_admission_barrier(binding, registry, maintenance, barrier)
@@ -244,7 +250,7 @@ def execute_recover_index(
     checkpoint("after_summary_replace")
     installed = AdvisoryIndex.open(binding.root, scratch_root=binding.scratch_root)
     if installed._read_summary() != summary:
-        raise IndexRecoveryError("recovery summary readback failed")
+        raise IndexRecoveryError("recovery summary readback failed", reason="summary_readback_failed")
     reconciled = cleanup_recovery_records(binding.records_path, plan)
     remaining = _record_count(binding.records_path)
     bound = installed.reconcile()
@@ -264,7 +270,7 @@ def execute_recover_index(
         scan.entry_count, scan.valid_run_count, scan.ambiguous_run_count,
         scan.allocated_bytes, scan.inode_count, scan.internal_unsafe_link_count,
         remaining, bound.active_runs, installed_capacity.lifecycle_committed_records,
-        reconciled, intent,
+        reconciled, intent, len(plan.vanished_run_ids),
     )
     if owns_barrier and barrier is not None:
         release_admission_barrier(binding, registry, maintenance, barrier)
@@ -322,7 +328,7 @@ def _authority_snapshot(path: Path, label: str) -> dict[str, Any]:
         or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077
         or metadata.st_nlink != 1
     ):
-        raise IndexRecoveryError(f"old {label} authority is unsafe")
+        raise IndexRecoveryError(f"old {label} authority is unsafe", reason="old_authority_unsafe")
     digest = _sha256_file(path)
     try:
         payload = read_private_json(path)

@@ -6,7 +6,7 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from common_lore_index_test_support.resource_hygiene_policy import HygieneProfile
 from common_lore_index_test_support.resource_index_records import (
@@ -34,8 +34,12 @@ LEGACY_CLOSE_SCHEMA = "repomap-test-hygiene-close-v1"
 class IndexRecoveryError(RuntimeError):
     """Untrusted authority could not be recovered without weakening safety."""
 
-    def __init__(self, message: str, *, category: str = "recovery_refused") -> None:
+    def __init__(
+        self, message: str, *, category: str = "recovery_refused", reason: str | None = None,
+    ) -> None:
         self.category = category
+        # Stable counts-only refusal code: a fixed literal, never a path or identifier.
+        self.reason = reason or category
         super().__init__(message)
 
 
@@ -56,6 +60,23 @@ class RecoveryRecordPlan:
     redundant_pairs: tuple[tuple[RecoveryRecord, RecoveryRecord], ...]
     remaining_count: int
     active_count: int
+    vanished_run_ids: frozenset[str] = frozenset()
+    absence_probe: Callable[[str], str] | None = None
+
+    def recheck_vanished(self) -> None:
+        """Re-prove that every retired terminal run is still physically absent."""
+        for run_id in sorted(self.vanished_run_ids):
+            self.require_vanished(run_id)
+
+    def require_vanished(self, run_id: str) -> None:
+        if self.absence_probe is None or self.absence_probe(run_id) != VANISHED:
+            raise IndexRecoveryError(
+                "vanished terminal run reappeared", reason="terminal_run_reappeared"
+            )
+
+
+VANISHED = "vanished"
+QUARANTINED = "quarantined"
 
 
 def plan_recovery_records(
@@ -63,6 +84,7 @@ def plan_recovery_records(
     measured: frozenset[str],
     *,
     preserved_terminal_names: frozenset[str] = frozenset(),
+    absence_probe: Callable[[str], str] | None = None,
 ) -> RecoveryRecordPlan:
     groups: dict[str, dict[str, RecoveryRecord]] = {}
     folded: dict[str, str] = {}
@@ -70,34 +92,60 @@ def plan_recovery_records(
         record = _read_record(path)
         previous = folded.setdefault(record.run_id.casefold(), record.run_id)
         if previous != record.run_id:
-            raise IndexRecoveryError("record run identity is ambiguous")
+            raise IndexRecoveryError(
+                "record run identity is ambiguous", reason="record_identity_ambiguous"
+            )
         run_records = groups.setdefault(record.run_id, {})
         if record.kind in run_records:
-            raise IndexRecoveryError("duplicate record identity")
+            raise IndexRecoveryError(
+                "duplicate record identity", reason="record_identity_duplicate"
+            )
         run_records[record.kind] = record
     redundant = []
+    vanished = set()
     remaining = 0
     active = 0
     for run_id, records in groups.items():
         admitted = records.get("admitted")
         closed = records.get("closed")
         if admitted is None:
-            raise IndexRecoveryError("close record lacks admission authority")
+            raise IndexRecoveryError(
+                "close record lacks admission authority", reason="close_without_admission"
+            )
         if closed is None:
+            # An active admission is never retired, even when its run directory
+            # is absent: it stays in the index and reserves its full quota.
             if admitted.version != 2:
-                raise IndexRecoveryError("legacy active admission is unsupported")
+                raise IndexRecoveryError(
+                    "legacy active admission is unsupported",
+                    reason="legacy_active_admission",
+                )
             remaining += 1
             active += 1
             continue
         if admitted.phase != closed.phase or admitted.version != closed.version:
-            raise IndexRecoveryError("terminal record pair is not redundant")
+            raise IndexRecoveryError(
+                "terminal record pair is not redundant", reason="terminal_pair_mismatch"
+            )
         if run_id in measured:
             redundant.append((admitted, closed))
-        elif run_id in preserved_terminal_names:
+            continue
+        if run_id in preserved_terminal_names:
+            remaining += 2
+            continue
+        disposition = absence_probe(run_id) if absence_probe is not None else None
+        if disposition == VANISHED:
+            redundant.append((admitted, closed))
+            vanished.add(run_id)
+        elif disposition == QUARANTINED:
             remaining += 2
         else:
-            raise IndexRecoveryError("terminal record pair is not redundant")
-    return RecoveryRecordPlan(tuple(redundant), remaining, active)
+            raise IndexRecoveryError(
+                "terminal record pair is not redundant", reason="terminal_run_unmeasured"
+            )
+    return RecoveryRecordPlan(
+        tuple(redundant), remaining, active, frozenset(vanished), absence_probe
+    )
 
 
 def cleanup_recovery_records(
@@ -106,12 +154,16 @@ def cleanup_recovery_records(
     completed = 0
     for admitted, closed in plan.redundant_pairs:
         try:
+            if admitted.run_id in plan.vanished_run_ids:
+                plan.require_vanished(admitted.run_id)
             _unlink_exact(closed)
             _fsync_directory(records_path)
             _unlink_exact(admitted)
             _fsync_directory(records_path)
-        except OSError as error:
-            raise IndexRecoveryError("redundant record cleanup failed") from error
+        except (OSError, IndexRecoveryError) as error:
+            raise IndexRecoveryError(
+                "redundant record cleanup failed", reason="record_cleanup_failed"
+            ) from error
         completed += 1
     return completed
 
@@ -146,7 +198,7 @@ def _read_record(path: Path) -> RecoveryRecord:
         if path.name != f"{run_id}.{kind}.json":
             raise HygieneValidationError("record filename mismatch")
     except (OSError, PrivateJsonError, HygieneValidationError) as error:
-        raise IndexRecoveryError("index record is invalid") from error
+        raise IndexRecoveryError("index record is invalid", reason="record_invalid") from error
     return RecoveryRecord(
         path,
         run_id,
@@ -226,7 +278,9 @@ def _fsync_directory(path: Path) -> None:
 
 __all__ = [
     "IndexRecoveryError",
+    "QUARANTINED",
     "RecoveryRecordPlan",
+    "VANISHED",
     "cleanup_recovery_records",
     "plan_recovery_records",
 ]

@@ -214,6 +214,7 @@ def main(
                 action, count = resolve_index_parent_hardening(error, hardening)
                 report_index_recovery_refused(
                     getattr(error, "category", "authority_unavailable"),
+                    reason=getattr(error, "reason", None),
                     action=action,
                     count=count,
                 )
