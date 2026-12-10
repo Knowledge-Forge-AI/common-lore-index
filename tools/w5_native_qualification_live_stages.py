@@ -8,7 +8,7 @@ from w5_heldout_authority_channel import private_authority_backing
 from retrieval_supplement_primitives import digest_bytes, is_digest
 from w5_native_qualification_pin import await_pin
 from w5_native_role_inspection import Backing, check_role_backings
-from w5_native_qualification_stage_frames import read_stage_frame, verify_stage_reply
+from w5_native_qualification_stage_frames import read_stage_frame, read_supervisor_refusal, verify_stage_reply
 
 _STAGES = ("activation", "rank", "model", "grade")
 
@@ -58,8 +58,10 @@ def bind_stage_exchange(*, approval_mount, private_approval, emit, timeout):
 
 
 def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False):
+    """Return the next complete line with the owner state observed before reading it."""
     while clock() < deadline:
-        current = verify(None if terminal else "running")
+        # A supervisor may print its refusal and exit between polls, so read the state instead of requiring it.
+        current = verify(None)
         observed = engine["logs"](identifier)
         if type(observed) is not bytes or not observed.startswith(prefix):
             raise ValueError("generated qualification stage history changed")
@@ -70,13 +72,17 @@ def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, t
             if b"\n" not in remainder:
                 if terminal and current == "exited":
                     raise ValueError("generated qualification exited with partial terminal")
+                if not terminal and current != "running":
+                    raise ValueError("generated qualification stage state")
                 pause(min(0.25, max(0, deadline - clock())))
                 continue
             if not remainder.endswith(b"\n"):
                 raise ValueError("generated qualification stage stream")
-            return remainder
+            return remainder, current
         if terminal and current == "exited":
             raise ValueError("generated qualification exited without terminal")
+        if not terminal and current != "running":
+            raise ValueError("generated qualification stage state")
         pause(min(0.25, max(0, deadline - clock())))
     raise TimeoutError("generated qualification stage observation timed out")
 
@@ -88,8 +94,13 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, clock=monoto
         publication = digest_bytes(publication_line[:-1])
         previous = publication
         for stage in _STAGES:
-            line = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause)
+            line, state = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause)
             prefix += line
+            if read_supervisor_refusal(line[:-1]) is not None:
+                # The documented startup refusal is terminal: no approval or delivery follows it.
+                return line, prefix
+            if state != "running":
+                raise ValueError("generated qualification stage state")
             frame = read_stage_frame(line[:-1], stage=stage, publication_sha256=publication, previous_sha256=previous)
             pin = approve(stage, frame, deadline, lambda: verify("running"))
             if not is_digest(pin) or clock() >= deadline:
@@ -101,7 +112,8 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, clock=monoto
                                               timeout=min(10, deadline - clock())) is not True:
                 raise ValueError("generated qualification stage approval delivery refused")
             previous = digest_bytes(line[:-1])
-        terminal = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause, terminal=True)
+        terminal, _ = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause,
+                                  terminal=True)
         return terminal, prefix + terminal
 
     return finish

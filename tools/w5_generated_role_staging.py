@@ -2,6 +2,7 @@
 
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from typing import Literal
 
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes
@@ -145,6 +146,8 @@ def _bind_grade_release(
     writer = bind_guest_member_publisher(controls, guest_uid=guest_uid, guest_gid=guest_gid, maximum=1024 * 1024)
     runtime = GraderRuntimeWitness(program.source_manifest_sha256, sha256(program.bootstrap).hexdigest(),
                                    rank.runtime.runtime_archive_sha256)
+    # The caller's prepared primary fixes the rank mode exactly as the control issuer admitted it.
+    expected_mode: Literal["synthetic", "held_out"] = "synthetic" if prepared_primary is None else "held_out"
     entered = False
     released = None
 
@@ -158,6 +161,7 @@ def _bind_grade_release(
         predecessor = read_generated_grade_predecessor(
             authority=authority, attempt=attempt, host_authority_owner=host_authority_owner,
             host_attempt_owner=host_attempt_owner, guest_uid=guest_uid, rank=rank, rank_exit=rank_exit,
+            mode=expected_mode,
         )
         plan, template = issue_grade_controls(
             controls, publish=writer, rank=rank, rank_exit=rank_exit, already_admitted_rank_sha256=rank_approval_sha256,

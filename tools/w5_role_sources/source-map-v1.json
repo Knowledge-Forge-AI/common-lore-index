@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "7c582176a389481c43b594a483039af28c7eebb96b35a202bf285873d343a7b3",
+    "owner": "4d82845d6a054fa90b909ca96bad9765a7be2a7998c87110a3a508e78e5da8a2",
     "rank": "6c157abfebb7da627d9115e6f0638183e78fcf659b019744cc9034b8934e8468"
   },
   "roles": {
@@ -8677,7 +8677,7 @@
         "tracked_origin": "tools/w5_generated_capsule_staging.py"
       },
       "tools/w5_generated_grade_predecessor.py": {
-        "sha256": "5bf120c98ccd6aed8b5c9f05f25f41235143ee940f712b8a076d27951d4147f9",
+        "sha256": "c3808c65159a61ea8f78a4203630a27d1a02b70ef50c06366e6382fbc908aa6b",
         "tracked_origin": "tools/w5_generated_grade_predecessor.py"
       },
       "tools/w5_generated_guest_ownership.py": {
@@ -8765,7 +8765,7 @@
         "tracked_origin": "tools/w5_generated_role_roots.py"
       },
       "tools/w5_generated_role_staging.py": {
-        "sha256": "b4d5e8d4a6acf23e0567f3696ad998ed725a9712b333cd8ee6062b8b60e7459a",
+        "sha256": "f6dd679ca6895c54b7b873c152c7eaeb8df462475f0c84712c66ca8d9709d291",
         "tracked_origin": "tools/w5_generated_role_staging.py"
       },
       "tools/w5_generated_runtime_archive_load.py": {
@@ -8897,7 +8897,7 @@
         "tracked_origin": "tools/w5_native_qualification_inner.py"
       },
       "tools/w5_native_qualification_live_stages.py": {
-        "sha256": "5c4b8f180a67a4708a0ac319a7f7f9d4e674581f6cb320962b1fd188afcd52e7",
+        "sha256": "9136b05999674848dd267024ed804866960f1278bdd58aec1a2441393ae9e4bc",
         "tracked_origin": "tools/w5_native_qualification_live_stages.py"
       },
       "tools/w5_native_qualification_model_admission.py": {
@@ -8941,7 +8941,7 @@
         "tracked_origin": "tools/w5_native_qualification_stage_authority.py"
       },
       "tools/w5_native_qualification_stage_frames.py": {
-        "sha256": "8b77adc4e500dcc4cc5006ab884808b5b2c223ff8bcc5f2db34fe1a3e71f3654",
+        "sha256": "613fc3cf5f162597b11564e165b1cea0ad9df266473255b3c96c1f418ef5a07b",
         "tracked_origin": "tools/w5_native_qualification_stage_frames.py"
       },
       "tools/w5_native_qualification_startup.py": {

@@ -1,5 +1,6 @@
 """Prove the generated qualification frames, digest pins and ordered stage approvals."""
 
+import json
 import os
 from dataclasses import asdict
 from itertools import count
@@ -15,7 +16,10 @@ from w5_native_qualification_live_stages import bind_host_stage_driver
 from w5_native_qualification_observation import OBSERVATION, read_publication_frame
 from w5_native_qualification_pin import await_pin, deliver_pin
 from w5_native_qualification_stage_authority import bind_stage_authority
-from w5_native_qualification_stage_frames import _STAGE_FIELDS, make_stage_frame, read_stage_frame, verify_stage_reply
+from w5_native_qualification_stage_frames import (
+    _STAGE_FIELDS, SUPERVISOR_REFUSAL, make_stage_frame, read_stage_frame, read_supervisor_refusal, verify_stage_reply,
+)
+from w5_native_qualification_startup import refusal_code
 from w5_postgres_grade_transition import StudyDatabase
 from w5_retirement_attachment_draft import Endpoint
 
@@ -165,7 +169,9 @@ def test_host_stage_driver_relays_one_ordered_stream(fault: str) -> None:
 
     def verify(status: str | None) -> str:
         assert status in ("running", None)
-        return "exited" if status is None and fault == "silent-exit" else "running"
+        # Stage polls read the state too, so the silent exit only follows the final delivery.
+        silent = fault == "silent-exit" and len(deliveries) == len(lines)
+        return "exited" if status is None and silent else "running"
 
     def logs(container: str) -> bytes:
         assert container == ident
@@ -198,6 +204,103 @@ def test_host_stage_driver_relays_one_ordered_stream(fault: str) -> None:
         assert finish(engine, ident, verify, publication + b"\n", 1) == (terminal, stream)
     assert deliveries == {"": list(_STAGE_FIELDS), "wrong-order": [], "replay": [], "malformed-pin": [],
                           "delivery": ["activation"], "silent-exit": list(_STAGE_FIELDS)}[fault]
+
+
+HOST_PUBLICATION = b'{"generated":"publication"}'
+HOST_PIN = digest_bytes(HOST_PUBLICATION)
+REASON = refusal_code(ValueError("matched_input:w5_grade_predecessor_plan"))
+
+
+def _refusal(**row: object) -> bytes:
+    # Startup prints json.dumps(...) and exits 2; print supplies the newline.
+    return json.dumps({"schema": SUPERVISOR_REFUSAL, "reason": REASON} | row).encode() + b"\n"
+
+
+def _stage_lines() -> list[bytes]:
+    previous, lines = HOST_PIN, []
+    for stage in _STAGE_FIELDS:
+        raw = make_stage_frame(stage, publication_sha256=HOST_PIN, previous_sha256=previous,
+                               observed=dict.fromkeys(_STAGE_FIELDS[stage], HOST_PIN))
+        previous = digest_bytes(raw)
+        lines.append(raw + b"\n")
+    return lines
+
+
+def _drive(sequence: list[bytes], *, exits: bool):
+    """Reveal one line per delivered approval; the owner exits once its last line is visible."""
+    first = HOST_PUBLICATION + b"\n"
+    full, stream = first + b"".join(sequence), [first + b"".join(sequence[:1])]
+    approved: list[str] = []
+    deliveries: list[str] = []
+
+    def verify(status: str | None) -> str:
+        current = "exited" if exits and stream[0] == full else "running"
+        if status is not None and status != current:
+            raise ValueError("generated supervisor state changed unexpectedly")
+        return current
+
+    def approve(stage, frame, deadline, check_live):
+        check_live()
+        approved.append(stage)
+        return HOST_PIN
+
+    def deliver(container, bundle, grant, stage, delivered, *, timeout):
+        deliveries.append(stage)
+        stream[0] += b"".join(sequence[len(deliveries):len(deliveries) + 1])
+        return True
+
+    finish = bind_host_stage_driver(bundle_sha256="b" * 64, grant_sha256="c" * 64, approve=approve,
+                                    clock=lambda: 0, pause=lambda _: pytest.fail("driver waited"))
+    engine = {"logs": lambda _: stream[0], "deliver_approval_pin": deliver}
+    try:
+        result = finish(engine, "a" * 64, verify, first, 1)
+    except ValueError as error:
+        return error, approved, deliveries, full
+    return result, approved, deliveries, full
+
+
+@pytest.mark.parametrize("exits", (False, True))
+@pytest.mark.parametrize("position", range(5))
+def test_host_stage_driver_returns_the_startup_refusal_after_each_stage(position: int, exits: bool) -> None:
+    refusal = _refusal()
+    result, approved, deliveries, full = _drive([*_stage_lines()[:position], refusal], exits=exits)
+    # Position 4 is the terminal read, which returns the exact line and transcript without parsing it.
+    assert result == (refusal, full)
+    assert approved == deliveries == list(_STAGE_FIELDS)[:position]
+
+
+def test_supervisor_refusal_reader_accepts_only_the_exact_startup_line() -> None:
+    assert read_supervisor_refusal(_refusal()[:-1]) == REASON == "matched_input:w5_grade_predecessor_plan"
+    diagnostic = refusal_code(ValueError("host path /private/secret"))
+    assert read_supervisor_refusal(_refusal(reason=diagnostic)[:-1]) == diagnostic
+    stage = _stage_lines()[0][:-1]
+    for other in (stage, b"not json", b"[]", json.dumps({"schema": "other", "reason": REASON}).encode()):
+        assert read_supervisor_refusal(other) is None
+    for malformed in (_refusal(extra=1), json.dumps({"schema": SUPERVISOR_REFUSAL}).encode() + b"\n",
+                      _refusal(reason="host path /private/secret"), _refusal(reason="w5_" + "a" * 121),
+                      _refusal(reason=7), canonical_bytes({"schema": SUPERVISOR_REFUSAL, "reason": REASON}) + b"\n"):
+        with pytest.raises(ValueError, match="w5_qualification_refusal_frame"):
+            read_supervisor_refusal(malformed[:-1])
+
+
+def test_host_stage_driver_still_refuses_other_frames_and_exits() -> None:
+    lines = _stage_lines()
+    other = json.dumps({"schema": "other", "reason": REASON}).encode() + b"\n"
+    cases: tuple[tuple[list[bytes], bool, str, list[str]], ...] = (
+        ([lines[0], other], False, "w5_qualification_stage_frame:unknown_fields", ["activation"]),
+        ([lines[0], _refusal(extra=1)], True, "w5_qualification_refusal_frame", ["activation"]),
+        ([], True, "generated qualification stage state", []),
+        ([lines[0]], True, "generated qualification stage state", []),
+        ([lines[0], lines[1][:-1]], True, "generated qualification stage state", ["activation"]),
+    )
+    for sequence, exits, code, delivered in cases:
+        error, _, deliveries, _ = _drive(sequence, exits=exits)
+        assert isinstance(error, ValueError) and code in str(error) and deliveries == delivered
+    # Undecodable stage lines keep the stage reader's own refusal code.
+    error, _, deliveries, _ = _drive([b"{not json}\n"], exits=False)
+    with pytest.raises(ValueError) as expected:
+        read_stage_frame(b"{not json}", stage="activation", publication_sha256=HOST_PIN, previous_sha256=HOST_PIN)
+    assert str(error) == str(expected.value) and "refusal" not in str(error) and deliveries == []
 
 
 @pytest.mark.parametrize("fault", ("", "out-of-order", "rank", "model", "bad-model-rank", "bare-model-request",

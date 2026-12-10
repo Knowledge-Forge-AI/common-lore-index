@@ -1,7 +1,13 @@
 """Bind digest-only generated stage observations to the same publication."""
 
+import json
+import re
+
 from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_bytes, is_digest, strict_json
 from retrieval_w5_matched_inputs import require_match
+
+SUPERVISOR_REFUSAL = "cloe-w5-generated-supervisor-refusal-v1"
+_REFUSAL_REASON = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}")
 
 _STAGE_FIELDS = {
     "activation": ("runtime_envelope_sha256", "review_receipt_sha256", "decision_sha256"),
@@ -31,6 +37,25 @@ def read_stage_frame(raw, *, stage, publication_sha256, previous_sha256):
     observed = check_keys(row["observed"], _STAGE_FIELDS[stage], "w5_qualification_stage_observations")
     require_match(all(is_digest(value) for value in observed.values()), "w5_qualification_stage_observation_digest")
     return row
+
+
+def read_supervisor_refusal(raw):
+    """Return the bounded reason of the startup refusal line, or None for any other frame.
+
+    Undecodable or non-refusal lines fall through so the stage reader keeps its own codes.
+    """
+    try:
+        row = strict_json(raw, maximum_bytes=4096)
+    except ValueError:
+        return None
+    if type(row) is not dict or row.get("schema") != SUPERVISOR_REFUSAL:
+        return None
+    reason = row.get("reason")
+    require_match(set(row) == {"schema", "reason"} and type(reason) is str
+                  and _REFUSAL_REASON.fullmatch(reason) is not None
+                  and raw == json.dumps({"schema": SUPERVISOR_REFUSAL, "reason": reason}).encode("ascii"),
+                  "w5_qualification_refusal_frame")
+    return reason
 
 
 def verify_stage_reply(raw, *, stage, request):

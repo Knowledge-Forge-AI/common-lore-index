@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
+from typing import Literal
 
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_json
@@ -21,10 +22,12 @@ class GradePredecessor:
 
 def read_generated_grade_predecessor(
     *, authority, attempt, host_authority_owner, host_attempt_owner, guest_uid, rank, rank_exit,
+    mode: Literal["synthetic", "held_out"],
 ):
-    """Pin grade to the publication pair and custody witnesses from one closed rank."""
-    require_match(type(rank) is MatchedLaunchPlan and rank.mode == "synthetic" and rank.split_runtime is not None
-                  and type(rank_exit) is RankExitEvidence, "w5_grade_predecessor_plan")
+    """Pin grade to the publication pair and custody witnesses from one closed rank of the caller's mode."""
+    require_match(mode in ("synthetic", "held_out") and type(rank) is MatchedLaunchPlan and rank.mode == mode
+                  and rank.split_runtime is not None and type(rank_exit) is RankExitEvidence,
+                  "w5_grade_predecessor_plan")
     rank_sha = rank.identity()
     rank_exit.verify(rank_sha, rank_exit.ranking_terminal_sha256)
 
