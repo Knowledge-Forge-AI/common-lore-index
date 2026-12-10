@@ -65,8 +65,8 @@ def open_live_rank_runtime(
     require_match(type(recipe) is PublicationRecipe, "w5_rank_runtime_recipe")
     recipe.verify(approved_recipe_sha256)
     check_owner()
-    generated_study_owner = catalog.names.owner if plan.mode == "synthetic" else None
-    observer = RankPublicationObserver(authority, generated_text_study_owner=generated_study_owner)
+    # The rank login holds no canonical grant in any mode; canonical reads always use the owner role.
+    observer = RankPublicationObserver(authority, generated_text_study_owner=catalog.names.owner)
     with TemporaryDirectory(prefix="rank-runtime-", dir=ATTEMPT) as directory:
         work = Path(directory)
         sqlite_spool, pg_spool = work / "sqlite-spool", work / "postgres-spool"
@@ -96,7 +96,7 @@ def open_live_rank_runtime(
         pg_pin = verify_publication_provenance_from_adapter(readback, policy=policy)
         rank_postgres = bind_matched_postgres(
             postgres_config, pin=pg_pin, policy=policy, study_catalog=catalog,
-            generated_rank_login=authority.login if plan.mode == "synthetic" else None,
+            generated_rank_login=authority.login,
         )
         # The capsule maps the rank variant onto the flat module used by the consumers.
         postgres = cast(MatchedPostgres, rank_postgres)
