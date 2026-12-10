@@ -210,10 +210,14 @@
         "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_caller.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_provisioner.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_operational_provisioning.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_run.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_owner_measurement.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_primary.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
-        "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py"
+        "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py",
+        "src/test/unit/python/tools/w5_study_publication_producer.unit.test.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "test_owners"
@@ -240,7 +244,9 @@
         "tools/w5_heldout_native_owner.py",
         "tools/w5_heldout_operational_caller.py",
         "tools/w5_heldout_operational_provisioner.py",
+        "tools/w5_heldout_operational_provisioning.py",
         "tools/w5_heldout_owner_lease.py",
+        "tools/w5_heldout_owner_measurement.py",
         "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
@@ -248,7 +254,10 @@
         "tools/w5_heldout_reviewed_runtime.py",
         "tools/w5_heldout_role_provision.py",
         "tools/w5_heldout_role_staging.py",
-        "tools/w5_heldout_study_scope.py"
+        "tools/w5_heldout_study_scope.py",
+        "tools/w5_study_catalog_producer.py",
+        "tools/w5_study_publication_producer.py",
+        "tools/w5_study_publication_readers.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "tools"
@@ -74898,6 +74907,87 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_native_qualification_host_closure.unit.test.py",
       "rationale": "Verify the host import census pins every loaded host module and refuses unpinned or altered imports.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_operational_provisioning.py",
+      "rationale": "Bind the W5 operational provisioning record to the checkout and reviewed envelope.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_owner_measurement.py",
+      "rationale": "Measure the W5 operational guest owners through the reviewed probe.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_study_catalog_producer.py",
+      "rationale": "Install the W5 candidate schema and create the study relations.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_study_publication_producer.py",
+      "rationale": "Write one W5 body home and publish it through maintained readbacks.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_study_publication_readers.py",
+      "rationale": "Read one accepted W5 study publication and its retained attempt.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_provisioning.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out provisioning, producer and qualification failure points under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_owner_measurement.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out provisioning, producer and qualification failure points under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out provisioning, producer and qualification failure points under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_study_publication_producer.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out provisioning, producer and qualification failure points under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

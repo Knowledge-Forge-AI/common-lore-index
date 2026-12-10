@@ -22,6 +22,9 @@ def test_primary_binds_maintainer_pins_after_quiet_setup_and_before_dispatch(tmp
     observation = json.loads((world.outbox / caller.RANK_OBSERVATION).read_bytes())
     assert observation["endpoint_sha256"] == endpoint_sha256(world.endpoint)
     assert not {"rank_sha256", "rank_plan_sha256", "retirement_sha256"} & set(observation)
+    # v2: the eight measured in-guest owners the issued rank plan embeds, by name.
+    assert observation["schema"] == "cloe-w5-heldout-rank-observation-v2"
+    assert observation["guest_owners"] == {name: list(value) for name, value in asdict(world.owners).items()}
     grade = json.loads((world.outbox / caller.GRADE_OBSERVATION).read_bytes())
     assert grade["rank_observation_sha256"] == digest_bytes((world.outbox / caller.RANK_OBSERVATION).read_bytes())
     assert set(grade) == {"schema", "rank_observation_sha256", "terminal_sha256", "database_sha256"}
@@ -119,7 +122,7 @@ def test_guest_container_before_binding_refuses_and_unrelated_containers_do_not(
     world.guest("/cloe-w5-rank-" + "0" * 32, {LABEL: world.plan.phase})
     with pytest.raises(ValueError, match="w5_heldout_guest_started_before_binding"):
         world.run()
-    assert world.events == ["database-created", "database-started", "database-ready", *TEARDOWN]
+    assert world.events == ["provisioning-verified", "database-created", "database-started", "database-ready", *TEARDOWN]
     world = World(tmp_path / "late").authorize()
     world.on_rank_reply = lambda: world.guest("/other", {LABEL: world.plan.phase})
     with pytest.raises(ValueError, match="w5_heldout_guest_started_before_binding"):

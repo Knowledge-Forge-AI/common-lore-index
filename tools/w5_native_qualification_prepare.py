@@ -42,6 +42,8 @@ PREPARATION_FIELDS = frozenset({
     "schema", "run_root", "map_sha256", "installed", "rank_runtime_receipt", "grade_runtime_receipt", "prior",
     "prior_bundle_sha256", "wheel_source_commit", "predecessor", "attempt", "spent_projection_evidence", "outputs",
 })
+# Optional: a reviewed NATIVE8 qualification failure point, written into the projected bundle only when present.
+FAILURE_POINT_FIELD = "qualification_failure_point"
 _MAX_DRAFT = 16384
 
 
@@ -118,7 +120,7 @@ def _draft_path(root, value, code, *, new=False):
 
 def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
     """Build guest/rank, guest/grade, owner, publisher and the input projection from this checkout."""
-    require_host(type(draft) is dict and set(draft) == PREPARATION_FIELDS
+    require_host(type(draft) is dict and set(draft) in (PREPARATION_FIELDS, PREPARATION_FIELDS | {FAILURE_POINT_FIELD})
                  and draft["schema"] == PREPARATION_SCHEMA, "prepare_draft_fields")
     require_host(type(draft["run_root"]) is str and Path(draft["run_root"]).is_absolute()
                  and Path(draft["run_root"]).resolve(strict=True) == Path(draft["run_root"]), "prepare_run_root")
@@ -151,6 +153,7 @@ def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
         predecessor_projection=_draft_path(root, predecessor["projection"], "prepare_predecessor"),
         spent_projection_evidence=tuple(_draft_path(root, value, "prepare_spent")
                                         for value in draft["spent_projection_evidence"]),
+        failure_point=draft.get(FAILURE_POINT_FIELD),
     ))
     report["reproduction_only"] = source_checkout is not None
     return report

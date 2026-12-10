@@ -29,7 +29,12 @@ from w5_generated_runtime_archive_load import load_native_pair, open_verified_ar
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
-from w5_heldout_qualification_owner import create_qualification_home, run_heldout_qualification
+from w5_heldout_qualification_owner import (
+    QUALIFICATION_FAILURE_POINTS,
+    create_qualification_home,
+    run_failure_point_qualification,
+    run_heldout_qualification,
+)
 from w5_heldout_study_scope import StudyScopeCloser
 from w5_native_qualification_authority import native_qualification_commitment
 from w5_native_qualification_owner import (
@@ -79,6 +84,10 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
                   and bundle["native_platform"] == "linux/arm64" and bundle["slots"] == 72
                   and bundle["sealed_inputs_opened"] is False and "fixture_control" not in bundle,
                   "w5_qualification_inner_scope")
+    # A reviewed failure-point selection is carried only by the approved bundle; absent, the run is unchanged.
+    failure_point = bundle.get("qualification_failure_point")
+    require_match(failure_point is None or failure_point in QUALIFICATION_FAILURE_POINTS,
+                  "w5_qualification_inner_failure_point")
     require_match(authority.verify_start(sha256(raw).hexdigest()) is True, "w5_qualification_inner_start")
     require_match(WORK.resolve(strict=True) == WORK and WORK.is_mount() and WORK.stat().st_uid == os.geteuid()
                   and not any(WORK.iterdir()), "w5_qualification_inner_work")
@@ -122,8 +131,7 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
         measure = bind_generated_guest_owner_probe(docker=docker, socket=socket, probe=ownership_probe,
                                                    probe_sha256=bundle["ownership_probe_sha256"])
         close_scope = StudyScopeCloser(engine["inspect"], plan.postgres_port, postgres_uid)
-        return run_heldout_qualification(
-            home=create_qualification_home(QUALIFICATION_HOME), observer=None,
+        qualification = dict(
             approve_runtime=authority.approve_runtime, fixture=fixture, root=root, source=source,
             confirm_preparation=authority.confirm_preparation, database_plan=plan, engine=engine, publisher=publisher,
             catalog_identity=catalog, programs=programs, release=release, measure_guest_owners=measure,
@@ -131,3 +139,9 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
             docker=docker, socket=socket, wait_timeout=wait_timeout, controller_timeout=controller_timeout,
             close_scope=close_scope,
         )
+        home = create_qualification_home(QUALIFICATION_HOME)
+        if failure_point is None:
+            return run_heldout_qualification(home=home, observer=None, **qualification)
+        # The returned failure record replaces the terminal; the startup reports only its digest and length.
+        return run_failure_point_qualification(failure_point, home=home, image=sdk.image_id, phase=PHASE,
+                                               **qualification)

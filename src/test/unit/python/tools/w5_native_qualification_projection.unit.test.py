@@ -125,6 +125,26 @@ def test_one_fresh_preparation_is_projected_and_bound_to_its_predecessor(run) ->
     assert report["evidence_sha256"] == sha((root / "evidence/PROJECTION.json").read_bytes())
 
 
+@pytest.mark.parametrize("point", ["before_observer", "after_observer"])
+def test_a_reviewed_failure_point_is_carried_only_by_the_approved_bundle(run, point) -> None:
+    root, repo, given = run
+    report = projection.project_supervisor_inputs(repo, given(failure_point=point))
+    raw = (root / "projection/bundle.json").read_bytes()
+    assert json.loads(raw)["qualification_failure_point"] == point and sha(raw) == report["bundle_sha256"]
+    grant = json.loads((root / "projection/grant-review-draft.json").read_bytes())
+    assert grant["bundle_sha256"] == "sha256:" + sha(raw)
+    assert json.loads((root / "evidence/PROJECTION.json").read_bytes())["qualification_failure_point"] == point
+    assert "qualification_failure_point" in report["fields_changed_from_predecessor"]
+
+
+@pytest.mark.parametrize("point", ["fixture_control", "interrupt_after_reservation", ""])
+def test_an_unreviewed_failure_point_is_refused_before_writing(run, point) -> None:
+    root, repo, given = run
+    with pytest.raises(ValueError, match="w5_projection_failure_point"):
+        projection.project_supervisor_inputs(repo, given(failure_point=point))
+    assert not (root / "projection").exists()
+
+
 @pytest.mark.parametrize("changes, code", (
     (dict(result_changes={"residual_cloe_networks": 1}), "predecessor_residue"),
     (dict(result_changes={"successor_starts_consumed": 2}), "predecessor_residue"),

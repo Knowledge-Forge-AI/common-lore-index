@@ -9,11 +9,14 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
+from retrieval_public_text_sources import closure_identity
+from retrieval_semantic_generator_artifacts import derive_offline_requirements
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
 from retrieval_w5_matched_inputs import InputCommitment
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_docker_role_launcher import DatabaseAttachment
+from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_model_runner import ModelInputPins
 from w5_native_postgres_admission import LABEL, TEMPORARY_FILESYSTEMS
@@ -26,7 +29,8 @@ import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
 
 
-SETUP = ["database-created", "database-started", "database-ready", "rank-offer", "observe-endpoint", "approve-rank"]
+TOOLS = Path(caller.__file__).resolve().parent
+SETUP = ["provisioning-verified", "database-created", "database-started", "database-ready", "rank-offer", "observe-endpoint", "approve-rank"]
 TEARDOWN = ["scope-closed", "database-stopped", "database-removed"]
 
 
@@ -57,8 +61,16 @@ class World:
             role="rank", bootstrap=self.bootstrap, bootstrap_sha256=sha(self.bootstrap),
             source_sha256="sha256:" + rank_source, policy_sha256="5" * 64, mode="held_out", credential="fixture-pass",
         )
-        self.witness = MatchedRuntimeWitness(rank_source, role_command_template_sha256(self.template),
-                                             "6" * 64, "7" * 64, "8" * 64, "9" * 64, "a" * 64)
+        # The model and worker pins are the real checkout's, so a provisioning record can bind to this envelope.
+        self.model_bootstrap = (TOOLS / "w5_model_worker_preimport.py").read_bytes()
+        self.worker_closure = {"worker/fixture.py": "sha256:" + "6" * 64}
+        self.witness = MatchedRuntimeWitness(
+            source_sha256=rank_source, command_sha256=role_command_template_sha256(self.template),
+            worker_source_sha256=closure_identity("worker", self.worker_closure).removeprefix("sha256:"),
+            artifact_profile_sha256="7" * 64,
+            requirements_sha256=sha(derive_offline_requirements().encode()),
+            runtime_archive_sha256="9" * 64, publication_recipe_sha256="a" * 64,
+        )
         self.split = SplitRuntimeAuthority(PostgresAuthority("b" * 64, "fixture_rank"),
                                            PostgresAuthority("c" * 64, "fixture_grade"), "d" * 64)
         self.pins = {
@@ -67,7 +79,8 @@ class World:
             "rank_command_shape": reviewed_command_shape_sha256(self.template, "rank"),
             "grade_command_shape": "sha256:" + "1" * 64, "release_wheel": "sha256:" + self.split.release_artifact_sha256,
             "oci_archive": "sha256:" + self.witness.runtime_archive_sha256,
-            "model": "sha256:" + self.witness.artifact_profile_sha256, "model_bootstrap": "sha256:" + "2" * 64,
+            "model": "sha256:" + self.witness.artifact_profile_sha256,
+            "model_bootstrap": "sha256:" + sha(self.model_bootstrap),
             "model_requirements": "sha256:" + self.witness.requirements_sha256,
             "model_source_manifest": "sha256:" + "3" * 64, "worker_closure": "sha256:" + self.witness.worker_source_sha256,
             "publication_recipe": "sha256:" + self.witness.publication_recipe_sha256,
@@ -89,6 +102,27 @@ class World:
         self.grade_reply = {}
         self.expected_grade_plan = "1" * 64  # the maintainer's own computation, never read from an observation
         self.closure = ScopeClosure(True, True, True, True)
+        self.owners = ObservedGuestOwnership(*((1, inode) for inode in range(11, 19)))
+        self.roles_root = self.private("provision-roles")
+        self.provisioning_record = self.provisioning()
+
+    def provisioning(self, **changes):
+        """A record that binds to this checkout and, unchanged, to this world's reviewed envelope."""
+        bare = {name: value.removeprefix("sha256:") for name, value in self.pins.items()}
+        return {
+            "schema": "cloe-w5-heldout-operational-provisioning-v1", "attempt_id": self.plan.phase,
+            "catalog_identity": self.catalog, "roles_root": str(self.roles_root),
+            "programs": {"bootstrap_sha256": "sha256:" + sha((TOOLS / "w5_role_source_bootstrap.py").read_bytes()),
+                         "rank_source_manifest_sha256": self.pins["rank_source"],
+                         "grade_source_manifest_sha256": self.pins["grade_source"]},
+            "release": {"archive_sha256": self.pins["oci_archive"], "wheel_sha256": self.pins["release_wheel"]},
+            "model": {"bootstrap_sha256": "sha256:" + bare["model_bootstrap"],
+                      "source_manifest_sha256": self.pins["model_source_manifest"],
+                      "requirements_sha256": self.pins["model_requirements"],
+                      "artifact_profile_sha256": self.pins["model"]},
+            "worker_source_closure": dict(self.worker_closure),
+            "ownership_probe_sha256": "sha256:" + sha((TOOLS / "w5_generated_guest_ownership_probe.py").read_bytes()),
+        } | changes
 
     def private(self, name):
         path = self.root / name
@@ -112,7 +146,8 @@ class World:
         } | (decision_changes or {}))
         plan = asdict(self.plan)
         self.manifest = canonical_bytes({"schema": caller.LAUNCH_SCHEMA, "cohort_sha256": self.cohort,
-                                         "database_plan": plan} | (manifest_changes or {}))
+                                         "database_plan": plan, "provisioning": self.provisioning_record}
+                                        | (manifest_changes or {}))
         members = {"runtime_envelope": self.envelope, "review_receipt": self.review,
                    "review_result": b"fixture review result", "activation_decision": self.decision,
                    "launch_manifest": self.manifest}
@@ -203,8 +238,12 @@ class World:
             self.events.append("scope-closed")
             return self.closure
 
-        return caller.OperationalProvisioner(lambda: None, lambda _database: self.events.append("database-ready"),
-                                             provision, bind, close_scope)
+        def require_available(reviewed):
+            assert reviewed.pins["owner_plan"] == self.pins["owner_plan"]
+            self.events.append("provisioning-verified")
+
+        return caller.OperationalProvisioner(require_available, lambda _database: self.events.append("database-ready"),
+                                             provision, bind, close_scope, lambda: self.owners)
 
     def maintainer_pause(self, _seconds):
         """The maintainer's separate view: answer each published observation once."""

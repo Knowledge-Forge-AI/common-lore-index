@@ -4,10 +4,10 @@ from hashlib import sha256
 
 from common_lore_index.artifacts import ArtifactReference, FileSystemArtifactStore
 from common_lore_index.retrieval.publication_binding import DEFAULT_MAX_BUNDLE_BYTES
-from common_lore_index_test_support.retrieval_evaluation_publication import PublishedCorpusState
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_supplement_primitives import strict_json
 from retrieval_w5_matched_inputs import require_match
+from w5_study_publication_readers import PublishedCorpusState
 
 
 def stage_generated_retained_publication(publication, publication_root):

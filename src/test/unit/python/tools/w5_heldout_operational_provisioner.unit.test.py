@@ -10,14 +10,15 @@ from unittest.mock import patch
 
 import pytest
 
-from common_lore_index_test_support.w5_heldout_operational_world import World
+from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
 from retrieval_supplement_primitives import digest_bytes
 from retrieval_w5_matched_inputs import InputCommitment
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE
+from w5_heldout_operational_provisioning import load_operational_provisioning
 from w5_heldout_prepare_primary import prepare_primary
-from w5_heldout_role_staging import ObservedGuestOwnership, ReleaseInputs
+from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_native_control_issuer import PublicationFiles, RoleProgram
-from w5_native_model_runner import ModelInputPins
 from w5_postgres_grade_transition import StudyDatabase
 import w5_heldout_native_owner as owner
 import w5_heldout_operational_provisioner as provisioner
@@ -44,15 +45,24 @@ class Admin:
 class Harness:
     def __init__(self, tmp_path: Path, *, catalog_commitment=None):
         uid, gid = os.getuid(), os.getgid()
-        self.world = World(tmp_path / "w", plan_changes={"guest_uid": uid, "guest_gid": gid}).authorize()
+        self.world = World(tmp_path / "w", plan_changes={"guest_uid": uid, "guest_gid": gid},
+                           envelope_pins={"publication_recipe": digest_bytes(FILES.recipe)}).authorize()
         self.events: list[object] = []
         self.roles_root = tmp_path / "roles"
         self.roles_root.mkdir(mode=0o700)
         self.catalog_commitment = catalog_commitment or self.world.commitment
-        self.provisioning = provisioner.OperationalProvisioning(
-            self.roles_root, self.world.catalog, PROGRAMS, ReleaseInputs(*("3" * 64,) * 5), b"model bootstrap",
-            ModelInputPins(*("4" * 64,) * 4), {"worker.py": "5" * 64}, self.world.plan.phase,
-        )
+        self.provisioning = self.load()
+
+    def load(self, **changes):
+        w = self.world
+        return load_operational_provisioning(
+            w.provisioning(roles_root=str(self.roles_root), **changes), plan=w.plan, repo=TOOLS.parent,
+            avoid=(w.authorization, w.ledger, w.outbox),
+        ).provisioning
+
+    def reviewed(self):
+        w = self.world
+        return bind_reviewed_runtime(w.envelope, w.review, expected_cohort=w.cohort, source=w.source)
 
     def supervise(self, *, database, inspect, route, port, postgres_uid):
         assert (port, postgres_uid) == (self.world.plan.postgres_port, self.world.plan.postgres_uid)
@@ -133,7 +143,17 @@ class Harness:
 def test_unavailable_inputs_refuse_in_require_available(tmp_path, changes, code):
     harness = Harness(tmp_path)
     with pytest.raises(ValueError, match=code):
-        harness.bind(**changes).require_available()
+        harness.bind(**changes).require_available(harness.reviewed())
+    assert not harness.events and not harness.world.spent()
+
+
+def test_publisher_is_required_only_after_the_provisioning_matches_the_envelope(tmp_path):
+    harness = Harness(tmp_path)
+    harness.provisioning = replace(harness.provisioning, model_bootstrap=b"retagged model bootstrap")
+    with pytest.raises(ValueError, match="w5_heldout_model_identity_inputs"):
+        harness.bind(publish_catalog=None).require_available(harness.reviewed())
+    with pytest.raises(ValueError, match="w5_heldout_operational_reviewed_runtime"):
+        harness.bind().require_available("reviewed")
     assert not harness.events and not harness.world.spent()
 
 
@@ -141,15 +161,15 @@ def test_roles_root_and_phase_are_checked_before_any_setup(tmp_path):
     harness = Harness(tmp_path)
     (harness.roles_root / "stale").mkdir()
     with pytest.raises(ValueError, match="w5_heldout_operational_roles_root"):
-        harness.bind().require_available()
+        harness.bind().require_available(harness.reviewed())
     (harness.roles_root / "stale").rmdir()
     harness.roles_root.chmod(0o755)
     with pytest.raises(ValueError, match="w5_authority_root_mode"):
-        harness.bind().require_available()
+        harness.bind().require_available(harness.reviewed())
     harness.roles_root.chmod(0o700)
     harness.provisioning = replace(harness.provisioning, attempt_id="other-phase")
     with pytest.raises(ValueError, match="w5_heldout_operational_phase"):
-        harness.bind().require_available()
+        harness.bind().require_available(harness.reviewed())
     assert not harness.events
 
 
@@ -158,7 +178,11 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
     bound = harness.bind()
     patches = harness.primitives()
     with patches[0], patches[1], patches[2], patches[3], patches[4]:
-        bound.require_available()
+        with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
+            bound.observed_owners()
+        bound.require_available(harness.reviewed())
+        with pytest.raises(ValueError, match="w5_heldout_operational_reviewed_runtime"):
+            bound.require_available(harness.reviewed())
         prepared = harness.prepared()
         with pytest.raises(ValueError, match="w5_heldout_operational_provision_order"):
             bound.bind_guest_controls(prepared, None, None)
@@ -176,11 +200,12 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
         assert bound.bind_guest_controls(prepared, lease, grade_approval) == "controls"
     assert harness.events[-2:] == ["bind-controls", "admit-rank"]
     assert harness.bound == (grade_approval, "issue-admission")
-    # No model approval on this wire: the hook only re-checks the lease's rank pin and ignores the request.
+    # No per-request maintainer reply: the hook requires the lease's rank pin and a well-formed request digest.
     # The ``"8" * 64`` case is unreachable through ``bind_controls``; it pins the guard itself.
     confirm = harness.admission["confirm_model_authorization"]
-    assert confirm("9" * 64, "request") is True and confirm("9" * 64, "other") is True
-    assert confirm("8" * 64, "request") is False
+    request = "sha256:" + "6" * 64
+    assert confirm("9" * 64, request) is True and confirm("9" * 64, "request") is False
+    assert confirm("8" * 64, request) is False
     harness.admission["verify_commitment"](harness.world.commitment)
     with pytest.raises(ValueError, match="w5_heldout_operational_commitment"):
         harness.admission["verify_commitment"](replace(harness.world.commitment, cohort="other"))
@@ -191,10 +216,66 @@ def test_substituted_catalog_commitment_refuses_before_retirement_or_rank_offer(
     bound = harness.bind()
     patches = harness.primitives()
     with patches[0], patches[1], patches[2], patches[3], patches[4]:
-        bound.require_available()
+        bound.require_available(harness.reviewed())
         with pytest.raises(ValueError, match="w5_heldout_operational_catalog"):
             bound.provision_rank(harness.prepared(), harness.world.database)
     assert "retire-publisher" not in harness.events and "stage-rank" not in harness.events
+
+
+def test_unreviewed_recipe_refuses_after_publication_before_retirement_or_rank_offer(tmp_path):
+    harness = Harness(tmp_path)
+    harness.world.pins["publication_recipe"] = digest_bytes(b"reviewed recipe")
+    harness.world = harness.world.authorize("authorization-2", "outbox-2")
+    bound = harness.bind()
+    patches = harness.primitives()
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        bound.require_available(harness.reviewed())
+        with pytest.raises(ValueError, match="w5_heldout_operational_publication_recipe"):
+            bound.provision_rank(harness.prepared(), harness.world.database)
+    assert "publish" in harness.events and "retire-publisher" not in harness.events
+    assert "stage-rank" not in harness.events
+
+
+def test_reservation_must_rebind_the_verified_envelope_and_owners_are_measured_once(tmp_path):
+    harness = Harness(tmp_path)
+    bound = harness.bind()
+    patches = harness.primitives()
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        bound.require_available(harness.reviewed())
+        prepared = harness.prepared()
+        with pytest.raises(ValueError, match="w5_heldout_operational_reviewed_runtime"):
+            bound.provision_rank(replace(prepared, runtime=replace(prepared.runtime, commit="9" * 40)),
+                                 harness.world.database)
+        assert harness.events == ["bind-role-provisioner"]
+    calls = []
+
+    def measure(runtime, mounts):
+        calls.append(runtime)
+        return OWNERS
+
+    captured = {}
+
+    def binders(**kwargs):
+        captured.update(kwargs)
+        return (lambda prepared, database, world: "offer"), None
+
+    (tmp_path / "second").mkdir()
+    harness = Harness(tmp_path / "second")
+    bound = harness.bind(measure_guest_owners=measure)
+    patches = harness.primitives()
+    with patches[0], patches[1], patches[2], patch.object(provisioner, "bind_heldout_role_provisioner", binders):
+        bound.require_available(harness.reviewed())
+        wrapped = captured["measure_guest_owners"]
+        runtime = SimpleNamespace(database=harness.world.database.identifier)
+        with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
+            wrapped(runtime, {})
+        assert bound.provision_rank(harness.prepared(), harness.world.database) == "offer"
+        with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
+            wrapped(SimpleNamespace(database="b" * 64), {})
+        assert wrapped(runtime, {}) == OWNERS and bound.observed_owners() == OWNERS
+        with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
+            wrapped(runtime, {})
+    assert calls == [runtime]
 
 
 def test_database_readiness_and_scope_closure_use_the_owned_bootstrap_route(tmp_path):

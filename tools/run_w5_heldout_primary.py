@@ -2,10 +2,12 @@
 """Run the operational W5 held-out primary from one private authorization directory.
 
 Every authority input is a pinned member of ``--authorization-dir`` whose digest is an explicit argument.
-The caller refuses qualification records, generated grants and fixture controls, and it has no
-interruption or fixture option. The operational provisioner owns the PostgreSQL bootstrap, role roots and
-direct scope closure, but no maintained operational catalog publisher exists in tree, so the entrypoint
-refuses before the primary slot is spent (``w5_heldout_operational_catalog_publisher_unavailable``).
+The caller refuses qualification records, generated grants, fixture controls and failure-point selections, and
+it has no interruption or fixture option. The launch manifest's provisioning record is bound to this clean
+checkout and, before the primary slot is spent, to the reviewed envelope (including the shared model identity
+check). The operational owner measurement is bound from the record's probe. No operational catalog publisher is
+bound in tree, so the entrypoint still refuses before the slot is spent
+(``w5_heldout_operational_catalog_publisher_unavailable``).
 """
 
 import sys
@@ -23,6 +25,8 @@ from w5_heldout_operational_caller import (  # noqa: E402
     STATIC_MEMBERS, load_operational_inputs, run_operational_primary,
 )
 from w5_heldout_operational_provisioner import bind_operational_provisioner  # noqa: E402
+from w5_heldout_operational_provisioning import load_operational_provisioning  # noqa: E402
+from w5_heldout_owner_measurement import bind_operational_owner_measurement  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _GIT_OBJECT = re.compile(r"[0-9a-f]{40}\Z")
@@ -77,11 +81,21 @@ def main(argv: list[str] | None = None) -> int:
             digests={key: getattr(args, key) for key in STATIC_MEMBERS}, expected_cohort=args.cohort_sha256,
         )
         source = checkout_source()
+        loaded = load_operational_provisioning(
+            inputs.provisioning, plan=inputs.database_plan, repo=REPO_ROOT,
+            avoid=(inputs.authorization, inputs.ledger, inputs.outbox),
+        )
         engine = bind_role_engine(args.docker, args.docker_socket, verify_database=None,
                                   wait_timeout=args.wait_timeout, database_owner=True)
-        # No maintained operational catalog publisher or provisioning record is bound yet.
+        measure = bind_operational_owner_measurement(
+            docker=args.docker, socket=args.docker_socket, probe=loaded.ownership_probe,
+            probe_sha256=loaded.ownership_probe_sha256, plan=inputs.database_plan,
+            roles_root=loaded.provisioning.roles_root,
+        )
+        # No operational catalog publisher is bound in tree: the provisioner refuses before the slot is spent.
         provisioner = bind_operational_provisioner(database_plan=inputs.database_plan, engine=engine,
-                                                   provisioning=None, publish_catalog=None, measure_guest_owners=None)
+                                                   provisioning=loaded.provisioning, publish_catalog=None,
+                                                   measure_guest_owners=measure)
         run_operational_primary(
             inputs, source=source, provisioner=provisioner, engine=engine,
             docker=args.docker, socket=args.docker_socket, wait_timeout=args.wait_timeout,

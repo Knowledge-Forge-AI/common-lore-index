@@ -7,7 +7,7 @@ the read-only observer was admitted.
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -21,7 +21,7 @@ from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_operational_caller import QUALIFICATION_HOME_MARKER
-from w5_heldout_study_scope import ScopeClosure
+from w5_heldout_study_scope import ScopeClosure, StudyScopeCloser
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval, run_generated_native_qualification
 
@@ -31,6 +31,10 @@ _GUEST_NAME = re.compile(r"/cloe-w5-(?:rank|grade|model)-[0-9a-f]{32}\Z")
 _ID = re.compile(r"[0-9a-f]{64}\Z")
 _IMAGE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 INTERRUPTED = "matched_input:w5_heldout_qualification_observer_interrupt"
+# The qualification bundle's reviewed failure-point selection; the operational caller refuses the key.
+QUALIFICATION_FAILURE_POINTS = ("before_observer", "after_observer")
+FAILURE_SCHEMA = "cloe-w5-heldout-qualification-failure-v1"
+_CODE = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}\Z")
 # The grade guest's staged program members; the released controls are written only after grade approval.
 GRADE_PROGRAM_MEMBERS = frozenset({"role-source-manifest.json", "role-runtime.json"})
 
@@ -250,3 +254,58 @@ def verify_qualification_failure(
         require_match(labels.get(LABEL) != phase and _GUEST_NAME.fullmatch(str(item.get("Name", ""))) is None,
                       "w5_heldout_qualification_guest_residue")
     return QualificationFailure(sha256(record).hexdigest(), terminal, scope)
+
+
+def run_failure_point_qualification(
+    point: Literal["before_observer", "after_observer"], *, home: QualificationHome, fixture, engine: Mapping[str, Callable[..., Any]], docker: Path,
+    socket: Path, image: str, phase: str, close_scope: StudyScopeCloser,
+    approve_runtime: Callable[..., QualificationApproval], **qualification: Any,
+) -> bytes:
+    """Fail one qualification run at the selected point and return its verified, bounded failure record.
+
+    Only the qualification startup reaches this, from a failure point carried in the approved bundle. The run must
+    fail; ``verify_qualification_failure`` then checks the spent record, the rank terminal, the absent grade plan
+    and output, the owner's direct scope closure and the Docker residue, while the inner engine still runs.
+    """
+    require_match(point in QUALIFICATION_FAILURE_POINTS and type(close_scope) is StudyScopeCloser,
+                  "w5_heldout_qualification_failure_point")
+    mounts = fixture.mounts
+    observer = RankInterruptionObserver(point, engine, phase, image, mounts["rank"]["/rank-authority"],
+                                        bind_docker_interrupt(docker, socket))
+    seen: dict[str, str] = {}
+
+    def approve(observation):
+        approval = approve_runtime(observation)
+        require_match(type(approval) is QualificationApproval, "w5_heldout_qualification_custody")
+
+        def approve_rank(rank_observation):
+            pins = approval.approve_rank(rank_observation)
+            seen["rank_sha256"] = pins.rank_sha256
+            return pins
+
+        return replace(approval, approve_rank=approve_rank)
+
+    def close(database):
+        seen["database"] = database.identifier
+        return close_scope(database)
+
+    try:
+        run_heldout_qualification(home=home, observer=observer, approve_runtime=approve, fixture=fixture,
+                                  engine=engine, docker=docker, socket=socket, close_scope=close, **qualification)
+    except Exception as error:
+        cause = str(error)
+        refusal = cause if _CODE.fullmatch(cause) else type(error).__name__
+    else:
+        raise ValueError("matched_input:w5_heldout_qualification_failure_not_reached")
+    require_match("rank_sha256" in seen and "database" in seen, "w5_heldout_qualification_failure_scope")
+    failure = verify_qualification_failure(
+        home=home, rank_sha256=seen["rank_sha256"], rank_authority=mounts["rank"]["/rank-authority"],
+        grade_controls=mounts["grade"]["/controls"], grade_authority=mounts["grade"]["/grade-authority"],
+        assessment=mounts["grade"]["/assessment"], census=engine["census"], inspect=engine["inspect"],
+        database=seen["database"], phase=phase, observer=observer, scope=close_scope.closure,
+    )
+    return canonical_bytes({
+        "schema": FAILURE_SCHEMA, "point": point, "refusal": refusal,
+        "reservation_sha256": failure.reservation_sha256, "terminal_sha256": failure.terminal_sha256,
+        "scope": asdict(failure.scope),
+    })

@@ -17,12 +17,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hashlib
 import json
-import os
 import types
 from typing import Any, TypedDict, cast
 
 from common_lore_index.storage.errors import StorageSchemaError
-from common_lore_index.storage.psql import run_psql
 from common_lore_index.storage.semantic_candidate_sql import accepted_candidate_publication_sql
 from common_lore_index.storage.semantic_candidates import CandidatePublication, CandidateQuery, EmbeddingProfile, digest_json
 from common_lore_index.storage.sql_core import sql_literal
@@ -31,8 +29,8 @@ from retrieval_public_text_descriptors import PublicTextPreparation
 from retrieval_public_text_request import ARM_PTX, ARM_V1
 from retrieval_public_text_response import ArmSeal, StudyGenerationSeal
 from retrieval_public_text_study_catalog import (
-    StudyCatalog, absence_sql, build_cleanup_sql, build_create_sql, build_index_sql, cleanup_objects, parse_absence,
-    parse_index_catalog, parse_relation_state, relation_state_sql,
+    StudyCatalog, absence_sql, build_cleanup_sql, build_index_sql, cleanup_objects, parse_absence,
+    parse_index_catalog, relation_state_sql,
 )
 from retrieval_public_text_study_entries import v2_entries as v2_entries
 from retrieval_public_text_study_queries import (
@@ -47,40 +45,10 @@ from retrieval_semantic_experiment_contracts import ExperimentRefusal
 from retrieval_semantic_generator_inputs import PublicGenerationInput
 from retrieval_semantic_generator_kernel import SemanticMode
 from retrieval_semantic_provenance import VerifiedPublicationPin
+# The product-side catalog producer owns these; test support re-exports the same objects.
+from w5_study_catalog_producer import _as_owner, _json_object, create_study_relations, run_study_sql
 
 ANN_RECORD_COUNT = 5
-
-
-def _env() -> dict[str, str]:
-    environment = dict(os.environ)
-    environment.pop("PGOPTIONS", None)
-    return environment
-
-
-def run_study_sql(postgres: PostgresHandle, sql: str, *, nul: bool = False) -> str:
-    """One psql process; ``nul`` selects the NUL record separator for the ANN transaction."""
-    command = [postgres.psql_command, *postgres.psql_args, "-X", "-qAt0" if nul else "-qAt", "-v", "ON_ERROR_STOP=1"]
-    return run_psql(command, input_text=sql, env=_env()).stdout
-
-
-def _as_owner(names: StudyNames, sql: str) -> str:
-    return f'SET ROLE "{names.owner}";\n{sql}\n'
-
-
-def _json_object(stdout: str) -> dict[str, Any]:
-    try:
-        value = json.loads(stdout)
-    except ValueError:
-        raise StorageSchemaError("study readback did not return one JSON document") from None
-    if not isinstance(value, dict):
-        raise StorageSchemaError("study readback did not return an object")
-    return value
-
-
-def create_study_relations(postgres: PostgresHandle, names: StudyNames) -> StudyCatalog:
-    """Create both relations and record them with their constraint-index children; no index registered yet."""
-    payload = _json_object(run_study_sql(postgres, _as_owner(names, build_create_sql(names))))
-    return StudyCatalog(parse_relation_state(payload, names))
 
 
 def read_relation_state(postgres: PostgresHandle, names: StudyNames) -> dict[str, Any]:

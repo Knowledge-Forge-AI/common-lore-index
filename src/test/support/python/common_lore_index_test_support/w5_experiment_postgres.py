@@ -7,18 +7,17 @@ publication JSON, or unscoped candidate query as proof of native execution.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 import json
 import os
 import re
-from typing import Any, Protocol
+from typing import Any
 
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.psql import run_psql
 from common_lore_index.storage.semantic_candidate_import import (
     build_embedding_import_sql,
-    candidate_schema_sql,
 )
 from common_lore_index.storage.semantic_candidate_readback import query_semantic_candidates
 from common_lore_index.storage.semantic_candidates import (
@@ -33,32 +32,18 @@ from retrieval_semantic_ann_contracts import HnswIndexCatalogState
 from retrieval_semantic_ann_lifecycle import HnswCreationReceipt
 from retrieval_semantic_ann_scope import candidate_query_digest, match_candidate_publication
 from retrieval_semantic_ann_sql import (
-    DEFAULT_OWNER_IDENTITY,
     HnswIndexSpec,
     build_hnsw_index_catalog_sql,
 )
 from retrieval_semantic_experiment_contracts import ExperimentCell, ExperimentRefusal
 from retrieval_semantic_generator_output import GeneratedEnrichmentArtifact
 from retrieval_semantic_provenance import VerifiedPublicationPin
+# The product-side catalog producer owns these; test support re-exports the same objects.
+from w5_study_catalog_producer import (
+    HNSW_OWNER_ROLE, READ_ROLE, WRITE_ROLE, PostgresHandle, _role_sql, execute_sql, install_candidate_schema,
+)
 
-
-READ_ROLE = "w5_experiment_reader"
-WRITE_ROLE = "w5_experiment_enrichment"
-HNSW_OWNER_ROLE = DEFAULT_OWNER_IDENTITY
-_ROLE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,62}\Z")
 _IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}\Z")
-
-
-class PostgresHandle(Protocol):
-    """Minimal disposable fixture surface; no arbitrary connection is accepted."""
-
-    @property
-    def psql_command(self) -> str: ...
-
-    @property
-    def psql_args(self) -> Sequence[str]: ...
-
-    def psql_scalar(self, sql: str) -> str: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,20 +55,6 @@ class HnswObservation:
     plan_sha256: str
     candidates: tuple[dict[str, Any], ...] = ()
     result: HnswResult | None = None
-
-
-def _role_sql(role: str) -> str:
-    if type(role) is not str or _ROLE.fullmatch(role) is None:
-        raise ExperimentRefusal("invalid_postgres_role")
-    return '"' + role + '"'
-
-
-def execute_sql(postgres: PostgresHandle, sql: str, *, role: str | None = None) -> None:
-    text = (f"SET ROLE {_role_sql(role)};\n" if role is not None else "") + sql
-    run_psql(
-        [postgres.psql_command, *postgres.psql_args, "-qAt", "-v", "ON_ERROR_STOP=1"],
-        input_text=text,
-    )
 
 
 def _output(postgres: PostgresHandle, sql: str, *, role: str, label: str) -> str:
@@ -132,38 +103,6 @@ def _catalog(
         return HnswIndexCatalogState.from_json(payload)
     except (TypeError, ValueError) as exc:
         raise StorageSchemaError(f"{label} was malformed") from exc
-
-
-def install_candidate_schema(postgres: PostgresHandle) -> None:
-    """Install only the already-present extension and invocation-owned schema."""
-    available = postgres.psql_scalar(
-        "SELECT count(*) FROM pg_available_extension_versions "
-        "WHERE name = 'vector' AND version = '0.8.7'"
-    )
-    if available != "1":
-        raise ExperimentRefusal("extension_unsupported")
-    execute_sql(
-        postgres,
-        f"CREATE ROLE {_role_sql(READ_ROLE)} NOLOGIN; "
-        f"CREATE ROLE {_role_sql(WRITE_ROLE)} NOLOGIN; "
-        f"CREATE ROLE {_role_sql(HNSW_OWNER_ROLE)} NOLOGIN; "
-        "CREATE SCHEMA repomap_vector; "
-        "CREATE EXTENSION vector WITH SCHEMA repomap_vector VERSION '0.8.7';",
-    )
-    execute_sql(
-        postgres,
-        candidate_schema_sql(read_principal=READ_ROLE, enrichment_principal=WRITE_ROLE),
-    )
-    execute_sql(
-        postgres,
-        f"ALTER TABLE repomap_enrichment.rebuilds OWNER TO {_role_sql(HNSW_OWNER_ROLE)}; "
-        f"ALTER TABLE repomap_enrichment.embeddings OWNER TO {_role_sql(HNSW_OWNER_ROLE)}; "
-        f"GRANT USAGE, CREATE ON SCHEMA repomap_enrichment TO {_role_sql(HNSW_OWNER_ROLE)}; "
-        f"GRANT USAGE ON SCHEMA repomap_vector TO {_role_sql(HNSW_OWNER_ROLE)}; "
-        f"GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA repomap_vector TO {_role_sql(HNSW_OWNER_ROLE)}; "
-        f"GRANT SELECT ON public.repositories, public.runs, public.canonical_nodes, "
-        f"public.canonical_evidence, public.canonical_node_evidence TO {_role_sql(HNSW_OWNER_ROLE)};",
-    )
 
 
 def import_generation(

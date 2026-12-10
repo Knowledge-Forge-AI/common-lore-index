@@ -24,6 +24,7 @@ from retrieval_w5_matched_inputs import require_match
 from w5_generated_inner_rehearsal import GUEST_GID, GUEST_UID
 from w5_generated_supervisor_envelope import render_qualification_supervisor
 from w5_heldout_native_owner import HeldOutDatabasePlan
+from w5_heldout_qualification_owner import QUALIFICATION_FAILURE_POINTS
 from w5_native_qualification_attempt import enc, git, put
 from w5_native_qualification_authority import native_qualification_commitment
 from w5_native_qualification_capsules import owner_verifier, publisher_bootstrap
@@ -63,6 +64,8 @@ class ProjectionInputs:
     output: Path
     evidence: Path
     spent_projection_evidence: tuple = ()
+    # Reviewed qualification failure point (NATIVE8); absent, the bundle is byte-identical to the predecessor shape.
+    failure_point: str | None = None
 
 
 def _json(path: Path):
@@ -164,6 +167,8 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
                   and type(given.attempt) is int and given.attempt > 0
                   and all(path.is_relative_to(root) and not path.exists() for path in (given.output, given.evidence)),
                   "w5_projection_inputs")
+    require_match(given.failure_point is None or given.failure_point in QUALIFICATION_FAILURE_POINTS,
+                  "w5_projection_failure_point")
     candidate, tree = _source(checkout, given.wheel_source_commit)
     prior_raw = (given.prior / "bundle.json").read_bytes()
     require_match(sha(prior_raw) == bare_hex(given.prior_bundle_sha256, "w5_projection_prior_bundle"),
@@ -187,6 +192,9 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
         "preparation_identity_sha256": digest_json({"attempt": given.attempt, "predecessor_terminal": "sha256:"
                                                     + terminal, "source": [candidate, tree]}),
     }
+    if given.failure_point is not None:
+        # Covered by the bundle digest the preparation grant approves, so only a reviewed bundle can carry it.
+        bundle["qualification_failure_point"] = given.failure_point
     require_match(bundle["preparation_identity_sha256"] != projection["preparation_identity_sha256"],
                   "w5_projection_identity_reused")
     bundle_raw = canonical_bytes(bundle)
@@ -222,7 +230,7 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
         "preparation_identity_sha256": bundle["preparation_identity_sha256"], "predecessor_terminal_sha256": terminal,
         "predecessor_phase": previous["phase"], "predecessor_candidate": [previous["candidate"], previous["tree"]],
         "review_draft": True, "native_start": False, "sealed_inputs_opened": False,
-    })
+    } | ({} if given.failure_point is None else {"qualification_failure_point": given.failure_point}))
     put(root, given.evidence.relative_to(root).as_posix(), evidence)
     new, before = strict_json(bundle_raw, maximum_bytes=_MAX_JSON), _json(given.predecessor_projection / "bundle.json")
     return {"bundle_sha256": sha(bundle_raw), "draft_grant_sha256": sha(grant_raw), "evidence_sha256": sha(evidence),

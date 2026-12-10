@@ -7,8 +7,10 @@ stopped: the caller's Docker-quiet gate brackets this step, rank is admitted onl
 maintainer-approved plan, and grade controls are released only after the maintainer's grade approval.
 On every exit ``close_scope`` drops the study catalog and logins and queries their absence directly.
 
-No maintained operational catalog publisher exists in tree: the study publication primitives live in test
-support. Until one is bound, ``require_available`` refuses before the primary slot is spent.
+``require_available`` runs before the primary slot is spent. It verifies the launch manifest's provisioning
+record against the reviewed envelope (role sources, release archive and wheel, and the shared model identity
+check), the private empty role root and the phase, and only then requires a bound catalog publisher. No
+operational catalog publisher is bound in tree (see the ops reference), so it still refuses there.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -16,27 +18,29 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 import os
 from pathlib import Path
+import re
 from secrets import token_hex
 from time import monotonic, sleep
 from types import MappingProxyType
 from typing import Any
 
-from retrieval_supplement_primitives import digest_json
+from retrieval_supplement_primitives import digest_bytes, digest_json
 from retrieval_w5_matched_inputs import InputCommitment, require_match
 from w5_docker_role_launcher import DatabaseAttachment
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, GeneratedCredentials, prepare_generated_postgres
 from w5_generated_rank_admission import admit_generated_rank, retire_generated_publisher
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_heldout_authority_channel import private_authority_backing
-from w5_heldout_model_admission import bind_heldout_model_admission
+from w5_heldout_model_admission import bind_heldout_model_admission, require_reviewed_model
 from w5_heldout_native_owner import HeldOutDatabasePlan, HeldOutGuestControls, HeldOutRankOffer
 from w5_heldout_operational_caller import OperationalProvisioner
+from w5_heldout_operational_provisioning import OperationalProvisioning, verify_reviewed_provisioning
 from w5_heldout_prepare_primary import PreparedPrimary
+from w5_heldout_reviewed_runtime import ReviewedRuntime
 from w5_heldout_role_provision import HeldOutPublication, HeldOutRoleWorld, bind_heldout_role_provisioner
-from w5_heldout_role_staging import ReleaseInputs
+from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import StudyScopeCloser, await_admin_ready
-from w5_native_control_issuer import PublicationFiles, RoleProgram
-from w5_native_model_runner import ModelInputPins
+from w5_native_control_issuer import PublicationFiles
 from w5_native_postgres_supervision import bind_postgres_supervision
 from w5_postgres_grade_transition import StudyDatabase, verify_admin_route
 
@@ -50,21 +54,8 @@ class OperationalCatalog:
     files: PublicationFiles
 
 
-@dataclass(frozen=True, slots=True)
-class OperationalProvisioning:
-    """Reviewed operational inputs the provisioner stages; the reviewed envelope pins each downstream."""
-
-    roles_root: Path
-    catalog_identity: str
-    programs: Mapping[str, RoleProgram]
-    release: ReleaseInputs
-    model_bootstrap: bytes
-    model_pins: ModelInputPins
-    worker_source_closure: Mapping[str, str]
-    attempt_id: str
-
-
 CatalogPublisher = Callable[..., OperationalCatalog]
+_REQUEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
 def _require_roles_root(path: Path) -> None:
@@ -86,17 +77,36 @@ def bind_operational_provisioner(
     close_scope = StudyScopeCloser(engine["inspect"], plan.postgres_port, plan.postgres_uid, timeout=timeout,
                                    supervise=supervise, now=now, pause=pause)
 
-    def require_available() -> None:
-        require_match(publish_catalog is not None, "w5_heldout_operational_catalog_publisher_unavailable")
+    def measure(runtime, mounts) -> ObservedGuestOwnership:
+        # Called by the role provisioner inside ``provision_rank``, after publication and publisher retirement.
+        require_match("world" in state and "owners" not in state and runtime.database == state["database"],
+                      "w5_heldout_operational_owner_order")
+        assert measure_guest_owners is not None
+        owners = measure_guest_owners(runtime, mounts)
+        require_match(type(owners) is ObservedGuestOwnership, "w5_heldout_operational_owners")
+        state["owners"] = owners
+        return owners
+
+    def observed_owners() -> ObservedGuestOwnership:
+        require_match("owners" in state, "w5_heldout_operational_owner_order")
+        return state["owners"]
+
+    def require_available(reviewed: ReviewedRuntime) -> None:
+        """Verify the provisioning record against the reviewed envelope, then require the catalog publisher."""
         require_match(type(provisioning) is OperationalProvisioning and callable(measure_guest_owners),
                       "w5_heldout_operational_provisioning_unavailable")
         assert provisioning is not None
+        require_match(type(reviewed) is ReviewedRuntime and "reviewed" not in state,
+                      "w5_heldout_operational_reviewed_runtime")
+        verify_reviewed_provisioning(provisioning, reviewed)
         _require_roles_root(provisioning.roles_root)
         require_match(provisioning.attempt_id == plan.phase, "w5_heldout_operational_phase")
+        require_match(publish_catalog is not None, "w5_heldout_operational_catalog_publisher_unavailable")
+        state["reviewed"] = reviewed
         if "binders" not in state:
             state["binders"] = bind_heldout_role_provisioner(
                 database_plan=plan, catalog_identity=provisioning.catalog_identity, programs=provisioning.programs,
-                release=provisioning.release, measure_guest_owners=measure_guest_owners,
+                release=provisioning.release, measure_guest_owners=measure,
                 model_bootstrap=provisioning.model_bootstrap, model_pins=provisioning.model_pins,
                 worker_source_closure=provisioning.worker_source_closure, attempt_id=provisioning.attempt_id,
             )
@@ -114,6 +124,9 @@ def bind_operational_provisioner(
         require_match("binders" in state and "world" not in state and type(prepared) is PreparedPrimary,
                       "w5_heldout_operational_provision_order")
         assert provisioning is not None and publish_catalog is not None
+        # The reservation re-bound the runtime; it must be the envelope the provisioning record was verified against.
+        require_match(prepared.runtime == state["reviewed"], "w5_heldout_operational_reviewed_runtime")
+        state["database"] = database.identifier
         credentials = GeneratedCredentials(publisher=token_hex(24), rank=token_hex(24), grade=token_hex(24))
         open_admin, verify_admin = supervised(database, BOOTSTRAP_ROUTE)
         with open_admin() as connection:
@@ -128,6 +141,9 @@ def bind_operational_provisioner(
                       and digest_json(asdict(catalog.commitment)) == prepared.runtime.pins["input_commitment"]
                       and set(catalog.database_roles) == {"rank", "grade"}
                       and type(catalog.files) is PublicationFiles, "w5_heldout_operational_catalog")
+        # Spent, but no guest exists yet: a recipe the review did not pin refuses before the rank offer.
+        require_match(digest_bytes(catalog.files.recipe) == prepared.runtime.pins["publication_recipe"],
+                      "w5_heldout_operational_publication_recipe")
         with open_study() as connection:
             retire_generated_publisher(connection, route=route, verify_owned_database=verify_study, now=now,
                                        pause=pause)
@@ -152,17 +168,23 @@ def bind_operational_provisioner(
         def verify_commitment(commitment: InputCommitment) -> None:
             require_match(commitment == world.commitment, "w5_heldout_operational_commitment")
 
-        # The operational wire has NO model approval. The request digest is ignored, and this pin comparison
-        # is a redundant guard: ``bind_controls`` already requires the lease approval to equal the rank plan
-        # identity, and the admission passes that identity here. Model admission therefore rests only on the
-        # rank pins the maintainer approved through ``rank-pins.json``.
+        # Model release rests on the reviewed model pins plus the maintainer's approved rank pins; there is no
+        # per-request maintainer model reply. Before the model stage the shared identity check compares the staged
+        # model bootstrap, pins and worker closure with the reserved runtime's envelope again, and the admission
+        # requires the rank plan the lease bound and a well-formed request digest. ``matched_worker_admission_bytes``
+        # binds the request's artifact profile to the plan runtime, whose ``model`` pin the rank witness checked.
+        require_reviewed_model(prepared.runtime.pins, model_bootstrap=provisioning.model_bootstrap,
+                               model_pins=provisioning.model_pins,
+                               worker_source_closure=provisioning.worker_source_closure)
         issue_admission = bind_heldout_model_admission(
             attempt_id=provisioning.attempt_id, worker_source_closure=provisioning.worker_source_closure,
-            confirm_model_authorization=lambda rank_pin, _request: rank_pin == lease.rank_approval_sha256,
+            confirm_model_authorization=lambda rank_pin, request: (
+                rank_pin == lease.rank_approval_sha256 and type(request) is str
+                and _REQUEST.fullmatch(request) is not None),
             verify_commitment=verify_commitment,
         )
         _provision, bind_controls = state["binders"]
         return bind_controls(prepared, lease, approve_grade=grade_approval, issue_admission=issue_admission)
 
     return OperationalProvisioner(require_available, await_database_ready, provision_rank, bind_guest_controls,
-                                  close_scope)
+                                  close_scope, observed_owners)

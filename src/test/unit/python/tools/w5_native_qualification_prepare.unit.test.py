@@ -216,11 +216,29 @@ def test_the_preparation_draft_builds_every_input_from_this_checkout(tmp_path: P
     given = calls[4][2]
     assert (given.output, given.evidence, given.attempt, given.spent_projection_evidence) == (
         run / "out/projection", run / "out/projection.json", 8, (run / "spent.json",))
+    assert given.failure_point is None
+
+
+def test_the_preparation_draft_may_name_a_reviewed_failure_point(tmp_path: Path, monkeypatch) -> None:
+    run = tmp_path.resolve()
+    (run / "out").mkdir()
+    seen: list = []
+    for name in ("rank", "grade", "owner", "publisher"):
+        monkeypatch.setattr(prepare, f"build_{name}_capsule", lambda *a, **k: {})
+
+    def project(checkout, given):
+        seen.append(given)
+        return {}
+    monkeypatch.setattr(prepare, "project_supervisor_inputs", project)
+    prepare.prepare_inputs(_preparation(run) | {prepare.FAILURE_POINT_FIELD: "after_observer"})
+    assert [given.failure_point for given in seen] == ["after_observer"]
 
 
 @pytest.mark.parametrize("change, code", (
     (lambda draft: draft.update(schema="other"), "prepare_draft_fields"),
     (lambda draft: draft.pop("attempt"), "prepare_draft_fields"),
+    (lambda draft: draft.update(fixture_control={}), "prepare_draft_fields"),
+    (lambda draft: draft.update(interrupt_after_reservation=True), "prepare_draft_fields"),
     (lambda draft: draft.update(run_root="relative"), "prepare_run_root"),
     (lambda draft: draft["outputs"].update(owner="installed"), "prepare_output_owner"),
     (lambda draft: draft["outputs"].update(owner="../owner"), "prepare_output_owner"),

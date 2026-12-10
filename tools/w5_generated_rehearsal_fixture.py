@@ -10,7 +10,6 @@ from types import MappingProxyType
 from common_lore_index.ops.config_local import LocalSqliteConfig, load_graph_registry_config_home, sqlite_graph_database_path
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy
 from common_lore_index_test_support.postgres_container_config import PostgresContainerDatabase
-from common_lore_index_test_support.retrieval_body_publication_fixture import publish_body_fixture, write_body_home
 from retrieval_w5_matched_inputs import MatchedInput, require_match
 from w5_generated_capsule_staging import stage_generated_role_capsule
 from w5_generated_model_staging import stage_generated_model
@@ -19,6 +18,7 @@ from w5_generated_publication_staging import stage_generated_retained_publicatio
 from w5_generated_role_config import CONFIG_MEMBER, PORT, RoleConfiguration, prepare_generated_role_configurations
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_generated_study_inputs import stage_generated_study_inputs, stage_native_qualification_study_inputs
+from w5_study_publication_producer import publish_body_fixture, write_body_home
 
 
 @dataclass(frozen=True, slots=True)

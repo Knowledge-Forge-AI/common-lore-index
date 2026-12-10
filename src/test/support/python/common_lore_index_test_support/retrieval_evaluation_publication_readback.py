@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from common_lore_index.ops.config_records import OpsConfig, OpsGraphConfig
+from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.retrieval.publication_binding import AcceptedPublicationReference
-from common_lore_index.runtime.database_role_contract import read_configured_postgres_password
 from common_lore_index.storage.publication import RunPublicationReceipt
-from common_lore_index.storage.readback_driver import execute_json_readback
 from retrieval_w5_publication_readback import PublicationObserver
-from retrieval_w5_publication_readback import read_postgres_matched_accepted_publication as _read_observed
+from w5_study_publication_readers import read_postgres_matched_accepted_publication as _read_matched
 
 
 def sqlite_publication_mapping(
@@ -38,22 +34,6 @@ def sqlite_publication_mapping(
     }
 
 
-@dataclass(frozen=True)
-class _FixturePublicationReader:
-    command: str
-
-    def read_publication(self, config: OpsConfig, graph: OpsGraphConfig, sql: str) -> object:
-        database = graph.database or config.postgres.database
-        return execute_json_readback(
-            sql,
-            psql_args=config.postgres.psql_args_for_database(database),
-            psql_command=self.command,
-            label="w5_pg_accepted_publication",
-            expected_shape="object",
-            password=read_configured_postgres_password(config),
-        )
-
-
 def read_postgres_matched_accepted_publication(
     config: OpsConfig,
     graph_id: str = "mixed-v1",
@@ -62,8 +42,7 @@ def read_postgres_matched_accepted_publication(
     observer: PublicationObserver | None = None,
 ) -> tuple[AcceptedPublicationReference, RunPublicationReceipt, dict[str, object]]:
     """Read through the fixture's command or an explicitly supplied observer."""
-    route = _FixturePublicationReader(psql_command) if observer is None else observer
-    return _read_observed(config, graph_id, observer=route)
+    return _read_matched(config, graph_id, psql_command=psql_command, observer=observer)
 
 
 __all__ = ["PublicationObserver", "read_postgres_matched_accepted_publication", "sqlite_publication_mapping"]

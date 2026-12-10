@@ -2,6 +2,7 @@
 
 import ast
 from dataclasses import asdict, replace
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,7 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import World
-from retrieval_supplement_primitives import digest_bytes, digest_json
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 import run_w5_heldout_primary as entry
 import w5_heldout_operational_caller as caller
 
@@ -32,6 +33,10 @@ def test_retagged_image_and_substituted_decision_bytes_refuse_while_loading(tmp_
 @pytest.mark.parametrize(("arguments", "code"), [
     ({"manifest_changes": {"fixture_control": {}}}, "w5_heldout_non_operational_launch_manifest"),
     ({"manifest_changes": {"interrupt_after_reservation": True}}, "w5_heldout_non_operational_launch_manifest"),
+    ({"manifest_changes": {"qualification_failure_point": "before_observer"}},
+     "w5_heldout_non_operational_launch_manifest"),
+    ({"manifest_changes": {"provisioning": {"qualification_failure_point": "after_observer"}}},
+     "w5_heldout_non_operational_launch_manifest"),
     ({"manifest_changes": {"schema": "cloe-w5-native-qualification-launch-v1"}}, "w5_heldout_non_operational"),
     ({"decision_changes": {"attempt_binding_sha256": "sha256:" + "0" * 64}}, "w5_heldout_non_operational"),
     ({"decision_changes": {"predecessor_sha256": "sha256:" + "0" * 64}}, "w5_heldout_successor_unsupported"),
@@ -43,6 +48,27 @@ def test_qualification_records_generated_grants_and_successors_are_refused(tmp_p
     with pytest.raises(ValueError, match=code):
         world.run()
     assert not world.events and not world.spent()
+
+
+@pytest.mark.parametrize("manifest_changes", [
+    {"schema": "cloe-w5-heldout-operational-launch-v1"},
+    {"provisioning": None} | {"schema": "cloe-w5-heldout-operational-launch-v2"},
+])
+def test_v1_manifest_and_a_manifest_without_provisioning_are_refused(tmp_path, manifest_changes):
+    world = World(tmp_path / "w")
+    if manifest_changes.get("provisioning", "kept") is None:
+        world.provisioning_record = None
+        world.authorize()
+        raw = json.loads(world.manifest)
+        del raw["provisioning"]
+        (world.authorization / caller.STATIC_MEMBERS["launch_manifest"]).write_bytes(canonical_bytes(raw))
+        world.digests["launch_manifest"] = digest_bytes(canonical_bytes(raw))
+        code = "w5_heldout_operational_manifest"
+    else:
+        world.authorize(manifest_changes=manifest_changes)
+        code = "w5_heldout_operational_manifest_wire"
+    with pytest.raises(ValueError, match=code):
+        world.inputs()
 
 
 def test_qualification_home_and_cohort_and_custody_drift_are_refused(tmp_path):
@@ -69,7 +95,7 @@ def test_qualification_home_and_cohort_and_custody_drift_are_refused(tmp_path):
     world.authorization.chmod(0o750)
     with pytest.raises(ValueError, match="w5_authority_root_mode"):
         world.run(inputs)
-    assert not world.events and not world.spent()
+    assert world.events == ["provisioning-verified"] and not world.spent()
 
 
 def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_path, capsys):
@@ -98,8 +124,10 @@ def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_p
 
 
 OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller", "w5_heldout_operational_provisioner",
+                       "w5_heldout_operational_provisioning", "w5_heldout_owner_measurement",
                        "w5_heldout_role_provision", "w5_heldout_role_staging", "w5_heldout_model_admission",
-                       "w5_heldout_study_scope")
+                       "w5_heldout_study_scope", "w5_study_publication_producer", "w5_study_publication_readers",
+                       "w5_study_catalog_producer")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():

@@ -7,9 +7,6 @@ from hashlib import sha256
 from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.ops.lexical_service import build_graph_lexical_generation
-from common_lore_index_test_support.retrieval_body_publication_fixture import publish_body_fixture
-from common_lore_index_test_support.w5_experiment_postgres import install_candidate_schema
-from common_lore_index_test_support.w5_public_text_postgres import create_study_relations, run_study_sql
 from retrieval_public_text_study_schema import StudyNames
 from retrieval_body_study_files import publish_member
 from retrieval_supplement_primitives import canonical_bytes
@@ -18,6 +15,8 @@ from retrieval_w5_matched_inputs import require_match
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, PUBLISHER_LOGIN, STUDY_DATABASE
 from w5_generated_publication_staging import stage_generated_retained_publication
 from w5_generated_role_config import PORT
+from w5_study_catalog_producer import create_study_relations, install_candidate_schema, run_study_sql
+from w5_study_publication_producer import publish_body_fixture
 
 
 _IDENTITY_SQL = """

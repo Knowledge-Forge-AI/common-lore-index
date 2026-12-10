@@ -1,7 +1,7 @@
 """Run the operational W5 held-out primary from private authorization inputs only."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields
 import hashlib
 import os
 from pathlib import Path
@@ -18,7 +18,8 @@ from w5_heldout_native_owner import (
     HeldOutDatabasePlan, HeldOutGuestControls, HeldOutRankObservation, HeldOutRankOffer, run_heldout_primary_owner,
 )
 from w5_heldout_primary_reservation import _PROTOCOL
-from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_reviewed_runtime import ReviewedRuntime, bind_reviewed_runtime
+from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
@@ -27,7 +28,8 @@ from w5_retirement_runtime_authority_draft import endpoint_sha256
 QUALIFICATION_HOME_MARKER = ".cloe-w5-heldout-qualification-home"
 # Pinned so the operational path never imports the test-support fixture; a unit test keeps it current.
 NATIVE_QUALIFICATION_COHORT = "sha256:c595795d861cf734c6e42659fa9ed37fdb0661548ec6c43ea18ad79a231d5238"
-LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v1"
+LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
+_MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
 STATIC_MEMBERS = {
     "runtime_envelope": "runtime-envelope.json",
     "review_receipt": "review-receipt.json",
@@ -46,7 +48,7 @@ _PLAN_FIELDS = ("image", "phase", "command", "command_sha256", "environment", "p
                 "postgres_uid", "sdk_image", "guest_uid", "guest_gid")
 _BANNED_KEYS = frozenset({
     "fixture_control", "interrupt_after_reservation", "generated_only", "attempt_binding_sha256",
-    "preparation_identity_sha256", "grant_sha256", "sealed_inputs_opened",
+    "preparation_identity_sha256", "grant_sha256", "sealed_inputs_opened", "qualification_failure_point",
 })
 _BANNED_SCHEMAS = ("cloe-w5-native-qualification", "cloe-w5-generated")
 _IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
@@ -67,21 +69,26 @@ class OperationalInputs:
     expected_decision: str
     expected_cohort: str
     database_plan: HeldOutDatabasePlan
+    # The launch manifest's provisioning record; ``w5_heldout_operational_provisioning`` binds it.
+    provisioning: Mapping[str, Any]
 
 
 @dataclass(frozen=True, slots=True)
 class OperationalProvisioner:
     """Owner-side setup, publication and role staging; the grade binder receives the channel's approval.
 
+    ``require_available`` receives the authenticated reviewed runtime before the primary slot is spent.
     ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the owned
-    database still runs. ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
+    database still runs. ``observed_owners`` returns the guest owners measured during provisioning.
+    ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
     """
 
-    require_available: Callable[[], None]
+    require_available: Callable[[ReviewedRuntime], None]
     await_database_ready: Callable[..., None]
     provision_rank: Callable[..., HeldOutRankOffer]
     bind_guest_controls: Callable[..., HeldOutGuestControls]
     close_scope: Callable[..., ScopeClosure]
+    observed_owners: Callable[[], ObservedGuestOwnership]
 
 
 def refuse_non_operational(value: object, label: str) -> None:
@@ -144,8 +151,7 @@ def load_operational_inputs(
     records = {key: strict_json(members[key], maximum_bytes=_MEMBER_LIMIT) for key in _JSON_MEMBERS}
     for key, record in records.items():
         refuse_non_operational(record, key)
-    manifest = check_keys(records["launch_manifest"], ("schema", "cohort_sha256", "database_plan"),
-                          "w5_heldout_operational_manifest")
+    manifest = check_keys(records["launch_manifest"], _MANIFEST_FIELDS, "w5_heldout_operational_manifest")
     require_match(manifest["schema"] == LAUNCH_SCHEMA and members["launch_manifest"] == canonical_bytes(manifest),
                   "w5_heldout_operational_manifest_wire")
     require_match(manifest["cohort_sha256"] == cohort, "w5_heldout_operational_cohort")
@@ -153,7 +159,7 @@ def load_operational_inputs(
         authorization, custody.identity, ledger, outbox, observations.identity,
         members["runtime_envelope"], members["review_receipt"], members["review_result"],
         members["activation_decision"], digest_bytes(members["activation_decision"]),
-        cohort, _bind_plan(manifest["database_plan"]),
+        cohort, _bind_plan(manifest["database_plan"]), manifest["provisioning"],
     )
 
 
@@ -184,7 +190,9 @@ def precheck_ledger(ledger: Path, *, identity: tuple[int, int], cohort_sha256: s
         os.close(descriptor)
 
 
-def verify_operational_authority(inputs: OperationalInputs, *, source: tuple[str, str]) -> PrimaryActivation:
+def verify_operational_authority(
+    inputs: OperationalInputs, *, source: tuple[str, str],
+) -> tuple[PrimaryActivation, ReviewedRuntime]:
     """Authenticate the decision, reviewed runtime, owner plan and ledger before any Docker work."""
     require_match(type(inputs) is OperationalInputs, "w5_heldout_operational_inputs")
     activation = bind_primary_activation(
@@ -198,7 +206,7 @@ def verify_operational_authority(inputs: OperationalInputs, *, source: tuple[str
     require_match(digest_bytes(inputs.review_result) == reviewed.review_result_sha256,
                   "w5_heldout_operational_review_result")
     precheck_ledger(inputs.ledger, identity=activation.ledger_identity, cohort_sha256=activation.cohort_sha256)
-    return activation
+    return activation, reviewed
 
 
 def require_guests_quiet(engine: Mapping[str, Callable[..., Any]], *, database: str, phase: str) -> None:
@@ -249,17 +257,25 @@ class AuthorizationChannel:
             self.pause(min(remaining, 0.2))
 
 
+def guest_owner_observation(owners: ObservedGuestOwnership) -> dict[str, list[int]]:
+    """The eight measured in-guest owners, by name; the rank plan embeds the same values."""
+    require_match(type(owners) is ObservedGuestOwnership, "w5_heldout_rank_observation_owners")
+    owners.verify()
+    return {field.name: list(getattr(owners, field.name)) for field in fields(ObservedGuestOwnership)}
+
+
 def approve_rank(channel: AuthorizationChannel, activation: PrimaryActivation,
-                 observation: HeldOutRankObservation) -> tuple[HeldOutApprovalPins, str]:
+                 observation: HeldOutRankObservation, owners: ObservedGuestOwnership) -> tuple[HeldOutApprovalPins, str]:
     """Expose owner, role and endpoint observations only; never the rank-plan or retirement digest to approve."""
     require_match(type(observation) is HeldOutRankObservation, "w5_heldout_rank_observation")
     published = channel.publish(RANK_OBSERVATION, {
-        "schema": "cloe-w5-heldout-rank-observation-v1",
+        "schema": "cloe-w5-heldout-rank-observation-v2",
         "decision_sha256": activation.decision_sha256,
         "endpoint_sha256": endpoint_sha256(observation.endpoint),
         "database_route": asdict(observation.database_route),
         "catalog_identity": observation.catalog_identity,
         "guest_backings": [[role, target, list(identity)] for role, target, identity in observation.guest_backings],
+        "guest_owners": guest_owner_observation(owners),
     })
     reply = channel.await_reply(RANK_PINS, "cloe-w5-heldout-rank-pins-v1",
                                 ("schema", "observation_sha256", "rank_sha256", "retirement_sha256"))
@@ -298,8 +314,8 @@ def run_operational_primary(
 ):
     """Spend the primary slot only after every pre-setup authority and the provisioner are available."""
     require_match(type(provisioner) is OperationalProvisioner, "w5_heldout_operational_provisioner")
-    activation = verify_operational_authority(inputs, source=source)
-    provisioner.require_available()
+    activation, reviewed = verify_operational_authority(inputs, source=source)
+    provisioner.require_available(reviewed)
     channel = AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox,
                                    inputs.outbox_identity, reply_timeout, now, pause)
     phase = inputs.database_plan.phase
@@ -322,7 +338,7 @@ def run_operational_primary(
     def authorize_rank(observation):
         quiet()
         require_match("rank_observation" not in state, "w5_heldout_operational_replay")
-        pins, state["rank_observation"] = approve_rank(channel, activation, observation)
+        pins, state["rank_observation"] = approve_rank(channel, activation, observation, provisioner.observed_owners())
         quiet()
         return pins
 
