@@ -12,8 +12,15 @@ they are not pinned here: the program digests cover their derivation, and ``chec
 fixed parameters the published profile must carry. The per-run recipe, profile, catalog and SQLite digests are
 reported in the rank observation and bound by the maintainer-approved rank plan.
 
-Limit: ``PUBLICATION_PROGRAM`` names the publication chain's own modules, not their transitive imports; the
-envelope's ``commit`` and ``tree`` pins cover the rest of the checkout.
+v2 (CALLER6, finding e): ``program`` is no longer the publication chain's own eleven modules. It is the full
+checkout-loaded closure of the operational path: every repository module the operational entrypoint
+(``run_w5_heldout_primary``) and the publisher child reach through static imports, resolved by
+``w5_static_import_closure`` in the runtime ``sys.path`` order (``tools/``, then ``src/main/python``), plus the
+checkout data files that path reads as bytes (``OPERATIONAL_DATA``: the role-source map, the rank entry template,
+the role and model bootstraps, the ownership probe, the frozen model pins and the flat worker source files).
+``PUBLICATION_PROGRAM`` must be a subset of it. The walk is static (``importlib`` calls are not followed; none of
+these modules loads code dynamically). The envelope's ``commit`` and ``tree`` pins still cover the whole checkout,
+and both maintainer computations now require their own checkout to be that commit and tree.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -25,13 +32,15 @@ from types import MappingProxyType
 from typing import Any
 
 from retrieval_body_study_files import read_member
+from retrieval_semantic_generator_worker_contracts import WORKER_SOURCE_FILES
 from retrieval_supplement_primitives import canonical_bytes, digest_json, strict_json
 from retrieval_w5_matched_inputs import InputCommitment, digest_value, require_match
 from w5_heldout_rank_disclosure import read_recipe
 from w5_heldout_study_inputs import HELDOUT_BODY_IDENTITY, HELDOUT_GRAPH, heldout_projection_policy
 from w5_retained_publication_runtime import PublicationRecipe
+from w5_static_import_closure import static_closure
 
-PUBLICATION_INPUTS_SCHEMA = "cloe-w5-heldout-publication-inputs-v1"
+PUBLICATION_INPUTS_SCHEMA = "cloe-w5-heldout-publication-inputs-v2"
 PUBLICATION_PROGRAM = (
     "tools/w5_heldout_catalog_publisher.py",
     "tools/w5_heldout_publisher_child.py",
@@ -45,10 +54,24 @@ PUBLICATION_PROGRAM = (
     "tools/w5_generated_postgres_publication.py",
     "tools/w5_generated_postgres_launch.py",
 )
+# The operational path's static import closure: entry modules, in the runtime ``sys.path`` root order.
+PROGRAM_ROOTS = ("tools", "src/main/python")
+PROGRAM_ENTRIES = ("run_w5_heldout_primary", "w5_heldout_publisher_child")
+ROLE_SOURCE_MAP = "tools/w5_role_sources/source-map-v1.json"
+# Checkout files the operational path reads as bytes rather than importing.
+OPERATIONAL_DATA = (
+    ROLE_SOURCE_MAP,
+    "tools/w5_role_templates/rank-entry.template",
+    "tools/w5_role_source_bootstrap.py",
+    "tools/w5_model_worker_preimport.py",
+    "tools/w5_generated_guest_ownership_probe.py",
+    "tools/retrieval_semantic_generator_pins.json",
+    *(f"tools/{name}" for name in WORKER_SOURCE_FILES),
+)
 # The profile parameters that do not depend on the sealed aliases.
 PROJECTION_LIMITS = ("policy_version", "max_chunk_lines", "max_chunk_bytes", "max_projected_file_bytes",
                      "max_input_artifact_bytes", "max_aggregate_input_bytes", "max_projected_files")
-_PROGRAM_LIMIT = 256 * 1024
+_PROGRAM_LIMIT = 1024 * 1024
 _FILE_LIMIT = 256 * 1024
 
 
@@ -67,30 +90,32 @@ def projection_limits() -> dict[str, Any]:
 
 
 def read_publication_program(repo: Path) -> Mapping[str, str]:
-    """``{member: sha256}`` for the publication chain at ``repo``; each member is read once, bounded."""
+    """``{member: sha256}`` for the operational closure and data files at ``repo``, sorted; each read bounded."""
     require_match(isinstance(repo, Path) and repo.is_absolute(), "w5_heldout_publication_program")
-    program = {}
-    for member in PUBLICATION_PROGRAM:
-        try:
-            raw = read_member(repo, member, max_bytes=_PROGRAM_LIMIT)
-        except (OSError, ValueError):
-            require_match(False, "w5_heldout_publication_program")
-            raise AssertionError("unreachable") from None
-        program[member] = sha256(raw).hexdigest()
-    return MappingProxyType(program)
+    try:
+        closure = static_closure(repo, PROGRAM_ROOTS, PROGRAM_ENTRIES)
+        data = {member: read_member(repo, member, max_bytes=_PROGRAM_LIMIT) for member in OPERATIONAL_DATA}
+    except (OSError, ValueError, SyntaxError):
+        require_match(False, "w5_heldout_publication_program")
+        raise AssertionError("unreachable") from None
+    members = closure | data
+    require_match(all(closure.get(member, raw) == raw for member, raw in data.items())
+                  and set(PUBLICATION_PROGRAM) <= set(members), "w5_heldout_publication_program")
+    return MappingProxyType({member: sha256(members[member]).hexdigest() for member in sorted(members)})
 
 
 def publication_inputs_record(commitment: InputCommitment, program: Mapping[str, str]) -> dict[str, Any]:
     """The canonical record the envelope's ``publication_inputs`` pin digests."""
     require_match(type(commitment) is InputCommitment and isinstance(program, Mapping)
-                  and tuple(program) == PUBLICATION_PROGRAM, "w5_heldout_publication_inputs")
+                  and list(program) == sorted(program) and set(PUBLICATION_PROGRAM) <= set(program)
+                  and set(OPERATIONAL_DATA) <= set(program), "w5_heldout_publication_inputs")
     return {
         "schema": PUBLICATION_INPUTS_SCHEMA,
         "input_commitment": digest_json(asdict(commitment)),
         "body_identity": asdict(HELDOUT_BODY_IDENTITY),
         "recipe_graphs": {"sqlite": HELDOUT_GRAPH, "postgres": HELDOUT_GRAPH},
         "projection_limits": projection_limits(),
-        "program": {member: digest_value(program[member]) for member in PUBLICATION_PROGRAM},
+        "program": {member: digest_value(program[member]) for member in program},
     }
 
 

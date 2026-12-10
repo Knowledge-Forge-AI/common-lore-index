@@ -218,3 +218,20 @@ def test_owner_rerender_keeps_every_guest_census_and_the_owner_wheel_members() -
         assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _EXECUTED[role]
         assert not any("heldout" in member for member in mapping["roles"][role])
     assert set(_project(_REPO, raw, "owner")) == {member for member, row in owner.items() if "tracked_origin" in row}
+
+
+
+def test_the_reader_refuses_an_operational_rank_manifest_as_the_census_manifest() -> None:
+    """CALLER6: the operational rank manifest replaces the entry row, so the map's reader never accepts it.
+
+    The operational render is pinned by the reviewed envelope's ``rank_source``, not by the map; the map stays
+    byte-identical and keeps pinning the qualification render, which the reader still accepts.
+    """
+    raw, mapping = _real()
+    rows = mapping["roles"]["rank"]
+    operational = canonical_bytes({member: "sha256:" + ("4" * 64 if member == "entry/rank.py" else row["sha256"])
+                                   for member, row in rows.items()})
+    with pytest.raises(ValueError, match="w5_source_projection_census"):
+        project_role_source(_REPO, raw, expected_map_sha256=sha256(raw).hexdigest(), role="rank",
+                            manifest_bytes=operational, expected_manifest_sha256=sha256(operational).hexdigest())
+    assert set(_project(_REPO, raw, "rank")) == {member for member, row in rows.items() if "tracked_origin" in row}

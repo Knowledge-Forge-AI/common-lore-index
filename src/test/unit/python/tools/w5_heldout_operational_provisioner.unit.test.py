@@ -1,11 +1,10 @@
-"""Exercise the operational provisioner and the shared held-out role provisioner; fabricated inputs, no Docker."""
+"""Exercise the operational provisioner; fabricated inputs, no Docker."""
 
 from contextlib import contextmanager
-from dataclasses import asdict, replace
+from dataclasses import replace
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
 from unittest.mock import patch
 
 import pytest
@@ -19,16 +18,21 @@ from w5_heldout_prepare_primary import prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 from w5_heldout_role_programs import DeferredGradeProgram, OperationalRoleStager
 from w5_heldout_role_staging import ObservedGuestOwnership
-from w5_native_control_issuer import RoleProgram
 from w5_postgres_grade_transition import StudyDatabase
-import w5_heldout_native_owner as owner
 import w5_heldout_operational_provisioner as provisioner
-import w5_heldout_role_provision as role_provision
 
 ROUTE = StudyDatabase("w5_synthetic", "postgres", 160016)
 FILES = published_files()
 OWNERS = ObservedGuestOwnership((1, 3), (1, 4), (1, 5), (1, 6), (1, 1), (1, 2), (1, 8), (1, 7))
-PROGRAMS = {"rank": RoleProgram(b"bootstrap", "1" * 64), "grade": RoleProgram(b"bootstrap", "2" * 64)}
+RETIREMENT = "4" * 64
+
+
+@pytest.fixture(autouse=True)
+def archive_checks(monkeypatch):
+    """The archive check is proved in ``w5_heldout_release_identity``; here it is recorded (World's is fabricated)."""
+    checks: list[tuple] = []
+    monkeypatch.setattr(provisioner, "verify_runtime_archive", lambda *args: checks.append(args))
+    return checks
 
 
 class Admin:
@@ -90,7 +94,7 @@ class Harness:
         arguments = dict(database_plan=self.world.plan, engine={"inspect": lambda _i: {}},
                          provisioning=self.provisioning, publish_catalog=self.publish,
                          measure_guest_owners=lambda *_: OWNERS, role_programs=self.stager,
-                         supervise=self.supervise) | changes
+                         inspect_image=lambda _image: b"[]", supervise=self.supervise) | changes
         return provisioner.bind_operational_provisioner(**arguments)
 
     def verify_programs(self, reviewed):
@@ -159,12 +163,33 @@ class Harness:
     ({"publish_catalog": None, "role_programs": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
     ({"provisioning": None}, "w5_heldout_operational_provisioning_unavailable"),
     ({"measure_guest_owners": None}, "w5_heldout_operational_provisioning_unavailable"),
+    ({"inspect_image": None}, "w5_heldout_operational_release_identity_unavailable"),
 ])
 def test_unavailable_inputs_refuse_in_require_available(tmp_path, changes, code):
     harness = Harness(tmp_path)
     with pytest.raises(ValueError, match=code):
         harness.bind(**changes).require_available(harness.reviewed())
     assert not harness.events and not harness.world.spent()
+
+
+def test_the_runtime_archive_is_checked_against_the_pin_and_plan_before_the_stager(tmp_path, archive_checks,
+                                                                                  monkeypatch):
+    harness = Harness(tmp_path)
+    inspect = lambda _image: b"[]"  # noqa: E731
+    harness.bind(inspect_image=inspect).require_available(harness.reviewed())
+    assert archive_checks == [(harness.provisioning.archive_path, harness.world.pins["oci_archive"],
+                               harness.world.plan, inspect)]
+    assert harness.events == ["verify-role-programs"]
+
+    def refuse(*_args):
+        raise ValueError("matched_input:w5_heldout_release_archive_digest")
+
+    monkeypatch.setattr(provisioner, "verify_runtime_archive", refuse)
+    (tmp_path / "second").mkdir()
+    second = Harness(tmp_path / "second")
+    with pytest.raises(ValueError, match="w5_heldout_release_archive_digest"):
+        second.bind().require_available(second.reviewed())
+    assert not second.events and not second.world.spent()
 
 
 def test_publisher_is_required_only_after_the_provisioning_matches_the_envelope(tmp_path):
@@ -205,7 +230,7 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
             bound.require_available(harness.reviewed())
         prepared = harness.prepared()
         with pytest.raises(ValueError, match="w5_heldout_operational_provision_order"):
-            bound.bind_guest_controls(prepared, None, None)
+            bound.bind_guest_controls(prepared, None, None, RETIREMENT)
         assert bound.provision_rank(prepared, harness.world.database) == "offer"
         assert harness.events == ["verify-role-programs", "bind-role-provisioner", ("supervise", "postgres"),
                                   "bootstrap",
@@ -219,7 +244,9 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
             bound.provision_rank(prepared, harness.world.database)
         lease = SimpleNamespace(rank_approval_sha256="9" * 64)
         grade_approval = object()
-        assert bound.bind_guest_controls(prepared, lease, grade_approval) == "controls"
+        assert bound.bind_guest_controls(prepared, lease, grade_approval, RETIREMENT) == "controls"
+        with pytest.raises(ValueError, match="w5_heldout_operational_provision_order"):
+            bound.bind_guest_controls(prepared, lease, grade_approval, RETIREMENT)
     assert harness.events[-2:] == ["bind-controls", "admit-rank"]
     assert harness.bound == (grade_approval, "issue-admission")
     # No per-request maintainer reply: the hook requires the lease's rank pin and a well-formed request digest.
@@ -336,60 +363,3 @@ def test_database_readiness_and_scope_closure_use_the_owned_bootstrap_route(tmp_
     assert isinstance(bound.close_scope, provisioner.StudyScopeCloser)
     assert (bound.close_scope.port, bound.close_scope.postgres_uid) == (harness.world.plan.postgres_port,
                                                                        harness.world.plan.postgres_uid)
-
-
-def _role_world(harness, database):
-    admitted: list[str] = []
-    publication = role_provision.HeldOutPublication(database, ROUTE, FILES, lambda: admitted.append("admit"))
-    mounts = {"rank": {"/publications": harness.roles_root}, "grade": {}, "model": {}}
-    world = role_provision.HeldOutRoleWorld(mounts, harness.world.commitment, {"rank": 1, "grade": 2}, publication)
-    return world, admitted
-
-
-def test_role_provisioner_stages_from_the_world_and_admits_rank_only_after_the_lease(tmp_path):
-    harness = Harness(tmp_path)
-    database = harness.world.database
-    calls: dict[str, dict] = {}
-    rank = SimpleNamespace(commitment=harness.world.commitment, runtime="runtime", identity=lambda: "9" * 64)
-
-    def stage(**kwargs):
-        calls["stage"] = kwargs
-        return rank, ("template",)
-
-    def release(**kwargs):
-        calls["release"] = kwargs
-        return "authorize", "load-plan", "load-template"
-
-    provision, bind_controls = role_provision.bind_heldout_role_provisioner(
-        database_plan=harness.world.plan, catalog_identity=harness.world.catalog, programs=PROGRAMS,
-        release=harness.provisioning.release, measure_guest_owners=lambda runtime, mounts: OWNERS,
-        model_bootstrap=b"model", model_pins=harness.provisioning.model_pins, worker_source_closure={},
-        attempt_id=harness.world.plan.phase, stage_rank=stage, bind_grade_release=release,
-    )
-    world, admitted = _role_world(harness, database)
-    with patch.object(role_provision, "give_generated_publications_to_guest", lambda root, **_: None), \
-            patch.object(role_provision, "asdict", lambda _rank: {"rank": "fixture"}):
-        with pytest.raises(ValueError, match="w5_heldout_role_publication_database"):
-            provision("prepared", replace(database, identifier="b" * 64), world)
-        offer = provision("prepared", database, world)
-    assert type(offer) is owner.HeldOutRankOffer and offer.database_route == ROUTE
-    assert offer.catalog_identity == harness.world.catalog and offer.rank_template == ("template",)
-    assert calls["stage"]["mounts"] is world.mounts and calls["stage"]["files"] == FILES
-    assert calls["stage"]["prepared_primary"] == "prepared" and calls["stage"]["owners"] == OWNERS
-    with pytest.raises(ValueError, match="w5_heldout_role_provision_replay"):
-        provision("prepared", database, world)
-    for lease in (SimpleNamespace(database=database, rank_plan=rank, rank_approval_sha256="8" * 64),
-                  SimpleNamespace(database=replace(database, identifier="b" * 64), rank_plan=rank,
-                                  rank_approval_sha256="9" * 64)):
-        with pytest.raises(ValueError, match="w5_heldout_role_lease_binding"):
-            bind_controls("prepared", lease, approve_grade=None, issue_admission=None)
-    assert not admitted
-    lease = SimpleNamespace(database=database, rank_plan=rank, rank_approval_sha256="9" * 64)
-    controls = bind_controls("prepared", lease, approve_grade="approve", issue_admission=lambda *a: a)
-    assert admitted == ["admit"] and calls["release"]["approve_grade"] == "approve"
-    assert calls["release"]["rank_approval_sha256"] == "9" * 64
-    assert cast(object, controls.await_grade_authorization) == "authorize"
-    assert controls.issue_admission("r", "q") == (rank, "r", "q")
-    with pytest.raises(ValueError, match="w5_heldout_role_controls_order"):
-        bind_controls("prepared", lease, approve_grade="approve", issue_admission=None)
-    assert asdict(harness.provisioning.model_pins) == asdict(controls.model_pins)

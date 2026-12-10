@@ -16,7 +16,7 @@ from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthor
 from retrieval_w5_matched_inputs import InputCommitment
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_docker_role_launcher import DatabaseAttachment
-from w5_heldout_grade_disclosure import GradeDisclosure
+from w5_heldout_grade_disclosure import GradeDisclosure, witness_retirement
 from w5_heldout_publication_inputs import projection_limits, publication_inputs_sha256, read_publication_program
 from w5_heldout_rank_disclosure import RankDisclosure, recipe_sha256
 from w5_heldout_study_inputs import HELDOUT_GRAPH
@@ -43,6 +43,14 @@ RUNTIME_V2 = "cloe-w5-heldout-runtime-v2"
 RECIPE = PublicationRecipe(HELDOUT_GRAPH, HELDOUT_GRAPH, "a" * 64, "b" * 64)
 SETUP = ["provisioning-verified", "database-created", "database-started", "database-ready", "rank-offer", "observe-endpoint", "approve-rank"]
 TEARDOWN = ["scope-closed", "database-stopped", "database-removed"]
+_PROGRAM: dict[str, object] = {}
+
+
+def publication_program():
+    """This checkout's operational program closure, read once per test process (it hashes ~760 files)."""
+    if "program" not in _PROGRAM:
+        _PROGRAM["program"] = read_publication_program(TOOLS.parent)
+    return _PROGRAM["program"]
 
 
 def sha(raw):
@@ -60,7 +68,7 @@ class World:
     """One disposable owner world; the maintainer replies from a separate in-test view."""
 
     def __init__(self, root, *, envelope_pins=None, plan_changes=None, source=("1" * 40, "2" * 40),
-                 envelope_schema=RUNTIME_V2, recipe=RECIPE):
+                 envelope_schema=RUNTIME_V2, recipe=RECIPE, worker_closure=None):
         self.root = root
         self.envelope_schema = envelope_schema
         self.recipe = recipe
@@ -84,7 +92,7 @@ class World:
         )
         # The model and worker pins are the real checkout's, so a provisioning record can bind to this envelope.
         self.model_bootstrap = (TOOLS / "w5_model_worker_preimport.py").read_bytes()
-        self.worker_closure = {"worker/fixture.py": "sha256:" + "6" * 64}
+        self.worker_closure = dict(worker_closure or {"worker/fixture.py": "sha256:" + "6" * 64})
         self.witness = MatchedRuntimeWitness(
             source_sha256=rank_source, command_sha256=role_command_template_sha256(self.template),
             worker_source_sha256=closure_identity("worker", self.worker_closure).removeprefix("sha256:"),
@@ -112,8 +120,7 @@ class World:
             self.pins["publication_recipe"] = "sha256:" + self.witness.publication_recipe_sha256
         else:
             # D1: the v2 envelope pins the publication inputs: commitment and this checkout's publication program.
-            self.pins["publication_inputs"] = publication_inputs_sha256(
-                self.commitment, read_publication_program(TOOLS.parent))
+            self.pins["publication_inputs"] = publication_inputs_sha256(self.commitment, publication_program())
         self.pins |= envelope_pins or {}
         self.route = StudyDatabase("fixture", "fixture_admin", 160015)
         self.endpoint = self.live_endpoint = Endpoint(self.database.identity(), 140, 1, (1, 2, self.plan.postgres_uid, 4))
@@ -137,6 +144,11 @@ class World:
         self.work_root = self.private("publisher-work")
         self.capsules_root = self.private("role-capsules")
         self.model_root = self.private("model-origin")
+        # Fabricated release files: the loader checks their shape; their bytes meet no pin unless a test pins them.
+        release = self.private("release")
+        self.archive_path, self.wheel_path = release / "postgres.tar", release / "release.whl"
+        self.archive_path.write_bytes(b"fixture archive")
+        self.wheel_path.write_bytes(b"fixture wheel")
         self.provisioning_record = self.provisioning()
         # Fabricated v4 disclosure, consistent with this world's split runtime and measured owners.
         self.disclosure = RankDisclosure(
@@ -144,22 +156,25 @@ class World:
             ConfigurationGrant(self.owners.rank_configuration, self.configuration_members, "pgpass.secret", "5" * 64),
             self.split.rank, self.split.grade, recipe,
         )
-        # Fabricated v2 grade disclosure for the terminal and database ``run`` reports.
+        # Fabricated v3 grade disclosure for the terminal and database ``run`` reports.
         self.grade_disclosure = GradeDisclosure(
             "2" * 64, "3" * 64, "6" * 64, "7" * 64,
             ConfigurationGrant(self.owners.grade_configuration, (("body.cloe.toml", "8" * 64),), "pgpass.secret",
-                               "9" * 64))
+                               "9" * 64),
+            witness_retirement(retirement_sha256="4" * 64, terminal_sha256="2" * 64, rank_login="fixture_rank",
+                               login_disabled=True, sessions_exhausted=True))
 
     def provisioning(self, **changes):
         """A record that binds to this checkout and, unchanged, to this world's reviewed envelope."""
         bare = {name: value.removeprefix("sha256:") for name, value in self.pins.items()}
         return {
-            "schema": "cloe-w5-heldout-operational-provisioning-v3", "attempt_id": self.plan.phase,
+            "schema": "cloe-w5-heldout-operational-provisioning-v4", "attempt_id": self.plan.phase,
             "catalog_identity": self.catalog, "roles_root": str(self.roles_root),
             "programs": {"bootstrap_sha256": "sha256:" + sha((TOOLS / "w5_role_source_bootstrap.py").read_bytes()),
                          "rank_source_manifest_sha256": self.pins["rank_source"],
                          "grade_source_manifest_sha256": self.pins["grade_source"]},
-            "release": {"archive_sha256": self.pins["oci_archive"], "wheel_sha256": self.pins["release_wheel"]},
+            "release": {"archive_sha256": self.pins["oci_archive"], "wheel_sha256": self.pins["release_wheel"],
+                        "archive_path": str(self.archive_path), "wheel_path": str(self.wheel_path)},
             "model": {"bootstrap_sha256": "sha256:" + bare["model_bootstrap"],
                       "source_manifest_sha256": self.pins["model_source_manifest"],
                       "requirements_sha256": self.pins["model_requirements"],
@@ -276,7 +291,7 @@ class World:
             return owner.HeldOutRankOffer(self.route, mounts or self.mounts, canonical_bytes(asdict(rank)),
                                           template or self.template, self.commitment, self.witness, self.catalog)
 
-        def bind(prepared, lease, grade_approval):
+        def bind(prepared, lease, grade_approval, retirement_sha256):
             self.events.append("bind-approved-controls")
             self.grade_approvals.append(grade_approval)
             noop = lambda *_, **__: None  # noqa: E731

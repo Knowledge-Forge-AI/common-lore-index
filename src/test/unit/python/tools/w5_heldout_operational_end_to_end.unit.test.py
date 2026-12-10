@@ -7,6 +7,12 @@ rank check at the study boundary. Faked: the checkout identity, the disposable e
 catalog publisher (its files meet the pinned publication inputs), the database primitives and scope closer,
 endpoint observation, and the guest study itself (it writes fabricated closed-rank evidence, then waits for the
 grade authorization). Model admission is not exercised here; it stays unit-only.
+
+CALLER6: the rank origin is the real operational render over a synthetic checkout (``rank_source_inputs`` is
+faked to bind it), the release wheel is fabricated and checked for real, the archive check is faked (its own unit
+test proves it), and the fake study route answers the fresh ranking-retirement query. A grade staging failure
+after approval, and a false or failed retirement read, each leave no grade plan, no pending control and a closed
+scope.
 """
 
 from contextlib import ExitStack, contextmanager
@@ -35,6 +41,7 @@ from w5_heldout_study_scope import ScopeClosure
 from w5_postgres_grade_transition import StudyDatabase
 from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
 import run_w5_heldout_primary as entry
+import w5_generated_capsule_staging
 import w5_heldout_grade_plan as grade_plan
 import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
@@ -62,10 +69,16 @@ def _json_digest(value) -> str:
 class _Admin:
     autocommit = True
 
-    def __init__(self, route):
+    def __init__(self, route, retirement):
         self.route = route
+        self.retirement = retirement
 
     def execute(self, query, params=None):
+        if "pg_stat_activity" in query:
+            # The fresh ranking-retirement read: its login (cloe_w5_rank) is disabled and has no session.
+            assert params == ("cloe_w5_rank",) * 3
+            answer = self.retirement()
+            return SimpleNamespace(fetchone=lambda: answer)
         return SimpleNamespace(fetchone=lambda: (self.route.database, self.route.supervisor, self.route.supervisor,
                                                  self.route.server_version_number, True))
 
@@ -81,16 +94,16 @@ class Run:
         model.mkdir(mode=0o700)
         probe = World(tmp_path / "probe")
         self.origins = build_role_program_origins(
-            capsules, model, attempt_id=probe.plan.phase, worker_source_closure=probe.worker_closure,
-            oci_archive=probe.pins["oci_archive"].removeprefix("sha256:"),
-            release_wheel=probe.pins["release_wheel"].removeprefix("sha256:"),
+            capsules, model, attempt_id=probe.plan.phase,
+            oci_archive=probe.pins["oci_archive"].removeprefix("sha256:"), work_root=origins_root / "work",
         )
         pins = dict(self.origins.pins)
-        pins["rank_command_shape"] = _shape("rank", pins["rank_source"])
+        assert pins["rank_command_shape"] == _shape("rank", pins["rank_source"])
         pins["grade_command_shape"] = _shape("grade", pins["grade_source"])
-        self.world = w = World(tmp_path / "w", envelope_pins=pins,
+        self.world = w = World(tmp_path / "w", envelope_pins=pins, worker_closure=self.origins.worker_source_closure,
                                plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()})
-        w.provisioning_record = w.provisioning(artifacts=self.origins.artifacts_record(capsules, model))
+        w.provisioning_record = w.provisioning(artifacts=self.origins.artifacts_record(capsules, model),
+                                               release=self.origins.release_record(w.archive_path))
         w.authorize()
         rank_members, grade_members = (("body.cloe.toml", "e" * 64),), (("body.cloe.toml", "7" * 64),)
         self.roles = {
@@ -100,6 +113,8 @@ class Run:
         }
         self.events: list[str] = []
         self.study: dict[str, Any] = {}
+        self.archive_checks: list[tuple] = []
+        self.retirement = lambda: (True, True)
 
     # Maintainer -------------------------------------------------------------------------------------------------
     def maintainer_pause(self, _seconds) -> None:
@@ -136,7 +151,7 @@ class Run:
     def supervise(self, *, database, inspect, route, port, postgres_uid):
         @contextmanager
         def admin():
-            yield _Admin(route)
+            yield _Admin(route, self.retirement)
 
         return admin, lambda: True
 
@@ -147,6 +162,7 @@ class Run:
             _verify_held_out_rank(prepared, lease, kwargs["model_pins"], kwargs["reviewed_grade_source"],
                                   kwargs["worker_source_closure"])
             grade_roots = lease.role_roots["grade"]
+            self.study["grade_roots"] = grade_roots
             assert not any(grade_roots["/controls"].iterdir()) and not any(grade_roots["/source"].iterdir())
             rank_roots = lease.role_roots["rank"]
             rank_exit, _custody = write_rank_evidence(rank_roots["/rank-authority"], rank_roots["/attempt"],
@@ -192,7 +208,10 @@ class Run:
         with ExitStack() as stack:
             enter = stack.enter_context
             enter(patched_model_profile(self.origins.document))
-            enter(patch.object(entry, "checkout_source", lambda: w.source))
+            enter(patch.object(entry, "checkout_source", lambda _root: w.source))
+            enter(patch.object(entry, "rank_source_inputs", lambda _provisioning: self.origins.rank_source()))
+            enter(patch.object(provisioner, "verify_runtime_archive",
+                               lambda *args: self.archive_checks.append(args)))
             enter(patch.object(entry, "bind_role_engine", lambda *_a, **_k: w.engine()))
             enter(patch.object(entry, "bind_operational_owner_measurement", lambda **_k: lambda *_a: OWNERS))
             enter(patch.object(entry, "bind_operational_catalog_publisher", lambda **_k: self.publish))
@@ -230,6 +249,56 @@ def test_the_operational_entrypoint_spends_once_and_completes_end_to_end(tmp_pat
     assert "role-source-manifest.json" in {path.name for path in controls}
     assert {"entry", "grade.py", "tools", "grade_helper.py"} <= set(run.study["grade_source"])
     assert w.events == ["database-created", "database-started", "database-stopped", "database-removed"]
+    # The archive was checked once, before the spend, against the record's path, the pin and the owner plan.
+    [(path, pin, plan, inspect)] = run.archive_checks
+    assert (path, pin, plan) == (w.archive_path, w.pins["oci_archive"], w.plan) and callable(inspect)
+
+
+def _assert_no_grade_program(run: "Run") -> None:
+    w = run.world
+    assert len(w.spent()) == 1 and "grade-released" not in run.events and "scope-closed" in run.events
+    roots = run.study["grade_roots"]
+    assert not any(roots["/controls"].iterdir()) and not any(roots["/source"].iterdir())
+    assert not any(roots["/assessment"].iterdir()) and "approved" not in run.study
+    assert w.events == ["database-created", "database-started", "database-stopped", "database-removed"]
+
+
+def test_a_grade_staging_failure_after_approval_leaves_no_grade_program(tmp_path, capsys, monkeypatch):
+    """Finding b, end to end: the real stager fails mid-way after the grade approval matched."""
+    run = Run(tmp_path.resolve())
+    real = w5_generated_capsule_staging.read_member
+    calls = {"grade": 0}
+
+    def failing(root, name, **kwargs):
+        if root.name == "source" and root.parent.name == "grade":
+            calls["grade"] += 1
+            if calls["grade"] > 2:
+                raise OSError("fixture: grade origin read failed")
+        return real(root, name, **kwargs)
+
+    monkeypatch.setattr(w5_generated_capsule_staging, "read_member", failing)
+    assert run.main() == 1
+    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_role_programs_grade_staging"
+    assert "maintainer-grade" in run.events and calls["grade"] == 3
+    _assert_no_grade_program(run)
+
+
+@pytest.mark.parametrize(("answer", "code"), [
+    ((False, True), "matched_input:w5_heldout_grade_plan_retirement"),
+    ((True, False), "matched_input:w5_heldout_grade_plan_retirement"),
+    ((True, 1), "matched_input:w5_heldout_operational_retirement_query"),
+    (None, "matched_input:w5_heldout_operational_retirement_query"),
+])
+def test_a_false_or_failed_retirement_read_refuses_after_the_spend_and_closes_the_scope(tmp_path, capsys, answer,
+                                                                                         code):
+    """Finding d: the fresh read runs after the transition; it refuses before the grade approval is requested."""
+    run = Run(tmp_path.resolve())
+    run.retirement = lambda: answer
+    assert run.main() == 1
+    assert capsys.readouterr().err.strip() == code
+    assert "maintainer-grade" not in run.events
+    assert caller.GRADE_OBSERVATION not in {path.name for path in run.world.outbox.iterdir()}
+    _assert_no_grade_program(run)
 
 
 def test_a_replayed_run_refuses_before_any_setup(tmp_path, capsys):

@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import RUNTIME_V1, TOOLS, World
+from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_heldout_model_admission import require_reviewed_model
 from w5_heldout_operational_provisioning import (
     LoadedProvisioning,
@@ -214,10 +215,14 @@ def test_loading_never_lists_the_cohort_inputs(tmp_path, monkeypatch):
     assert listed == [str(world.work_root)]
 
 
-def test_v2_record_and_v3_artifact_shapes_refuse_while_loading(tmp_path):
+def test_v2_and_v3_records_and_v3_artifact_shapes_refuse_while_loading(tmp_path):
     world = _world(tmp_path)
-    with pytest.raises(ValueError, match="w5_heldout_provisioning_schema"):
-        _load(world, schema="cloe-w5-heldout-operational-provisioning-v2")
+    for schema in ("cloe-w5-heldout-operational-provisioning-v2", "cloe-w5-heldout-operational-provisioning-v3"):
+        with pytest.raises(ValueError, match="w5_heldout_provisioning_schema"):
+            _load(world, schema=schema)
+    v3_release = {key: value for key, value in world.provisioning()["release"].items() if not key.endswith("_path")}
+    with pytest.raises(ValueError, match="w5_heldout_provisioning_release"):
+        _load(world, release=v3_release)
     record = world.provisioning()
     del record["artifacts"]
     with pytest.raises(ValueError, match="w5_heldout_provisioning"):
@@ -234,7 +239,34 @@ def test_v2_record_and_v3_artifact_shapes_refuse_while_loading(tmp_path):
     loaded = _load(world).provisioning
     assert loaded.artifacts.capsules_root == world.capsules_root and loaded.artifacts.model_root == world.model_root
     assert dict(loaded.artifacts.runtime_receipt_sha256) == {"rank": "c" * 64, "grade": "d" * 64}
-    assert tuple(loaded.publication_program) == provisioner_inputs.PUBLICATION_PROGRAM
+    # Finding e: the program is the operational closure plus its data files, sorted; the chain is a subset.
+    program = loaded.publication_program
+    assert list(program) == sorted(program) and set(provisioner_inputs.PUBLICATION_PROGRAM) <= set(program)
+    assert set(provisioner_inputs.OPERATIONAL_DATA) <= set(program)
+    assert (loaded.archive_path, loaded.wheel_path) == (world.archive_path, world.wheel_path)
+
+
+def test_release_files_must_be_private_regular_files_outside_a_qualification_home(tmp_path):
+    """Finding c: v4 names the archive and wheel files; their shape is checked at load, their bytes before the spend."""
+    world = _world(tmp_path)
+    release = world.provisioning()["release"]
+    link = world.root / "release" / "link.tar"
+    link.symlink_to(world.archive_path)
+    for changes, code in (
+        ({"archive_path": "relative/postgres.tar"}, "w5_heldout_provisioning_release_archive"),
+        ({"archive_path": str(link)}, "w5_heldout_provisioning_release_archive"),
+        ({"wheel_path": str(world.root / "release" / "missing.whl")}, "w5_heldout_provisioning_release_wheel"),
+        ({"wheel_path": str(world.root / "release")}, "w5_heldout_provisioning_release_wheel"),
+    ):
+        with pytest.raises(ValueError, match=code):
+            _load(world, release=release | changes)
+    world.wheel_path.chmod(0o664)
+    with pytest.raises(ValueError, match="w5_heldout_provisioning_release_wheel"):
+        _load(world)
+    world.wheel_path.chmod(0o600)
+    (world.root / "release" / QUALIFICATION_HOME_MARKER).write_bytes(b"")
+    with pytest.raises(ValueError, match="w5_heldout_qualification_home"):
+        _load(world)
 
 
 @pytest.mark.parametrize("change", ["program", "commitment", "pin"])
@@ -258,3 +290,41 @@ def test_a_v1_envelope_refuses_the_operational_provisioning(tmp_path):
     world = World(tmp_path / "w", envelope_schema=RUNTIME_V1).authorize()
     with pytest.raises(ValueError, match="w5_heldout_provisioning_runtime_schema"):
         verify_reviewed_provisioning(_load(world).provisioning, _reviewed(world))
+
+
+def test_the_publication_program_is_the_operational_closure_and_a_transitive_change_moves_the_pin(tmp_path):
+    """Finding e: transitive modules and the read-as-bytes data files are covered by ``publication_inputs``."""
+    import shutil
+
+    from common_lore_index_test_support.w5_heldout_operational_world import publication_program
+
+    program = publication_program()
+    # Transitive members the chain's own eleven modules never named, from both import roots.
+    for member in ("tools/w5_static_import_closure.py", "tools/w5_rank_entry_render.py",
+                   "tools/w5_heldout_release_identity.py", "tools/w5_heldout_checkout_identity.py",
+                   "tools/w5_generated_capsule_staging.py"):
+        assert member in program
+    assert any(member.startswith("src/main/python/common_lore_index/") for member in program)
+    assert not any("test" in member.split("/")[1] for member in program if member.startswith("src/"))
+    checkout = tmp_path / "checkout"
+    shutil.copytree(TOOLS, checkout / "tools", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(TOOLS.parent / "src/main/python", checkout / "src/main/python",
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    commitment = World(tmp_path / "w").commitment
+    assert dict(provisioner_inputs.read_publication_program(checkout)) == dict(program)
+    before = provisioner_inputs.publication_inputs_sha256(commitment, program)
+    for member in ("tools/w5_static_import_closure.py", provisioner_inputs.ROLE_SOURCE_MAP):
+        target = checkout / member
+        original = target.read_bytes()
+        target.write_bytes(original + b"\n")
+        changed = provisioner_inputs.read_publication_program(checkout)
+        assert provisioner_inputs.publication_inputs_sha256(commitment, changed) != before
+        target.write_bytes(original)
+    (checkout / "tools/w5_heldout_study_inputs.py").unlink()
+    with pytest.raises(ValueError, match="w5_heldout_publication_program"):
+        provisioner_inputs.read_publication_program(checkout)
+    record = provisioner_inputs.publication_inputs_record(commitment, program)
+    assert record["schema"] == "cloe-w5-heldout-publication-inputs-v2" and record["program"] == dict(program)
+    unsorted = dict(reversed(list(program.items())))
+    with pytest.raises(ValueError, match="w5_heldout_publication_inputs"):
+        provisioner_inputs.publication_inputs_record(commitment, unsorted)

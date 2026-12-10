@@ -220,7 +220,9 @@
         "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_rank_plan.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_release_identity.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_role_programs.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_role_provision.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py",
         "src/test/unit/python/tools/w5_study_publication_producer.unit.test.py"
       ],
@@ -248,6 +250,7 @@
         "tools/w5_heldout_activation_decision.py",
         "tools/w5_heldout_authority_channel.py",
         "tools/w5_heldout_catalog_publisher.py",
+        "tools/w5_heldout_checkout_identity.py",
         "tools/w5_heldout_cohort_markers.py",
         "tools/w5_heldout_grade_disclosure.py",
         "tools/w5_heldout_grade_plan.py",
@@ -266,6 +269,7 @@
         "tools/w5_heldout_qualification_owner.py",
         "tools/w5_heldout_rank_disclosure.py",
         "tools/w5_heldout_rank_plan.py",
+        "tools/w5_heldout_release_identity.py",
         "tools/w5_heldout_reviewed_runtime.py",
         "tools/w5_heldout_role_programs.py",
         "tools/w5_heldout_role_provision.py",
@@ -75085,7 +75089,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/w5_heldout_grade_disclosure.py",
-      "rationale": "Disclose the W5 held-out grade observation v2 as digests only.",
+      "rationale": "Disclose the W5 held-out grade observation v3 as digests and retirement booleans only.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -75113,6 +75117,24 @@
       "maintained_executable": true,
       "path": "tools/w5_heldout_role_programs.py",
       "rationale": "Verify and stage the pinned W5 held-out role programs and model onto fresh role roots.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_release_identity.py",
+      "rationale": "Verify the W5 held-out PostgreSQL archive, loaded image and release wheel directly against their reviewed pins.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_checkout_identity.py",
+      "rationale": "Bind the W5 held-out entrypoint and maintainer CLIs to the reviewed clean checkout identity.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -75158,6 +75180,24 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_heldout_role_programs.unit.test.py",
       "rationale": "Maintain the operational W5 held-out role-program stager under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_release_identity.unit.test.py",
+      "rationale": "Maintain the W5 held-out direct archive and wheel identity checks under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_role_provision.unit.test.py",
+      "rationale": "Maintain the shared W5 held-out role provisioner staging and lease-ordered rank admission under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

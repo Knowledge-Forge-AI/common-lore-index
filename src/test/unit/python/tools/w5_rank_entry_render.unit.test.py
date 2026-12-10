@@ -3,6 +3,10 @@
 The golden digests are the executed NATIVE7 (v11) rank capsule: entry ``844a5184``, auxiliary ``e880c6af``,
 manifest ``6cbc2a43``, runtime receipt ``8bf1c6b0`` (public artifact digests only), and the earlier synthetic-only
 v1 qualification render ``faf64d18``. Builder behavior is proved on a synthetic census over a temporary checkout.
+
+CALLER6: the operational render of the real map, for a fixed fabricated attempt and marker with the real v11
+receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``49511f85``, command shape ``f311b26d``);
+it differs from the map's qualification manifest in the entry row only.
 """
 
 import ast
@@ -11,6 +15,7 @@ import shutil
 import stat
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -35,6 +40,12 @@ RUNTIME_RECEIPT = canonical_bytes({
     "runtime_archive_sha256": "efa131b8123911f523845d4b36411936a2e63a66c15457cdc5ac86cd4c7a3a66",
 })
 RUNTIME_SHA256 = "8bf1c6b099d9e005661f849b1da06769ac5afd2f523e7f0e6827458a165fa74e"
+OPERATIONAL_ATTEMPT = "rc010-w5-operational-golden1"
+OPERATIONAL_MARKERS = ("GOLDEN_FIXTURE_PRIVATE_MARKER",)
+OPERATIONAL_AUXILIARY = "1856a4772c4eff8b9f399c6a0c9085ee55bf048daf9b713192d87178bbaa3f1c"
+OPERATIONAL_ENTRY = "368697c307e9b3ae30c5ec6f04835050f9ffdbd2698a7e80c532ddb754742d46"
+OPERATIONAL_MANIFEST = "49511f85a1652dc3d1de1eb33a6bfcaaa49733d8d0bcd565d161306d3f42cc3d"
+OPERATIONAL_SHAPE = "sha256:f311b26dab2bfca3d16a7b36d99bc163346835ab4db0941d981e1bca77c27c83"
 
 
 def sha(raw: bytes) -> str:
@@ -154,10 +165,14 @@ def capsule(tmp_path: Path):
     mapping = _map(sha(rendered()))
 
     def build(map_raw: bytes = mapping, *, receipt: bytes = RUNTIME_RECEIPT, output: Path | None = None,
-              **options) -> dict:
-        return render.build_rank_capsule(repo, map_raw, expected_map_sha256=options.pop("map_sha256", sha(map_raw)),
-                                         installed=root / "installed", runtime_receipt=receipt,
-                                         output=output or root / "capsule", **options)
+              operational: bool = False, **options) -> dict:
+        builder: Any = render.build_rank_capsule
+        if operational:
+            builder = render.build_operational_rank_capsule
+            options = {"attempt_id": OPERATIONAL_ATTEMPT, "private_markers": OPERATIONAL_MARKERS} | options
+        return builder(repo, map_raw, expected_map_sha256=options.pop("map_sha256", sha(map_raw)),
+                       installed=root / "installed", runtime_receipt=receipt, output=output or root / "capsule",
+                       **options)
     return root, repo, build
 
 
@@ -237,3 +252,137 @@ def test_the_builder_refuses_any_runtime_receipt_but_the_exact_rank_shape(capsul
 def test_the_renderer_contains_no_assert_statement() -> None:
     tree = ast.parse(Path(render.__file__).read_bytes())
     assert not [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+
+
+# Operational rank capsule (CALLER6) ----------------------------------------------------------------------------
+
+def _operational(repo: Path = REPO, map_raw: bytes | None = None, *, receipt: bytes = RUNTIME_RECEIPT,
+                 auxiliary: bytes | None = None, map_sha256: str | None = None):
+    raw = _real_map()[0] if map_raw is None else map_raw
+    aux = render.render_rank_auxiliary(repo, attempt_id=OPERATIONAL_ATTEMPT, private_markers=OPERATIONAL_MARKERS) \
+        if auxiliary is None else auxiliary
+    return render.operational_rank_source(repo, raw, expected_map_sha256=map_sha256 or sha(raw),
+                                          runtime_receipt=receipt, auxiliary=aux)
+
+
+def test_the_operational_render_of_the_real_map_is_golden_and_replaces_only_the_entry_row() -> None:
+    raw, mapping = _real_map()
+    source = _operational()
+    auxiliary = render.render_rank_auxiliary(REPO, attempt_id=OPERATIONAL_ATTEMPT, private_markers=OPERATIONAL_MARKERS)
+    assert sha(auxiliary) == OPERATIONAL_AUXILIARY
+    assert sha(source.entry) == OPERATIONAL_ENTRY != QUALIFICATION_ENTRY
+    assert source.entry == rendered(rank_auxiliary_sha256=OPERATIONAL_AUXILIARY)
+    assert source.manifest_sha256 == OPERATIONAL_MANIFEST and source.attempt_id == OPERATIONAL_ATTEMPT
+    assert render.rank_command_shape(source.bootstrap, source.manifest_sha256) == OPERATIONAL_SHAPE
+    qualification = json.loads(canonical_bytes({m: "sha256:" + r["sha256"] for m, r in mapping["roles"]["rank"].items()}))
+    operational = json.loads(source.manifest)
+    assert {m for m in operational if operational[m] != qualification[m]} == {render.ENTRY}
+    assert set(source.tracked) == {m for m, r in mapping["roles"]["rank"].items() if "tracked_origin" in r}
+
+
+def test_the_rank_credential_is_the_generated_role_configuration_member() -> None:
+    from w5_generated_role_config import CREDENTIAL_MEMBER
+    assert render.RANK_CREDENTIAL == CREDENTIAL_MEMBER
+
+
+@pytest.mark.parametrize("attempt, markers, code", (
+    (render.QUALIFICATION_ATTEMPT_ID, OPERATIONAL_MARKERS, "operational_attempt"),
+    ("bad attempt id", OPERATIONAL_MARKERS, "operational_attempt"),
+    (OPERATIONAL_ATTEMPT, [], "operational_markers"),
+    (OPERATIONAL_ATTEMPT, ["  "], "operational_markers"),
+    (OPERATIONAL_ATTEMPT, ["bad\u0000marker"], "operational_markers"),
+    (OPERATIONAL_ATTEMPT, "MARKER", "operational_markers"),
+))
+def test_the_operational_auxiliary_names_a_new_attempt_and_valid_markers(attempt, markers, code) -> None:
+    raw = canonical_bytes({"attempt_id": attempt, "private_markers": markers,
+                           "worker_source_closure": dict(render.worker_closure(REPO).digests)})
+    with pytest.raises(ValueError, match="w5_rank_capsule_" + code + "$"):
+        _operational(auxiliary=raw)
+
+
+def test_the_operational_auxiliary_must_be_the_in_tree_canonical_render() -> None:
+    good = json.loads(render.render_rank_auxiliary(REPO, attempt_id=OPERATIONAL_ATTEMPT,
+                                                   private_markers=OPERATIONAL_MARKERS))
+    stale = dict(good, worker_source_closure=dict(good["worker_source_closure"],
+                                                  **{WORKER_SOURCE_FILES[0]: "sha256:" + "0" * 64}))
+    for raw in (canonical_bytes(stale), json.dumps(good, indent=1).encode(),
+                canonical_bytes(dict(good, extra="x"))):
+        with pytest.raises(ValueError, match="w5_rank_capsule_operational_auxiliary$"):
+            _operational(auxiliary=raw)
+
+
+def test_the_operational_render_refuses_map_receipt_and_manifest_drift() -> None:
+    raw, mapping = _real_map()
+    with pytest.raises(ValueError, match="w5_rank_capsule_map$"):
+        _operational(map_sha256="0" * 64)
+    mapping["manifest_sha256"]["rank"] = "1" * 64
+    drifted = json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
+    with pytest.raises(ValueError, match="w5_rank_capsule_manifest$"):
+        _operational(map_raw=drifted)
+    with pytest.raises(ValueError, match="w5_rank_capsule_runtime_receipt$"):
+        _operational(receipt=canonical_bytes(json.loads(RUNTIME_RECEIPT) | {"role": "grade"}))
+
+
+def test_the_operational_builder_writes_a_capsule_the_map_does_not_pin(capsule) -> None:
+    root, repo, build = capsule
+    report = build(operational=True)
+    output = root / "capsule"
+    entry = (output / "source/entry/rank.py").read_bytes()
+    manifest = (output / "controls/role-source-manifest.json").read_bytes()
+    assert report["entry_sha256"] == sha(entry) != QUALIFICATION_ENTRY
+    assert report["source_manifest_sha256"] == sha(manifest) and report["members"] == 3
+    assert report["rank_command_shape"] == render.rank_command_shape((repo / render.BOOTSTRAP).read_bytes(), sha(manifest))
+    observed = read_rank_auxiliary(output / "controls", report["rank_auxiliary_sha256"])
+    assert observed.attempt == OPERATIONAL_ATTEMPT and observed.markers == OPERATIONAL_MARKERS
+    files = [path for path in output.rglob("*") if path.is_file()]
+    assert len(files) == 6 and all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in files)
+
+
+def test_the_operational_builder_refuses_drift_and_the_qualification_attempt(capsule) -> None:
+    root, repo, build = capsule
+    with pytest.raises(ValueError, match="w5_rank_capsule_operational_attempt$"):
+        build(operational=True, attempt_id=render.QUALIFICATION_ATTEMPT_ID)
+    with pytest.raises(ValueError, match="w5_rank_capsule_operational_markers$"):
+        build(operational=True, private_markers=())
+    (root / "installed/pkg/generated.py").write_bytes(_INSTALLED + b"# drift\n")
+    with pytest.raises(ValueError, match="member_digest_mismatch"):
+        build(operational=True)
+    (root / "installed/pkg/generated.py").write_bytes(_INSTALLED)
+    (repo / "tools/generated_runtime.py").write_bytes(_TRACKED + b"# drift\n")
+    with pytest.raises(ValueError, match="member_digest_mismatch"):
+        build(operational=True)
+    (repo / "tools/generated_runtime.py").write_bytes(_TRACKED)
+    template = repo / render.TEMPLATE
+    template.write_bytes(template.read_bytes().replace(b"@BOOTSTRAP_SHA256@", b"", 1))
+    with pytest.raises(ValueError, match="w5_rank_entry_render_template$"):
+        build(operational=True)
+    assert not (root / "capsule").exists()
+
+
+def test_a_drifted_checkout_renders_another_operational_entry(capsule) -> None:
+    """Bootstrap, template or worker drift cannot be pinned silently: the render, and so ``rank_source``, change."""
+    _root, repo, _build = capsule
+    mapping = _map(sha(rendered()))
+    receipt = RUNTIME_RECEIPT
+    auxiliary = render.render_rank_auxiliary(repo, attempt_id=OPERATIONAL_ATTEMPT, private_markers=OPERATIONAL_MARKERS)
+    before = _operational(repo, mapping, receipt=receipt, auxiliary=auxiliary)
+    (repo / render.BOOTSTRAP).write_bytes((REPO / render.BOOTSTRAP).read_bytes() + b"\n")
+    after = _operational(repo, mapping, receipt=receipt, auxiliary=auxiliary)
+    assert after.entry != before.entry and after.manifest_sha256 != before.manifest_sha256
+    (repo / "tools" / WORKER_SOURCE_FILES[0]).write_bytes(b"# drifted worker\n")
+    with pytest.raises(ValueError, match="w5_rank_capsule_operational_auxiliary$"):
+        _operational(repo, mapping, receipt=receipt, auxiliary=auxiliary)
+
+
+def test_the_cli_requires_both_operational_options_and_reads_canonical_markers(tmp_path: Path, capsys) -> None:
+    with pytest.raises(SystemExit) as exited:
+        render.main(["--map-sha256", "0" * 64, "--installed", str(tmp_path), "--runtime-receipt", str(tmp_path / "r"),
+                     "--output", str(tmp_path / "o"), "--operational-attempt-id", OPERATIONAL_ATTEMPT])
+    assert exited.value.code == 2 and "required together" in capsys.readouterr().err
+    markers = tmp_path.resolve() / "markers.json"
+    markers.write_bytes(canonical_bytes(list(OPERATIONAL_MARKERS)))
+    assert render.read_private_markers(markers) == OPERATIONAL_MARKERS
+    for raw in (b'[ "A"]', canonical_bytes([]), canonical_bytes(["A", 1])):
+        markers.write_bytes(raw)
+        with pytest.raises(ValueError, match="w5_rank_capsule_operational_markers$"):
+            render.read_private_markers(markers)

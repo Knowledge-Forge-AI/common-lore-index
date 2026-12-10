@@ -10,6 +10,12 @@ the record's probe, the operational catalog publisher (``w5_heldout_catalog_publ
 commitment, cohort inputs, work root and publisher tools, and the operational role-program stager
 (``w5_heldout_role_programs``) from the record's pinned capsule and model origins, which it verifies against the
 envelope before the slot is spent.
+
+CALLER6: the stager is bound with this checkout's role-source map (``rank_source_inputs``), read after the clean
+checkout is established and required to hash to the map digest in the publication program, which the envelope's
+``publication_inputs`` pin covers; the stager checks the rank origin is the in-tree operational render of it. The
+provisioner is bound with a bounded ``docker image inspect`` on the given socket, so the PostgreSQL archive in use
+is verified against the ``oci_archive`` pin and the loaded image before the spend.
 """
 
 import sys
@@ -18,23 +24,28 @@ if not __debug__ or sys.flags.optimize:
     raise RuntimeError("operational held-out caller requires non-optimized Python")
 
 import argparse  # noqa: E402
+from hashlib import sha256  # noqa: E402
 from pathlib import Path  # noqa: E402
 import re  # noqa: E402
-import subprocess  # noqa: E402
 
+from retrieval_body_study_files import read_member  # noqa: E402
+from retrieval_w5_matched_inputs import require_match  # noqa: E402
 from w5_docker_role_engine import bind_role_engine  # noqa: E402
 from w5_heldout_catalog_publisher import bind_operational_catalog_publisher  # noqa: E402
+from w5_heldout_checkout_identity import checkout_source  # noqa: E402
 from w5_heldout_operational_caller import (  # noqa: E402
     STATIC_MEMBERS, load_operational_inputs, run_operational_primary,
 )
 from w5_heldout_operational_provisioner import bind_operational_provisioner  # noqa: E402
-from w5_heldout_operational_provisioning import load_operational_provisioning  # noqa: E402
+from w5_heldout_operational_provisioning import OperationalProvisioning, load_operational_provisioning  # noqa: E402
 from w5_heldout_owner_measurement import bind_operational_owner_measurement  # noqa: E402
-from w5_heldout_role_programs import bind_operational_role_stager  # noqa: E402
+from w5_heldout_publication_inputs import ROLE_SOURCE_MAP  # noqa: E402
+from w5_heldout_release_identity import bind_image_inspection  # noqa: E402
+from w5_heldout_role_programs import RankSourceInputs, bind_operational_role_stager  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-_GIT_OBJECT = re.compile(r"[0-9a-f]{40}\Z")
 _REFUSAL = re.compile(r"[a-z0-9_:.-]{1,160}\Z")
+_MAP_LIMIT = 1024 * 1024
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -53,22 +64,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def checkout_source(root: Path = REPO_ROOT) -> tuple[str, str]:
-    """Return the clean checkout's commit and tree; a dirty or untracked checkout refuses."""
-
-    def git(*args: str) -> str:
-        result = subprocess.run(("git", "-C", str(root), *args), stdin=subprocess.DEVNULL, capture_output=True,
-                                timeout=30, check=False)
-        if result.returncode != 0:
-            raise RuntimeError("w5_heldout_operational_source")
-        return result.stdout.decode("ascii")
-
-    if git("status", "--porcelain", "--untracked-files=all"):
-        raise RuntimeError("w5_heldout_operational_source_dirty")
-    commit, tree = git("rev-parse", "HEAD", "HEAD^{tree}").split()
-    if not (_GIT_OBJECT.fullmatch(commit) and _GIT_OBJECT.fullmatch(tree)):
-        raise RuntimeError("w5_heldout_operational_source")
-    return commit, tree
+def rank_source_inputs(provisioning: OperationalProvisioning, root: Path = REPO_ROOT) -> RankSourceInputs:
+    """This checkout's role-source map, whose digest must be the one the envelope-pinned program records."""
+    expected = provisioning.publication_program.get(ROLE_SOURCE_MAP)
+    try:
+        raw = read_member(root, ROLE_SOURCE_MAP, max_bytes=_MAP_LIMIT)
+    except (OSError, ValueError):
+        require_match(False, "w5_heldout_operational_rank_source_map")
+        raise AssertionError("unreachable") from None
+    require_match(type(expected) is str and sha256(raw).hexdigest() == expected, "w5_heldout_operational_rank_source_map")
+    return RankSourceInputs(root, raw, sha256(raw).hexdigest())
 
 
 def refusal_code(error: BaseException) -> str:
@@ -84,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
             authorization=args.authorization_dir, ledger=args.ledger, outbox=args.observation_outbox,
             digests={key: getattr(args, key) for key in STATIC_MEMBERS}, expected_cohort=args.cohort_sha256,
         )
-        source = checkout_source()
+        source = checkout_source(REPO_ROOT)
         loaded = load_operational_provisioning(
             inputs.provisioning, plan=inputs.database_plan, repo=REPO_ROOT,
             avoid=(inputs.authorization, inputs.ledger, inputs.outbox),
@@ -100,7 +105,9 @@ def main(argv: list[str] | None = None) -> int:
         provisioner = bind_operational_provisioner(
             database_plan=inputs.database_plan, engine=engine, provisioning=loaded.provisioning,
             publish_catalog=publish, measure_guest_owners=measure,
-            role_programs=bind_operational_role_stager(loaded.provisioning),
+            role_programs=bind_operational_role_stager(loaded.provisioning,
+                                                       rank_source=rank_source_inputs(loaded.provisioning)),
+            inspect_image=bind_image_inspection(args.docker, args.docker_socket),
         )
         run_operational_primary(
             inputs, source=source, provisioner=provisioner, engine=engine,

@@ -10,12 +10,13 @@ the commitment and the publication program (D1), and the observed recipe names e
 recipe's per-run result digests (one names the random ``direct-<token>`` job id) are taken from the observation
 and bound into the plan; ``bind_rank_plan`` on the owner side still checks the digest this produces.
 
-The CLI reads only the two digest-pinned files and, deliberately, two inputs from this checkout: the rank
-bootstrap (``tools/w5_role_source_bootstrap.py``, covered by the ``rank_command_shape`` pin) and the publication
-program (``PUBLICATION_PROGRAM``, covered by the ``publication_inputs`` pin), so different bytes refuse. It does
-not compare this checkout's commit with the envelope's, so transitive imports of those members are not pinned
-here. It writes ``retirement-scope.json``, then ``retirement-runtime.json``, then ``rank-pins.json`` (last, so
-the waiting caller never sees pins without the retirement members), each exclusively.
+The CLI first reads the digest-pinned envelope and requires this checkout to be its clean commit and tree
+(CALLER6, finding e: ``w5_heldout_rank_plan_checkout``, or ``_checkout_dirty``) before reading anything else from
+it. It then reads the digest-pinned observation and, deliberately, two inputs from this checkout: the rank
+bootstrap (``tools/w5_role_source_bootstrap.py``, covered by the ``rank_command_shape`` pin) and the operational
+program closure (``read_publication_program``, covered by the ``publication_inputs`` pin), so different bytes
+refuse. It writes ``retirement-scope.json``, then ``retirement-runtime.json``, then ``rank-pins.json`` (last, so
+the waiting caller never sees pins without the retirement members), each exclusively; a refusal writes nothing.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -31,6 +32,7 @@ from retrieval_supplement_primitives import canonical_bytes, digest_bytes, diges
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_heldout_authority_channel import private_authority_backing
+from w5_heldout_checkout_identity import checkout_source, require_checkout
 from w5_heldout_publication_inputs import (
     publication_inputs_record, publication_inputs_sha256, read_publication_program, require_recipe_graphs,
 )
@@ -179,6 +181,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         envelope = _read_pinned(args.runtime_envelope, args.runtime_envelope_sha256, _ENVELOPE_LIMIT)
+        runtime = read_pinned_envelope(envelope, args.runtime_envelope_sha256, "w5_heldout_rank_plan_envelope_digest")
+        require_checkout(runtime, REPO, "w5_heldout_rank_plan_checkout", source=checkout_source)
         observation = _read_pinned(args.rank_observation, args.rank_observation_sha256, _OBSERVATION_LIMIT)
         bootstrap = read_member(RANK_BOOTSTRAP.parent, RANK_BOOTSTRAP.name, max_bytes=BOOTSTRAP_MAX_BYTES)
         approval = compute_rank_approval(envelope, observation, envelope_sha256=args.runtime_envelope_sha256,

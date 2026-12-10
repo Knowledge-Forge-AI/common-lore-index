@@ -2,11 +2,14 @@
 
 import ast
 from dataclasses import asdict, replace
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -116,11 +119,11 @@ def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_p
     with pytest.raises(SystemExit):
         entry.main([*argv, "--interrupt-after-reservation"])
     capsys.readouterr()
-    with patch.object(entry, "checkout_source", lambda: world.source):
+    with patch.object(entry, "checkout_source", lambda _root: world.source):
         assert entry.main(argv) == 1
-    # The role-program stager is bound now; it verifies the record's origins before the spend, and this world has
-    # none (the end-to-end test supplies them).
-    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_role_programs_rank_source"
+    # Before the spend the provisioner verifies the record's PostgreSQL archive against the ``oci_archive`` pin
+    # (CALLER6), ahead of the role-program origins; this world's archive bytes are fabricated, so that refuses.
+    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_release_archive_digest"
     assert not world.spent() and not any(world.outbox.iterdir())
     assert entry.refusal_code(ValueError(f"opened {tmp_path}")) == "w5_heldout_operational_diagnostic_valueerror"
 
@@ -132,7 +135,8 @@ OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller"
                        "w5_study_catalog_producer", "w5_heldout_catalog_publisher", "w5_heldout_publisher_child",
                        "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan",
                        "w5_heldout_cohort_markers", "w5_heldout_publication_inputs", "w5_heldout_role_programs",
-                       "w5_heldout_grade_disclosure", "w5_heldout_grade_plan")
+                       "w5_heldout_grade_disclosure", "w5_heldout_grade_plan", "w5_heldout_release_identity",
+                       "w5_heldout_checkout_identity", "w5_rank_entry_render")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():
@@ -196,3 +200,51 @@ def test_the_recipe_pin_is_compared_only_under_the_v1_schema(tmp_path):
                 reviewed.verify_rank_witness(other)
         else:
             reviewed.verify_rank_witness(other)
+
+
+def _provisioning(program: dict[str, str]) -> Any:
+    return SimpleNamespace(publication_program=program)
+
+
+def test_the_entrypoint_binds_the_checkout_map_only_at_the_envelope_pinned_digest(tmp_path):
+    """CALLER6: the stager's map bytes come from this checkout and must hash to the program's map digest."""
+    from w5_heldout_publication_inputs import ROLE_SOURCE_MAP
+
+    program = {ROLE_SOURCE_MAP: hashlib.sha256((TOOLS.parent / ROLE_SOURCE_MAP).read_bytes()).hexdigest()}
+    bound = entry.rank_source_inputs(_provisioning(program))
+    assert (bound.repo, bound.map_sha256) == (entry.REPO_ROOT, program[ROLE_SOURCE_MAP])
+    assert hashlib.sha256(bound.map_raw).hexdigest() == bound.map_sha256
+    for changed in ({ROLE_SOURCE_MAP: "0" * 64}, {}):
+        with pytest.raises(ValueError, match="w5_heldout_operational_rank_source_map"):
+            entry.rank_source_inputs(_provisioning(changed))
+    with pytest.raises(ValueError, match="w5_heldout_operational_rank_source_map"):
+        entry.rank_source_inputs(_provisioning(program), tmp_path)
+
+
+def test_checkout_source_refuses_a_dirty_or_unreadable_checkout(tmp_path):
+    from w5_heldout_checkout_identity import checkout_source
+
+    with pytest.raises(RuntimeError, match="w5_heldout_operational_source"):
+        checkout_source(tmp_path)
+
+
+@pytest.mark.parametrize("failure", [subprocess.TimeoutExpired("git", 30), FileNotFoundError("git"),
+                                     b"\xff", b"1" * 40 + b"\n"])
+def test_checkout_source_bounds_git_failures_and_drops_git_environment(tmp_path, monkeypatch, failure):
+    import w5_heldout_checkout_identity as identity
+
+    seen: list[dict[str, str]] = []
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere"))
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+
+    def run(argv, **kwargs):
+        seen.append(kwargs["env"])
+        if isinstance(failure, BaseException):
+            raise failure
+        out = b"" if "status" in argv else failure
+        return SimpleNamespace(returncode=0, stdout=out)
+
+    monkeypatch.setattr(identity.subprocess, "run", run)
+    with pytest.raises(RuntimeError, match=r"\Aw5_heldout_operational_source\Z"):
+        identity.checkout_source(tmp_path)
+    assert seen and not any(key.startswith("GIT_") for env in seen for key in env)

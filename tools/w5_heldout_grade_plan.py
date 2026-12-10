@@ -8,16 +8,23 @@ the split runtime's grade configuration), the grade publication binding and entr
 rank custody witness), the grade command template (which must have the envelope's ``grade_command_shape``), the
 grader runtime witness (``grade_source`` and ``oci_archive`` pins; grade and rank sources must differ) and the
 grade configuration binding over the journal's publication pair. It reads only the envelope, the rank
-observation and the v2 grade observation; the host keeps checking the digest the maintainer supplies
+observation and the v3 grade observation; the host keeps checking the digest the maintainer supplies
 (``w5_generated_grade_release_approval`` and ``w5_heldout_grade_approval_plan``).
 
-The grade observation cannot witness the ranking login's disablement or session exhaustion: those are
-host-asserted before the observer is admitted (see ``w5_heldout_grade_disclosure``).
+Ranking retirement (CALLER6, finding d): ``compute_grade_plan`` also takes the maintainer-approved retirement
+digest (the CLI recomputes it with ``compute_rank_approval`` from the rank observation; the host passes the one
+the maintainer approved; both run this function, so they agree). It recomputes the v3 observation's retirement
+witness from that digest, the observed terminal and the rank plan's ranking login, refuses a different witness
+(``w5_heldout_grade_plan_retirement_witness``) and refuses unless the login is disabled and its sessions are
+exhausted (``w5_heldout_grade_plan_retirement``). The grade-plan identity itself is unchanged. The booleans are
+host-observed; the witness binds them to this run, it does not prove them independently.
 
-The CLI reads only the three digest-pinned files plus, from this checkout, the role bootstrap (covered by the
-``rank_command_shape`` and ``grade_command_shape`` pins) and the publication program (covered by the
-``publication_inputs`` pin). It requires the grade observation to name the rank observation's digest, writes
-``grade-approval.json`` exclusively and prints ``grade_plan_sha256=``; every refusal is one bounded code.
+The CLI first reads the digest-pinned envelope and requires this checkout to be its clean commit and tree
+(``w5_heldout_grade_plan_checkout``, or ``_checkout_dirty``) before reading anything else from it. It then reads
+the two observations and, from this checkout, the role bootstrap (covered by the ``rank_command_shape`` and
+``grade_command_shape`` pins) and the operational program closure (covered by the ``publication_inputs`` pin). It
+requires the grade observation to name the rank observation's digest, writes ``grade-approval.json``
+exclusively and prints ``grade_plan_sha256=``; every refusal is one bounded code and writes nothing.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -35,10 +42,13 @@ from retrieval_w5_matched_grade_process import GraderRuntimeWitness, MatchedGrad
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_publications import GradeConfigurationBinding
 from w5_heldout_authority_channel import private_authority_backing
-from w5_heldout_grade_disclosure import GradeDisclosure, read_grade_observation
+from w5_heldout_checkout_identity import checkout_source, require_checkout
+from w5_heldout_grade_disclosure import GradeDisclosure, read_grade_observation, retirement_witness_sha256
 from w5_heldout_publication_inputs import read_publication_program
 from w5_heldout_rank_disclosure import RankDisclosure, read_rank_observation
-from w5_heldout_rank_plan import compute_rank_plan, read_pinned_envelope, require_v2_envelope
+from w5_heldout_rank_plan import (
+    compute_rank_approval, compute_rank_plan, read_pinned_envelope, require_v2_envelope,
+)
 from w5_heldout_reviewed_runtime import ReviewedRuntime, RuntimePins
 from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_native_custody_base import ConfigurationGrant
@@ -67,6 +77,7 @@ def _hash(raw: bytes) -> str:
 def compute_grade_plan(
     runtime: RuntimePins | ReviewedRuntime, rank: RankDisclosure, owners: ObservedGuestOwnership,
     grade: GradeDisclosure, *, decision_sha256: str, role_bootstrap: bytes, publication_program: Mapping[str, str],
+    retirement_sha256: str,
 ) -> tuple[MatchedGradePlan, tuple[str, ...]]:
     """Rebuild the issued grade plan and its command template from reviewed pins and observed digests."""
     pins = require_v2_envelope(runtime, "w5_heldout_grade_plan_envelope_schema")
@@ -81,6 +92,13 @@ def compute_grade_plan(
     split = rank_plan.split_runtime
     assert split is not None
     terminal = grade.terminal_sha256
+    retirement = grade.ranking_retirement
+    require_match(retirement_witness_sha256(
+        retirement_sha256=_bare(retirement_sha256), terminal_sha256=terminal, rank_login=split.rank.login,
+        login_disabled=retirement.login_disabled, sessions_exhausted=retirement.sessions_exhausted,
+    ) == retirement.witness_sha256, "w5_heldout_grade_plan_retirement_witness")
+    require_match(retirement.login_disabled is True and retirement.sessions_exhausted is True,
+                  "w5_heldout_grade_plan_retirement")
     rank_exit = RankExitEvidence(rank_sha, terminal, 0, True)
     configuration = grade.configuration
     require_match(type(configuration) is ConfigurationGrant and configuration.owner == owners.grade_configuration
@@ -149,9 +167,14 @@ def compute_grade_approval(
     )
     require_match(observed.rank_observation_sha256 == digest_bytes(rank_observation_raw),
                   "w5_heldout_grade_plan_rank_observation")
+    # The retirement digest the maintainer approved, recomputed from the same pinned rank observation.
+    rank_approval = compute_rank_approval(envelope_raw, rank_observation_raw, envelope_sha256=envelope_sha256,
+                                          decision_sha256=decision_sha256, rank_bootstrap=role_bootstrap,
+                                          publication_program=publication_program)
     plan, _template = compute_grade_plan(runtime, rank.disclosure, rank.owners, observed.disclosure,
                                          decision_sha256=decision_sha256, role_bootstrap=role_bootstrap,
-                                         publication_program=publication_program)
+                                         publication_program=publication_program,
+                                         retirement_sha256=rank_approval.retirement_sha256)
     grade_sha256 = plan.identity()
     reply = canonical_bytes({"schema": GRADE_APPROVAL_SCHEMA, "observation_sha256": digest_bytes(grade_observation_raw),
                              "grade_plan_sha256": grade_sha256})
@@ -177,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         envelope = _read_pinned(args.runtime_envelope, args.runtime_envelope_sha256, _ENVELOPE_LIMIT)
+        runtime = read_pinned_envelope(envelope, args.runtime_envelope_sha256, "w5_heldout_grade_plan_envelope_digest")
+        require_checkout(runtime, REPO, "w5_heldout_grade_plan_checkout", source=checkout_source)
         rank = _read_pinned(args.rank_observation, args.rank_observation_sha256, _OBSERVATION_LIMIT)
         grade = _read_pinned(args.grade_observation, args.grade_observation_sha256, _GRADE_OBSERVATION_LIMIT)
         bootstrap = read_member(ROLE_BOOTSTRAP.parent, ROLE_BOOTSTRAP.name, max_bytes=BOOTSTRAP_MAX_BYTES)

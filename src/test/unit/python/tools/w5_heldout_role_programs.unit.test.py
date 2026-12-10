@@ -1,6 +1,8 @@
 """The operational role-program stager verifies every pinned origin, stages exactly it, and re-verifies (G3).
 
 Fabricated capsules and a tiny model profile only; no Docker. Staging targets fresh role roots owned by this user.
+The rank origin is the real operational render over a synthetic checkout; the release wheel is fabricated.
+CALLER6 adds the rank render, command shape and direct wheel checks, and the grade partial-staging cleanup.
 """
 
 from hashlib import sha256
@@ -18,10 +20,10 @@ from retrieval_supplement_primitives import canonical_bytes
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_heldout_operational_provisioning import load_operational_provisioning
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+import w5_generated_capsule_staging
 import w5_heldout_role_programs as programs
 
 ATTEMPT = "rc010-w5-operational-fixture"
-CLOSURE = {"worker/fixture.py": "sha256:" + "6" * 64}
 
 
 def sha(raw: bytes) -> str:
@@ -39,22 +41,23 @@ class Stage:
     def __init__(self, tmp_path: Path, **pin_changes: str):
         self.capsules = _private(tmp_path / "capsules")
         self.model = _private(tmp_path / "model")
-        self.origins = build_role_program_origins(self.capsules, self.model, attempt_id=ATTEMPT,
-                                                  worker_source_closure=CLOSURE, oci_archive="9" * 64,
-                                                  release_wheel="d" * 64)
+        self.origins = build_role_program_origins(self.capsules, self.model, attempt_id=ATTEMPT, oci_archive="9" * 64,
+                                                  work_root=tmp_path / "origin-work")
         self.world = World(tmp_path / "w", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
-                           envelope_pins=self.origins.pins | pin_changes)
+                           envelope_pins=self.origins.pins | pin_changes,
+                           worker_closure=self.origins.worker_source_closure)
         self.record_changes: dict[str, str] = {}
+        self.rank_source = self.origins.rank_source()
         self.roles = tmp_path / "roles"
 
     def bind(self):
         w = self.world.authorize()
         record = w.provisioning(artifacts=self.origins.artifacts_record(self.capsules, self.model)
-                                | self.record_changes)
+                                | self.record_changes, release=self.origins.release_record(w.archive_path))
         provisioning = load_operational_provisioning(record, plan=w.plan, repo=TOOLS.parent,
                                                      avoid=(w.authorization, w.ledger, w.outbox)).provisioning
         reviewed = bind_reviewed_runtime(w.envelope, w.review, expected_cohort=w.cohort, source=w.source)
-        return programs.bind_operational_role_stager(provisioning), reviewed
+        return programs.bind_operational_role_stager(provisioning, rank_source=self.rank_source), reviewed
 
     def mounts(self):
         self.roles.mkdir(mode=0o700)
@@ -149,6 +152,36 @@ def _mutate(stage: Stage, case: str):
         next((stage.model / "artifacts").rglob("*.whl")).write_bytes(b"tiny wheel fixture!")
     elif case == "model_pin":
         stage.world.pins["model_source_manifest"] = "sha256:" + "0" * 64
+    elif case == "rank_tracked_drift":
+        (stage.origins.checkout / "tools" / "rank_helper.py").write_bytes(b"ROLE = 'drifted'\n")
+    elif case == "rank_bootstrap_drift":
+        path = stage.origins.checkout / "tools" / "w5_role_source_bootstrap.py"
+        path.write_bytes(path.read_bytes() + b"\n")
+    elif case == "rank_template_drift":
+        path = stage.origins.checkout / "tools" / "w5_role_templates" / "rank-entry.template"
+        path.write_bytes(path.read_bytes() + b"# drift\n")
+    elif case == "rank_map_digest":
+        stage.rank_source = programs.RankSourceInputs(stage.origins.checkout, stage.origins.map_raw, "0" * 64)
+    elif case == "rank_map_rows":
+        # A self-consistent map whose rank census pins other helper bytes than the checkout holds.
+        mapping = json.loads(stage.origins.map_raw)
+        rows = mapping["roles"]["rank"]
+        rows["tools/rank_helper.py"]["sha256"] = sha(b"ROLE = 'other'\n")
+        mapping["manifest_sha256"]["rank"] = sha(canonical_bytes({m: "sha256:" + r["sha256"] for m, r in rows.items()}))
+        changed = json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
+        stage.rank_source = programs.RankSourceInputs(stage.origins.checkout, changed, sha(changed))
+    elif case == "rank_command_shape":
+        stage.world.pins["rank_command_shape"] = "sha256:" + "0" * 64
+    elif case == "rank_qualification_capsule":
+        # A capsule hand-made with the right digests but not the operational render: an extra tracked member.
+        stage.world.pins["rank_source"] = _rewrite_capsule(stage, "rank", {"tools/extra.py": b"EXTRA = 1\n"})
+    elif case == "wheel_bytes":
+        stage.origins.wheel_path.write_bytes(stage.origins.wheel_path.read_bytes() + b"\0")
+    elif case == "wheel_foreign_installed":
+        stage.world.pins["grade_source"] = _rewrite_capsule(stage, "grade", {"installed/foreign.py": b"X = 1\n"})
+    elif case == "wheel_drifted_installed":
+        stage.world.pins["grade_source"] = _rewrite_capsule(
+            stage, "grade", {"installed/common_lore_index/__init__.py": b"FIXTURE_PACKAGE = 2\n"})
 
 
 @pytest.mark.parametrize(("case", "code"), [
@@ -158,10 +191,20 @@ def _mutate(stage: Stage, case: str):
     ("receipt_archive", "w5_heldout_role_programs_receipt"),
     ("receipt_model", "w5_heldout_role_programs_receipt"),
     ("auxiliary_attempt", "w5_heldout_role_programs_auxiliary"),
-    ("rank_entry", "w5_heldout_role_programs_rank_entry"),
+    ("rank_entry", "w5_heldout_role_programs_rank_render"),
     ("model_source", "w5_heldout_role_programs_model_source"),
     ("model_artifacts", "w5_heldout_role_programs_model_artifacts"),
     ("model_pin", "w5_heldout_role_programs_model_source"),
+    ("rank_tracked_drift", "w5_heldout_role_programs_rank_render"),
+    ("rank_bootstrap_drift", "w5_heldout_role_programs_rank_render"),
+    ("rank_template_drift", "w5_heldout_role_programs_rank_render"),
+    ("rank_map_digest", "w5_heldout_role_programs_rank_render"),
+    ("rank_map_rows", "w5_heldout_role_programs_rank_render"),
+    ("rank_command_shape", "w5_heldout_role_programs_rank_command_shape"),
+    ("rank_qualification_capsule", "w5_heldout_role_programs_rank_render"),
+    ("wheel_bytes", "w5_heldout_release_wheel_digest"),
+    ("wheel_foreign_installed", "w5_heldout_release_wheel_installed"),
+    ("wheel_drifted_installed", "w5_heldout_release_wheel_installed"),
 ])
 def test_each_origin_mismatch_refuses_in_verify_before_anything_is_staged(tmp_path, case, code):
     stage = Stage(tmp_path)
@@ -213,3 +256,105 @@ def test_the_deferred_grade_program_reverifies_its_origin(tmp_path):
         with pytest.raises(ValueError, match="w5_heldout_role_programs_grade_tree"):
             deferred.stage()
     assert not any(mounts["grade"]["/source"].iterdir()) and not any(mounts["grade"]["/controls"].iterdir())
+
+
+def _grade_ready(stage: Stage):
+    """Verified, rank and model staged, and the deferred grade program bound to fresh grade roots."""
+    stager, reviewed = stage.bind()
+    stager.verify(reviewed)
+    mounts = stage.mounts()
+    stager.stage_rank_and_model(mounts=mounts, guest_uid=os.getuid(), guest_gid=os.getgid())
+    return mounts, stager.grade_program(mounts=mounts, guest_uid=os.getuid(), guest_gid=os.getgid())
+
+
+def _grade_roots_empty(mounts) -> bool:
+    return not any(mounts["grade"]["/source"].iterdir()) and not any(mounts["grade"]["/controls"].iterdir())
+
+
+@pytest.mark.parametrize("after", [1, 3])
+def test_the_real_stager_failing_mid_source_leaves_no_grade_program(tmp_path, monkeypatch, after):
+    """Finding b: the real staging writes some grade source members, then fails; nothing usable remains."""
+    stage = Stage(tmp_path)
+    real = w5_generated_capsule_staging.read_member
+    calls = {"source": 0}
+
+    def failing(root, name, **kwargs):
+        if root.name == "source" and root.parent.name == "grade":
+            calls["source"] += 1
+            if calls["source"] > after:
+                raise OSError("fixture: origin read failed mid-staging")
+        return real(root, name, **kwargs)
+
+    with patched_model_profile(stage.origins.document):
+        mounts, deferred = _grade_ready(stage)
+        monkeypatch.setattr(w5_generated_capsule_staging, "read_member", failing)
+        with pytest.raises(ValueError, match="w5_heldout_role_programs_grade_staging"):
+            deferred.stage()
+    assert calls["source"] == after + 1
+    assert _grade_roots_empty(mounts)
+    assert mounts["grade"]["/source"].is_dir() and mounts["grade"]["/controls"].is_dir()
+    with pytest.raises(ValueError, match="w5_heldout_role_programs_order"):
+        deferred.stage()
+
+
+def test_a_tampered_staged_grade_control_leaves_no_grade_program(tmp_path, monkeypatch):
+    """The capsule and its controls were fully written, then the re-verification fails: both roots are emptied."""
+    stage = Stage(tmp_path)
+    real = programs.stage_generated_role_capsule
+
+    def tamper(origin, *, role, mounts, **kwargs):
+        count = real(origin, role=role, mounts=mounts, **kwargs)
+        if role == "grade":
+            (mounts["/controls"] / "role-runtime.json").chmod(0o600)
+            (mounts["/controls"] / "role-runtime.json").write_bytes(b"{}")
+        return count
+
+    with patched_model_profile(stage.origins.document):
+        mounts, deferred = _grade_ready(stage)
+        monkeypatch.setattr(programs, "stage_generated_role_capsule", tamper)
+        with pytest.raises(ValueError, match="w5_heldout_role_programs_grade_staged"):
+            deferred.stage()
+    assert _grade_roots_empty(mounts)
+
+
+def test_occupied_grade_roots_refuse_untouched(tmp_path):
+    """Content this stage did not write is never removed: occupied roots refuse before staging."""
+    stage = Stage(tmp_path)
+    with patched_model_profile(stage.origins.document):
+        mounts, deferred = _grade_ready(stage)
+        foreign = mounts["grade"]["/source"] / "foreign.py"
+        foreign.write_bytes(b"FOREIGN = 1\n")
+        with pytest.raises(ValueError, match="w5_heldout_role_programs_grade_occupied"):
+            deferred.stage()
+    assert foreign.read_bytes() == b"FOREIGN = 1\n" and not any(mounts["grade"]["/controls"].iterdir())
+
+
+def test_a_failed_cleanup_refuses_as_residue(tmp_path, monkeypatch):
+    stage = Stage(tmp_path)
+    real = programs.stage_generated_role_capsule
+
+    def fail_after(origin, *, role, mounts, **kwargs):
+        real(origin, role=role, mounts=mounts, **kwargs)
+        raise ValueError("matched_input:fixture_after_staging")
+
+    def no_cleanup(root):
+        raise PermissionError("fixture: guest-owned member")
+
+    with patched_model_profile(stage.origins.document):
+        mounts, deferred = _grade_ready(stage)
+        monkeypatch.setattr(programs, "stage_generated_role_capsule", fail_after)
+        monkeypatch.setattr(programs, "clear_root", no_cleanup)
+        with pytest.raises(ValueError, match="w5_heldout_role_programs_grade_residue") as raised:
+            deferred.stage()
+    assert any("original refusal" in note for note in raised.value.__notes__)
+
+
+def test_clear_root_never_follows_a_link(tmp_path):
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    (root / "nested").mkdir(parents=True)
+    outside.mkdir()
+    (outside / "kept.txt").write_bytes(b"kept")
+    (root / "nested" / "member.txt").write_bytes(b"x")
+    (root / "link").symlink_to(outside, target_is_directory=True)
+    programs.clear_root(root)
+    assert root.is_dir() and not any(root.iterdir()) and (outside / "kept.txt").read_bytes() == b"kept"

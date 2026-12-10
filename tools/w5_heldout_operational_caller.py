@@ -85,7 +85,7 @@ class OperationalProvisioner:
     ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the owned
     database still runs. ``observed_owners`` returns the guest owners measured during provisioning, and
     ``rank_disclosure`` the per-run values the issued rank plan embeds (rank observation v4), and
-    ``grade_disclosure`` those the issued grade plan embeds (grade observation v2), available once the grade
+    ``grade_disclosure`` those the issued grade plan embeds (grade observation v3), available once the grade
     controls were issued. ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
     """
 
@@ -346,6 +346,7 @@ def run_operational_primary(
         require_match("rank_observation" not in state, "w5_heldout_operational_replay")
         pins, state["rank_observation"] = approve_rank(channel, activation, observation, provisioner.observed_owners(),
                                                        provisioner.rank_disclosure())
+        state["retirement"] = pins.retirement_sha256
         quiet()
         return pins
 
@@ -357,7 +358,8 @@ def run_operational_primary(
     def bind(prepared, lease):
         require_match(prepared.activation == activation, "w5_heldout_operational_activation")
         quiet()
-        controls = provisioner.bind_guest_controls(prepared, lease, grade_approval)
+        require_match("retirement" in state, "w5_heldout_operational_order")
+        controls = provisioner.bind_guest_controls(prepared, lease, grade_approval, state["retirement"])
         quiet()
         return controls
 

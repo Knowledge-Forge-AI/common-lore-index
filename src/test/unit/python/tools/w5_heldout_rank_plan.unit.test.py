@@ -243,7 +243,13 @@ def test_observation_parser_refuses_secrets_unknown_keys_and_another_decision(tm
                                         publication_program=PROGRAM)
 
 
-def test_cli_reads_only_the_pinned_inputs_and_writes_pins_last(tmp_path, capsys):
+@pytest.fixture
+def reviewed_checkout(monkeypatch):
+    """The CLI's checkout identity is faked to the World envelope's commit and tree; no git is run."""
+    monkeypatch.setattr(rank_plan, "checkout_source", lambda _root: ("1" * 40, "2" * 40))
+
+
+def test_cli_reads_only_the_pinned_inputs_and_writes_pins_last(tmp_path, capsys, reviewed_checkout):
     issued = Issued(tmp_path)
     custody = tmp_path / "custody"
     custody.mkdir(mode=0o700)
@@ -270,6 +276,40 @@ def test_cli_reads_only_the_pinned_inputs_and_writes_pins_last(tmp_path, capsys)
     assert "destination_exists" in capsys.readouterr().err
     bad = [*argv[:3], "sha256:" + "0" * 64, *argv[4:]]
     assert rank_plan.main(bad) == 1
+
+
+@pytest.mark.parametrize(("result", "code"), [
+    (("3" * 40, "2" * 40), "w5_heldout_rank_plan_checkout"),
+    (("1" * 40, "4" * 40), "w5_heldout_rank_plan_checkout"),
+    ("w5_heldout_operational_source_dirty", "w5_heldout_rank_plan_checkout_dirty"),
+    ("w5_heldout_operational_source", "w5_heldout_rank_plan_checkout"),
+])
+def test_cli_refuses_another_or_dirty_checkout_before_reading_or_writing(tmp_path, capsys, monkeypatch, result, code):
+    """Finding e: the maintainer CLI computes only from the envelope's own clean commit and tree."""
+    issued = Issued(tmp_path)
+
+    def source(_root):
+        if isinstance(result, str):
+            raise RuntimeError(result)
+        return result
+
+    monkeypatch.setattr(rank_plan, "checkout_source", source)
+    monkeypatch.setattr(rank_plan, "read_publication_program", lambda _repo: pytest.fail("read after refusal"))
+    custody = tmp_path / "custody"
+    custody.mkdir(mode=0o700)
+    (custody / "runtime-envelope.json").write_bytes(issued.world.envelope)
+    observation = canonical_bytes(issued.record())
+    (custody / "rank-observation.json").write_bytes(observation)
+    output = tmp_path / "reply"
+    output.mkdir(mode=0o700)
+    argv = ["--runtime-envelope", str(custody / "runtime-envelope.json"),
+            "--runtime-envelope-sha256", digest_bytes(issued.world.envelope),
+            "--rank-observation", str(custody / "rank-observation.json"),
+            "--rank-observation-sha256", digest_bytes(observation),
+            "--decision-sha256", issued.decision, "--output", str(output)]
+    assert rank_plan.main(argv) == 1
+    assert capsys.readouterr().err.strip() == "matched_input:" + code
+    assert not any(output.iterdir())
 
 
 class _Admin:
@@ -315,12 +355,14 @@ def _provision(tmp_path, monkeypatch):
     route = StudyDatabase("w5_synthetic", "postgres", 160016)
     monkeypatch.setattr(provisioner, "prepare_generated_postgres", lambda *_a, **_k: route)
     monkeypatch.setattr(provisioner, "retire_generated_publisher", lambda *_a, **_k: None)
+    # The archive check is proved in ``w5_heldout_release_identity``; World's archive bytes are fabricated.
+    monkeypatch.setattr(provisioner, "verify_runtime_archive", lambda *_args: None)
     bound = provisioner.bind_operational_provisioner(
         database_plan=world.plan, engine={"inspect": lambda _i: {}}, provisioning=loaded.provisioning,
         publish_catalog=publish, measure_guest_owners=lambda *_: OWNERS,
         role_programs=OperationalRoleStager(lambda _reviewed: None, stage_programs,
                                             lambda **_: DeferredGradeProgram(world.root, lambda: None)),
-        supervise=supervise,
+        inspect_image=lambda _image: b"[]", supervise=supervise,
     )
     bound.require_available(bind_reviewed_runtime(world.envelope, world.review, expected_cohort=world.cohort,
                                                   source=world.source))

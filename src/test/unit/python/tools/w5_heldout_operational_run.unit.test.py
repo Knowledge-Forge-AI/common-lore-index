@@ -34,9 +34,13 @@ def test_primary_binds_maintainer_pins_after_quiet_setup_and_before_dispatch(tmp
     assert "recipe_sha256" not in observation["publication"]
     grade = json.loads((world.outbox / caller.GRADE_OBSERVATION).read_bytes())
     assert grade["rank_observation_sha256"] == digest_bytes((world.outbox / caller.RANK_OBSERVATION).read_bytes())
-    assert grade["schema"] == "cloe-w5-heldout-grade-observation-v2"
+    assert grade["schema"] == "cloe-w5-heldout-grade-observation-v3"
     assert set(grade) == {"schema", "rank_observation_sha256", "terminal_sha256", "database_sha256",
-                          "publication_pair_sha256", "rank_custody_sha256", "grade_configuration"}
+                          "publication_pair_sha256", "rank_custody_sha256", "grade_configuration",
+                          "ranking_retirement"}
+    # Booleans and the witness digest only; the bare retirement digest never reaches the observation.
+    assert set(grade["ranking_retirement"]) == {"login_disabled", "sessions_exhausted", "witness_sha256"}
+    assert "retirement_sha256" not in json.dumps(grade)
     assert (grade["terminal_sha256"], grade["database_sha256"]) == ("2" * 64, "3" * 64)
     assert "grade_plan_sha256" not in grade and "credential" not in json.dumps(grade).replace("credential_", "")
 

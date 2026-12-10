@@ -17,7 +17,16 @@ and fixed projection parameters (``w5_heldout_publication_inputs``) before the p
 program is staged only after the maintainer's grade approval matched (the deferred grade release).
 After provisioning, the rank disclosure (rank observation v4) is checked to reproduce the issued plan and its
 command template through the maintainer's own computation before the observation is published; the grade
-disclosure (grade observation v2) is checked the same way against the issued grade plan.
+disclosure (grade observation v3) is checked the same way against the issued grade plan.
+
+CALLER6: ``require_available`` also verifies the PostgreSQL runtime archive at the record's ``archive_path``
+against the ``oci_archive`` pin, the owner plan's image, account and environment, and the loaded image's
+inspection (``w5_heldout_release_identity.verify_runtime_archive``, through the bound ``inspect_image``), before
+the role-program stager's ``verify`` (which checks the release wheel directly). In the grade disclosure, after the
+transition and before the grade approval is requested, the owner runs one fresh read-only query on the supervised
+study route for the ranking login's state (``observe_rank_retirement``) and binds the two booleans to the
+maintainer-approved retirement digest the caller passes to ``bind_guest_controls``; a false boolean or a failed
+query refuses there, after the spend, so the scope closes and no grade plan or pending control is written.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -32,7 +41,7 @@ from types import MappingProxyType
 from typing import Any
 
 from retrieval_supplement_primitives import digest_json
-from retrieval_w5_matched_inputs import InputCommitment, require_match
+from retrieval_w5_matched_inputs import InputCommitment, digest_value, require_match
 from w5_docker_role_launcher import DatabaseAttachment
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, GeneratedCredentials, prepare_generated_postgres
 from w5_generated_rank_admission import admit_generated_rank, retire_generated_publisher
@@ -41,13 +50,14 @@ from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_model_admission import bind_heldout_model_admission, require_reviewed_model
 from w5_heldout_native_owner import HeldOutDatabasePlan, HeldOutGuestControls, HeldOutRankOffer
 from w5_heldout_operational_caller import OperationalProvisioner
-from w5_heldout_grade_disclosure import GradeDisclosure, disclose_grade
+from w5_heldout_grade_disclosure import GradeDisclosure, disclose_grade, witness_retirement
 from w5_heldout_grade_plan import compute_grade_plan
 from w5_heldout_operational_provisioning import OperationalProvisioning, verify_reviewed_provisioning
 from w5_heldout_prepare_primary import PreparedPrimary
 from w5_heldout_publication_inputs import check_published_files, publication_inputs_record
 from w5_heldout_rank_disclosure import RankDisclosure, disclose_rank
 from w5_heldout_rank_plan import compute_rank_plan
+from w5_heldout_release_identity import verify_runtime_archive
 from w5_heldout_reviewed_runtime import ReviewedRuntime
 from w5_heldout_role_programs import OperationalRoleStager
 from w5_heldout_role_provision import HeldOutPublication, HeldOutRoleWorld, bind_heldout_role_provisioner
@@ -73,6 +83,18 @@ CatalogPublisher = Callable[..., OperationalCatalog]
 _REQUEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
+def observe_rank_retirement(connection, rank_login: str) -> tuple[bool, bool]:
+    """One read-only query: is the ranking login present once and unable to log in, and has it no session left."""
+    row = connection.execute("""
+        SELECT (SELECT pg_catalog.count(*) FROM pg_catalog.pg_roles WHERE rolname = %s) = 1
+               AND NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = %s AND rolcanlogin),
+               NOT EXISTS (SELECT FROM pg_catalog.pg_stat_activity WHERE usename = %s)
+    """, (rank_login, rank_login, rank_login)).fetchone()
+    require_match(type(row) is tuple and len(row) == 2 and all(type(value) is bool for value in row),
+                  "w5_heldout_operational_retirement_query")
+    return row[0], row[1]
+
+
 def _require_roles_root(path: Path) -> None:
     require_match(isinstance(path, Path), "w5_heldout_operational_roles_root")
     private_authority_backing(path)
@@ -83,7 +105,7 @@ def bind_operational_provisioner(
     *, database_plan: HeldOutDatabasePlan, engine: Mapping[str, Callable[..., Any]],
     provisioning: OperationalProvisioning | None, publish_catalog: CatalogPublisher | None,
     measure_guest_owners: Callable[..., Any] | None, role_programs: OperationalRoleStager | None = None,
-    supervise=bind_postgres_supervision, timeout: int = 20,
+    inspect_image: Callable[[str], bytes] | None = None, supervise=bind_postgres_supervision, timeout: int = 20,
     now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep,
 ) -> OperationalProvisioner:
     """Bind the operational provisioner; every unavailable input refuses before the primary slot is spent."""
@@ -115,6 +137,9 @@ def bind_operational_provisioner(
         require_match(type(reviewed) is ReviewedRuntime and "reviewed" not in state,
                       "w5_heldout_operational_reviewed_runtime")
         verify_reviewed_provisioning(provisioning, reviewed)
+        require_match(callable(inspect_image), "w5_heldout_operational_release_identity_unavailable")
+        assert inspect_image is not None
+        verify_runtime_archive(provisioning.archive_path, reviewed.pins["oci_archive"], plan, inspect_image)
         _require_roles_root(provisioning.roles_root)
         require_match(provisioning.attempt_id == plan.phase, "w5_heldout_operational_phase")
         require_match(publish_catalog is not None, "w5_heldout_operational_catalog_publisher_unavailable")
@@ -144,13 +169,25 @@ def bind_operational_provisioner(
         """Check the grade disclosure reproduces the issued grade plan before the caller publishes it."""
         require_match("disclosure" in state and "grade" not in state, "w5_heldout_operational_owner_order")
         assert provisioning is not None
+        require_match("retirement" in state and "study" in state, "w5_heldout_operational_owner_order")
         prepared, _offer = state["offer"]
-        disclosure = disclose_grade(configuration=configuration, **digests)
+        open_study, verify_study, route = state["study"]
+        # The ranking login the maintainer's rank plan names (its split runtime), as ``compute_grade_plan`` reads it.
+        rank_login = state["disclosure"].rank.login
+        # A fresh read after the transition: the witness binds what the host saw to the approved retirement.
+        with open_study() as connection:
+            verify_admin_route(connection, route, verify_study)
+            login_disabled, sessions_exhausted = observe_rank_retirement(connection, rank_login)
+        retirement = witness_retirement(
+            retirement_sha256=state["retirement"], terminal_sha256=digests["terminal_sha256"], rank_login=rank_login,
+            login_disabled=login_disabled, sessions_exhausted=sessions_exhausted,
+        )
+        disclosure = disclose_grade(configuration=configuration, ranking_retirement=retirement, **digests)
         computed, _template = compute_grade_plan(
             prepared.runtime, state["disclosure"], state["owners"], disclosure,
             decision_sha256=prepared.activation.decision_sha256,
             role_bootstrap=provisioning.programs["grade"].bootstrap,
-            publication_program=provisioning.publication_program,
+            publication_program=provisioning.publication_program, retirement_sha256=state["retirement"],
         )
         require_match(computed.identity() == plan_sha256, "w5_heldout_operational_grade_disclosure")
         state["grade"] = disclosure
@@ -210,6 +247,7 @@ def bind_operational_provisioner(
         world = HeldOutRoleWorld(mounts, catalog.commitment, MappingProxyType(dict(catalog.database_roles)),
                                  HeldOutPublication(database, route, catalog.files, admit_rank))
         state["world"] = world
+        state["study"] = open_study, verify_study, route
         provision, _bind = state["binders"]
         offer = provision(prepared, database, world)
         state["offer"] = prepared, offer
@@ -241,10 +279,16 @@ def bind_operational_provisioner(
         state["disclosure"] = disclosure
         return disclosure
 
-    def bind_guest_controls(prepared: PreparedPrimary, lease, grade_approval) -> HeldOutGuestControls:
-        """Release model and grade only through the maintainer-approved rank plan and grade reply."""
-        require_match("world" in state, "w5_heldout_operational_provision_order")
+    def bind_guest_controls(prepared: PreparedPrimary, lease, grade_approval,
+                            retirement_sha256: str) -> HeldOutGuestControls:
+        """Release model and grade only through the maintainer-approved rank plan and grade reply.
+
+        ``retirement_sha256`` is the retirement digest the maintainer approved with the rank plan; the grade
+        disclosure binds the ranking login's observed retirement to it.
+        """
+        require_match("world" in state and "retirement" not in state, "w5_heldout_operational_provision_order")
         assert provisioning is not None
+        state["retirement"] = digest_value(str(retirement_sha256).removeprefix("sha256:"))
         world: HeldOutRoleWorld = state["world"]
 
         def verify_commitment(commitment: InputCommitment) -> None:

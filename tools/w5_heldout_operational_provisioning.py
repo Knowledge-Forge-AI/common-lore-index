@@ -7,7 +7,11 @@ commitment (which must equal the envelope's ``input_commitment`` pin), the priva
 (stat only before the spend: never listed or read), a private empty publisher work root and the absolute
 ``nsenter`` and ``psql`` paths. v3 (CALLER5) adds ``artifacts``: the private ``capsules_root`` and ``model_root``
 origins the operational role-program stager (``w5_heldout_role_programs``) installs from, and the digests of the
-two role runtime receipts and the rank auxiliary. ``load_operational_provisioning`` checks its shape, hashes the
+two role runtime receipts and the rank auxiliary. v4 (CALLER6, finding c) adds ``release.archive_path`` and
+``release.wheel_path``: the absolute PostgreSQL runtime archive and release wheel files the run uses (regular,
+opened without following a link, not group- or other-writable, outside any qualification home). Their bytes are
+verified against the ``oci_archive`` and ``release_wheel`` pins directly (``w5_heldout_release_identity``), by the
+provisioner and the role-program stager, before the spend. ``load_operational_provisioning`` checks its shape, hashes the
 bootstrap and probe bytes of this clean checkout against it and reads the publication program's digests there.
 ``verify_reviewed_provisioning`` requires a v2 envelope, compares every reviewed input with the envelope pins
 (including ``publication_inputs``, recomputed from the commitment and the program) and runs the shared model
@@ -32,12 +36,13 @@ from w5_heldout_model_admission import require_reviewed_model
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_heldout_operational_caller import _refuse_qualification_home
 from w5_heldout_publication_inputs import publication_inputs_sha256, read_publication_program
+from w5_heldout_release_identity import open_release_file
 from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V2, ReviewedRuntime
 from w5_heldout_role_staging import ReleaseInputs
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
 
-PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v3"
+PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v4"
 _FIELDS = ("schema", "attempt_id", "catalog_identity", "roles_root", "programs", "release", "model",
            "worker_source_closure", "ownership_probe_sha256", "input_commitment", "cohort_inputs", "work_root",
            "publisher", "artifacts")
@@ -45,7 +50,7 @@ _ARTIFACT_FIELDS = ("capsules_root", "model_root", "rank_runtime_receipt_sha256"
                     "rank_auxiliary_sha256")
 _PUBLISHER_FIELDS = ("nsenter", "psql")
 _PROGRAM_FIELDS = ("bootstrap_sha256", "rank_source_manifest_sha256", "grade_source_manifest_sha256")
-_RELEASE_FIELDS = ("archive_sha256", "wheel_sha256")
+_RELEASE_FIELDS = ("archive_sha256", "wheel_sha256", "archive_path", "wheel_path")
 _MODEL_FIELDS = ("bootstrap_sha256", "source_manifest_sha256", "requirements_sha256", "artifact_profile_sha256")
 # Reviewed checkout members whose exact bytes the provisioner hands to guests or probes.
 ROLE_BOOTSTRAP = "tools/w5_role_source_bootstrap.py"
@@ -84,6 +89,8 @@ class OperationalProvisioning:
     psql: Path
     artifacts: RoleArtifacts
     publication_program: Mapping[str, str]
+    archive_path: Path
+    wheel_path: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +143,15 @@ def _tool(value: object, name: str) -> Path:
     require_match(type(value) is str and Path(str(value)).is_absolute() and Path(str(value)).name == name,
                   "w5_heldout_provisioning_publisher")
     return Path(str(value))
+
+
+def _release_file(value: object, code: str) -> Path:
+    """An absolute release file outside any qualification home; its bytes are checked against the pins later."""
+    require_match(type(value) is str and Path(str(value)).is_absolute(), code)
+    path = Path(str(value))
+    _refuse_qualification_home(path)
+    open_release_file(path, code).close()
+    return path
 
 
 def _source(repo: Path, member: str, expected: str, code: str) -> bytes:
@@ -201,6 +217,8 @@ def load_operational_provisioning(
         model_bootstrap, pins, closure, plan.phase, commitment, cohort_inputs, cohort_identity, work_root,
         _tool(publisher["nsenter"], "nsenter"), _tool(publisher["psql"], "psql"), role_artifacts,
         read_publication_program(repo),
+        _release_file(release["archive_path"], "w5_heldout_provisioning_release_archive"),
+        _release_file(release["wheel_path"], "w5_heldout_provisioning_release_wheel"),
     )
     return LoadedProvisioning(provisioning, probe, probe_sha256)
 

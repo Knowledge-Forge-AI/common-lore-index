@@ -339,6 +339,59 @@ failure while writing or in the final re-verification (`verify_source`,
 `read_rank_auxiliary`) leaves the partial capsule directory in place for inspection; a rerun refuses
 it as `w5_rank_capsule_output` until the operator removes it.
 
+### Operational render (CALLER6)
+
+`build_rank_capsule` still refuses any render other than the map's pin, so
+the qualification path is unchanged. The operational rank capsule for the
+held-out caller is built by `build_operational_rank_capsule`, from the same
+template, bootstrap, runtime receipt and `QUALIFICATION_MODES` (held_out
+capable, so the rank semantics are the qualification render's). Only the
+auxiliary differs. It names the operational attempt id (the owner plan's
+phase) and the maintainer's private markers. The map can't pin that render
+ahead of time, so `operational_rank_source` derives it from the reviewed map:
+
+1. it checks the map digest against the caller's expected digest and the rank
+   row shape;
+2. it rebuilds the map's own rank manifest and requires it to equal
+   `manifest_sha256.rank`, then runs `project_role_source` on it unchanged;
+3. it parses the canonical auxiliary. The attempt id must differ from the
+   qualification attempt (`w5_rank_capsule_operational_attempt`), and the
+   markers must be 1–128 non-blank, as `PrivateMarkerScope` requires
+   (`w5_rank_capsule_operational_markers`). Re-rendering the auxiliary with
+   the in-tree worker closure must be byte-equal
+   (`w5_rank_capsule_operational_auxiliary`);
+4. it renders the entry and returns the operational manifest: the map's rank
+   rows with only `entry/rank.py` replaced.
+
+The builder then reads the `installed/` members and writes and re-verifies the
+capsule exactly as `build_rank_capsule` does. Its report adds
+`source_manifest_sha256` and `rank_command_shape`. The reviewer pins the
+former as the envelope's `rank_source` and the latter as `rank_command_shape`:
+the command template embeds the source digest, so a per-run `rank_source` needs
+a recomputed shape.
+
+```sh
+python "$REPO/tools/w5_rank_entry_render.py" --map-sha256 "$MAP_SHA" \
+  --installed "$RANK_INSTALLED_TREE" --runtime-receipt "$RANK_ROLE_RUNTIME" \
+  --operational-attempt-id "$PHASE" --private-markers "$MARKERS_JSON" \
+  --output "$NEW_CAPSULE_DIR"
+```
+
+`--private-markers` names a canonical JSON list of strings. The two operational
+options are required together. With the real map, the real receipt
+(`8bf1c6b0…`), attempt `rc010-w5-operational-golden1` and the single marker
+`GOLDEN_FIXTURE_PRIVATE_MARKER`, the unit test pins auxiliary `1856a477…`,
+entry `368697c3…`, manifest `49511f85…` and shape `f311b26d…` over 133 tracked
+members. The test also covers drift refusals for template, bootstrap, tracked
+member, installed member, map digest, manifest pin, worker closure, the
+qualification attempt and invalid markers. The source-map reader refuses the
+operational manifest as the rank census manifest and still accepts the
+unchanged map.
+
+The marker list is a maintainer input that no reviewed artifact pins. Its
+auxiliary digest reaches the entry and the manifest, so the pinned manifest
+can confirm a guessed marker set; the markers must not be guessable.
+
 ## Grade entry renderer
 
 `tools/w5_grade_entry_render.py` renders `entry/grade.py` from
@@ -626,6 +679,11 @@ no exception specific to the generated run.
   `w5_heldout_reviewed_runtime.py`, `w5_heldout_role_staging.py` and
   `w5_native_qualification_owner.py`. The `installed/` and `resources/` rows
   and the rank, grade and model sections are unchanged.
+- **CALLER6: no map change.** The operational rank render is derived from
+  the unchanged map (see "Operational render"). Every module CALLER6 edits or
+  adds is outside both the owner census and the host import census, so the
+  map, its owner rows and `w5_native_qualification_host_closure.json` are
+  byte-identical.
 - **Map digest and `base_head`.** The map's own digest is now `45aed082…`
   (CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that
   `fa5f4fce…`).
@@ -662,6 +720,11 @@ computation (G4), and moved the shared cohort markers to a neutral module. Its
 host import census change is the member digests of
 `w5_heldout_reviewed_runtime.py` and `w5_native_qualification_host_replies.py`,
 still 653 members. The owner census changed again (see "Role-source map").
+`CLOE-RC010-W5-HELDOUT-CALLER6` added the operational rank render and its
+stager check, direct archive and wheel identity (provisioning record v4),
+grade-staging cleanup, the v3 grade observation's retirement witness, the
+full program closure (publication inputs v2), and checkout identity for both
+maintainer CLIs. It changes neither census.
 
 | Module | Role |
 |---|---|
@@ -684,8 +747,10 @@ still 653 members. The owner census changed again (see "Role-source map").
 | `tools/w5_heldout_cohort_markers.py` | The qualification home marker and native qualification cohort, shared without importing the caller |
 | `tools/w5_heldout_publication_inputs.py` | The v2 envelope's `publication_inputs` record and the published recipe and profile checks |
 | `tools/w5_heldout_role_programs.py` | The operational role-program stager: origin verification, rank and model staging, deferred grade program |
-| `tools/w5_heldout_grade_disclosure.py` | The v2 grade observation: builder and strict parser, digests only |
+| `tools/w5_heldout_grade_disclosure.py` | The v3 grade observation: builder and strict parser, digests and booleans only |
 | `tools/w5_heldout_grade_plan.py` | The maintainer's pure grade-plan computation and its CLI |
+| `tools/w5_heldout_release_identity.py` | Direct PostgreSQL archive, loaded-image and release-wheel checks against their pins |
+| `tools/w5_heldout_checkout_identity.py` | Clean-checkout identity, shared by the entrypoint and both maintainer CLIs |
 
 None of the operational modules imports `common_lore_index_test_support` or
 any qualification owner. A unit test checks this statically and in a fresh
@@ -726,9 +791,9 @@ exits 1; it never prints paths or record bytes.
   `sha256:` image IDs, never tags. The plan is pinned by the envelope's
   `owner_plan` pin, and the cohort by the decision and the `--cohort-sha256`
   argument. The whole manifest is pinned by `--launch-manifest-sha256`.
-- **Provisioning record.** Schema `cloe-w5-heldout-operational-provisioning-v3`,
-  with exactly these keys; v1 and v2 are refused. Every digest carries the `sha256:`
-  prefix.
+- **Provisioning record.** Schema `cloe-w5-heldout-operational-provisioning-v4`,
+  with exactly these keys; v1, v2 and v3 are refused (none was executed).
+  Every digest carries the `sha256:` prefix.
 
   | Key | Value |
   |---|---|
@@ -736,7 +801,7 @@ exits 1; it never prints paths or record bytes.
   | `catalog_identity` | the catalog digest the publisher seam must return |
   | `roles_root` | absolute, canonical, private (0700, effective uid), empty; outside any qualification home; overlapping neither the authorization directory, the ledger nor the outbox |
   | `programs` | `bootstrap_sha256`, `rank_source_manifest_sha256`, `grade_source_manifest_sha256` |
-  | `release` | `archive_sha256`, `wheel_sha256` |
+  | `release` | `archive_sha256`, `wheel_sha256`, and (v4) `archive_path` and `wheel_path`: absolute, outside any qualification home, regular files opened without following links, not group- or other-writable |
   | `model` | `bootstrap_sha256`, `source_manifest_sha256`, `requirements_sha256`, `artifact_profile_sha256` |
   | `worker_source_closure` | relative path to digest, non-empty |
   | `ownership_probe_sha256` | the owner-measurement probe |
@@ -791,7 +856,7 @@ exits 1; it never prints paths or record bytes.
 |---|---|---|
 | Before launch | Nothing | The five static members and their digests as arguments, plus the sealed cohort commitment |
 | After provisional setup, with both guests stopped | `rank-observation.json` (`cloe-w5-heldout-rank-observation-v4`, see below) | `retirement-scope.json`, `retirement-runtime.json` and `rank-pins.json` (`cloe-w5-heldout-rank-pins-v1`: `observation_sha256`, bare-hex `rank_sha256` and `retirement_sha256`), written by `tools/w5_heldout_rank_plan.py` |
-| After rank exit, the ranking-login retirement and observer admission | `grade-observation.json` (`cloe-w5-heldout-grade-observation-v2`, see below) | `grade-approval.json` (`cloe-w5-heldout-grade-approval-v1`: `observation_sha256`, bare-hex `grade_plan_sha256`), written by `tools/w5_heldout_grade_plan.py` |
+| After rank exit, the ranking-login retirement and observer admission | `grade-observation.json` (`cloe-w5-heldout-grade-observation-v3`, see below) | `grade-approval.json` (`cloe-w5-heldout-grade-approval-v1`: `observation_sha256`, bare-hex `grade_plan_sha256`), written by `tools/w5_heldout_grade_plan.py` |
 
 Each reply must be canonical and private. It must name the digest of the
 observation it answers, and it is checked against that digest. The rank plan
@@ -847,7 +912,8 @@ refuses v1 as `w5_heldout_operational_runtime_schema` before any setup.
 recipe digest is bound by the approved rank plan.
 
 `publication_inputs` is the digest of the canonical
-`cloe-w5-heldout-publication-inputs-v1` record:
+`cloe-w5-heldout-publication-inputs-v2` record (v1, which pinned only the
+eleven listed modules, is no longer produced):
 
 | Key | Value |
 |---|---|
@@ -855,7 +921,7 @@ recipe digest is bound by the approved rank plan.
 | `body_identity` | the `HELDOUT_BODY_IDENTITY` fields |
 | `recipe_graphs` | `sqlite` and `postgres`, both `HELDOUT_GRAPH` |
 | `projection_limits` | the fixed projection-policy parameters (policy version, chunk, file and aggregate limits) |
-| `program` | path to sha256 of the eleven publication-chain modules (`PUBLICATION_PROGRAM`) |
+| `program` | path to sha256 of the full checkout-loaded closure of the operational path (see below) |
 
 The full projection profile cannot be pinned before the run, because its
 bindings use the alias names in the sealed `cohort.json`; its derivation is
@@ -863,15 +929,37 @@ covered by the program digests and its fixed parameters by
 `projection_limits`. After publication and before any guest, the provisioner
 requires the published recipe to name the pinned graphs and the profile to be
 canonical with the pinned graph and limits
-(`w5_heldout_operational_publication_inputs`). The program digest covers only
-the listed modules, not their transitive imports; those are pinned by the
-envelope's commit and tree, which the caller checks against its clean
-checkout. The maintainer CLIs read `PUBLICATION_PROGRAM` from their own
-checkout and do not check its commit and tree; a different checkout refuses
-only when a listed module differs (`w5_heldout_rank_plan_publication_inputs`).
+(`w5_heldout_operational_publication_inputs`).
 
-**Grade observation v2 (G4).** `cloe-w5-heldout-grade-observation-v2` (v1
-is refused) carries, as digests and non-secret names only:
+The program (CALLER6) is the static import closure that
+`w5_static_import_closure.static_closure` computes over `tools` and
+`src/main/python` (the entrypoint's `sys.path` order) from
+`run_w5_heldout_primary` and `w5_heldout_publisher_child`. Added to it are the
+checkout files the operational path reads as bytes (`OPERATIONAL_DATA`, 23
+members): the role-source map, the rank entry template, the role and model
+bootstraps, the ownership probe, `retrieval_semantic_generator_pins.json` and
+the worker source files. At this candidate the program has 779 members. The
+eleven `PUBLICATION_PROGRAM` modules must be a subset. A change to any
+transitive module therefore changes the pin. The entrypoint reads the map
+from its checkout and requires its digest to equal the program's map entry
+(`w5_heldout_operational_rank_source_map`), and the stager uses that digest as
+the expected map digest of the operational render.
+
+Both maintainer CLIs also check their own checkout before computing anything:
+they read the pinned envelope, then require the checkout to be clean and its
+`HEAD` commit and tree to equal the envelope's
+(`w5_heldout_{rank,grade}_plan_checkout`, `…_checkout_dirty` for a dirty
+tree, including untracked files). Only then do they read the bootstrap and
+the program. A refusal writes nothing. `git` runs with every inherited
+`GIT_*` variable removed and a 30-second timeout; a missing `git`, a timeout
+or unparseable output refuses with the bounded
+`w5_heldout_operational_source` code. The clean check does not see
+git-ignored files, so the custody checkout must hold none and the CLIs run
+with `python -B`.
+
+**Grade observation v3 (G4, CALLER6).** `cloe-w5-heldout-grade-observation-v3`
+(v1 and v2 are refused) carries, as digests, booleans and non-secret names
+only:
 
 | Key | Value |
 |---|---|
@@ -881,24 +969,48 @@ is refused) carries, as digests and non-secret names only:
 | `publication_pair_sha256` | the ranked publication pair, read from the unchanged journal |
 | `rank_custody_sha256` | the rank custody record |
 | `grade_configuration` | the grade configuration members as `[name, sha256]` pairs, `credential_name` and `credential_sha256` |
+| `ranking_retirement` | `login_disabled` and `sessions_exhausted` (JSON booleans) and `witness_sha256` |
 
-The parser refuses a grade-plan digest, credential or password key
-(`w5_heldout_grade_observation_forbidden`). The grade-release binder hands
+`witness_sha256` is the digest of the canonical
+`{schema: cloe-w5-heldout-rank-retirement-witness-v1, retirement_sha256,
+terminal_sha256, rank_login, login_disabled, sessions_exhausted}`. The
+observation never carries the bare retirement digest.
+
+The parser refuses a grade-plan digest, a bare `retirement_sha256`, a
+credential or password key (`w5_heldout_grade_observation_forbidden`), and a
+retirement boolean that is not a JSON boolean
+(`w5_heldout_grade_observation_retirement`). The grade-release binder hands
 these values to the provisioner before it asks for approval; the provisioner
 recomputes the plan with the maintainer's function and requires it to equal
 the issued plan (`w5_heldout_operational_grade_disclosure`), and the caller
 requires the terminal and database digests to equal the callback's
-(`w5_heldout_grade_observation_mismatch`). The ranking login's disablement and
-session exhaustion are host-asserted: the supervisor's transition checks them
-before the observer is admitted, and no observation field witnesses them, so
-the maintainer cannot verify them. `database_sha256` binds the host's
+(`w5_heldout_grade_observation_mismatch`). `database_sha256` binds the host's
 observation check, not the plan digest.
+
+The ranking login's retirement is now in the observation. After the
+supervisor's transition and before asking for approval, the provisioner runs
+one read-only query on the supervised study route (`verify_admin_route`, then
+`pg_roles.rolcanlogin` and `pg_stat_activity` for the rank login). An answer
+that is not two booleans refuses (`w5_heldout_operational_retirement_query`).
+The provisioner builds the witness from the retirement digest the caller
+approved with the rank pins. `compute_grade_plan` takes that retirement digest
+as a required input. It recomputes the witness from the digest, the terminal
+and the split runtime's rank login and requires equality
+(`w5_heldout_grade_plan_retirement_witness`), then requires both booleans to
+be true (`w5_heldout_grade_plan_retirement`). The CLI derives the digest by
+recomputing the rank approval from the rank observation, and the host uses the
+approved one. Both call the same function, so they agree, and another run's
+retirement, terminal or login refuses. The grade-plan identity itself is
+unchanged. The witness binds host-reported booleans to this run. It is not
+independent maintainer evidence: the maintainer still relies on the host's
+query.
 
 ### Maintainer steps
 
-Run every step from a custody-side checkout at the reviewed commit, never from
-the caller's private directories. `$AUTH` is the authorization directory and
-`$OUTBOX` the observation outbox.
+Run every step from a clean custody-side checkout at the reviewed commit,
+never from the caller's private directories. Both CLIs refuse any other
+checkout before computing (see "Reviewed envelope v2"). `$AUTH` is the
+authorization directory and `$OUTBOX` the observation outbox.
 
 1. **Before launch.**
    - Put the sealed cohort's `evaluator.tar` and `grade.tar` in the private
@@ -934,9 +1046,10 @@ the caller's private directories. `$AUTH` is the authorization directory and
    observation is canonical and names `--decision-sha256`, the envelope is v2
    (`w5_heldout_rank_plan_envelope_schema`) and its bytes hash to
    `--runtime-envelope-sha256`, the commitment matches the `input_commitment`
-   pin, the `publication_inputs` pin equals the record recomputed from the
-   commitment and the `PUBLICATION_PROGRAM` modules of its own checkout
-   (`w5_heldout_rank_plan_publication_inputs`), the observed recipe names the
+   pin, its own checkout is clean at the envelope's commit and tree
+   (`w5_heldout_rank_plan_checkout`), the `publication_inputs` pin equals the
+   record recomputed from the commitment and the program closure of that
+   checkout (`w5_heldout_rank_plan_publication_inputs`), the observed recipe names the
    pinned graphs (`w5_heldout_rank_plan_publication_recipe`), and the
    configuration owner matches the measured owner. The recipe's per-run
    result digests are accepted and bound into the plan. It then writes,
@@ -963,8 +1076,11 @@ the caller's private directories. `$AUTH` is the authorization directory and
    ```
 
    The CLI reads the three inputs only under their digests, plus the role
-   bootstrap and the publication program from its own checkout. It first
-   recomputes the rank plan exactly as step 2 does. It then requires the grade
+   bootstrap and the publication program from its own checkout, after the same
+   checkout check (`w5_heldout_grade_plan_checkout`). It first recomputes the
+   rank plan exactly as step 2 does, and with it the approved retirement
+   digest, which it requires the observation's retirement witness to bind
+   (see "Grade observation v3"). It then requires the grade
    observation to name the rank observation's digest
    (`w5_heldout_grade_plan_rank_observation`), the grade configuration members
    to equal the split runtime's grade configuration
@@ -996,10 +1112,13 @@ the caller's private directories. `$AUTH` is the authorization directory and
    identity check), an empty private role root, a matching phase, a bound
    catalog publisher (`w5_heldout_operational_catalog_publisher_unavailable`),
    a bound role-program stager
-   (`w5_heldout_operational_role_programs_unavailable`) and finally the
+   (`w5_heldout_operational_role_programs_unavailable`), a bound image
+   inspector (`w5_heldout_operational_release_identity_unavailable`), the
+   PostgreSQL archive check (see "Release identity"), and finally the
    stager's verification of every pinned origin against the envelope (each
-   mismatch refuses with its own `w5_heldout_role_programs_*` code). All four
-   steps so far run before the primary slot is spent.
+   mismatch refuses with its own `w5_heldout_role_programs_*` or
+   `w5_heldout_release_wheel_*` code). All four steps so far run before the
+   primary slot is spent.
 5. `run_heldout_primary_owner` reserves the slot exclusively and starts the
    disposable database.
 6. Before and after provisioning, rank approval and control binding, the
@@ -1090,6 +1209,19 @@ it copies none of them.
   `verify_capsule` against the `model_source_manifest` pin, and the artifact
   profile must equal the `model` pin with derived requirements equal to
   `model_requirements`.
+  - **Rank render (CALLER6).** `operational_rank_source` re-derives the rank
+    capsule from this checkout's map (under the program's map digest), the
+    origin receipt and the origin auxiliary. The origin manifest bytes must
+    equal the operational manifest, the origin entry the render, and the
+    template's bootstrap the provisioning's rank bootstrap
+    (`w5_heldout_role_programs_rank_render`). The `rank_command_shape` pin
+    must equal the shape recomputed from that bootstrap and the `rank_source`
+    pin (`w5_heldout_role_programs_rank_command_shape`), so an envelope that
+    updates only `rank_source` refuses before the spend.
+  - **Installed members (CALLER6).** The wheel at the record's `wheel_path`
+    must hash to `release_wheel`, and every `installed/` member of the rank
+    and grade origin manifests must be a wheel payload member with an equal
+    digest (see "Release identity").
 - **Rank and model** (`stage_rank_and_model`, after the role roots are
   allocated and before publication and rank binding): the origins are
   verified again, staged, and the staged controls, source trees and model are
@@ -1102,9 +1234,65 @@ it copies none of them.
   capsule and re-verifies it, and only then writes the pending grade
   controls, `grade-plan.json` last. A staging failure after approval leaves
   no grade plan and no pending control; the binder refuses replay.
+  - **Partial staging (CALLER6).** `stage()` first requires both grade roots
+    (`/source` and `/controls`) to be empty
+    (`w5_heldout_role_programs_grade_occupied`; an occupied root is left
+    untouched, with its evidence). If the staging or its re-verification then
+    fails, it removes every entry it created under both roots with an
+    fd-relative walk that does not follow links. It keeps the measured root
+    directories, checks that both are empty and re-raises the original
+    refusal. If cleanup fails, it raises
+    `w5_heldout_role_programs_grade_residue` with the original refusal as a
+    note. Unit tests fail the real `stage_generated_role_capsule` after one
+    and after three source reads and after the controls are written; the
+    end-to-end test does the same after grade approval and checks for one
+    spent slot, no `grade-plan.json`, no pending control, no assessment and a
+    closed scope. Those tests run with the guest uid equal to the test's uid.
+    The staged directories belong to the guest uid with mode 0700, so the
+    host-side removal works natively only if the caller can remove
+    guest-owned entries. That is a NATIVE8 item.
 
-The origins themselves have no in-tree producer for the operational run (see
-"Current limit").
+The grade capsule and the model source need no separate operational
+producer, so neither is a source gap. The grade render carries no per-run
+value, so the in-tree `build_grade_capsule` (`tools/w5_grade_entry_render.py`)
+reproduces the map pin when the run reuses the NATIVE7 archive and wheel,
+which the map's `installed/` rows already require. The model source is the
+map-pinned NATIVE7 worker and artifacts, which the stager checks against the
+`model*` pins. The operational path is therefore bound to the NATIVE7 release:
+a new archive, wheel or model needs a source-map update through its documented
+process first. NATIVE8 items 9, 10 and 14 exercise both on real inputs.
+
+### Release identity
+
+`tools/w5_heldout_release_identity.py` (CALLER6) checks the release inputs
+directly, not only through the role runtime receipts:
+
+- **PostgreSQL archive.** `oci_archive` is the PostgreSQL runtime archive (a
+  `docker save` tar). Before the spend, `verify_runtime_archive` stream-hashes
+  the record's `archive_path` against the pin
+  (`w5_heldout_release_archive_digest`). The archive's config must hash to the
+  owner plan's `image`, be linux/arm64 and list its `diff_ids`
+  (`…_archive_config`). Its user and environment must equal the plan's
+  `postgres_uid` and `environment` (`…_archive_process`). `docker image
+  inspect` of the plan's image, through the entrypoint's Docker endpoint, must
+  report that ID, platform and exactly those layers (`…_archive_loaded`). The
+  existing container check (`Image` equal to the plan's image) then ties the
+  running database to the archive bytes.
+- **Release wheel.** `read_release_wheel` reads the wheel once, bounded,
+  checks it against `release_wheel` (`…_wheel_digest`) and its own RECORD
+  binding, and maps payload members to installed paths:
+  `<name>.data/data/X` to `installed/X`, every other member to
+  `installed/<member>`. Any other `.data` scheme refuses (`…_wheel_scheme`).
+  `require_installed_members` requires each manifest `installed/` member to be
+  a payload member with an equal digest (`…_wheel_installed`). The installed
+  `dist-info/RECORD` may be rewritten by installers. It must equal the wheel's
+  RECORD, or be row-consistent: each row naming a manifest member, after
+  stripping leading `../` segments, carries that member's wheel digest and
+  size, and every other `installed/` member is named
+  (`…_wheel_installed_record`).
+
+Both release files are opened with `O_NOFOLLOW`, must be regular files, and
+must not be group- or other-writable.
 
 ### Publication producer
 
@@ -1199,24 +1387,38 @@ the study boundary. Faked: the checkout identity, the disposable engine, owner
 measurement, the catalog publisher (its files meet the pinned inputs), the
 database primitives and scope closer, endpoint observation, and the guest
 study (it writes fabricated closed-rank evidence and waits for grade
-authorization). Model admission is not exercised there.
+authorization). Model admission is not exercised there. Since CALLER6 the
+rank origin is built by the real `build_operational_rank_capsule` over a
+synthetic checkout. The archive check and the retirement query are faked at
+that level and proved in their own unit tests.
 
-CALLER5 closed G3, D1 and G4. **Operator activation is not granted**, and a
-real run still needs:
+CALLER5 closed G3, D1 and G4. CALLER6 added the operational rank build and
+closed the four review findings: partial grade staging, direct archive and
+wheel identity, the retirement witness, and the full program closure with the
+CLIs' checkout identity. No source gap remains before NATIVE8. These residuals
+are accepted, and they are open operator inputs:
 
-- **Operational capsule origins.** The stager installs only pinned origins,
-  and nothing in-tree produces them for an operational run.
-  `build_rank_capsule` checks the rendered entry against the map's single
-  rank pin, the qualification render for the qualification attempt id and
-  receipts (`w5_rank_capsule_entry_pin`). An operational rank capsule, whose
-  auxiliary names the provisioning attempt id, therefore cannot be built from
-  the in-tree map; the grade capsule matches only if its receipt equals the
-  qualification one. Rendering the operational rank and grade capsules and
-  the model source, and reviewing their manifests as the `rank_source`,
-  `grade_source` and `model_source_manifest` pins, needs its own reviewed
-  step.
-- **Native evidence.** None of the operational path has run natively (see
-  the NATIVE8 list).
+- **Private markers.** The operational markers come from a maintainer file
+  that no reviewed artifact pins. Their auxiliary digest reaches the pinned
+  entry and manifest, so a guessable marker set can be confirmed by hashing
+  guesses.
+- **SDK image.** The image the role guests run in is pinned only through
+  `owner_plan`.
+- **NATIVE7 release binding.** The grade capsule comes from the in-tree
+  `build_grade_capsule` and reproduces the map pin only with the NATIVE7
+  archive and wheel; the model source is the map-pinned NATIVE7 one. This is
+  a release binding, not a source gap: another release needs a source-map
+  update first.
+- **Ignored files.** The checkout-identity clean check does not see
+  git-ignored files, and the closure digest hashes `.py` source only, so
+  ignored bytecode or interpreter startup hooks could still change what the
+  maintainer CLIs run. The custody checkout must hold no ignored files and
+  the CLIs run with `python -B` (NATIVE8 item 18).
+- **Retirement booleans.** They are host-reported (see "Grade observation
+  v3").
+
+**Operator activation is not granted.** None of the operational path has run
+natively (see the NATIVE8 list).
 
 ### Qualification owner
 
@@ -1322,7 +1524,23 @@ The NATIVE8 generated qualification must exercise:
     against a real `direct-<token>` job id, bound through the approved rank
     plan;
 12. (CALLER5) the qualification path keeping its v1 envelope and the v1
-    `publication_recipe` check.
+    `publication_recipe` check;
+13. (CALLER6) on real inputs and without the cohort,
+    `w5_rank_entry_render.py --operational-attempt-id` over the real map, the
+    NATIVE7 rank installed tree and receipt, then the stager's render and
+    `rank_command_shape` check on that capsule;
+14. (CALLER6) the wheel check against the real release wheel and the real
+    rank and grade installed trees, including the installed RECORD rule and
+    the `.data/data` mapping;
+15. (CALLER6) the archive check against the real `postgres.tar`: config
+    digest equal to the plan's image, user and environment, and
+    `docker image inspect` layers;
+16. (CALLER6) grade-staging cleanup of guest-owned partial roots by the host,
+    across uids;
+17. (CALLER6) the v3 retirement query after the real transition;
+18. (CALLER6) the program-closure digest and both CLIs' checkout identity on a
+    clean custody checkout with no git-ignored files, the CLIs run with
+    `python -B`.
 
 The following keep unit coverage only:
 
@@ -1332,24 +1550,29 @@ The following keep unit coverage only:
 - the shared `require_reviewed_model` check and the operational model
   admission;
 - the operational catalog publisher, its child and the study-input staging;
-- the role-program stager and the deferred grade program;
-- the v4 rank and v2 grade observations, and both maintainer computations and
+- the role-program stager, the deferred grade program and its partial-staging
+  cleanup;
+- the v4 rank and v3 grade observations, and both maintainer computations and
   CLIs, which have never run on real observations.
 
-None of them can run natively yet. The caller refuses the qualification cohort,
-the operational capsule origins have no in-tree producer, and the
-qualification path runs neither the operational model identity check, the
-operational stager nor the operational publisher.
+None of them can run natively yet. The caller refuses the qualification
+cohort, and the qualification path runs neither the operational model
+identity check, the operational stager nor the operational publisher.
 
 W5 ledger row text: "W5 held-out: operational caller, provisioner,
-provisioning record v3, owner measurement, model identity check, operational
-catalog publisher, role-program stager, reviewed envelope v2 with publication
-inputs, rank observation v4, grade observation v2 and maintainer rank- and
-grade-plan computations in source; the entrypoint spends once and completes
-end to end with fabricated approvals and the fake engine; qualification
-failure points require exact codes; primary only; operational capsule origins
-have no in-tree producer; native generated qualification (NATIVE8) pending;
-operator activation not granted."
+provisioning record v4 with direct archive and wheel identity, owner
+measurement, model identity check, operational catalog publisher,
+role-program stager with the operational rank render and grade-staging
+cleanup, reviewed envelope v2 with full-closure publication inputs (v2), rank
+observation v4, grade observation v3 with the retirement witness, and
+maintainer rank- and grade-plan computations with checkout identity in source;
+the entrypoint spends once and completes end to end with fabricated approvals
+and the fake engine; qualification failure points require exact codes;
+primary only; no source gap before NATIVE8 beyond the accepted residuals
+(maintainer-file private markers, SDK image pinned through owner_plan, NATIVE7
+release binding of the grade capsule and model source, ignored files outside
+the checkout-identity check, host-reported retirement booleans); native
+generated qualification (NATIVE8) pending; operator activation not granted."
 
 ## Open items and consequences
 
@@ -1385,7 +1608,8 @@ operator activation not granted."
   provisioning record, owner measurement, catalog publisher, role-program
   stager and the maintainer's rank- and grade-plan computations (see
   "Operational held-out caller"). With fabricated approvals and the fake
-  engine it spends once and completes end to end. A real run still needs
-  reviewed operational capsule origins, which nothing in-tree renders (see
-  "Current limit"). Neither the caller nor its qualification owner has run
-  natively yet, and operator activation is not granted.
+  engine it spends once and completes end to end. The operational rank
+  capsule is now rendered in-tree from the reviewed map. The accepted
+  residuals are listed under "Current limit". Neither the caller nor its
+  qualification owner has run natively yet, and operator activation is not
+  granted.
