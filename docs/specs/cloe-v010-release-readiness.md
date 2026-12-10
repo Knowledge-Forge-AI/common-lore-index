@@ -1223,10 +1223,11 @@ node-location readers returned `publication_absent`, which confirms the
 direct publication boundary with actual parser output. A closed witness
 also refused staging.
 
-[Proposed ADR 0232](../adr/2026/11/0232-opt-in-rust-server-publication-readback.md)
+[Selected ADR 0232](../adr/2026/11/0232-opt-in-rust-server-publication-readback.md)
 defines the scope for an explicit Server workflow and a distinct
-readback authority. Product exposure and the separately permitted
-parser comparison remain open.
+readback authority. A clause-by-clause source audit found no remaining
+source gap; installed and hosted qualification of the workflow remain
+open.
 
 ## W7 current interactive preflight
 
