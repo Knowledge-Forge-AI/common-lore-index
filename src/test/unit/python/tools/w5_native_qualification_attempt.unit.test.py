@@ -9,8 +9,9 @@ from types import ModuleType
 import pytest
 
 from w5_native_qualification_attempt import (
-    BINDING_FIELDS, BINDING_SCHEMA, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS, STAGES, enc, git, git_blob_id,
-    head_blobs, parse_attempt_binding, protect, put, read_attempt_binding, sha, state, verify_loaded_sources,
+    BINDING_FIELDS, BINDING_SCHEMA, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS, PREDECESSOR_OPTIONAL, STAGES,
+    enc, git, git_blob_id, head_blobs, parse_attempt_binding, protect, put, read_attempt_binding, sha, state,
+    verify_loaded_sources,
 )
 
 PHASE = "RC010-W5-GENERATED-QUALIFICATION-NATIVE8"
@@ -154,6 +155,35 @@ def test_a_passed_predecessor_binding_refuses_every_ambiguous_shape(tmp_path: Pa
     mutate, code = PASSED_FAULTS[fault]
     mutate(root, value)
     with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        parse(value)
+
+
+PUBLISHED = "3" * 40
+
+
+@pytest.mark.parametrize("build", (attempt, passed))
+def test_a_binding_may_name_the_published_commit_of_a_rewritten_predecessor(tmp_path: Path, build) -> None:
+    root = tmp_path.resolve()
+    value = build(root)
+    assert parse(value).predecessor.published_commit is None
+    value["predecessor"]["published_commit"] = PUBLISHED
+    prior = parse(value).predecessor
+    assert prior.published_commit == PUBLISHED and prior.source == ("1" * 40, "2" * 40)
+
+
+@pytest.mark.parametrize("published", (None, "", "3" * 39, "3" * 41, "A" * 40, 3, ["3" * 40], "1" * 40))
+def test_a_published_commit_must_be_a_full_object_id_other_than_the_recorded_commit(tmp_path: Path,
+                                                                                     published) -> None:
+    value = passed(tmp_path.resolve())
+    value["predecessor"]["published_commit"] = published
+    with pytest.raises(ValueError, match="w5_qualification_host_binding_predecessor_published$"):
+        parse(value)
+
+
+def test_any_other_extra_predecessor_key_is_still_refused(tmp_path: Path) -> None:
+    value = passed(tmp_path.resolve())
+    value["predecessor"].update(published_commit=PUBLISHED, published_tree="2" * 40)
+    with pytest.raises(ValueError, match="w5_qualification_host_binding_predecessor$"):
         parse(value)
 
 
@@ -315,5 +345,6 @@ def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:
     assert INPUT_FIELDS == {"owner", "publisher", "guest", "prior"}
     assert PREDECESSOR_FIELDS == {"kind", "phase", "terminal", "terminal_receipt", "intent", "projection", "source",
                                   "stages_approved", "refusal"}
+    assert PREDECESSOR_OPTIONAL == {"published_commit"}
     value = json.loads(enc(attempt(tmp_path.resolve())))
     assert set(value) == BINDING_FIELDS and set(value["predecessor"]) == PREDECESSOR_FIELDS

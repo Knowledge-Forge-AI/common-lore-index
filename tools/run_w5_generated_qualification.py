@@ -16,7 +16,9 @@ the NATIVE7 checks. A passed predecessor (a requalification after source changes
 whose runner-written terminal receipt is hash-bound by name and digest, with cleanup verified, all five stages
 approved, zero residue, no sealed study, one consumed start, and a successor candidate and tree that each differ.
 Its runner-written private start intent, named by the binding and pinned by the exact review, must attest the
-result's candidate, tree, bundle, grant, exact review and preparation identity.
+result's candidate, tree, bundle, grant, exact review and preparation identity. A binding may name the published
+commit carrying the predecessor's tree after an approved identity rewrite; the exact review must name the same one,
+and the ancestry check uses it only after ``predecessor_ancestor`` proves the equivalence.
 
 Every loaded repository module must also be in the reviewed host import census (pinned here as a host source) at
 its pinned digest; the check runs before the supervisor starts and again before any result record is written.
@@ -42,8 +44,8 @@ from w5_generated_outer_engine import bind_qualification_outer_engine  # noqa: E
 from w5_generated_supervisor_lifecycle import TERMINAL  # noqa: E402
 from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
 from w5_native_qualification_attempt import (  # noqa: E402
-    HOST_CLOSURE, PREDECESSOR_KINDS, STAGES, enc, git, intent_record, load, protect, put, read_attempt_binding,
-    read_host_closure, require_host, sha, verify_intent_record, verify_loaded_sources,
+    HOST_CLOSURE, PREDECESSOR_KINDS, STAGES, enc, git, intent_record, load, predecessor_ancestor, protect, put,
+    read_attempt_binding, read_host_closure, require_host, sha, verify_intent_record, verify_loaded_sources,
 )
 from w5_native_qualification_host_replies import (  # noqa: E402
     ReviewedPublication, publish_publication_reply, publish_stage_reply,
@@ -274,6 +276,8 @@ def main(argv=None):
     intent = None if prior_intent is None else (prior_intent.relative_to(R).as_posix(), prior_intent.read_bytes())
     require_host("predecessor_intent_sha256" in reviewed and reviewed["predecessor_intent_sha256"]
                  == (None if intent is None else sha(intent[1])), "review_predecessor_intent")
+    require_host(reviewed.get("predecessor_published_commit") == binding.predecessor.published_commit,
+                 "review_predecessor_published")
     predecessor_root, receipt = binding.predecessor.projection, binding.predecessor.terminal_receipt
     verify_successor_boundary(
         reviewed, projection, load(prior_terminal),
@@ -291,7 +295,7 @@ def main(argv=None):
     require_host(not any(args.mailbox.iterdir()), "mailbox_not_empty")
     head, tree = git(SOURCE, "show", "-s", "--format=%H %T").decode().split()
     require_host((projection["candidate"], projection["tree"]) == (head, tree), "candidate_source")
-    git(SOURCE, "merge-base", "--is-ancestor", binding.predecessor.source[0], head)
+    git(SOURCE, "merge-base", "--is-ancestor", predecessor_ancestor(SOURCE, binding.predecessor, head), head)
     inputs = input_roots(binding)
     require_host(not any(inputs["approval"].iterdir()), "approval_not_empty")
     print(json.dumps({"preflight": preflight_input_roots(inputs, R)}, sort_keys=True), flush=True)

@@ -78,7 +78,7 @@ def test_prepare_writes_the_binding_and_every_mechanical_review_field(prepared) 
         "attempt_binding_sha256": sha(raw), "bundle_sha256": projection["bundle_sha256"],
         "grant_sha256": projection["draft_grant_sha256"], "predecessor_terminal_sha256": sha(b"{}"),
         "preparation_identity_sha256": "sha256:" + "9" * 64, "successor_starts": 1,
-        "predecessor_intent_sha256": sha(b'{"generated": "intent"}\n'),
+        "predecessor_intent_sha256": sha(b'{"generated": "intent"}\n'), "predecessor_published_commit": None,
         "host_source_sha256s": {name: sha((repo / name).read_bytes()) for name in sorted(runner.HOST_SOURCES)},
     }
     assert all((run / name).stat().st_mode & 0o777 == 0o600 for name in (prepare.BINDING_NAME, prepare.FIELDS_NAME))
@@ -104,6 +104,29 @@ def test_the_emitted_fields_plus_a_verdict_reach_the_successor_boundary(prepared
                      "--review", str(run / "private/exact-review.json"), "--review-sha256", sha(review),
                      "--mailbox", str(run / "private/mailbox")])
     assert seen == {"starts": 1, "kind": "passed", "receipt": RECEIPT, "intent": INTENT}
+
+
+def test_a_bound_published_commit_is_emitted_and_reaches_the_boundary(prepared, monkeypatch) -> None:
+    run, repo, draft = prepared
+    published = "3" * 40
+    draft["predecessor"]["published_commit"] = published
+    report = prepare.prepare(draft, repo)
+    fields = json.loads((run / prepare.FIELDS_NAME).read_bytes())
+    assert set(fields) == prepare.REVIEW_FIELDS and fields["predecessor_published_commit"] == published
+    review = canonical_bytes(fields | {"verdict": "pass"})
+    (run / "private/exact-review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    seen: dict[str, object] = {}
+
+    def boundary(reviewed, *args, expected, terminal_receipt=None, intent=None):
+        seen.update(published=expected.published_commit, source=expected.source)
+        raise LookupError("boundary reached")
+    monkeypatch.setattr(runner, "verify_successor_boundary", boundary)
+    with pytest.raises(LookupError, match="boundary reached"):
+        runner.main(["--binding", str(run / prepare.BINDING_NAME), "--binding-sha256", report["attempt_binding_sha256"],
+                     "--review", str(run / "private/exact-review.json"), "--review-sha256", sha(review),
+                     "--mailbox", str(run / "private/mailbox")])
+    assert seen == {"published": published, "source": OLD}
 
 
 def test_prepare_refuses_a_dirty_host_source_without_writing(prepared) -> None:

@@ -145,7 +145,7 @@ def test_preflight_refuses_tool_litter_and_an_occupied_approval_root(tmp_path: P
         runner.preflight_input_roots(_inputs(root, litter), root)
 
 
-def _attempt(root: Path, kind: str = "refused") -> tuple[Path, str]:
+def _attempt(root: Path, kind: str = "refused", published: str | None = None) -> tuple[Path, str]:
     (root / "private").mkdir(mode=0o700)
     (root / "private/mailbox").mkdir(mode=0o700)
     for name in ("proj/approval", "prior-proj", "owner", "publisher", "guest", "prior", "evidence"):
@@ -169,6 +169,8 @@ def _attempt(root: Path, kind: str = "refused") -> tuple[Path, str]:
         (root / INTENT_NAME).write_bytes(INTENT_RAW)
         prior |= {"kind": "passed", "terminal_receipt": RECEIPT_NAME, "stages_approved": FIVE, "refusal": None,
                   "intent": INTENT_NAME}
+    if published is not None:
+        prior["published_commit"] = published
     raw = enc({
         "schema": BINDING_SCHEMA, "phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE8", "run_root": str(root),
         "mailbox": "private/mailbox", "projection": "proj", "projection_evidence": "evidence/projection.json",
@@ -242,11 +244,67 @@ def test_main_hands_the_bound_predecessor_kind_and_receipt_to_the_boundary(tmp_p
     assert seen["intent"] == (None if kind == "refused" else (INTENT_NAME, INTENT_RAW))
 
 
+PUBLISHED = "5" * 40
+
+
+@pytest.mark.parametrize("published, changes", (
+    (PUBLISHED, None), (PUBLISHED, {"predecessor_published_commit": None}),
+    (PUBLISHED, {"predecessor_published_commit": "6" * 40}), (None, {"predecessor_published_commit": PUBLISHED}),
+))
+def test_the_exact_review_must_name_the_bound_published_commit(tmp_path: Path, monkeypatch, published,
+                                                               changes) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root, "passed", published)
+    review = _review(root, digest, "passed", **(changes or {}))
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    monkeypatch.setattr(runner, "verify_successor_boundary", lambda *a, **k: pytest.fail("boundary reached"))
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(ValueError, match="w5_qualification_host_review_predecessor_published$"):
+        runner.main(argv)
+
+
+@pytest.mark.parametrize("published", (None, PUBLISHED))
+def test_main_checks_ancestry_from_the_proven_predecessor_commit(tmp_path: Path, monkeypatch, published) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root, "passed", published)
+    review = _review(root, digest, "passed",
+                     **({} if published is None else {"predecessor_published_commit": published}))
+    (root / "private/review.json").write_bytes(review)
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    monkeypatch.setattr(runner, "verify_successor_boundary", lambda *a, **k: None)
+    monkeypatch.setattr(runner, "verify_host_sources", lambda host: {})
+
+    def fake_git(root, *args):
+        if args[0] == "show":
+            return f"{NEW[0]} {NEW[1]}\n".encode()
+        seen["git"] = args
+        raise LookupError("ancestry reached")
+    monkeypatch.setattr(runner, "git", fake_git)
+    if published is not None:
+        def proven(source, predecessor, head):
+            seen["proven"] = (source, predecessor.source, predecessor.published_commit, head)
+            return "7" * 40
+        monkeypatch.setattr(runner, "predecessor_ancestor", proven)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(LookupError, match="ancestry reached"):
+        runner.main(argv)
+    if published is None:
+        assert seen == {"git": ("merge-base", "--is-ancestor", OLD[0], NEW[0])}
+    else:
+        assert seen == {"git": ("merge-base", "--is-ancestor", "7" * 40, NEW[0]),
+                        "proven": (runner.SOURCE, OLD, PUBLISHED, NEW[0])}
+
+
 def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
     source = inspect.getsource(runner.main)
     needles = ("read_attempt_binding(", "protect(binding, SOURCE)", '"review_binding"', '"review_predecessor_intent"',
-               "verify_successor_boundary(",
-               "verify_host_sources(host)", '"mailbox_not_empty"', '"candidate_source"', '"approval_not_empty"',
+               '"review_predecessor_published"', "verify_successor_boundary(",
+               "verify_host_sources(host)", '"mailbox_not_empty"', '"candidate_source"',
+               "predecessor_ancestor(SOURCE, binding.predecessor, head)", '"approval_not_empty"',
                'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
                "verify_loaded_sources(SOURCE, pins=pins)", "terminal = run_owned_qualification_supervisor(",
                'f"evidence/{PHASE}-REFUSAL.json"', 'f"evidence/{PHASE}-TERMINAL.json"')

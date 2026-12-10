@@ -10,6 +10,10 @@ no intent, with a stage-order prefix approved. A ``passed`` predecessor carries 
 run-root terminal receipt distinct from its result record, and exactly ``private/<predecessor phase>-INTENT.json``,
 the runner-written start intent. No v1 binding was ever executed and no v2 binding names a passed predecessor that
 ran; v1 and v2 are refused. ``intent_record`` is the one INTENT encoding the runner writes and the successor reads.
+
+An optional ``predecessor.published_commit`` names the commit carrying the recorded tree after an approved identity
+rewrite; ``predecessor_ancestor`` proves that equivalence over real local objects before the successor's ancestry
+check uses it. The RESULT still binds the recorded (commit, tree). Absent, nothing changes.
 """
 
 import sys
@@ -41,6 +45,7 @@ INPUT_FIELDS = frozenset({"owner", "publisher", "guest", "prior"})
 PREDECESSOR_FIELDS = frozenset({
     "kind", "phase", "terminal", "terminal_receipt", "intent", "projection", "source", "stages_approved", "refusal",
 })
+PREDECESSOR_OPTIONAL = frozenset({"published_commit"})
 INTENT_FIELDS = frozenset({
     "candidate", "tree", "bundle_sha256", "grant_sha256", "review_sha256", "command_sha256", "generated_only",
     "preparation_identity_sha256",
@@ -79,6 +84,7 @@ class Predecessor:
     stages_approved: list
     refusal: str | None
     intent: Path | None = None
+    published_commit: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,6 +108,47 @@ def git(root, *args):
     if result.returncode:
         raise RuntimeError("bounded Git observation failed")
     return result.stdout
+
+
+_EQUIVALENCE_ENV = {"GIT_OPTIONAL_LOCKS": "0", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull,
+                    "GIT_NO_LAZY_FETCH": "1"}
+
+
+def _probe(root, *args):
+    """One Git question without replace refs, grafts or lazy fetch; exit 1 is a negative answer, not a failure."""
+    result = subprocess.run(["git", *args], cwd=root, env=os.environ | _EQUIVALENCE_ENV, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    if result.returncode not in (0, 1):
+        raise RuntimeError("bounded Git observation failed")
+    return result.returncode == 0, result.stdout.decode().strip()
+
+
+def commit_tree(root, oid):
+    """The tree of the commit object ``oid`` itself, or None when no such commit exists locally."""
+    found, peeled = _probe(root, "rev-parse", "--verify", "--quiet", oid + "^{commit}")
+    if not found or peeled != oid:
+        return None
+    return _probe(root, "rev-parse", "--verify", oid + "^{tree}")[1]  # a present commit always has a tree
+
+
+def is_ancestor(root, ancestor, head):
+    return _probe(root, "merge-base", "--is-ancestor", ancestor, head)[0]
+
+
+def predecessor_ancestor(root, predecessor, head):
+    """The commit the successor's ancestry check uses: the recorded one, or its reviewed rewritten equivalent."""
+    recorded, tree = predecessor.source
+    published = predecessor.published_commit
+    if published is None:
+        return recorded
+    require_host(published != recorded, "predecessor_published_distinct")
+    recorded_tree = commit_tree(root, recorded)
+    require_host(recorded_tree is not None, "predecessor_recorded_object")
+    require_host(recorded_tree == tree, "predecessor_recorded_tree")
+    require_host(commit_tree(root, published) == tree, "predecessor_published_tree")
+    require_host(is_ancestor(root, published, head), "predecessor_published_ancestor")
+    require_host(not is_ancestor(root, recorded, head), "predecessor_recorded_ancestor")
+    return published
 
 
 def snapshot(root):
@@ -185,12 +232,16 @@ def parse_attempt_binding(raw, *, expected_sha256):
     run_root = _absolute_directory(value["run_root"], "binding_run_root")
     inputs, prior = value["inputs"], value["predecessor"]
     require_host(type(inputs) is dict and set(inputs) == INPUT_FIELDS, "binding_inputs")
-    require_host(type(prior) is dict and set(prior) == PREDECESSOR_FIELDS, "binding_predecessor")
+    require_host(type(prior) is dict and set(prior) in (PREDECESSOR_FIELDS, PREDECESSOR_FIELDS | PREDECESSOR_OPTIONAL),
+                 "binding_predecessor")
     source, stages = prior["source"], prior["stages_approved"]
     require_host(type(prior["phase"]) is str and _PHASE.fullmatch(prior["phase"]) is not None
                  and prior["phase"] != phase, "binding_predecessor_phase")
     require_host(type(source) is list and len(source) == 2
                  and all(type(item) is str and _OBJECT.fullmatch(item) for item in source), "binding_predecessor_source")
+    published = prior.get("published_commit")
+    require_host("published_commit" not in prior or (type(published) is str and _OBJECT.fullmatch(published) is not None
+                                                      and published != source[0]), "binding_predecessor_published")
     require_host(type(stages) is list and stages == list(STAGES[:len(stages)]), "binding_predecessor_stages")
     kind = prior["kind"]
     require_host(type(kind) is str and kind in PREDECESSOR_KINDS, "binding_predecessor_kind")
@@ -225,6 +276,7 @@ def parse_attempt_binding(raw, *, expected_sha256):
             terminal=_relative(run_root, prior["terminal"], "binding_predecessor_terminal"), terminal_receipt=receipt,
             projection=_relative(run_root, prior["projection"], "binding_predecessor_projection"),
             source=tuple(source), stages_approved=list(stages), refusal=prior["refusal"], intent=intent,
+            published_commit=published,
         ),
         protected_checkouts=protected,
     )

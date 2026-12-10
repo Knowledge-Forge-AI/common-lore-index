@@ -14,6 +14,16 @@ entry renderer, builds the owner, publisher and input projection from the
 checkout, binds the predecessor's start intent, pins the host's whole import
 closure and retires the older rehearsal launcher.
 
+NATIVE7's RESULT still binds `(candidate, tree)` = (`b1b116f9`, `8f0e512d`),
+and the recorded evidence is not edited. After the identity rewrite,
+`b1b116f9` survives only on a local backup branch and is not an ancestor of
+the candidate, so the runner's ancestry check can't use it.
+`CLOE-RC010-W5-REWRITE-PREDECESSOR1` lets a successor binding name the
+published commit instead: for NATIVE7, `predecessor.published_commit` is
+`a92cafbccf08314898f1c84a0ad48f7d89d74711`. The runner proves the
+equivalence before using that commit for ancestry, and the exact review must
+name it (see "Identity-rewritten predecessor" under "Successor boundary").
+
 ## Draft to in-tree mapping
 
 Each "draft sha256" is the pin recorded in the NATIVE7 dossier
@@ -22,16 +32,16 @@ Each "draft sha256" is the pin recorded in the NATIVE7 dossier
 
 | Draft file | Draft sha256 | In-tree file | Change |
 |---|---|---|---|
-| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind |
+| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind; REWRITE-PREDECESSOR1 adds the identity-rewritten predecessor ancestry |
 | `w5_native_qualification_mailbox_native7_v11.py` | `77f93315…` | `tools/w5_native_qualification_mailbox.py` | non-mechanical, see below |
 | `w5_native_qualification_supervisor_native7_v11.py` | `6736b3f5…` | `tools/w5_native_qualification_supervisor.py` | byte-identical |
 | `w5_generated_supervisor_lifecycle.py` | `76317027…` | `tools/w5_generated_supervisor_lifecycle.py` | byte-identical; replaces the older in-tree file |
 | `w5_generated_supervisor_envelope.py` | `353d32f6…` | `tools/w5_generated_supervisor_envelope.py` | byte-identical; replaces the older in-tree file |
 | `w5_generated_outer_engine.py` | `4511be7b…` | `tools/w5_generated_outer_engine.py` | byte-identical; replaces the older in-tree file |
-| `w5_native_qualification_host_replies.py` | `5a9104c4…` | `tools/w5_native_qualification_host_replies.py` | byte-identical |
+| `w5_native_qualification_host_replies.py` | `5a9104c4…` | `tools/w5_native_qualification_host_replies.py` | byte-identical at adoption; `CLOE-RC010-W5-HELDOUT-CALLER5` changed it, and it is now `c774482e…` |
 | `w5_native_qualification_runtime_offer.py` | `c970c754…` (not pinned at run time) | `tools/w5_native_qualification_runtime_offer.py` | byte-identical; provenance below |
 | `w5_native7_checkout_host_modules.py` | `f11ee8cf…` | none | dropped; in-tree imports replace the loader |
-| out-of-tree `context.py` helpers `git`, `snapshot`, `state`, `put`, `sha`, `enc`, `load` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` | adopted without private paths; `put` takes the run root explicitly; RENDER-PREDECESSOR1 moves the binding to v2, PREP-INTREE1 to v3 |
+| out-of-tree `context.py` helpers `git`, `snapshot`, `state`, `put`, `sha`, `enc`, `load` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` | adopted without private paths; `put` takes the run root explicitly; RENDER-PREDECESSOR1 moves the binding to v2, PREP-INTREE1 to v3; REWRITE-PREDECESSOR1 adds the optional `predecessor.published_commit` and its equivalence proof |
 
 The four stage modules NATIVE7 loaded from the candidate checkout were already
 in-tree at the same digests and are unchanged:
@@ -163,7 +173,7 @@ constants), and no v2 binding was executed, so v1 and v2 are both refused as
 | `projection` | input projection directory (`bundle.json`, `grant-review-draft.json`, `startup.py`, `approval/`) |
 | `projection_evidence` | projection scope evidence JSON |
 | `inputs` | exactly `owner`, `publisher`, `guest`, and `prior` (the directory with `worker/`, `artifacts/`, `sdk.tar`, `postgres.tar`, the release wheel and `grant.json`) |
-| `predecessor` | exactly `kind`, `phase`, `terminal` (the predecessor result record), `terminal_receipt`, `intent`, `projection`, `source` (`[commit, tree]`), `stages_approved`, `refusal`; rules per kind below |
+| `predecessor` | exactly `kind`, `phase`, `terminal` (the predecessor result record), `terminal_receipt`, `intent`, `projection`, `source` (`[commit, tree]`), `stages_approved`, `refusal`, and optionally `published_commit`; rules per kind below |
 | `protected_checkouts` | a list of `{root, baseline}`; the runner refuses an empty list |
 
 Predecessor kinds:
@@ -177,6 +187,14 @@ Any other kind refuses as `binding_predecessor_kind`. A field that doesn't fit
 its kind refuses as `binding_predecessor_refusal`,
 `binding_predecessor_terminal_receipt`, `binding_predecessor_intent` or
 `binding_predecessor_stages`.
+
+`published_commit` is allowed for either kind. Absent, the binding behaves
+exactly as before. Present, it must be a full 40-hex object id that differs
+from `source[0]`. Otherwise, including an explicit `null`, it refuses as
+`binding_predecessor_published`. Any other extra predecessor key still
+refuses as `binding_predecessor`. The binding digest covers the field, and the
+runner proves the equivalence at run time (see "Identity-rewritten
+predecessor").
 
 Path rules:
 
@@ -277,6 +295,55 @@ runner writes the receipt only for a verified, non-refusal terminal. A receipt
 that names this RESULT's bundle and terminal therefore implies all five
 approvals for the start the INTENT attests. The residue counts and the
 consumed-start count still rest on the reviewed RESULT digest.
+
+**Identity-rewritten predecessor.** After the boundary, the runner checks that
+the predecessor commit is an ancestor of the candidate `HEAD` (`git merge-base
+--is-ancestor`, a bounded Git observation failure otherwise). When the binding
+omits `published_commit`, that commit is `source[0]`, as before. When the
+binding names one, `predecessor_ancestor` (in the attempt module) first
+requires each of these, in order:
+
+1. the published commit differs from the recorded one
+   (`predecessor_published_distinct`);
+2. the recorded commit object exists locally as a commit
+   (`predecessor_recorded_object`);
+3. its tree equals the recorded tree `source[1]`
+   (`predecessor_recorded_tree`);
+4. the published commit's tree equals that same tree
+   (`predecessor_published_tree`; a missing published object also refuses
+   here);
+5. the published commit is an ancestor of `HEAD`
+   (`predecessor_published_ancestor`);
+6. the recorded commit is not an ancestor of `HEAD`
+   (`predecessor_recorded_ancestor`). If it were, the field must be absent.
+
+Only then does the ancestry check use the published commit. Each code is
+`w5_qualification_host_<code>`. These probes run with replace refs and grafts
+disabled (`GIT_NO_REPLACE_OBJECTS=1`, `GIT_GRAFT_FILE` set to the null device)
+and lazy fetch disabled (`GIT_NO_LAZY_FETCH=1`), so the equivalence rests on
+real local objects and never touches the network. A Git failure other than a
+negative answer, such as a broken repository, is a bounded Git observation
+failure, never a refusal code. The final `merge-base --is-ancestor` itself
+still runs in the runner's ordinary Git environment, exactly as when the field
+is absent; after the proof above it can only repeat a check that already
+passed, or fail closed.
+
+The published commit replaces the recorded one only in the ancestry check.
+`predecessor_source` still compares the RESULT with the recorded `(commit,
+tree)`, and `successor_source`, `successor_starts` and the per-kind rules are
+unchanged. So a passed predecessor still needs a successor candidate and tree
+that each differ from the recorded ones.
+
+The only equivalence proven is tree identity. Any distinct commit with the
+recorded tree that is an ancestor of `HEAD` would pass, for example a later
+commit that restores the tree. The reviewer must therefore confirm that the
+named commit is the rewritten predecessor itself. The binding digest covers the
+field, and the exact review must carry it as `predecessor_published_commit`
+(`review_predecessor_published`, checked right after
+`review_predecessor_intent`). The runner reads that key with `.get`, so a
+review without it is accepted only when the binding omits the field. Existing
+reviews therefore stay valid. A review that omits or changes a field the
+binding names, or names one the binding omits, refuses.
 
 ## Rank entry renderer
 
@@ -462,6 +529,9 @@ The review fields are all derived:
   the record on disk;
 - `predecessor_intent_sha256`, the digest of the bound start intent (`null`
   for a refused predecessor);
+- `predecessor_published_commit`, the binding's `predecessor.published_commit`
+  (`null` when the binding omits it). Preparation doesn't check the
+  equivalence; the runner does;
 - `preparation_identity_sha256`;
 - `host_source_sha256s`, where every working file must equal its `HEAD` blob
   (it now includes the host import census);
@@ -726,6 +796,10 @@ stager check, direct archive and wheel identity (provisioning record v4),
 grade-staging cleanup, the v3 grade observation's retirement witness, the
 full program closure (publication inputs v2), and checkout identity for both
 maintainer CLIs. It changes neither census.
+`CLOE-RC010-W5-REWRITE-PREDECESSOR1` changes only the host import census
+member digests of `run_w5_generated_qualification.py` and
+`w5_native_qualification_attempt.py`, still 653 members, and the census was
+regenerated in the same change. The owner census is unchanged.
 
 | Module | Role |
 |---|---|
