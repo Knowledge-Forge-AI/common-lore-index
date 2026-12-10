@@ -9874,12 +9874,14 @@
         "src/test/support/python/common_lore_index_test_support/resource_index_maintenance.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_mode_migration.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_operations.py",
+        "src/test/support/python/common_lore_index_test_support/resource_index_owned_inventory.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_physical_membership.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_reconciliation.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_records.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_recovery.py",
         "src/test/support/python/common_lore_index_test_support/resource_index_recovery_execution.py",
-        "src/test/support/python/common_lore_index_test_support/resource_index_recovery_records.py"
+        "src/test/support/python/common_lore_index_test_support/resource_index_recovery_records.py",
+        "src/test/support/python/common_lore_index_test_support/resource_index_vanished_runs.py"
       ],
       "rationale": "resource_index responsibility in src/test/support/python/repomap_test_support; includes the declared module family independent of current quality findings.",
       "root": "test_support"
@@ -15602,6 +15604,16 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "src-test-unit-python-repomap_test_support.resource_index_owned_scope.unit.test",
+      "members": [
+        "src/test/unit/python/repomap_test_support/resource_index_owned_scope.unit.test.py"
+      ],
+      "rationale": "Contract owner resource_index_owned_scope.unit.test in src/test/unit/python/repomap_test_support; fixed existing test responsibility boundary.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "src-test-unit-python-repomap_test_support.resource_index_recovery.unit.test",
       "members": [
         "src/test/unit/python/repomap_test_support/resource_index_recovery.unit.test.py"
@@ -15617,6 +15629,16 @@
         "src/test/unit/python/repomap_test_support/resource_index_recovery_records.unit.test.py"
       ],
       "rationale": "Contract owner resource_index_recovery_records.unit.test in src/test/unit/python/repomap_test_support; fixed existing test responsibility boundary.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "src-test-unit-python-repomap_test_support.resource_index_vanished_terminal.unit.test",
+      "members": [
+        "src/test/unit/python/repomap_test_support/resource_index_vanished_terminal.unit.test.py"
+      ],
+      "rationale": "Contract owner resource_index_vanished_terminal.unit.test in src/test/unit/python/repomap_test_support; fixed existing test responsibility boundary.",
       "root": "test_owners"
     },
     {
@@ -49932,6 +49954,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_support",
       "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/resource_index_owned_inventory.py",
+      "rationale": "Shared test harness and test execution support library.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
       "path": "src/test/support/python/common_lore_index_test_support/resource_index_physical_membership.py",
       "rationale": "Shared test harness and test execution support library.",
       "root": "test_support",
@@ -49978,6 +50009,15 @@
       "governing_profile": "clean_test_support",
       "maintained_executable": true,
       "path": "src/test/support/python/common_lore_index_test_support/resource_index_recovery_records.py",
+      "rationale": "Shared test harness and test execution support library.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/resource_index_vanished_runs.py",
       "rationale": "Shared test harness and test execution support library.",
       "root": "test_support",
       "status": "active_test_support"
@@ -59985,6 +60025,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_test_support/resource_index_owned_scope.unit.test.py",
+      "rationale": "First-party unit test owner.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/unit/python/repomap_test_support/resource_index_recovery.unit.test.py",
       "rationale": "First-party unit test owner.",
       "root": "test_owners",
@@ -59995,6 +60044,15 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/repomap_test_support/resource_index_recovery_records.unit.test.py",
+      "rationale": "First-party unit test owner.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/repomap_test_support/resource_index_vanished_terminal.unit.test.py",
       "rationale": "First-party unit test owner.",
       "root": "test_owners",
       "status": "active_unit_test"
