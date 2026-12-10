@@ -101,6 +101,7 @@ def stage_rank(
 def bind_heldout_grade_release(
     *, mounts: Mounts, commitment: InputCommitment, database_roles: Mapping[str, Any], files, program, owners, rank,
     rank_approval_sha256, approve_grade, prepared_primary: PreparedPrimary, guest_uid, guest_gid,
+    deferred_program=None, disclose=None,
 ):
     """Bind a separate grade approval for the reserved held_out rank after its retirement."""
     require_match(type(prepared_primary) is PreparedPrimary and type(rank) is MatchedLaunchPlan
@@ -109,18 +110,24 @@ def bind_heldout_grade_release(
         mounts=mounts, database_roles=database_roles, files=files, program=program, owners=owners, rank=rank,
         rank_approval_sha256=rank_approval_sha256, approve_grade=approve_grade,
         guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=prepared_primary,
+        deferred_program=deferred_program, disclose=disclose,
     )
 
 
 def bind_grade_release(
     *, mounts, database_roles, files, program, owners, rank, rank_approval_sha256, approve_grade,
-    guest_uid, guest_gid, prepared_primary,
+    guest_uid, guest_gid, prepared_primary, deferred_program=None, disclose=None,
 ):
     """Issue grade controls in memory, and write them only after the grade approval matches the issued plan.
 
     No failure before approval, including a refused or substituted approval, leaves a grade plan, rank exit
     or entry policy in the grade controls root. The members are written in the issuer's order, so
     ``grade-plan.json`` is written last and never exists without the controls issued with it.
+
+    With a ``deferred_program`` (the operational path), the grade program is not on the grade roots yet:
+    issuance reads only the program digests under ``deferred_program.issue_root``, and the program is staged onto
+    the grade roots only after the approval matched, before the pending controls are written. ``disclose``, if
+    given, receives the per-run values the grade plan embeds (digests only) before the approval is requested.
     """
     require_match(type(owners) is ObservedGuestOwnership and type(rank) is MatchedLaunchPlan
                   and rank.identity() == digest_value(rank_approval_sha256)
@@ -131,6 +138,7 @@ def bind_grade_release(
                   "w5_generated_grade_release_rank")
     rank_mounts, grade_mounts = mounts["rank"], mounts["grade"]
     controls = grade_mounts["/controls"]
+    issue_root = controls if deferred_program is None else deferred_program.issue_root
     authority, attempt = rank_mounts["/rank-authority"], rank_mounts["/attempt"]
     host_authority_owner = host_evidence_identity(authority, guest_uid)
     host_attempt_owner = host_evidence_identity(attempt, guest_uid)
@@ -155,10 +163,11 @@ def bind_grade_release(
             mode=expected_mode,
         )
         pending: list[tuple[str, bytes]] = []
+        configuration = database_roles["grade"].configuration_grant(owners.grade_configuration)
         plan, template = issue_grade_controls(
-            controls, publish=lambda name, raw: pending.append((name, raw)), rank=rank, rank_exit=rank_exit,
+            issue_root, publish=lambda name, raw: pending.append((name, raw)), rank=rank, rank_exit=rank_exit,
             already_admitted_rank_sha256=rank_approval_sha256, observed_terminal_sha256=terminal, files=files,
-            program=program, configuration=database_roles["grade"].configuration_grant(owners.grade_configuration),
+            program=program, configuration=configuration,
             rank_custody_sha256=predecessor.rank_custody_sha256, assessment_owner=owners.assessment,
             grade_owner=owners.grader, grade_binding=predecessor.binding, runtime=runtime,
             prepared_primary=prepared_primary,
@@ -166,8 +175,14 @@ def bind_grade_release(
         expected = plan.identity()
         plan_raw = canonical_bytes(asdict(plan))
         require_match(pending[-1:] == [("grade-plan.json", plan_raw)], "w5_generated_grade_release_order")
+        if disclose is not None:
+            disclose(plan_sha256=expected, terminal_sha256=terminal, database_sha256=database,
+                     rank_custody_sha256=predecessor.rank_custody_sha256,
+                     publication_pair_sha256=predecessor.binding.ranked_pair_sha256, configuration=configuration)
         evidence = digest_value(approve_grade(expected, terminal, database))
         require_match(evidence == expected, "w5_generated_grade_release_approval")
+        if deferred_program is not None:
+            deferred_program.stage()
         for name, raw in pending:
             writer(name, raw)
         released = sha256(plan_raw).hexdigest(), template

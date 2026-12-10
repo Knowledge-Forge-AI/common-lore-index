@@ -20,7 +20,7 @@ from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_heldout_authority_channel import private_authority_backing
-from w5_heldout_operational_caller import QUALIFICATION_HOME_MARKER
+from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_heldout_study_scope import ScopeClosure, StudyScopeCloser
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval, run_generated_native_qualification

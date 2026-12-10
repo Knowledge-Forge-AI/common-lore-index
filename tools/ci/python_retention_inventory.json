@@ -208,8 +208,10 @@
       "id": "adr0233.w5-heldout-host.test-owners",
       "members": [
         "src/test/unit/python/tools/w5_heldout_catalog_publisher.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_grade_plan.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_native_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_caller.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_operational_end_to_end.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_provisioner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_provisioning.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_operational_run.unit.test.py",
@@ -218,6 +220,7 @@
         "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_rank_plan.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_role_programs.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_study_scope.unit.test.py",
         "src/test/unit/python/tools/w5_study_publication_producer.unit.test.py"
       ],
@@ -229,7 +232,9 @@
       "governing_profile": "clean_test_support",
       "id": "adr0233.w5-heldout-host.test-support",
       "members": [
-        "src/test/support/python/common_lore_index_test_support/w5_heldout_operational_world.py"
+        "src/test/support/python/common_lore_index_test_support/w5_heldout_operational_world.py",
+        "src/test/support/python/common_lore_index_test_support/w5_heldout_role_program_origins.py",
+        "src/test/support/python/common_lore_index_test_support/w5_rank_evidence.py"
       ],
       "rationale": "Maintain the reviewed W5 primary held-out activation contract under ADR0233.",
       "root": "test_support"
@@ -243,6 +248,9 @@
         "tools/w5_heldout_activation_decision.py",
         "tools/w5_heldout_authority_channel.py",
         "tools/w5_heldout_catalog_publisher.py",
+        "tools/w5_heldout_cohort_markers.py",
+        "tools/w5_heldout_grade_disclosure.py",
+        "tools/w5_heldout_grade_plan.py",
         "tools/w5_heldout_model_admission.py",
         "tools/w5_heldout_native_owner.py",
         "tools/w5_heldout_operational_caller.py",
@@ -253,11 +261,13 @@
         "tools/w5_heldout_pre_guest_bindings.py",
         "tools/w5_heldout_prepare_primary.py",
         "tools/w5_heldout_primary_reservation.py",
+        "tools/w5_heldout_publication_inputs.py",
         "tools/w5_heldout_publisher_child.py",
         "tools/w5_heldout_qualification_owner.py",
         "tools/w5_heldout_rank_disclosure.py",
         "tools/w5_heldout_rank_plan.py",
         "tools/w5_heldout_reviewed_runtime.py",
+        "tools/w5_heldout_role_programs.py",
         "tools/w5_heldout_role_provision.py",
         "tools/w5_heldout_role_staging.py",
         "tools/w5_heldout_study_inputs.py",
@@ -75021,7 +75031,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/w5_heldout_rank_disclosure.py",
-      "rationale": "Disclose the W5 held-out rank observation v3 as digests only.",
+      "rationale": "Disclose the W5 held-out rank observation v4 as digests only.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -75058,6 +75068,96 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_heldout_rank_plan.unit.test.py",
       "rationale": "Maintain the operational W5 held-out catalog publisher and maintainer rank-plan computation under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_cohort_markers.py",
+      "rationale": "Hold the W5 held-out cohort markers shared by the operational and qualification paths.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_grade_disclosure.py",
+      "rationale": "Disclose the W5 held-out grade observation v2 as digests only.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_grade_plan.py",
+      "rationale": "Compute the W5 held-out grade-plan digest from the envelope and the rank and grade observations.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_publication_inputs.py",
+      "rationale": "Pin the W5 held-out publication inputs and check published recipe and profile against them.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_role_programs.py",
+      "rationale": "Verify and stage the pinned W5 held-out role programs and model onto fresh role roots.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w5_heldout_role_program_origins.py",
+      "rationale": "Maintain fabricated W5 held-out role-program and model origins under ADR0233.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w5_rank_evidence.py",
+      "rationale": "Maintain fabricated W5 closed-rank evidence for grade release tests under ADR0233.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_grade_plan.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out maintainer grade-plan computation under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_end_to_end.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out end-to-end entrypoint contract under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_role_programs.unit.test.py",
+      "rationale": "Maintain the operational W5 held-out role-program stager under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

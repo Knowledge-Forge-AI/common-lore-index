@@ -10,12 +10,12 @@ from unittest.mock import patch
 
 import pytest
 
-from retrieval_body_study_files import publish_member
+from common_lore_index_test_support.w5_rank_evidence import write_rank_evidence
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json, strict_json
 from retrieval_w5_matched_authority import PostgresAuthority, RankExitEvidence, SplitRuntimeAuthority
 from retrieval_w5_matched_design import DRY_COHORT
 from retrieval_w5_matched_inputs import InputCommitment
-from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRankingTerminal, MatchedRuntimeWitness
+from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from retrieval_w5_matched_publications import GradeConfigurationBinding
 from w5_generated_grade_predecessor import read_generated_grade_predecessor
 from w5_generated_role_config import CONFIG_MEMBER, CREDENTIAL_MEMBER, RoleConfiguration
@@ -25,9 +25,7 @@ from w5_generated_role_staging import (
 from w5_heldout_prepare_primary import prepare_primary
 from w5_host_evidence_backing import host_evidence_identity
 from w5_native_control_issuer import PublicationFiles, RoleProgram
-from w5_native_custody_base import ConfigurationEvidence, RankCustodyEvidence
 from w5_native_qualification_authority import native_qualification_commitment
-from w5_rank_custody_envelope import publish_rank_custody
 import w5_heldout_role_staging as staging
 from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
 
@@ -75,25 +73,8 @@ def _private(root: Path, name: str) -> Path:
 def _write_rank_evidence(root: Path, rank: MatchedLaunchPlan, *, terminal_mode: str | None = None):
     """Publish the closed rank's terminal, journal and custody as the rank guest would."""
     authority, attempt = _private(root, "rank-authority"), _private(root, "attempt")
-    rank_sha, commitment = rank.identity(), rank.commitment
-    journal = canonical_bytes({
-        "schema": "cloe-w5-matched-ranking-v1", "evaluation_sha256": commitment.evaluation_sha256,
-        "cases_sha256": commitment.cases_sha256, "grading_sha256": commitment.grading_sha256,
-        "publication_pair_sha256": PAIR, "event_seal": "e" * 64, "preflight": "ready", "postflight": "verified",
-        "slots": [],
-    })
-    publish_member(attempt, "ranking/matched-ranking.json", journal)
-    report = MatchedRankingTerminal(rank_sha, 1, "ranking_complete", "proven", 72, 72, 0, sha256(journal).hexdigest(),
-                                    rank.attempt_owner)
-    terminal = canonical_bytes({"schema": "cloe-w5-matched-ranking-terminal-v1", "mode": terminal_mode or rank.mode,
-                                "stage": "cleanup", "report": asdict(report)})
-    publish_member(authority, f"terminal-{rank_sha}.json", terminal)
-    custody = RankCustodyEvidence(
-        rank_sha, (rank.attempt_owner, rank.evaluator_owner, (1000, 9), rank.authority_owner),
-        ConfigurationEvidence((1000, 10), "c" * 64, ("b" * 64,), SPLIT.rank.configuration_sha256),
-    )
-    custody_sha = publish_rank_custody(authority, custody)
-    return authority, attempt, RankExitEvidence(rank_sha, sha256(terminal).hexdigest(), 0, True), custody_sha
+    rank_exit, custody_sha = write_rank_evidence(authority, attempt, rank, pair=PAIR, terminal_mode=terminal_mode)
+    return authority, attempt, rank_exit, custody_sha
 
 
 def _read(authority: Path, attempt: Path, rank, rank_exit, **mode):

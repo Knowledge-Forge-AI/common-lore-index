@@ -1,4 +1,9 @@
-"""Run the operational W5 held-out primary from private authorization inputs only."""
+"""Run the operational W5 held-out primary from private authorization inputs only.
+
+The operational caller requires a v2 reviewed envelope (``publication_inputs`` instead of a run-output recipe
+pin). It publishes the v4 rank observation and the v2 grade observation, both digests only; the maintainer
+recomputes the rank and grade plans from them with ``w5_heldout_rank_plan`` and ``w5_heldout_grade_plan``.
+"""
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
@@ -14,20 +19,19 @@ from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_heldout_activation_decision import PrimaryActivation, bind_primary_activation
 from w5_heldout_authority_channel import HeldOutApprovalPins, private_authority_backing
+from w5_heldout_cohort_markers import NATIVE_QUALIFICATION_COHORT, QUALIFICATION_HOME_MARKER
+from w5_heldout_grade_disclosure import GradeDisclosure, grade_observation_record
 from w5_heldout_native_owner import (
     HeldOutDatabasePlan, HeldOutGuestControls, HeldOutRankObservation, HeldOutRankOffer, run_heldout_primary_owner,
 )
 from w5_heldout_primary_reservation import _PROTOCOL
 from w5_heldout_rank_disclosure import RankDisclosure, rank_observation_record
-from w5_heldout_reviewed_runtime import ReviewedRuntime, bind_reviewed_runtime
+from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V2, ReviewedRuntime, bind_reviewed_runtime
 from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
 
-QUALIFICATION_HOME_MARKER = ".cloe-w5-heldout-qualification-home"
-# Pinned so the operational path never imports the test-support fixture; a unit test keeps it current.
-NATIVE_QUALIFICATION_COHORT = "sha256:c595795d861cf734c6e42659fa9ed37fdb0661548ec6c43ea18ad79a231d5238"
 LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
 _MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
 STATIC_MEMBERS = {
@@ -80,8 +84,9 @@ class OperationalProvisioner:
     ``require_available`` receives the authenticated reviewed runtime before the primary slot is spent.
     ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the owned
     database still runs. ``observed_owners`` returns the guest owners measured during provisioning, and
-    ``rank_disclosure`` the per-run digests the issued rank plan embeds (rank observation v3).
-    ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
+    ``rank_disclosure`` the per-run values the issued rank plan embeds (rank observation v4), and
+    ``grade_disclosure`` those the issued grade plan embeds (grade observation v2), available once the grade
+    controls were issued. ``w5_heldout_operational_provisioner.bind_operational_provisioner`` builds it.
     """
 
     require_available: Callable[[ReviewedRuntime], None]
@@ -91,6 +96,7 @@ class OperationalProvisioner:
     close_scope: Callable[..., ScopeClosure]
     observed_owners: Callable[[], ObservedGuestOwnership]
     rank_disclosure: Callable[[], RankDisclosure]
+    grade_disclosure: Callable[[], GradeDisclosure]
 
 
 def refuse_non_operational(value: object, label: str) -> None:
@@ -203,6 +209,8 @@ def verify_operational_authority(
     )
     reviewed = bind_reviewed_runtime(inputs.runtime_envelope, inputs.review_receipt,
                                      expected_cohort=activation.cohort_sha256, source=source)
+    # D1: only a v2 envelope pins the publication inputs a real run can meet.
+    require_match(reviewed.schema == RUNTIME_SCHEMA_V2, "w5_heldout_operational_runtime_schema")
     require_match(digest_json(asdict(inputs.database_plan)) == reviewed.pins["owner_plan"],
                   "w5_heldout_operational_owner_plan")
     require_match(digest_bytes(inputs.review_result) == reviewed.review_result_sha256,
@@ -262,7 +270,7 @@ class AuthorizationChannel:
 def approve_rank(channel: AuthorizationChannel, activation: PrimaryActivation,
                  observation: HeldOutRankObservation, owners: ObservedGuestOwnership,
                  disclosure: RankDisclosure) -> tuple[HeldOutApprovalPins, str]:
-    """Publish the v3 digests-only observation; never the rank-plan, command or retirement digest to approve.
+    """Publish the v4 digests-only observation; never the rank-plan, command or retirement digest to approve.
 
     The maintainer recomputes the rank plan and retirement members from it with ``w5_heldout_rank_plan``.
     """
@@ -278,14 +286,17 @@ def approve_rank(channel: AuthorizationChannel, activation: PrimaryActivation,
     return HeldOutApprovalPins(digest_value(reply["rank_sha256"]), digest_value(reply["retirement_sha256"])), published
 
 
-def approve_grade(channel: AuthorizationChannel, rank_observation: str, plan: str, terminal: str, database: str) -> str:
-    """Return the maintainer's independently computed grade-plan digest; the observation never carries it."""
+def approve_grade(channel: AuthorizationChannel, rank_observation: str, plan: str, terminal: str, database: str,
+                  disclosure: GradeDisclosure) -> str:
+    """Return the maintainer's independently computed grade-plan digest; the observation never carries it.
+
+    The v2 observation carries the digests the grade plan embeds; ``w5_heldout_grade_plan`` recomputes the plan.
+    """
     issued = digest_value(plan)
-    observed = {name: digest_value(value) for name, value in
-                (("terminal_sha256", terminal), ("database_sha256", database))}
-    published = channel.publish(GRADE_OBSERVATION, {
-        "schema": "cloe-w5-heldout-grade-observation-v1", "rank_observation_sha256": rank_observation, **observed,
-    })
+    require_match(type(disclosure) is GradeDisclosure and disclosure.terminal_sha256 == digest_value(terminal)
+                  and disclosure.database_sha256 == digest_value(database), "w5_heldout_grade_observation_mismatch")
+    published = channel.publish(GRADE_OBSERVATION, grade_observation_record(
+        rank_observation_sha256=rank_observation, disclosure=disclosure))
     reply = channel.await_reply(GRADE_APPROVAL, "cloe-w5-heldout-grade-approval-v1",
                                 ("schema", "observation_sha256", "grade_plan_sha256"))
     require_match(reply["observation_sha256"] == published, "w5_heldout_grade_approval_observation")
@@ -340,7 +351,8 @@ def run_operational_primary(
 
     def grade_approval(plan, terminal, database):
         require_match("rank_observation" in state, "w5_heldout_operational_order")
-        return approve_grade(channel, state["rank_observation"], plan, terminal, database)
+        return approve_grade(channel, state["rank_observation"], plan, terminal, database,
+                             provisioner.grade_disclosure())
 
     def bind(prepared, lease):
         require_match(prepared.activation == activation, "w5_heldout_operational_activation")

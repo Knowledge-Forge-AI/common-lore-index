@@ -2,7 +2,8 @@
 
 The real-repository check requires the owner closure at this checkout to be exactly the role-source map's owner
 census (347 tracked members at NATIVE7, ``731b22d8``; 353 since CALLER2 re-rendered the owner capsule around the
-held-out qualification owner, ``OWNER_MANIFEST``). Builder behavior is proved on a synthetic Git checkout with
+held-out qualification owner; 342 since CALLER5 moved the shared cohort markers out of the operational caller,
+``OWNER_MANIFEST``). Builder behavior is proved on a synthetic Git checkout with
 the real publisher bootstrap, whose own ``verify_publisher_source`` re-verifies every written capsule.
 """
 
@@ -20,7 +21,7 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "87b91d996187e39379b00e1211e67d577414dfbeaa5ae2ab000378996f355417"
+OWNER_MANIFEST = "410bcf75efdd3bd99a6849aecc5dcbeb138dd0bf3a944517cced8fa51a55d7ef"
 
 
 def sha(raw: bytes) -> str:
@@ -42,14 +43,14 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 343
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 342
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
 
 
 HELDOUT_OWNER_MEMBERS = ("tools/w5_heldout_qualification_owner.py", "tools/w5_heldout_study_scope.py",
                          "tools/w5_heldout_role_provision.py", "tools/w5_heldout_role_staging.py",
-                         "tools/w5_heldout_model_admission.py", "tools/w5_heldout_operational_caller.py")
+                         "tools/w5_heldout_model_admission.py", "tools/w5_heldout_cohort_markers.py")
 
 
 def test_the_owner_capsule_enters_the_heldout_qualification_owner_under_its_home() -> None:
@@ -57,6 +58,8 @@ def test_the_owner_capsule_enters_the_heldout_qualification_owner_under_its_home
     assert all(member in rows for member in HELDOUT_OWNER_MEMBERS)
     # The operational entrypoint and provisioner never enter the qualification capsule.
     assert "tools/run_w5_heldout_primary.py" not in rows and "tools/w5_heldout_operational_provisioner.py" not in rows
+    # Finding 4 (CALLER5): the shared constants moved to a neutral module, so the operational caller is not reached.
+    assert "tools/w5_heldout_operational_caller.py" not in rows
     inner = ast.parse((REPO / "tools/w5_native_qualification_inner.py").read_text(encoding="utf-8"))
     called = {node.func.id for node in ast.walk(inner) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
     assert {"run_heldout_qualification", "create_qualification_home", "StudyScopeCloser"} <= called

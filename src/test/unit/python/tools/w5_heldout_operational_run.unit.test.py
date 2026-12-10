@@ -22,18 +22,23 @@ def test_primary_binds_maintainer_pins_after_quiet_setup_and_before_dispatch(tmp
     observation = json.loads((world.outbox / caller.RANK_OBSERVATION).read_bytes())
     assert observation["endpoint_sha256"] == endpoint_sha256(world.endpoint)
     assert not {"rank_sha256", "rank_plan_sha256", "retirement_sha256", "command_sha256"} & set(observation)
-    # v3 keeps v2's eight measured in-guest owners and adds the per-run digests the rank plan embeds.
-    assert observation["schema"] == "cloe-w5-heldout-rank-observation-v3"
+    # v4 keeps v3's per-run digests and reports the published recipe itself, never pinned (D1).
+    assert observation["schema"] == "cloe-w5-heldout-rank-observation-v4"
     assert observation["guest_owners"] == {name: list(value) for name, value in asdict(world.owners).items()}
     assert observation["attachment_sha256"] == world.endpoint.attachment_sha256
     assert observation["input_commitment"] == asdict(world.commitment)
     assert observation["rank_configuration"] == {"members": [["body.cloe.toml", "b" * 64]],
                                                  "credential_name": "pgpass.secret", "credential_sha256": "5" * 64}
     assert observation["split_runtime"]["rank"]["login"] == "fixture_rank"
-    assert observation["publication"]["recipe_sha256"] == "a" * 64
+    assert observation["publication"]["recipe"] == asdict(world.recipe)
+    assert "recipe_sha256" not in observation["publication"]
     grade = json.loads((world.outbox / caller.GRADE_OBSERVATION).read_bytes())
     assert grade["rank_observation_sha256"] == digest_bytes((world.outbox / caller.RANK_OBSERVATION).read_bytes())
-    assert set(grade) == {"schema", "rank_observation_sha256", "terminal_sha256", "database_sha256"}
+    assert grade["schema"] == "cloe-w5-heldout-grade-observation-v2"
+    assert set(grade) == {"schema", "rank_observation_sha256", "terminal_sha256", "database_sha256",
+                          "publication_pair_sha256", "rank_custody_sha256", "grade_configuration"}
+    assert (grade["terminal_sha256"], grade["database_sha256"]) == ("2" * 64, "3" * 64)
+    assert "grade_plan_sha256" not in grade and "credential" not in json.dumps(grade).replace("credential_", "")
 
 
 @pytest.mark.parametrize(("change", "code"), [
@@ -152,18 +157,24 @@ def test_grade_approval_binds_the_exact_plan_observation_and_deadline(tmp_path):
     clock = iter(range(100))
     channel = caller.AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox,
                                           inputs.outbox_identity, 3, lambda: float(next(clock)), lambda _s: None)
+    disclosure = world.grade_disclosure
+    # The disclosure must name the terminal and database the supervisor reports; nothing is published otherwise.
+    for terminal, database in (("4" * 64, "3" * 64), ("2" * 64, "4" * 64)):
+        with pytest.raises(ValueError, match="w5_heldout_grade_observation_mismatch"):
+            caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, terminal, database, disclosure)
+    assert not any(world.outbox.iterdir())
     with pytest.raises(TimeoutError, match="w5_heldout_reply_timeout"):
-        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64)
+        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64, disclosure)
     (world.outbox / caller.GRADE_OBSERVATION).unlink()
     world.grade_reply = {"grade_plan_sha256": "0" * 64}
     channel = replace(channel, pause=world.maintainer_pause)
     with pytest.raises(ValueError, match="w5_heldout_grade_approval_plan"):
-        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64)
+        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64, disclosure)
     for path in (world.outbox / caller.GRADE_OBSERVATION, world.authorization / caller.GRADE_APPROVAL):
         path.unlink()
     world.grade_reply = {"observation_sha256": "sha256:" + "0" * 64}
     with pytest.raises(ValueError, match="w5_heldout_grade_approval_observation"):
-        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64)
+        caller.approve_grade(channel, "sha256:" + "9" * 64, "1" * 64, "2" * 64, "3" * 64, disclosure)
 
 
 @pytest.mark.parametrize("closure", [ScopeClosure(False, True, True, True), ScopeClosure(True, False, True, True),

@@ -6,7 +6,7 @@ from retrieval_body_study_files import publish_pinned_root_member
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
-from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V1, bind_reviewed_runtime
 from w5_native_qualification_observation import read_publication_frame
 from w5_native_qualification_stage_frames import verify_stage_reply
 
@@ -25,6 +25,7 @@ def publish_publication_reply(root, observation, selected: ReviewedPublication, 
     read_publication_frame(frame, source=source, owner_plan_sha256=owner_plan, cohort_sha256=cohort)
     require_match(type(selected) is ReviewedPublication, "w5_qualification_host_review_selection")
     reviewed = bind_reviewed_runtime(selected.envelope, selected.review, expected_cohort=cohort, source=source)
+    require_match(reviewed.schema == RUNTIME_SCHEMA_V1, "w5_qualification_runtime_schema")
     require_match(reviewed.pins["publication_recipe"] == observation["recipe_sha256"]
                   and reviewed.pins["owner_plan"] == owner_plan
                   and digest_bytes(selected.result) == reviewed.review_result_sha256,

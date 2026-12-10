@@ -11,24 +11,27 @@ from typing import Any
 
 import pytest
 
-from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
+from common_lore_index_test_support.w5_heldout_operational_world import RECIPE, RUNTIME_V1, TOOLS, World, published_files
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
 from w5_generated_role_config import RoleConfiguration
 from w5_heldout_operational_provisioning import load_operational_provisioning
 from w5_heldout_pre_guest_bindings import bind_pre_guest_approvals
 from w5_heldout_prepare_primary import prepare_primary
-from w5_heldout_rank_disclosure import disclose_rank, rank_observation_record, read_rank_observation
+from w5_heldout_publication_inputs import read_publication_program
+from w5_heldout_rank_disclosure import disclose_rank, rank_observation_record, read_rank_observation, recipe_sha256
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 from w5_heldout_role_staging import ObservedGuestOwnership, ReleaseInputs, stage_heldout_rank
-from w5_native_control_issuer import PublicationFiles, RoleProgram
+from w5_heldout_role_programs import DeferredGradeProgram, OperationalRoleStager
+from w5_native_control_issuer import RoleProgram
 from w5_postgres_grade_transition import StudyDatabase
 from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
 import w5_heldout_rank_plan as rank_plan
 
 BOOTSTRAP = (TOOLS / "w5_role_source_bootstrap.py").read_bytes()
 MANIFEST = b'{"fixture/rank.py":"sha256:' + b"1" * 64 + b'"}'
-FILES = PublicationFiles(b"fixture recipe", b"fixture sqlite", b"fixture profile", b"fixture catalog", "c" * 64)
+FILES = published_files()
+PROGRAM = read_publication_program(TOOLS.parent)
 OWNERS = ObservedGuestOwnership((1, 3), (1, 4), (1, 5), (1, 6), (1, 1), (1, 2), (1, 8), (1, 7))
 CONFIG_SHA = "e" * 64
 
@@ -43,11 +46,12 @@ def _shape(source: str, bootstrap: bytes = BOOTSTRAP, credential: str = "pgpass.
 class Issued:
     """One fabricated run: reviewed envelope, reserved primary, issued rank controls and the v3 observation."""
 
-    def __init__(self, tmp_path: Path, **pins: str):
+    def __init__(self, tmp_path: Path, *, files=FILES, **pins: str):
         source = "sha256:" + sha256(MANIFEST).hexdigest()
+        self.files = files
         self.world = World(tmp_path / "w", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
-                           envelope_pins={"rank_source": source, "rank_command_shape": _shape(source),
-                                          "publication_recipe": digest_bytes(FILES.recipe)} | pins).authorize()
+                           envelope_pins={"rank_source": source, "rank_command_shape": _shape(source)} | pins
+                           ).authorize()
         w = self.world
         self.prepared = prepare_primary(w.ledger, decision_raw=w.decision, expected_decision=digest_bytes(w.decision),
                                         runtime_envelope=w.envelope, review_receipt=w.review, expected_cohort=w.cohort,
@@ -66,7 +70,7 @@ class Issued:
         controls.chmod(0o700)
         (controls / "role-source-manifest.json").write_bytes(MANIFEST)
         self.plan, self.template = stage_heldout_rank(
-            mounts=w.mounts, commitment=w.commitment, database_roles=self.roles, files=FILES,
+            mounts=w.mounts, commitment=w.commitment, database_roles=self.roles, files=files,
             program=RoleProgram(BOOTSTRAP, sha256(MANIFEST).hexdigest()), owners=OWNERS, release=self.release,
             prepared_primary=self.prepared, guest_uid=os.getuid(), guest_gid=os.getgid(),
         )
@@ -75,7 +79,7 @@ class Issued:
     def record(self) -> dict[str, Any]:
         roles = self.roles
         disclosure = disclose_rank(
-            commitment=self.world.commitment, files=FILES,
+            commitment=self.world.commitment, files=self.files,
             configuration=roles["rank"].configuration_grant(OWNERS.rank_configuration),
             split=SplitRuntimeAuthority(roles["rank"].authority, roles["grade"].authority, "0" * 64),
         )
@@ -85,10 +89,12 @@ class Issued:
             disclosure=disclosure,
         )
 
-    def approve(self, record=None, *, envelope=None, bootstrap=BOOTSTRAP):
+    def approve(self, record=None, *, envelope=None, bootstrap=BOOTSTRAP, program=PROGRAM, envelope_sha256=None):
+        envelope = self.world.envelope if envelope is None else envelope
         return rank_plan.compute_rank_approval(
-            self.world.envelope if envelope is None else envelope, canonical_bytes(record or self.record()),
-            decision_sha256=self.decision, rank_bootstrap=bootstrap,
+            envelope, canonical_bytes(record or self.record()),
+            envelope_sha256=digest_bytes(envelope) if envelope_sha256 is None else envelope_sha256,
+            decision_sha256=self.decision, rank_bootstrap=bootstrap, publication_program=program,
         )
 
     def bind(self, approval):
@@ -116,9 +122,10 @@ def test_maintainer_computation_and_owner_binders_agree_for_a_fabricated_run(tmp
                      "observation_sha256": digest_bytes(canonical_bytes(issued.record())),
                      "rank_sha256": issued.plan.identity(), "retirement_sha256": approval.retirement_sha256}
     computed, template = rank_plan.compute_rank_plan(
-        issued.prepared.runtime.pins, read_rank_observation(issued.record()).disclosure, OWNERS,
-        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP)
+        issued.prepared.runtime, read_rank_observation(issued.record()).disclosure, OWNERS,
+        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP, publication_program=PROGRAM)
     assert computed == issued.plan and template == issued.template
+    assert computed.runtime.publication_recipe_sha256 == recipe_sha256(RECIPE)
 
 
 def _substituted(record, path, value):
@@ -133,6 +140,8 @@ def _substituted(record, path, value):
 @pytest.mark.parametrize("path", [
     ("rank_configuration", "credential_sha256"),
     ("publication", "catalog_sha256"),
+    ("publication", "recipe", "postgres_result_sha256"),
+    ("publication", "recipe", "sqlite_result_sha256"),
     ("guest_owners", "attempt"),
     ("guest_owners", "rank_configuration"),
 ])
@@ -161,8 +170,24 @@ def test_a_substituted_template_refuses_in_the_computation_or_at_the_binder(tmp_
         issued.bind(approval)
 
 
+def test_a_different_random_job_id_computes_its_own_plan_and_is_bound(tmp_path):
+    """D1: a run whose recipe names another ``direct-<token>`` result digest is not refused; its plan binds it."""
+    files = published_files(replace(RECIPE, postgres_result_sha256="0" * 64))
+    other = Issued(tmp_path, files=files)
+    approval = other.approve()
+    plan, _retirement = other.bind(approval)
+    assert plan.runtime.publication_recipe_sha256 == sha256(files.recipe).hexdigest() != recipe_sha256(RECIPE)
+    # The other run's observation, presented with the first recipe, computes a plan this run's binder refuses.
+    record = other.record()
+    record["publication"]["recipe"] = asdict(RECIPE)
+    substituted = other.approve(record)
+    assert substituted.rank_sha256 != approval.rank_sha256
+    with pytest.raises(ValueError, match="rank_plan_binding"):
+        other.bind(substituted)
+
+
 @pytest.mark.parametrize(("pins", "code"), [
-    ({"publication_recipe": "sha256:" + "0" * 64}, "w5_heldout_rank_plan_publication_recipe"),
+    ({"publication_inputs": "sha256:" + "0" * 64}, "w5_heldout_rank_plan_publication_inputs"),
     ({"input_commitment": "sha256:" + "0" * 64}, "w5_heldout_rank_plan_commitment"),
 ])
 def test_envelope_pins_the_observation_cannot_meet_refuse_the_computation(tmp_path, pins, code):
@@ -173,6 +198,33 @@ def test_envelope_pins_the_observation_cannot_meet_refuse_the_computation(tmp_pa
         issued.approve(envelope=canonical_bytes(envelope))
 
 
+def test_a_changed_recipe_input_refuses_the_computation(tmp_path):
+    """D1: a changed program member or a recipe naming another graph refuses; v1 envelopes are not read."""
+    issued = Issued(tmp_path)
+    program = dict(PROGRAM) | {"tools/w5_heldout_catalog_publisher.py": "0" * 64}
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_publication_inputs"):
+        issued.approve(program=program)
+    record = issued.record()
+    record["publication"]["recipe"]["postgres_graph"] = "other-graph"
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_publication_recipe"):
+        issued.approve(record)
+    envelope = json.loads(issued.world.envelope)
+    envelope["schema"] = RUNTIME_V1
+    envelope["pins"]["publication_recipe"] = envelope["pins"].pop("publication_inputs")
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_envelope_schema"):
+        issued.approve(envelope=canonical_bytes(envelope))
+
+
+def test_envelope_bytes_must_match_the_supplied_digest(tmp_path):
+    """Finding 3: the pure computation checks the envelope bytes against their digest, then their canonical form."""
+    issued = Issued(tmp_path)
+    with pytest.raises(ValueError, match="w5_heldout_rank_plan_envelope_digest"):
+        issued.approve(envelope_sha256="sha256:" + "0" * 64)
+    loose = json.dumps(json.loads(issued.world.envelope), indent=1).encode()
+    with pytest.raises(ValueError, match="w5_reviewed_runtime:wire"):
+        issued.approve(envelope=loose)
+
+
 def test_observation_parser_refuses_secrets_unknown_keys_and_another_decision(tmp_path):
     issued = Issued(tmp_path)
     record = issued.record()
@@ -181,12 +233,14 @@ def test_observation_parser_refuses_secrets_unknown_keys_and_another_decision(tm
     with pytest.raises(ValueError, match="w5_heldout_rank_observation:unknown_fields"):
         read_rank_observation(record | {"rank_plan_hint": "x"})
     with pytest.raises(ValueError, match="w5_heldout_rank_observation_schema"):
-        read_rank_observation(record | {"schema": "cloe-w5-heldout-rank-observation-v2"})
+        read_rank_observation(record | {"schema": "cloe-w5-heldout-rank-observation-v3"})
     with pytest.raises(ValueError, match="w5_heldout_rank_plan_decision"):
         issued.approve(record | {"decision_sha256": "sha256:" + "0" * 64})
     with pytest.raises(ValueError, match="w5_heldout_rank_plan_observation_wire"):
         rank_plan.compute_rank_approval(issued.world.envelope, json.dumps(record, indent=1).encode(),
-                                        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP)
+                                        envelope_sha256=digest_bytes(issued.world.envelope),
+                                        decision_sha256=issued.decision, rank_bootstrap=BOOTSTRAP,
+                                        publication_program=PROGRAM)
 
 
 def test_cli_reads_only_the_pinned_inputs_and_writes_pins_last(tmp_path, capsys):
@@ -235,8 +289,7 @@ def _provision(tmp_path, monkeypatch):
 
     source = "sha256:" + sha256(MANIFEST).hexdigest()
     world = World(tmp_path / "p", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
-                  envelope_pins={"rank_source": source, "rank_command_shape": _shape(source),
-                                 "publication_recipe": digest_bytes(FILES.recipe)}).authorize()
+                  envelope_pins={"rank_source": source, "rank_command_shape": _shape(source)}).authorize()
     loaded = load_operational_provisioning(world.provisioning(), plan=world.plan, repo=TOOLS.parent,
                                            avoid=(world.authorization, world.ledger, world.outbox))
     members = (("body.cloe.toml", CONFIG_SHA),)
@@ -264,7 +317,9 @@ def _provision(tmp_path, monkeypatch):
     monkeypatch.setattr(provisioner, "retire_generated_publisher", lambda *_a, **_k: None)
     bound = provisioner.bind_operational_provisioner(
         database_plan=world.plan, engine={"inspect": lambda _i: {}}, provisioning=loaded.provisioning,
-        publish_catalog=publish, measure_guest_owners=lambda *_: OWNERS, stage_role_programs=stage_programs,
+        publish_catalog=publish, measure_guest_owners=lambda *_: OWNERS,
+        role_programs=OperationalRoleStager(lambda _reviewed: None, stage_programs,
+                                            lambda **_: DeferredGradeProgram(world.root, lambda: None)),
         supervise=supervise,
     )
     bound.require_available(bind_reviewed_runtime(world.envelope, world.review, expected_cohort=world.cohort,
@@ -279,9 +334,9 @@ def _provision(tmp_path, monkeypatch):
 def test_owner_side_disclosure_reproduces_the_issued_plan_before_publication(tmp_path, monkeypatch):
     _provisioner, bound, offer, prepared = _provision(tmp_path, monkeypatch)
     disclosure = bound.rank_disclosure()
-    plan, template = rank_plan.compute_rank_plan(prepared.runtime.pins, disclosure, OWNERS,
+    plan, template = rank_plan.compute_rank_plan(prepared.runtime, disclosure, OWNERS,
                                                  decision_sha256=prepared.activation.decision_sha256,
-                                                 rank_bootstrap=BOOTSTRAP)
+                                                 rank_bootstrap=BOOTSTRAP, publication_program=PROGRAM)
     assert canonical_bytes(asdict(plan)) == offer.rank_raw and template == offer.rank_template
     with pytest.raises(ValueError, match="w5_heldout_operational_owner_order"):
         bound.rank_disclosure()

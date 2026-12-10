@@ -5,11 +5,15 @@ model bootstrap digests, the role source manifests, the release archive and whee
 source closure and the owner-measurement probe. v2 adds the catalog publisher's inputs: the sealed cohort
 commitment (which must equal the envelope's ``input_commitment`` pin), the private ``cohort_inputs`` directory
 (stat only before the spend: never listed or read), a private empty publisher work root and the absolute
-``nsenter`` and ``psql`` paths. ``load_operational_provisioning`` checks its shape and hashes the
-bootstrap and probe bytes of this clean checkout against it. ``verify_reviewed_provisioning`` compares every
-reviewed input with the envelope pins and runs the shared model identity check; both run before the primary slot
-is spent, and any mismatch refuses with its own code. The record never carries catalog bytes, a rank-plan digest
-or a grade-plan digest. Cohort-neutral: no test support and no qualification module is imported.
+``nsenter`` and ``psql`` paths. v3 (CALLER5) adds ``artifacts``: the private ``capsules_root`` and ``model_root``
+origins the operational role-program stager (``w5_heldout_role_programs``) installs from, and the digests of the
+two role runtime receipts and the rank auxiliary. ``load_operational_provisioning`` checks its shape, hashes the
+bootstrap and probe bytes of this clean checkout against it and reads the publication program's digests there.
+``verify_reviewed_provisioning`` requires a v2 envelope, compares every reviewed input with the envelope pins
+(including ``publication_inputs``, recomputed from the commitment and the program) and runs the shared model
+identity check; both run before the primary slot is spent, and any mismatch refuses with its own code. The
+record never carries catalog bytes, a rank-plan digest or a grade-plan digest. Cohort-neutral: no test support
+and no qualification module is imported.
 """
 
 from collections.abc import Mapping
@@ -27,15 +31,18 @@ from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_model_admission import require_reviewed_model
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_heldout_operational_caller import _refuse_qualification_home
-from w5_heldout_reviewed_runtime import ReviewedRuntime
+from w5_heldout_publication_inputs import publication_inputs_sha256, read_publication_program
+from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V2, ReviewedRuntime
 from w5_heldout_role_staging import ReleaseInputs
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
 
-PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v2"
+PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v3"
 _FIELDS = ("schema", "attempt_id", "catalog_identity", "roles_root", "programs", "release", "model",
            "worker_source_closure", "ownership_probe_sha256", "input_commitment", "cohort_inputs", "work_root",
-           "publisher")
+           "publisher", "artifacts")
+_ARTIFACT_FIELDS = ("capsules_root", "model_root", "rank_runtime_receipt_sha256", "grade_runtime_receipt_sha256",
+                    "rank_auxiliary_sha256")
 _PUBLISHER_FIELDS = ("nsenter", "psql")
 _PROGRAM_FIELDS = ("bootstrap_sha256", "rank_source_manifest_sha256", "grade_source_manifest_sha256")
 _RELEASE_FIELDS = ("archive_sha256", "wheel_sha256")
@@ -45,6 +52,16 @@ ROLE_BOOTSTRAP = "tools/w5_role_source_bootstrap.py"
 MODEL_BOOTSTRAP = "tools/w5_model_worker_preimport.py"
 OWNERSHIP_PROBE = "tools/w5_generated_guest_ownership_probe.py"
 _SOURCE_LIMIT = 256 * 1024
+
+
+@dataclass(frozen=True, slots=True)
+class RoleArtifacts:
+    """Private origins of the pinned role programs and model, and the per-role control digests (bare hex)."""
+
+    capsules_root: Path
+    model_root: Path
+    runtime_receipt_sha256: Mapping[str, str]
+    rank_auxiliary_sha256: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +82,8 @@ class OperationalProvisioning:
     work_root: Path
     nsenter: Path
     psql: Path
+    artifacts: RoleArtifacts
+    publication_program: Mapping[str, str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +165,18 @@ def load_operational_provisioning(
     work_root, _work = _private_root(fields["work_root"], (*avoid, roles_root, cohort_inputs),
                                      "w5_heldout_provisioning_work_root")
     require_match(not os.listdir(work_root), "w5_heldout_provisioning_work_root")
+    artifacts = check_keys(fields["artifacts"], _ARTIFACT_FIELDS, "w5_heldout_provisioning_artifacts")
+    capsules_root, _capsules = _private_root(artifacts["capsules_root"], (*avoid, roles_root, cohort_inputs, work_root),
+                                             "w5_heldout_provisioning_capsules_root")
+    model_root, _model = _private_root(artifacts["model_root"],
+                                       (*avoid, roles_root, cohort_inputs, work_root, capsules_root),
+                                       "w5_heldout_provisioning_model_root")
+    role_artifacts = RoleArtifacts(
+        capsules_root, model_root,
+        MappingProxyType({role: _pin(artifacts[f"{role}_runtime_receipt_sha256"], "w5_heldout_provisioning_artifacts")
+                          for role in ("rank", "grade")}),
+        _pin(artifacts["rank_auxiliary_sha256"], "w5_heldout_provisioning_artifacts"),
+    )
     publisher = check_keys(fields["publisher"], _PUBLISHER_FIELDS, "w5_heldout_provisioning_publisher")
     programs = check_keys(fields["programs"], _PROGRAM_FIELDS, "w5_heldout_provisioning_programs")
     release = check_keys(fields["release"], _RELEASE_FIELDS, "w5_heldout_provisioning_release")
@@ -168,7 +199,8 @@ def load_operational_provisioning(
                       _pin(release["wheel_sha256"], "w5_heldout_provisioning_release"),
                       worker_source, pins.artifact_profile, pins.requirements),
         model_bootstrap, pins, closure, plan.phase, commitment, cohort_inputs, cohort_identity, work_root,
-        _tool(publisher["nsenter"], "nsenter"), _tool(publisher["psql"], "psql"),
+        _tool(publisher["nsenter"], "nsenter"), _tool(publisher["psql"], "psql"), role_artifacts,
+        read_publication_program(repo),
     )
     return LoadedProvisioning(provisioning, probe, probe_sha256)
 
@@ -178,8 +210,13 @@ def verify_reviewed_provisioning(provisioning: OperationalProvisioning, reviewed
     require_match(type(provisioning) is OperationalProvisioning and type(reviewed) is ReviewedRuntime,
                   "w5_heldout_provisioning_review_scope")
     pins = reviewed.pins
+    require_match(reviewed.schema == RUNTIME_SCHEMA_V2, "w5_heldout_provisioning_runtime_schema")
     require_match(pins.get("input_commitment") == digest_json(asdict(provisioning.input_commitment)),
                   "w5_heldout_provisioning_input_commitment")
+    # D1: the envelope pins the recipe's inputs; this checkout's publication program and the commitment meet it.
+    require_match(pins.get("publication_inputs") == publication_inputs_sha256(provisioning.input_commitment,
+                                                                              provisioning.publication_program),
+                  "w5_heldout_provisioning_publication_inputs")
     checks = (
         ("rank_source", provisioning.programs["rank"].source_manifest_sha256, "w5_heldout_provisioning_rank_source"),
         ("grade_source", provisioning.programs["grade"].source_manifest_sha256,

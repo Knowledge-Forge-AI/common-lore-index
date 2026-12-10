@@ -16,8 +16,13 @@ from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthor
 from retrieval_w5_matched_inputs import InputCommitment
 from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness
 from w5_docker_role_launcher import DatabaseAttachment
-from w5_heldout_rank_disclosure import RankDisclosure
+from w5_heldout_grade_disclosure import GradeDisclosure
+from w5_heldout_publication_inputs import projection_limits, publication_inputs_sha256, read_publication_program
+from w5_heldout_rank_disclosure import RankDisclosure, recipe_sha256
+from w5_heldout_study_inputs import HELDOUT_GRAPH
+from w5_retained_publication_runtime import PublicationRecipe
 from w5_heldout_role_staging import ObservedGuestOwnership
+from w5_native_control_issuer import PublicationFiles
 from w5_native_custody_base import ConfigurationGrant
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_model_runner import ModelInputPins
@@ -32,6 +37,10 @@ import w5_heldout_operational_caller as caller
 
 
 TOOLS = Path(caller.__file__).resolve().parent
+RUNTIME_V1 = "cloe-w5-heldout-runtime-v1"
+RUNTIME_V2 = "cloe-w5-heldout-runtime-v2"
+# A fabricated published recipe: the pinned graphs, and per-run result digests (one would name a random job id).
+RECIPE = PublicationRecipe(HELDOUT_GRAPH, HELDOUT_GRAPH, "a" * 64, "b" * 64)
 SETUP = ["provisioning-verified", "database-created", "database-started", "database-ready", "rank-offer", "observe-endpoint", "approve-rank"]
 TEARDOWN = ["scope-closed", "database-stopped", "database-removed"]
 
@@ -40,11 +49,21 @@ def sha(raw):
     return sha256(raw).hexdigest()
 
 
+def published_files(recipe=RECIPE, *, catalog=b"fixture catalog", **profile_changes):
+    """Publication files that meet the pinned publication inputs: graphs and fixed projection parameters."""
+    profile = {"graph_id": HELDOUT_GRAPH, "bindings": {}, **projection_limits()} | profile_changes
+    return PublicationFiles(canonical_bytes(asdict(recipe)), canonical_bytes({"graphs": []}),
+                            canonical_bytes(profile), catalog, "c" * 64)
+
+
 class World:
     """One disposable owner world; the maintainer replies from a separate in-test view."""
 
-    def __init__(self, root, *, envelope_pins=None, plan_changes=None, source=("1" * 40, "2" * 40)):
+    def __init__(self, root, *, envelope_pins=None, plan_changes=None, source=("1" * 40, "2" * 40),
+                 envelope_schema=RUNTIME_V2, recipe=RECIPE):
         self.root = root
+        self.envelope_schema = envelope_schema
+        self.recipe = recipe
         root.mkdir(mode=0o700, exist_ok=True)
         self.events, self.row, self.extra, self.ranked, self.grade_approvals = [], {}, {}, [], []
         command = ("--pull", "never", "--platform", "linux/arm64", "sha256:" + "1" * 64, "-c", "fixture")
@@ -71,7 +90,7 @@ class World:
             worker_source_sha256=closure_identity("worker", self.worker_closure).removeprefix("sha256:"),
             artifact_profile_sha256="7" * 64,
             requirements_sha256=sha(derive_offline_requirements().encode()),
-            runtime_archive_sha256="9" * 64, publication_recipe_sha256="a" * 64,
+            runtime_archive_sha256="9" * 64, publication_recipe_sha256=recipe_sha256(recipe),
         )
         self.configuration_members = (("body.cloe.toml", "b" * 64),)
         self.split = SplitRuntimeAuthority(
@@ -87,9 +106,15 @@ class World:
             "model_bootstrap": "sha256:" + sha(self.model_bootstrap),
             "model_requirements": "sha256:" + self.witness.requirements_sha256,
             "model_source_manifest": "sha256:" + "3" * 64, "worker_closure": "sha256:" + self.witness.worker_source_sha256,
-            "publication_recipe": "sha256:" + self.witness.publication_recipe_sha256,
             "owner_plan": digest_json(asdict(self.plan)),
-        } | (envelope_pins or {})
+        }
+        if envelope_schema == RUNTIME_V1:
+            self.pins["publication_recipe"] = "sha256:" + self.witness.publication_recipe_sha256
+        else:
+            # D1: the v2 envelope pins the publication inputs: commitment and this checkout's publication program.
+            self.pins["publication_inputs"] = publication_inputs_sha256(
+                self.commitment, read_publication_program(TOOLS.parent))
+        self.pins |= envelope_pins or {}
         self.route = StudyDatabase("fixture", "fixture_admin", 160015)
         self.endpoint = self.live_endpoint = Endpoint(self.database.identity(), 140, 1, (1, 2, self.plan.postgres_uid, 4))
         self.ledger = self.private("ledger")
@@ -110,19 +135,26 @@ class World:
         self.roles_root = self.private("provision-roles")
         self.cohort_inputs = self.private("cohort-inputs")
         self.work_root = self.private("publisher-work")
+        self.capsules_root = self.private("role-capsules")
+        self.model_root = self.private("model-origin")
         self.provisioning_record = self.provisioning()
-        # Fabricated v3 disclosure, consistent with this world's split runtime and measured owners.
+        # Fabricated v4 disclosure, consistent with this world's split runtime and measured owners.
         self.disclosure = RankDisclosure(
-            self.commitment, ("a" * 64, "1" * 64, "2" * 64, "3" * 64, "4" * 64),
+            self.commitment, (recipe_sha256(recipe), "1" * 64, "2" * 64, "3" * 64, "4" * 64),
             ConfigurationGrant(self.owners.rank_configuration, self.configuration_members, "pgpass.secret", "5" * 64),
-            self.split.rank, self.split.grade,
+            self.split.rank, self.split.grade, recipe,
         )
+        # Fabricated v2 grade disclosure for the terminal and database ``run`` reports.
+        self.grade_disclosure = GradeDisclosure(
+            "2" * 64, "3" * 64, "6" * 64, "7" * 64,
+            ConfigurationGrant(self.owners.grade_configuration, (("body.cloe.toml", "8" * 64),), "pgpass.secret",
+                               "9" * 64))
 
     def provisioning(self, **changes):
         """A record that binds to this checkout and, unchanged, to this world's reviewed envelope."""
         bare = {name: value.removeprefix("sha256:") for name, value in self.pins.items()}
         return {
-            "schema": "cloe-w5-heldout-operational-provisioning-v2", "attempt_id": self.plan.phase,
+            "schema": "cloe-w5-heldout-operational-provisioning-v3", "attempt_id": self.plan.phase,
             "catalog_identity": self.catalog, "roles_root": str(self.roles_root),
             "programs": {"bootstrap_sha256": "sha256:" + sha((TOOLS / "w5_role_source_bootstrap.py").read_bytes()),
                          "rank_source_manifest_sha256": self.pins["rank_source"],
@@ -136,6 +168,10 @@ class World:
             "ownership_probe_sha256": "sha256:" + sha((TOOLS / "w5_generated_guest_ownership_probe.py").read_bytes()),
             "input_commitment": asdict(self.commitment), "cohort_inputs": str(self.cohort_inputs),
             "work_root": str(self.work_root), "publisher": {"nsenter": "/usr/bin/nsenter", "psql": "/usr/bin/psql"},
+            "artifacts": {"capsules_root": str(self.capsules_root), "model_root": str(self.model_root),
+                          "rank_runtime_receipt_sha256": "sha256:" + "c" * 64,
+                          "grade_runtime_receipt_sha256": "sha256:" + "d" * 64,
+                          "rank_auxiliary_sha256": "sha256:" + "e" * 64},
         } | changes
 
     def private(self, name):
@@ -146,7 +182,7 @@ class World:
     def authorize(self, name="authorization", outbox="outbox", *, decision_changes=None, manifest_changes=None,
                   review_changes=None, extra_members=None):
         self.authorization, self.outbox = self.private(name), self.private(outbox)
-        self.envelope = canonical_bytes({"schema": "cloe-w5-heldout-runtime-v1", "commit": "1" * 40, "tree": "2" * 40,
+        self.envelope = canonical_bytes({"schema": self.envelope_schema, "commit": "1" * 40, "tree": "2" * 40,
                                          "cohort_sha256": self.cohort, "pins": self.pins})
         self.review = canonical_bytes({
             "schema": "cloe-w5-heldout-runtime-review-v1", "runtime_envelope_sha256": digest_bytes(self.envelope),
@@ -258,7 +294,7 @@ class World:
 
         return caller.OperationalProvisioner(require_available, lambda _database: self.events.append("database-ready"),
                                              provision, bind, close_scope, lambda: self.owners,
-                                             lambda: self.disclosure)
+                                             lambda: self.disclosure, lambda: self.grade_disclosure)
 
     def maintainer_pause(self, _seconds):
         """The maintainer's separate view: answer each published observation once."""

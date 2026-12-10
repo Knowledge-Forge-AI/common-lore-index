@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
+from common_lore_index_test_support.w5_heldout_operational_world import RUNTIME_V1, TOOLS, World
 from w5_heldout_model_admission import require_reviewed_model
 from w5_heldout_operational_provisioning import (
     LoadedProvisioning,
@@ -15,6 +15,7 @@ from w5_heldout_operational_provisioning import (
 )
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 import w5_heldout_operational_provisioner as provisioner
+import w5_heldout_publication_inputs as provisioner_inputs
 
 REPO = TOOLS.parent
 
@@ -211,3 +212,49 @@ def test_loading_never_lists_the_cohort_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(provisioning_module, "os", SimpleNamespace(listdir=listdir))
     _load(world)
     assert listed == [str(world.work_root)]
+
+
+def test_v2_record_and_v3_artifact_shapes_refuse_while_loading(tmp_path):
+    world = _world(tmp_path)
+    with pytest.raises(ValueError, match="w5_heldout_provisioning_schema"):
+        _load(world, schema="cloe-w5-heldout-operational-provisioning-v2")
+    record = world.provisioning()
+    del record["artifacts"]
+    with pytest.raises(ValueError, match="w5_heldout_provisioning"):
+        _load(world, record)
+    artifacts = world.provisioning()["artifacts"]
+    for changes, code in (
+        ({"capsules_root": "relative/capsules"}, "w5_heldout_provisioning_capsules_root"),
+        ({"model_root": str(world.capsules_root)}, "w5_heldout_provisioning_model_root_overlap"),
+        ({"capsules_root": str(world.work_root)}, "w5_heldout_provisioning_capsules_root_overlap"),
+        ({"rank_auxiliary_sha256": "e" * 64}, "w5_heldout_provisioning_artifacts"),
+    ):
+        with pytest.raises(ValueError, match=code):
+            _load(world, artifacts=artifacts | changes)
+    loaded = _load(world).provisioning
+    assert loaded.artifacts.capsules_root == world.capsules_root and loaded.artifacts.model_root == world.model_root
+    assert dict(loaded.artifacts.runtime_receipt_sha256) == {"rank": "c" * 64, "grade": "d" * 64}
+    assert tuple(loaded.publication_program) == provisioner_inputs.PUBLICATION_PROGRAM
+
+
+@pytest.mark.parametrize("change", ["program", "commitment", "pin"])
+def test_a_changed_publication_input_refuses_before_the_spend(tmp_path, change):
+    """D1: the envelope pins the recipe's inputs; any changed input refuses in verify_reviewed_provisioning."""
+    world = _world(tmp_path, **({"publication_inputs": "sha256:" + "0" * 64} if change == "pin" else {}))
+    provisioning = _load(world).provisioning
+    if change == "program":
+        program = dict(provisioning.publication_program)
+        program["tools/w5_heldout_study_inputs.py"] = "0" * 64
+        provisioning = replace(provisioning, publication_program=program)
+    elif change == "commitment":
+        provisioning = replace(provisioning, input_commitment=replace(world.commitment, cohort="other-cohort"))
+    code = ("w5_heldout_provisioning_input_commitment" if change == "commitment"
+            else "w5_heldout_provisioning_publication_inputs")
+    with pytest.raises(ValueError, match=code):
+        verify_reviewed_provisioning(provisioning, _reviewed(world))
+
+
+def test_a_v1_envelope_refuses_the_operational_provisioning(tmp_path):
+    world = World(tmp_path / "w", envelope_schema=RUNTIME_V1).authorize()
+    with pytest.raises(ValueError, match="w5_heldout_provisioning_runtime_schema"):
+        verify_reviewed_provisioning(_load(world).provisioning, _reviewed(world))

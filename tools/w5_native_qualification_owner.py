@@ -18,7 +18,7 @@ from w5_heldout_native_owner import (
     _prepare_custodied_primary,
     _run_custodied_guests,
 )
-from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V1, bind_reviewed_runtime
 from w5_heldout_study_scope import run_in_study_scope
 from w5_native_database_owner import run_owned_database
 from w5_native_qualification_authority import (
@@ -114,6 +114,8 @@ def run_generated_native_qualification(
             reviewed = bind_reviewed_runtime(
                 approval.runtime_envelope, approval.review_receipt, expected_cohort=scope.cohort_sha256, source=source,
             )
+            # Qualification stays on the v1 envelope, whose recipe pin the publication observation must meet.
+            require_match(reviewed.schema == RUNTIME_SCHEMA_V1, "w5_qualification_runtime_schema")
             require_match(reviewed.pins["publication_recipe"] == observation.recipe_sha256, "w5_qualification_publication_pin")
             prepared, custody = _prepare_custodied_primary(
                 ledger=approval.ledger, decision_raw=approval.decision_raw, expected_decision=approval.expected_decision,

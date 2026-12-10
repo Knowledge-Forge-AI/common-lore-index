@@ -42,9 +42,11 @@ def _verify_held_out_rank(prepared, lease, model_pins, grade_source, worker_sour
         "model_requirements": "sha256:" + rank.runtime.requirements_sha256,
         "model_source_manifest": "sha256:" + digest_value(model_pins.source_manifest),
         "worker_closure": closure_identity("worker", worker_source_closure),
-        "publication_recipe": "sha256:" + rank.runtime.publication_recipe_sha256,
         "owner_plan": "sha256:" + digest_value(lease.owner_plan_sha256),
     }
+    # A v2 envelope pins the recipe's inputs instead; the recipe digest is bound by the approved rank plan above.
+    if prepared.runtime.pins_publication_recipe:
+        observed["publication_recipe"] = "sha256:" + rank.runtime.publication_recipe_sha256
     require_match(
         rank.runtime.command_sha256 == role_command_template_sha256(lease.rank_template)
         and lease.rank_template[5] == observed["rank_source"]

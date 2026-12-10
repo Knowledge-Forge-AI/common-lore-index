@@ -10,22 +10,23 @@ from unittest.mock import patch
 
 import pytest
 
-from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
+from common_lore_index_test_support.w5_heldout_operational_world import RECIPE, TOOLS, World, published_files
 from retrieval_supplement_primitives import digest_bytes
 from retrieval_w5_matched_inputs import InputCommitment
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE
 from w5_heldout_operational_provisioning import load_operational_provisioning
 from w5_heldout_prepare_primary import prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+from w5_heldout_role_programs import DeferredGradeProgram, OperationalRoleStager
 from w5_heldout_role_staging import ObservedGuestOwnership
-from w5_native_control_issuer import PublicationFiles, RoleProgram
+from w5_native_control_issuer import RoleProgram
 from w5_postgres_grade_transition import StudyDatabase
 import w5_heldout_native_owner as owner
 import w5_heldout_operational_provisioner as provisioner
 import w5_heldout_role_provision as role_provision
 
 ROUTE = StudyDatabase("w5_synthetic", "postgres", 160016)
-FILES = PublicationFiles(b"recipe", b"sqlite", b"profile", b"catalog", "a" * 64)
+FILES = published_files()
 OWNERS = ObservedGuestOwnership((1, 3), (1, 4), (1, 5), (1, 6), (1, 1), (1, 2), (1, 8), (1, 7))
 PROGRAMS = {"rank": RoleProgram(b"bootstrap", "1" * 64), "grade": RoleProgram(b"bootstrap", "2" * 64)}
 
@@ -43,11 +44,12 @@ class Admin:
 
 
 class Harness:
-    def __init__(self, tmp_path: Path, *, catalog_commitment=None):
+    def __init__(self, tmp_path: Path, *, catalog_commitment=None, files=FILES):
         uid, gid = os.getuid(), os.getgid()
-        self.world = World(tmp_path / "w", plan_changes={"guest_uid": uid, "guest_gid": gid},
-                           envelope_pins={"publication_recipe": digest_bytes(FILES.recipe)}).authorize()
+        self.world = World(tmp_path / "w", plan_changes={"guest_uid": uid, "guest_gid": gid}).authorize()
         self.events: list[object] = []
+        self.files = files
+        self.stager = OperationalRoleStager(self.verify_programs, self.stage_programs, self.grade_program)
         self.roles_root = tmp_path / "roles"
         self.roles_root.mkdir(mode=0o700)
         self.catalog_commitment = catalog_commitment or self.world.commitment
@@ -82,14 +84,22 @@ class Harness:
         assert set(mounts) == {"rank", "grade", "model"} and all(path.is_dir() for path in mounts["rank"].values())
         self.mounts = mounts
         return provisioner.OperationalCatalog(self.catalog_commitment, {"rank": "rank-grant", "grade": "grade-grant"},
-                                              FILES)
+                                              self.files)
 
     def bind(self, **changes):
         arguments = dict(database_plan=self.world.plan, engine={"inspect": lambda _i: {}},
                          provisioning=self.provisioning, publish_catalog=self.publish,
-                         measure_guest_owners=lambda *_: OWNERS, stage_role_programs=self.stage_programs,
+                         measure_guest_owners=lambda *_: OWNERS, role_programs=self.stager,
                          supervise=self.supervise) | changes
         return provisioner.bind_operational_provisioner(**arguments)
+
+    def verify_programs(self, reviewed):
+        assert reviewed.pins["owner_plan"] == self.world.pins["owner_plan"]
+        self.events.append("verify-role-programs")
+
+    def grade_program(self, *, mounts, guest_uid, guest_gid):
+        self.events.append("grade-program")
+        return DeferredGradeProgram(self.roles_root, lambda: self.events.append("stage-grade"))
 
     def stage_programs(self, *, mounts, guest_uid, guest_gid):
         assert (guest_uid, guest_gid) == (self.world.plan.guest_uid, self.world.plan.guest_gid)
@@ -144,8 +154,9 @@ class Harness:
 
 @pytest.mark.parametrize(("changes", "code"), [
     ({"publish_catalog": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
-    ({"stage_role_programs": None}, "w5_heldout_operational_role_programs_unavailable"),
-    ({"publish_catalog": None, "stage_role_programs": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
+    ({"role_programs": None}, "w5_heldout_operational_role_programs_unavailable"),
+    ({"role_programs": lambda **_: None}, "w5_heldout_operational_role_programs_unavailable"),
+    ({"publish_catalog": None, "role_programs": None}, "w5_heldout_operational_catalog_publisher_unavailable"),
     ({"provisioning": None}, "w5_heldout_operational_provisioning_unavailable"),
     ({"measure_guest_owners": None}, "w5_heldout_operational_provisioning_unavailable"),
 ])
@@ -196,12 +207,13 @@ def test_provision_bootstraps_allocates_publishes_and_retires_before_the_offer(t
         with pytest.raises(ValueError, match="w5_heldout_operational_provision_order"):
             bound.bind_guest_controls(prepared, None, None)
         assert bound.provision_rank(prepared, harness.world.database) == "offer"
-        assert harness.events == ["bind-role-provisioner", ("supervise", "postgres"), "bootstrap",
+        assert harness.events == ["verify-role-programs", "bind-role-provisioner", ("supervise", "postgres"),
+                                  "bootstrap",
                                   "stage-role-programs", ("supervise", "w5_synthetic"), "publish",
                                   "retire-publisher", "stage-rank"]
         world = harness.staged
         assert world.mounts == harness.mounts and world.commitment == harness.world.commitment
-        assert world.publication.route == ROUTE and world.publication.files == FILES
+        assert world.publication.route == ROUTE and world.publication.files == harness.files
         assert {path.parent for paths in world.mounts.values() for path in paths.values()} == {harness.roles_root}
         with pytest.raises(ValueError, match="w5_heldout_operational_provision_order"):
             bound.provision_rank(prepared, harness.world.database)
@@ -232,18 +244,46 @@ def test_substituted_catalog_commitment_refuses_before_retirement_or_rank_offer(
     assert "retire-publisher" not in harness.events and "stage-rank" not in harness.events
 
 
-def test_unreviewed_recipe_refuses_after_publication_before_retirement_or_rank_offer(tmp_path):
-    harness = Harness(tmp_path)
-    harness.world.pins["publication_recipe"] = digest_bytes(b"reviewed recipe")
-    harness.world = harness.world.authorize("authorization-2", "outbox-2")
+@pytest.mark.parametrize("files", [
+    published_files(replace(RECIPE, postgres_graph="other-graph")),
+    published_files(max_projected_files=1),
+    published_files(graph_id="other-graph"),
+    replace(FILES, recipe=FILES.recipe + b" "),
+])
+def test_publication_off_the_reviewed_inputs_refuses_after_publication_before_retirement(tmp_path, files):
+    """D1: the published recipe and profile must carry the pinned graphs and fixed parameters."""
+    harness = Harness(tmp_path, files=files)
     bound = harness.bind()
     patches = harness.primitives()
     with patches[0], patches[1], patches[2], patches[3], patches[4]:
         bound.require_available(harness.reviewed())
-        with pytest.raises(ValueError, match="w5_heldout_operational_publication_recipe"):
+        with pytest.raises(ValueError, match="w5_heldout_operational_publication_inputs"):
             bound.provision_rank(harness.prepared(), harness.world.database)
     assert "publish" in harness.events and "retire-publisher" not in harness.events
     assert "stage-rank" not in harness.events
+
+
+def test_a_different_random_job_id_is_not_refused(tmp_path):
+    """D1: a per-run result digest is reported and bound by the rank plan, never compared with a pin."""
+    harness = Harness(tmp_path, files=published_files(replace(RECIPE, postgres_result_sha256="0" * 64)))
+    bound = harness.bind()
+    patches = harness.primitives()
+    with patches[0], patches[1], patches[2], patches[3], patches[4]:
+        bound.require_available(harness.reviewed())
+        assert bound.provision_rank(harness.prepared(), harness.world.database) == "offer"
+    assert harness.events[-2:] == ["retire-publisher", "stage-rank"]
+
+
+def test_role_program_verification_refuses_before_the_spend(tmp_path):
+    harness = Harness(tmp_path)
+
+    def refuse(reviewed):
+        raise ValueError("matched_input:w5_heldout_role_programs_rank_source")
+
+    harness.stager = replace(harness.stager, verify=refuse)
+    with pytest.raises(ValueError, match="w5_heldout_role_programs_rank_source"):
+        harness.bind().require_available(harness.reviewed())
+    assert not harness.events and not harness.world.spent()
 
 
 def test_reservation_must_rebind_the_verified_envelope_and_owners_are_measured_once(tmp_path):
@@ -256,7 +296,7 @@ def test_reservation_must_rebind_the_verified_envelope_and_owners_are_measured_o
         with pytest.raises(ValueError, match="w5_heldout_operational_reviewed_runtime"):
             bound.provision_rank(replace(prepared, runtime=replace(prepared.runtime, commit="9" * 40)),
                                  harness.world.database)
-        assert harness.events == ["bind-role-provisioner"]
+        assert harness.events == ["verify-role-programs", "bind-role-provisioner"]
     calls = []
 
     def measure(runtime, mounts):

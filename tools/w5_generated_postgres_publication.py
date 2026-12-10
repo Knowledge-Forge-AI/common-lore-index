@@ -77,7 +77,7 @@ def prepare_heldout_postgres_publication(
 
     from retrieval_supplement_primitives import digest_json
     from retrieval_w5_matched_inputs import InputCommitment
-    from w5_heldout_operational_caller import NATIVE_QUALIFICATION_COHORT
+    from w5_heldout_cohort_markers import NATIVE_QUALIFICATION_COHORT
 
     require_match(type(commitment) is InputCommitment and commitment.cohort != DRY_COHORT
                   and digest_json(asdict(commitment)) != NATIVE_QUALIFICATION_COHORT,

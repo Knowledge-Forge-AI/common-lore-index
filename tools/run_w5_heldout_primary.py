@@ -4,11 +4,12 @@
 Every authority input is a pinned member of ``--authorization-dir`` whose digest is an explicit argument.
 The caller refuses qualification records, generated grants, fixture controls and failure-point selections, and
 it has no interruption or fixture option. The launch manifest's provisioning record is bound to this clean
-checkout and, before the primary slot is spent, to the reviewed envelope (including the shared model identity
-check and the sealed cohort commitment). The operational owner measurement is bound from the record's probe, and
-the operational catalog publisher (``w5_heldout_catalog_publisher``) from the record's commitment, cohort inputs,
-work root and publisher tools. No operational stager for the role programs and model artifacts is bound in tree,
-so the entrypoint still refuses before the slot is spent (``w5_heldout_operational_role_programs_unavailable``).
+checkout and, before the primary slot is spent, to the reviewed v2 envelope (including the shared model identity
+check, the sealed cohort commitment and the publication inputs). The operational owner measurement is bound from
+the record's probe, the operational catalog publisher (``w5_heldout_catalog_publisher``) from the record's
+commitment, cohort inputs, work root and publisher tools, and the operational role-program stager
+(``w5_heldout_role_programs``) from the record's pinned capsule and model origins, which it verifies against the
+envelope before the slot is spent.
 """
 
 import sys
@@ -29,6 +30,7 @@ from w5_heldout_operational_caller import (  # noqa: E402
 from w5_heldout_operational_provisioner import bind_operational_provisioner  # noqa: E402
 from w5_heldout_operational_provisioning import load_operational_provisioning  # noqa: E402
 from w5_heldout_owner_measurement import bind_operational_owner_measurement  # noqa: E402
+from w5_heldout_role_programs import bind_operational_role_stager  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _GIT_OBJECT = re.compile(r"[0-9a-f]{40}\Z")
@@ -95,10 +97,11 @@ def main(argv: list[str] | None = None) -> int:
             roles_root=loaded.provisioning.roles_root,
         )
         publish = bind_operational_catalog_publisher(provisioning=loaded.provisioning, inspect=engine["inspect"])
-        # No operational role-program stager is bound in tree: the provisioner refuses before the slot is spent.
-        provisioner = bind_operational_provisioner(database_plan=inputs.database_plan, engine=engine,
-                                                   provisioning=loaded.provisioning, publish_catalog=publish,
-                                                   measure_guest_owners=measure, stage_role_programs=None)
+        provisioner = bind_operational_provisioner(
+            database_plan=inputs.database_plan, engine=engine, provisioning=loaded.provisioning,
+            publish_catalog=publish, measure_guest_owners=measure,
+            role_programs=bind_operational_role_stager(loaded.provisioning),
+        )
         run_operational_primary(
             inputs, source=source, provisioner=provisioner, engine=engine,
             docker=args.docker, socket=args.docker_socket, wait_timeout=args.wait_timeout,

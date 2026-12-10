@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from common_lore_index_test_support.w5_heldout_operational_world import World
+from common_lore_index_test_support.w5_heldout_operational_world import RUNTIME_V1, World
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 import run_w5_heldout_primary as entry
 import w5_heldout_operational_caller as caller
@@ -118,8 +118,9 @@ def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_p
     capsys.readouterr()
     with patch.object(entry, "checkout_source", lambda: world.source):
         assert entry.main(argv) == 1
-    # The catalog publisher is bound now; without an operational role-program stager it still refuses pre-spend.
-    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_operational_role_programs_unavailable"
+    # The role-program stager is bound now; it verifies the record's origins before the spend, and this world has
+    # none (the end-to-end test supplies them).
+    assert capsys.readouterr().err.strip() == "matched_input:w5_heldout_role_programs_rank_source"
     assert not world.spent() and not any(world.outbox.iterdir())
     assert entry.refusal_code(ValueError(f"opened {tmp_path}")) == "w5_heldout_operational_diagnostic_valueerror"
 
@@ -129,7 +130,9 @@ OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller"
                        "w5_heldout_role_provision", "w5_heldout_role_staging", "w5_heldout_model_admission",
                        "w5_heldout_study_scope", "w5_study_publication_producer", "w5_study_publication_readers",
                        "w5_study_catalog_producer", "w5_heldout_catalog_publisher", "w5_heldout_publisher_child",
-                       "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan")
+                       "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan",
+                       "w5_heldout_cohort_markers", "w5_heldout_publication_inputs", "w5_heldout_role_programs",
+                       "w5_heldout_grade_disclosure", "w5_heldout_grade_plan")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():
@@ -149,5 +152,47 @@ def test_operational_modules_never_load_test_support_or_qualification_owners():
 
 def test_pinned_native_qualification_cohort_is_current():
     from w5_native_qualification_authority import native_qualification_commitment
+    import w5_heldout_cohort_markers as markers
 
-    assert caller.NATIVE_QUALIFICATION_COHORT == digest_json(asdict(native_qualification_commitment()))
+    assert markers.NATIVE_QUALIFICATION_COHORT == digest_json(asdict(native_qualification_commitment()))
+    assert caller.NATIVE_QUALIFICATION_COHORT is markers.NATIVE_QUALIFICATION_COHORT
+
+
+def test_only_operational_modules_import_the_operational_caller():
+    """Finding 4: the generated and qualification paths read the shared constants from the neutral module."""
+    importers = set()
+    for path in TOOLS.glob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
+        names |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
+        if "w5_heldout_operational_caller" in names:
+            importers.add(path.stem)
+    assert importers and importers <= set(OPERATIONAL_MODULES)
+    assert not {"w5_generated_postgres_publication", "w5_heldout_qualification_owner"} & importers
+    markers = ast.parse((TOOLS / "w5_heldout_cohort_markers.py").read_text(encoding="utf-8"))
+    assert not any(isinstance(node, (ast.Import, ast.ImportFrom)) for node in ast.walk(markers))
+
+
+def test_a_v1_envelope_refuses_before_any_setup(tmp_path):
+    world = World(tmp_path / "w", envelope_schema=RUNTIME_V1).authorize()
+    with pytest.raises(ValueError, match="w5_heldout_operational_runtime_schema"):
+        world.run()
+    assert not world.events and not world.spent() and not any(world.outbox.iterdir())
+
+
+def test_the_recipe_pin_is_compared_only_under_the_v1_schema(tmp_path):
+    """F7: the shared reader keys the recipe check on the parsed schema, not on key presence."""
+    from w5_heldout_reviewed_runtime import bind_reviewed_runtime
+
+    for schema, refuses in ((RUNTIME_V1, True), ("cloe-w5-heldout-runtime-v2", False)):
+        world = World(tmp_path / schema, envelope_schema=schema).authorize()
+        reviewed = bind_reviewed_runtime(world.envelope, world.review, expected_cohort=world.cohort,
+                                         source=world.source)
+        assert reviewed.schema == schema and reviewed.pins_publication_recipe is refuses
+        reviewed.verify_rank_witness(world.witness)
+        other = replace(world.witness, publication_recipe_sha256="0" * 64)
+        if refuses:
+            with pytest.raises(ValueError, match="w5_reviewed_runtime:rank_witness_pins"):
+                reviewed.verify_rank_witness(other)
+        else:
+            reviewed.verify_rank_witness(other)

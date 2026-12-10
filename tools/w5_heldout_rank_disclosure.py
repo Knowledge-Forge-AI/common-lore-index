@@ -1,11 +1,14 @@
-"""Disclose, as digests only, every per-run value the held-out rank plan embeds (rank observation v3).
+"""Disclose, as digests only, every per-run value the held-out rank plan embeds (rank observation v4).
 
 The v2 observation carried the endpoint, route, catalog identity, guest backings and measured owners. The rank
 command template and plan also embed per-run values v2 did not disclose: the evaluator commitment, the publication
 digests, the rank configuration grant (member and credential digests) and the split runtime logins and
-configuration digests. v3 adds exactly those, plus the endpoint's attachment digest the retirement scope names.
-It never carries a credential, the rank-plan digest, the command digest or the retirement digest: the maintainer
-recomputes those with ``w5_heldout_rank_plan`` from the reviewed envelope and this record.
+configuration digests. v3 added exactly those, plus the endpoint's attachment digest the retirement scope names.
+v4 (CALLER5, resolution D1; v3 refused) reports the published recipe itself instead of its digest: the two graph
+names and the two retained-result digests, one of which names the random ``direct-<token>`` job id. The recipe
+digest is derived from those fields, so the maintainer's rank plan binds it; the reviewed envelope pins only the
+recipe's inputs. It never carries a credential, the rank-plan digest, the command digest or the retirement
+digest: the maintainer recomputes those with ``w5_heldout_rank_plan`` from the reviewed envelope and this record.
 Cohort-neutral: no test support and no qualification module is imported.
 """
 
@@ -13,7 +16,7 @@ from dataclasses import asdict, dataclass, fields
 from hashlib import sha256
 from typing import Any
 
-from retrieval_supplement_primitives import check_keys, digest_json
+from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_json, strict_json
 from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
 from retrieval_w5_matched_inputs import InputCommitment, digest_value, require_match
 from w5_heldout_role_staging import ObservedGuestOwnership
@@ -21,30 +24,59 @@ from w5_native_control_issuer import PublicationFiles
 from w5_native_custody_base import ConfigurationGrant
 from w5_postgres_grade_transition import StudyDatabase
 from w5_retirement_attachment_draft import Endpoint
+from w5_retained_publication_runtime import PublicationRecipe
 from w5_retirement_runtime_authority_draft import endpoint_sha256
 
-RANK_OBSERVATION_SCHEMA = "cloe-w5-heldout-rank-observation-v3"
+RANK_OBSERVATION_SCHEMA = "cloe-w5-heldout-rank-observation-v4"
 OBSERVATION_FIELDS = (
     "schema", "decision_sha256", "endpoint_sha256", "attachment_sha256", "database_route", "catalog_identity",
     "guest_backings", "guest_owners", "input_commitment", "publication", "rank_configuration", "split_runtime",
 )
-PUBLICATION_FIELDS = ("recipe_sha256", "profile_sha256", "catalog_sha256", "sqlite_route_sha256",
-                      "sqlite_config_sha256")
+# ``publication`` keys: the published recipe's fields, then the digests of the other publication files.
+PUBLICATION_FIELDS = ("recipe", "profile_sha256", "catalog_sha256", "sqlite_route_sha256", "sqlite_config_sha256")
+RECIPE_FIELDS = tuple(field.name for field in fields(PublicationRecipe))
+_RECIPE_LIMIT = 64 * 1024
 _CONFIGURATION_FIELDS = ("members", "credential_name", "credential_sha256")
 _AUTHORITY_FIELDS = ("configuration_sha256", "login")
 _FORBIDDEN = frozenset({"rank_sha256", "rank_plan_sha256", "command_sha256", "retirement_sha256", "credential",
                         "password"})
 
 
+def recipe_sha256(recipe: PublicationRecipe) -> str:
+    """Bare hex digest of the canonical recipe bytes the publisher wrote."""
+    return sha256(canonical_bytes(asdict(recipe))).hexdigest()
+
+
+def read_recipe(raw: bytes) -> PublicationRecipe:
+    """Strictly parse published canonical recipe bytes; the recipe names per-run results and is never pinned."""
+    require_match(type(raw) is bytes, "w5_heldout_publication_recipe")
+    record = check_keys(strict_json(raw, maximum_bytes=_RECIPE_LIMIT), RECIPE_FIELDS, "w5_heldout_publication_recipe")
+    require_match(raw == canonical_bytes(record) and all(type(record[name]) is str for name in RECIPE_FIELDS),
+                  "w5_heldout_publication_recipe")
+    recipe = PublicationRecipe(**record)
+    _verify_recipe(recipe)
+    return recipe
+
+
+def _verify_recipe(recipe: PublicationRecipe) -> None:
+    require_match(type(recipe) is PublicationRecipe
+                  and all(type(getattr(recipe, name)) is str for name in RECIPE_FIELDS)
+                  and bool(recipe.sqlite_graph) and bool(recipe.postgres_graph), "w5_heldout_publication_recipe")
+    digest_value(recipe.sqlite_result_sha256)
+    digest_value(recipe.postgres_result_sha256)
+
+
 @dataclass(frozen=True, slots=True)
 class RankDisclosure:
-    """The per-run digests the issued rank plan embeds beyond the reviewed envelope's pins."""
+    """The per-run values the issued rank plan embeds beyond the reviewed envelope's pins."""
 
     commitment: InputCommitment
-    publication: tuple[str, str, str, str, str]  # PUBLICATION_FIELDS order, bare hex
+    # Bare hex, in order: recipe, profile, catalog, SQLite route, SQLite config; the recipe digest is ``recipe``'s.
+    publication: tuple[str, str, str, str, str]
     configuration: ConfigurationGrant  # owner, member digests, credential name and digest; never the credential
     rank: PostgresAuthority
     grade: PostgresAuthority
+    recipe: PublicationRecipe
 
     def verify(self) -> None:
         require_match(type(self.commitment) is InputCommitment and type(self.configuration) is ConfigurationGrant
@@ -52,6 +84,8 @@ class RankDisclosure:
                       "w5_heldout_rank_disclosure")
         for value in self.publication:
             digest_value(value)
+        _verify_recipe(self.recipe)
+        require_match(self.publication[0] == recipe_sha256(self.recipe), "w5_heldout_rank_disclosure_recipe")
         self.configuration.identity()
         # The issuer's own consistency rule: the rank login's configuration digest covers the granted members.
         require_match(digest_json(self.configuration.members) == "sha256:" + self.rank.configuration_sha256,
@@ -70,7 +104,8 @@ def disclose_rank(*, commitment: InputCommitment, files: PublicationFiles, confi
     publication = (sha256(files.recipe).hexdigest(), sha256(files.profile).hexdigest(),
                    sha256(files.catalog).hexdigest(), digest_value(files.sqlite_route_sha256),
                    sha256(files.sqlite_config).hexdigest())
-    disclosure = RankDisclosure(commitment, publication, configuration, split.rank, split.grade)
+    disclosure = RankDisclosure(commitment, publication, configuration, split.rank, split.grade,
+                                read_recipe(files.recipe))
     disclosure.verify()
     return disclosure
 
@@ -90,7 +125,7 @@ def rank_observation_record(
     *, decision_sha256: str, endpoint: Endpoint, database_route: StudyDatabase, catalog_identity: str,
     guest_backings, owners: ObservedGuestOwnership, disclosure: RankDisclosure,
 ) -> dict[str, Any]:
-    """The canonical v3 record; ``read_rank_observation`` is its strict inverse."""
+    """The canonical v4 record; ``read_rank_observation`` is its strict inverse."""
     require_match(type(disclosure) is RankDisclosure and type(endpoint) is Endpoint
                   and type(database_route) is StudyDatabase, "w5_heldout_rank_observation")
     disclosure.verify()
@@ -108,7 +143,8 @@ def rank_observation_record(
         "guest_backings": [[role, target, list(identity)] for role, target, identity in guest_backings],
         "guest_owners": owner_record,
         "input_commitment": asdict(disclosure.commitment),
-        "publication": dict(zip(PUBLICATION_FIELDS, disclosure.publication, strict=True)),
+        "publication": {"recipe": asdict(disclosure.recipe)}
+                       | dict(zip(PUBLICATION_FIELDS[1:], disclosure.publication[1:], strict=True)),
         "rank_configuration": {"members": [list(member) for member in configuration.members],
                                "credential_name": configuration.credential_name,
                                "credential_sha256": configuration.credential_sha256},
@@ -118,7 +154,7 @@ def rank_observation_record(
 
 @dataclass(frozen=True, slots=True)
 class RankObservation:
-    """A parsed v3 observation: every value the maintainer's rank-plan computation consumes."""
+    """A parsed v4 observation: every value the maintainer's rank-plan computation consumes."""
 
     decision_sha256: str
     endpoint_sha256: str
@@ -147,7 +183,7 @@ def _refuse_secrets(value: object) -> None:
 
 
 def read_rank_observation(record: object) -> RankObservation:
-    """Strictly parse a v3 record; unknown, missing or secret-bearing keys refuse."""
+    """Strictly parse a v4 record; unknown, missing or secret-bearing keys refuse."""
     _refuse_secrets(record)
     observed = check_keys(record, OBSERVATION_FIELDS, "w5_heldout_rank_observation")
     require_match(observed["schema"] == RANK_OBSERVATION_SCHEMA, "w5_heldout_rank_observation_schema")
@@ -161,6 +197,10 @@ def read_rank_observation(record: object) -> RankObservation:
                                               tuple(f.name for f in fields(InputCommitment)),
                                               "w5_heldout_rank_observation_commitment"))
     publication = check_keys(observed["publication"], PUBLICATION_FIELDS, "w5_heldout_rank_observation_publication")
+    recipe_fields = check_keys(publication["recipe"], RECIPE_FIELDS, "w5_heldout_rank_observation_publication")
+    require_match(all(type(value) is str for value in recipe_fields.values()), "w5_heldout_rank_observation_shape")
+    recipe = PublicationRecipe(**recipe_fields)
+    _verify_recipe(recipe)
     configuration = check_keys(observed["rank_configuration"], _CONFIGURATION_FIELDS,
                                "w5_heldout_rank_observation_configuration")
     members = configuration["members"]
@@ -170,7 +210,8 @@ def read_rank_observation(record: object) -> RankObservation:
     split = check_keys(observed["split_runtime"], ("rank", "grade"), "w5_heldout_rank_observation_split")
     rank, grade = (check_keys(split[role], _AUTHORITY_FIELDS, "w5_heldout_rank_observation_split")
                    for role in ("rank", "grade"))
-    require_match(all(type(value) is str for value in (*rank.values(), *grade.values(), *publication.values(),
+    digests = [publication[name] for name in PUBLICATION_FIELDS[1:]]
+    require_match(all(type(value) is str for value in (*rank.values(), *grade.values(), *digests,
                                                        configuration["credential_name"],
                                                        configuration["credential_sha256"],
                                                        observed["catalog_identity"])),
@@ -178,11 +219,13 @@ def read_rank_observation(record: object) -> RankObservation:
     require_match(type(route["database"]) is str and type(route["supervisor"]) is str
                   and type(route["server_version_number"]) is int, "w5_heldout_rank_observation_route")
     disclosure = RankDisclosure(
-        commitment, tuple(digest_value(publication[name]) for name in PUBLICATION_FIELDS),  # type: ignore[arg-type]
+        commitment,
+        (recipe_sha256(recipe), *(digest_value(value) for value in digests)),  # type: ignore[arg-type]
         ConfigurationGrant(measured.rank_configuration, tuple((name, digest) for name, digest in members),
                            configuration["credential_name"], configuration["credential_sha256"]),
         PostgresAuthority(digest_value(rank["configuration_sha256"]), rank["login"]),
         PostgresAuthority(digest_value(grade["configuration_sha256"]), grade["login"]),
+        recipe,
     )
     disclosure.verify()
     return RankObservation(
