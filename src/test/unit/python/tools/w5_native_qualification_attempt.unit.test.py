@@ -30,7 +30,7 @@ def attempt(run_root: Path) -> dict:
         "projection": "proj", "projection_evidence": "evidence/projection.json",
         "inputs": {"owner": "owner", "publisher": "publisher", "guest": "guest", "prior": "prior"},
         "predecessor": {"kind": "refused", "phase": PRIOR, "terminal": "evidence/predecessor.json",
-                        "terminal_receipt": None, "projection": "prior-proj",
+                        "terminal_receipt": None, "intent": None, "projection": "prior-proj",
                         "source": ["1" * 40, "2" * 40], "stages_approved": ["publication", "activation"],
                         "refusal": "matched_input:w5_grade_predecessor_plan"},
         "protected_checkouts": [],
@@ -38,10 +38,11 @@ def attempt(run_root: Path) -> dict:
 
 
 def passed(run_root: Path) -> dict:
-    """The same binding after a passed predecessor: no refusal, all five stages and a terminal receipt."""
+    """The same binding after a passed predecessor: no refusal, all five stages, a terminal receipt and its intent."""
     value = attempt(run_root)
+    (run_root / f"private/{PRIOR}-INTENT.json").write_bytes(b"{}")
     value["predecessor"].update(kind="passed", refusal=None, stages_approved=list(STAGES),
-                                terminal_receipt="evidence/receipt.json")
+                                terminal_receipt="evidence/receipt.json", intent=f"private/{PRIOR}-INTENT.json")
     return value
 
 
@@ -58,6 +59,7 @@ def test_a_complete_binding_resolves_every_member_under_its_run_root(tmp_path: P
     assert binding.predecessor.terminal == root / "evidence/predecessor.json"
     assert binding.predecessor.source == ("1" * 40, "2" * 40) and binding.protected_checkouts == ()
     assert binding.predecessor.kind == "refused" and binding.predecessor.terminal_receipt is None
+    assert binding.predecessor.intent is None
 
 
 def test_a_passed_predecessor_binding_names_its_terminal_receipt(tmp_path: Path) -> None:
@@ -65,6 +67,7 @@ def test_a_passed_predecessor_binding_names_its_terminal_receipt(tmp_path: Path)
     prior = parse(passed(root)).predecessor
     assert (prior.kind, prior.refusal, prior.stages_approved) == ("passed", None, list(STAGES))
     assert prior.terminal_receipt == root / "evidence/receipt.json" and prior.terminal == root / "evidence/predecessor.json"
+    assert prior.intent == root / f"private/{PRIOR}-INTENT.json"
 
 
 def _symlinked(root: Path, value: dict) -> None:
@@ -93,6 +96,11 @@ FAULTS = {
                   "binding_fields"),
     "v1_predecessor": (lambda root, value: [value["predecessor"].pop(name) for name in ("kind", "terminal_receipt")],
                        "binding_predecessor"),
+    "v2_schema": (lambda root, value: value.update(schema="cloe-w5-native-qualification-attempt-binding-v2"),
+                  "binding_fields"),
+    "v2_predecessor": (lambda root, value: value["predecessor"].pop("intent"), "binding_predecessor"),
+    "refused_with_intent": (lambda root, value: value["predecessor"].update(intent=f"private/{PRIOR}-INTENT.json"),
+                            "binding_predecessor_intent"),
     "kind": (lambda root, value: value["predecessor"].update(kind="aborted"), "binding_predecessor_kind"),
     "kind_type": (lambda root, value: value["predecessor"].update(kind=None), "binding_predecessor_kind"),
     "refused_with_receipt": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/receipt.json"),
@@ -129,6 +137,13 @@ PASSED_FAULTS = {
                          "binding_predecessor_terminal_receipt"),
     "receipt_is_terminal": (lambda root, value: value["predecessor"].update(terminal_receipt="evidence/predecessor.json"),
                             "binding_predecessor_terminal_receipt"),
+    "missing_intent": (lambda root, value: value["predecessor"].update(intent=None), "binding_predecessor_intent"),
+    "intent_of_another_phase": (lambda root, value: value["predecessor"].update(intent=f"private/{PHASE}-INTENT.json"),
+                                "binding_predecessor_intent"),
+    "public_intent": (lambda root, value: value["predecessor"].update(intent="evidence/receipt.json"),
+                      "binding_predecessor_intent"),
+    "absent_intent": (lambda root, value: (root / f"private/{PRIOR}-INTENT.json").unlink(),
+                      "binding_predecessor_intent"),
 }
 
 
@@ -237,7 +252,8 @@ def loaded(tmp_path: Path):
     blobs = {"tools/host.py": git_blob_id(b"HOST = 1\n")}
 
     def verify(**changes):
-        arguments = dict(modules=modules, dont_write_bytecode=True, blobs=blobs, prefixes={prefix})
+        arguments = dict(modules=modules, dont_write_bytecode=True, blobs=blobs, prefixes={prefix},
+                         pins={"tools/host.py": sha(b"HOST = 1\n")})
         return verify_loaded_sources(repo, **(arguments | changes))
     return repo, prefix, modules, verify
 
@@ -251,6 +267,12 @@ def test_loaded_sources_refuse_drift_bytecode_foreign_origins_and_shadows(loaded
     repo, prefix, modules, verify = loaded
     with pytest.raises(ValueError, match="w5_qualification_host_bytecode_writes"):
         verify(dont_write_bytecode=False)
+    with pytest.raises(ValueError, match="w5_qualification_host_loaded_source_pins$"):
+        verify(pins={})
+    with pytest.raises(ValueError, match="loaded_source_unpinned:tools/host.py$"):
+        verify(pins={"tools/other.py": sha(b"HOST = 1\n")})
+    with pytest.raises(ValueError, match="loaded_source_pin:tools/host.py$"):
+        verify(pins={"tools/host.py": sha(b"HOST = 2\n")})
     with pytest.raises(ValueError, match="loaded_source_head:tools/host.py"):
         verify(blobs={"tools/host.py": git_blob_id(b"HOST = 2\n")})
     with pytest.raises(ValueError, match="loaded_source_head:tools/host.py"):
@@ -286,12 +308,12 @@ def test_loaded_sources_refuse_a_non_canonical_module_path(loaded) -> None:
 
 
 def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:
-    assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v2"
+    assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v3"
     assert PREDECESSOR_KINDS == ("refused", "passed")
     assert BINDING_FIELDS == {"schema", "phase", "run_root", "mailbox", "projection", "projection_evidence",
                               "inputs", "predecessor", "protected_checkouts"}
     assert INPUT_FIELDS == {"owner", "publisher", "guest", "prior"}
-    assert PREDECESSOR_FIELDS == {"kind", "phase", "terminal", "terminal_receipt", "projection", "source",
+    assert PREDECESSOR_FIELDS == {"kind", "phase", "terminal", "terminal_receipt", "intent", "projection", "source",
                                   "stages_approved", "refusal"}
     value = json.loads(enc(attempt(tmp_path.resolve())))
     assert set(value) == BINDING_FIELDS and set(value["predecessor"]) == PREDECESSOR_FIELDS

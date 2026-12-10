@@ -5,9 +5,11 @@ mailbox helper, and imported its custody helpers (git, state, put, ...) from an 
 private checkout paths. In-tree, the attempt is one reviewed JSON binding: the exact review names its digest, and
 every path in it is validated here. The custody helpers keep the reviewed semantics with the run root explicit.
 
-Binding v2 names the predecessor kind. A ``refused`` predecessor carries its refusal code and no terminal receipt,
-with a stage-order prefix approved. A ``passed`` predecessor carries no refusal, all five stages and a run-root
-terminal receipt distinct from its result record. No v1 binding was ever executed, and v1 is refused.
+Binding v3 names the predecessor kind. A ``refused`` predecessor carries its refusal code, no terminal receipt and
+no intent, with a stage-order prefix approved. A ``passed`` predecessor carries no refusal, all five stages, a
+run-root terminal receipt distinct from its result record, and exactly ``private/<predecessor phase>-INTENT.json``,
+the runner-written start intent. No v1 binding was ever executed and no v2 binding names a passed predecessor that
+ran; v1 and v2 are refused. ``intent_record`` is the one INTENT encoding the runner writes and the successor reads.
 """
 
 import sys
@@ -30,18 +32,25 @@ from retrieval_supplement_primitives import strict_json
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
 
-BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v2"
+BINDING_SCHEMA = "cloe-w5-native-qualification-attempt-binding-v3"
 BINDING_FIELDS = frozenset({
     "schema", "phase", "run_root", "mailbox", "projection", "projection_evidence", "inputs", "predecessor",
     "protected_checkouts",
 })
 INPUT_FIELDS = frozenset({"owner", "publisher", "guest", "prior"})
 PREDECESSOR_FIELDS = frozenset({
-    "kind", "phase", "terminal", "terminal_receipt", "projection", "source", "stages_approved", "refusal",
+    "kind", "phase", "terminal", "terminal_receipt", "intent", "projection", "source", "stages_approved", "refusal",
+})
+INTENT_FIELDS = frozenset({
+    "candidate", "tree", "bundle_sha256", "grant_sha256", "review_sha256", "command_sha256", "generated_only",
+    "preparation_identity_sha256",
 })
 PREDECESSOR_KINDS = ("refused", "passed")
 STAGES = ("publication", "activation", "rank", "model", "grade")
 LOADED_SOURCE_ROOTS = ("tools", "src/main/python", "src/test/support/python")
+HOST_CLOSURE = "tools/w5_native_qualification_host_closure.json"
+HOST_CLOSURE_SCHEMA = "cloe-w5-native-qualification-host-closure-v1"
+HOST_CLOSURE_FIELDS = frozenset({"schema", "entries", "roots", "members"})
 _PHASE = re.compile(r"RC010-W5-GENERATED-QUALIFICATION-NATIVE[0-9]{1,3}")
 _REFUSAL = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}")
 _OBJECT = re.compile(r"[0-9a-f]{40}")
@@ -69,6 +78,7 @@ class Predecessor:
     source: tuple[str, str]
     stages_approved: list
     refusal: str | None
+    intent: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,12 +198,15 @@ def parse_attempt_binding(raw, *, expected_sha256):
         require_host(type(prior["refusal"]) is str and _REFUSAL.fullmatch(prior["refusal"]) is not None,
                      "binding_predecessor_refusal")
         require_host(prior["terminal_receipt"] is None, "binding_predecessor_terminal_receipt")
-        receipt = None
+        require_host(prior["intent"] is None, "binding_predecessor_intent")
+        receipt = intent = None
     else:
         require_host(prior["refusal"] is None, "binding_predecessor_refusal")
         require_host(stages == list(STAGES), "binding_predecessor_stages")
         require_host(prior["terminal_receipt"] != prior["terminal"], "binding_predecessor_terminal_receipt")
         receipt = _relative(run_root, prior["terminal_receipt"], "binding_predecessor_terminal_receipt")
+        require_host(prior["intent"] == f"private/{prior['phase']}-INTENT.json", "binding_predecessor_intent")
+        intent = _relative(run_root, prior["intent"], "binding_predecessor_intent", private=True)
     checkouts = value["protected_checkouts"]
     require_host(type(checkouts) is list and all(type(row) is dict and set(row) == {"root", "baseline"}
                                                  for row in checkouts), "binding_protected")
@@ -211,7 +224,7 @@ def parse_attempt_binding(raw, *, expected_sha256):
             kind=kind, phase=prior["phase"],
             terminal=_relative(run_root, prior["terminal"], "binding_predecessor_terminal"), terminal_receipt=receipt,
             projection=_relative(run_root, prior["projection"], "binding_predecessor_projection"),
-            source=tuple(source), stages_approved=list(stages), refusal=prior["refusal"],
+            source=tuple(source), stages_approved=list(stages), refusal=prior["refusal"], intent=intent,
         ),
         protected_checkouts=protected,
     )
@@ -226,6 +239,32 @@ def read_attempt_binding(path, expected_sha256):
     binding = parse_attempt_binding(raw, expected_sha256=expected_sha256)
     require_host(path.is_relative_to(binding.run_root / "private"), "binding_path")
     return binding
+
+
+def intent_record(*, candidate, tree, bundle_sha256, grant_sha256, review_sha256, command_sha256,
+                  preparation_identity_sha256):
+    """The exact private start intent the runner writes before the supervisor starts."""
+    return enc({
+        "candidate": candidate, "tree": tree, "bundle_sha256": bundle_sha256, "grant_sha256": grant_sha256,
+        "review_sha256": review_sha256, "command_sha256": command_sha256, "generated_only": True,
+        "preparation_identity_sha256": preparation_identity_sha256,
+    })
+
+
+def verify_intent_record(raw, result):
+    """A predecessor INTENT in the runner's exact encoding that attests the passed result's start and review."""
+    try:
+        value = strict_json(raw, maximum_bytes=4096) if type(raw) is bytes else None
+    except ValueError:
+        value = None
+    require_host(type(value) is dict and set(value) == INTENT_FIELDS and raw == enc(value)
+                 and value["generated_only"] is True
+                 and type(value["command_sha256"]) is str and _HEX.fullmatch(value["command_sha256"]) is not None
+                 and [value[name] for name in ("candidate", "tree", "bundle_sha256", "grant_sha256",
+                                               "preparation_identity_sha256")]
+                 == [result.get(name) for name in ("candidate", "tree", "bundle_sha256", "grant_sha256",
+                                                   "preparation_identity_sha256")]
+                 and value["review_sha256"] == result.get("exact_review_sha256"), "predecessor_intent")
 
 
 def git_blob_id(raw):
@@ -244,13 +283,37 @@ def head_blobs(repo):
     return rows
 
 
-def verify_loaded_sources(repo, *, modules=None, dont_write_bytecode=None, blobs=None, prefixes=None):
-    """Every loaded repository module is the HEAD blob compiled from source; nothing shadows the repository.
+def parse_host_closure(raw):
+    """The reviewed host import census: canonical bytes, the runtime roots, and a repository path to sha256 map."""
+    try:
+        value = strict_json(raw, maximum_bytes=1024 * 1024) if type(raw) is bytes else None
+    except ValueError:
+        value = None
+    require_host(type(value) is dict and set(value) == HOST_CLOSURE_FIELDS and raw == enc(value)
+                 and value["schema"] == HOST_CLOSURE_SCHEMA and value["roots"] == list(LOADED_SOURCE_ROOTS)
+                 and type(value["entries"]) is list and type(value["members"]) is dict and value["members"]
+                 and all(type(name) is str and name.endswith(".py") and name.startswith(tuple(
+                     root + "/" for root in LOADED_SOURCE_ROOTS)) and type(pin) is str and _HEX.fullmatch(pin)
+                         for name, pin in value["members"].items()), "host_closure")
+    return dict(value["members"]) if type(value) is dict else {}
+
+
+def read_host_closure(repo):
+    """The census as committed: the working file must equal its HEAD blob (the review or the tree pins HEAD)."""
+    raw = (repo / HOST_CLOSURE).read_bytes()
+    require_host(git(repo, "show", "HEAD:" + HOST_CLOSURE) == raw, "host_closure_head")
+    return parse_host_closure(raw)
+
+
+def verify_loaded_sources(repo, *, pins, modules=None, dont_write_bytecode=None, blobs=None, prefixes=None):
+    """Every loaded repository module is pinned, the HEAD blob compiled from source; nothing shadows the repository.
 
     Modules come only from the three repository roots or from the interpreter's own prefixes. A module from any
     other origin, an interpreter-side module whose top-level name the repository also provides, a repository
-    module that differs from HEAD, and a repository module with a bytecode cache present all refuse.
+    module missing from the reviewed host import census ``pins`` or differing from its pin, a repository module
+    that differs from HEAD, and a repository module with a bytecode cache present all refuse.
     """
+    require_host(type(pins) is dict and bool(pins), "loaded_source_pins")
     modules = sys.modules if modules is None else modules
     require_host(sys.dont_write_bytecode if dont_write_bytecode is None else dont_write_bytecode, "bytecode_writes")
     roots = tuple(repo / root for root in LOADED_SOURCE_ROOTS)
@@ -266,7 +329,10 @@ def verify_loaded_sources(repo, *, modules=None, dont_write_bytecode=None, blobs
         require_host(path.is_absolute() and path.resolve() == path, "loaded_source_path:" + name)
         if any(path.is_relative_to(root) for root in roots):
             relative = path.relative_to(repo).as_posix()
-            require_host(blobs.get(relative) == git_blob_id(path.read_bytes()), "loaded_source_head:" + relative)
+            raw = path.read_bytes()
+            require_host(relative in pins, "loaded_source_unpinned:" + relative)
+            require_host(pins[relative] == sha(raw), "loaded_source_pin:" + relative)
+            require_host(blobs.get(relative) == git_blob_id(raw), "loaded_source_head:" + relative)
             require_host(not Path(importlib.util.cache_from_source(str(path))).exists(),
                          "loaded_source_bytecode:" + relative)
             checked += 1

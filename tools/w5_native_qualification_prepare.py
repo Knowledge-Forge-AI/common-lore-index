@@ -2,9 +2,17 @@
 
 The binding is the reviewed draft re-encoded canonically and accepted by the runner's own parser against the live
 filesystem. The review fields are derived, never asserted: the binding digest, the projection's bundle, grant and
-preparation identity, the predecessor result digest (equal in the projection and on disk), the in-tree host source
-census (each working file equal to its HEAD blob), and exactly one successor start. ``verdict`` is never emitted;
-the exact reviewer adds it to these fields to produce the review file the runner takes with ``--review``.
+preparation identity, the predecessor result digest (equal in the projection and on disk), the predecessor start
+intent digest (``null`` for a refused predecessor), the in-tree host source census (each working file equal to its
+HEAD blob, including the host import census), and exactly one successor start. ``verdict`` is never emitted; the
+exact reviewer adds it to these fields to produce the review file the runner takes with ``--review``.
+
+``--preparation-draft`` builds the attempt's inputs from this checkout instead: the rank and grade role capsules
+(``guest/``), the owner and publisher capsules and the input projection with its evidence. Only run inputs come
+from outside: the installed release-wheel tree, the rank and grade runtime receipts, the prior interruption inputs
+and the predecessor records. ``--source-checkout`` exists only to reproduce an earlier projection's candidate: it
+moves only the projection's candidate, so the report carries ``reproduction_only: true`` and the runner's candidate
+check refuses such a bundle at run time.
 """
 
 import argparse
@@ -13,16 +21,26 @@ from pathlib import Path
 
 from retrieval_supplement_primitives import strict_json
 from run_w5_generated_qualification import HOST_SOURCES
+from w5_grade_entry_render import build_grade_capsule
 from w5_native_qualification_attempt import (
     enc, git, load, parse_attempt_binding, put, read_attempt_binding, require_host, sha,
 )
+from w5_native_qualification_capsules import build_owner_capsule, build_publisher_capsule
+from w5_native_qualification_projection import ProjectionInputs, project_supervisor_inputs
+from w5_rank_entry_render import build_rank_capsule
+from w5_role_capsule_io import MAP
 
 SOURCE = Path(__file__).resolve().parents[1]
 BINDING_NAME = "private/attempt-binding.json"
 FIELDS_NAME = "private/exact-review-fields.json"
 REVIEW_FIELDS = frozenset({
     "attempt_binding_sha256", "bundle_sha256", "grant_sha256", "host_source_sha256s", "predecessor_terminal_sha256",
-    "preparation_identity_sha256", "successor_starts",
+    "predecessor_intent_sha256", "preparation_identity_sha256", "successor_starts",
+})
+PREPARATION_SCHEMA = "cloe-w5-native-qualification-preparation-draft-v1"
+PREPARATION_FIELDS = frozenset({
+    "schema", "run_root", "map_sha256", "installed", "rank_runtime_receipt", "grade_runtime_receipt", "prior",
+    "prior_bundle_sha256", "wheel_source_commit", "predecessor", "attempt", "spent_projection_evidence", "outputs",
 })
 _MAX_DRAFT = 16384
 
@@ -54,9 +72,11 @@ def review_fields(binding, repo):
                  == projection["draft_grant_sha256"], "prepare_projection")
     terminal = sha(binding.predecessor.terminal.read_bytes())
     require_host(projection["predecessor_terminal_sha256"] == terminal, "prepare_predecessor_terminal")
+    intent = binding.predecessor.intent
     return {
         "attempt_binding_sha256": binding.sha256, "bundle_sha256": projection["bundle_sha256"],
         "grant_sha256": projection["draft_grant_sha256"], "host_source_sha256s": host_source_sha256s(repo),
+        "predecessor_intent_sha256": None if intent is None else sha(intent.read_bytes()),
         "predecessor_terminal_sha256": terminal,
         "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
     }
@@ -78,11 +98,78 @@ def prepare(draft, repo=SOURCE):
             "run_root": str(binding.run_root)}
 
 
+def _draft_path(root, value, code, *, new=False):
+    """A run-root member named relatively, with no traversal; outputs must not exist, inputs must resolve to self."""
+    require_host(type(value) is str and value and not value.startswith("/")
+                 and not any(part in {"", ".", ".."} for part in value.split("/"))
+                 and not any(ord(c) < 32 or c in "\\:" for c in value), code)
+    path = root / value
+    if new:
+        require_host(not path.exists() and not path.is_symlink()
+                     and path.parent.resolve(strict=True) == path.parent, code)
+    else:
+        try:
+            resolved = path.resolve(strict=True)
+        except OSError:
+            resolved = None
+        require_host(resolved == path, code)
+    return path
+
+
+def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
+    """Build guest/rank, guest/grade, owner, publisher and the input projection from this checkout."""
+    require_host(type(draft) is dict and set(draft) == PREPARATION_FIELDS
+                 and draft["schema"] == PREPARATION_SCHEMA, "prepare_draft_fields")
+    require_host(type(draft["run_root"]) is str and Path(draft["run_root"]).is_absolute()
+                 and Path(draft["run_root"]).resolve(strict=True) == Path(draft["run_root"]), "prepare_run_root")
+    root = Path(draft["run_root"])
+    outputs, predecessor = draft["outputs"], draft["predecessor"]
+    require_host(type(outputs) is dict and set(outputs) == {"guest", "owner", "publisher", "projection", "evidence"}
+                 and type(predecessor) is dict and set(predecessor) == {"result", "projection_evidence", "projection"}
+                 and type(draft["spent_projection_evidence"]) is list, "prepare_draft_fields")
+    out = {name: _draft_path(root, value, "prepare_output_" + name, new=True) for name, value in outputs.items()}
+    given = {name: _draft_path(root, draft[name], "prepare_input_" + name)
+             for name in ("installed", "rank_runtime_receipt", "grade_runtime_receipt", "prior")}
+    map_raw = (repo / MAP).read_bytes()
+    mapping = {"expected_map_sha256": draft["map_sha256"], "installed": given["installed"]}
+    out["guest"].mkdir(mode=0o700)
+    report: dict[str, object] = {
+        "rank": build_rank_capsule(repo, map_raw, runtime_receipt=given["rank_runtime_receipt"].read_bytes(),
+                                   output=out["guest"] / "rank", **mapping),
+        "grade": build_grade_capsule(repo, map_raw, runtime_receipt=given["grade_runtime_receipt"].read_bytes(),
+                                     output=out["guest"] / "grade", **mapping),
+        "owner": build_owner_capsule(repo, map_raw, output=out["owner"], **mapping),
+        "publisher": build_publisher_capsule(repo, map_raw, output=out["publisher"], **mapping),
+    }
+    report["projection"] = project_supervisor_inputs(repo if source_checkout is None else source_checkout,
+                                                     ProjectionInputs(
+        run_root=root, prior=given["prior"], prior_bundle_sha256=draft["prior_bundle_sha256"],
+        wheel_source_commit=draft["wheel_source_commit"], owner=out["owner"], publisher=out["publisher"],
+        guest=out["guest"], attempt=draft["attempt"], output=out["projection"], evidence=out["evidence"],
+        predecessor_result=_draft_path(root, predecessor["result"], "prepare_predecessor"),
+        predecessor_projection_evidence=_draft_path(root, predecessor["projection_evidence"], "prepare_predecessor"),
+        predecessor_projection=_draft_path(root, predecessor["projection"], "prepare_predecessor"),
+        spent_projection_evidence=tuple(_draft_path(root, value, "prepare_spent")
+                                        for value in draft["spent_projection_evidence"]),
+    ))
+    report["reproduction_only"] = source_checkout is not None
+    return report
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--binding-draft", required=True, type=Path, help="attempt binding JSON to validate and emit")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--binding-draft", type=Path, help="attempt binding JSON to validate and emit")
+    mode.add_argument("--preparation-draft", type=Path, help="preparation JSON: build capsules and the projection")
+    parser.add_argument("--source-checkout", type=Path,
+                        help="reproduction only: a clean checkout whose HEAD is the projected candidate")
     args = parser.parse_args(argv)
-    report = prepare(strict_json(args.binding_draft.read_bytes(), maximum_bytes=_MAX_DRAFT))
+    if args.binding_draft is not None:
+        require_host(args.source_checkout is None, "prepare_source_checkout")
+        report = prepare(strict_json(args.binding_draft.read_bytes(), maximum_bytes=_MAX_DRAFT))
+    else:
+        report = prepare_inputs(strict_json(args.preparation_draft.read_bytes(), maximum_bytes=_MAX_DRAFT),
+                                source_checkout=args.source_checkout)
     print(json.dumps(report, sort_keys=True), flush=True)
     return 0
 

@@ -65,11 +65,12 @@ def test_create_recovery_refuses_ambiguous_census() -> None:
     remove.assert_not_called()
 
 
-def test_consumed_host_intent_refuses_before_loading_grant(tmp_path: Path) -> None:
-    (tmp_path / "intent.json").write_bytes(b"{}")
-    with pytest.raises(ValueError, match="w5_generated_host_run_root"):
-        launch_generated_supervisor(tmp_path, {}, docker=Path("/unused"), review_path=tmp_path / "review.json",
+def test_the_retired_rehearsal_launcher_refuses_before_touching_the_filesystem(tmp_path: Path) -> None:
+    missing = tmp_path / "absent"
+    with pytest.raises(ValueError, match="matched_input:w5_generated_host_launch_retired$"):
+        launch_generated_supervisor(missing, {}, docker=Path("/unused"), review_path=missing / "review.json",
             review_sha256=BUNDLE, bundle_sha256=BUNDLE, grant_sha256=GRANT)
+    assert not missing.exists() and list(tmp_path.iterdir()) == []
 
 
 def _rehearsal_bundle() -> dict:

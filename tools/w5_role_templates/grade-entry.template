@@ -1,0 +1,8 @@
+import sys
+from w5_grade_guest_command import run_grade_guest
+
+try:
+    run_grade_guest(sys.argv[1:], bootstrap_sha256='@BOOTSTRAP_SHA256@', runtime_receipt_sha256='@RUNTIME_RECEIPT_SHA256@')
+except (OSError, RuntimeError, ValueError):
+    sys.stderr.write('w5_grade_guest_failed\n')
+    raise SystemExit(2) from None

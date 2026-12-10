@@ -14,6 +14,7 @@ from w5_native_qualification_attempt import BINDING_SCHEMA, STAGES, enc, read_at
 
 OLD = ("1" * 40, "2" * 40)
 RECEIPT = "evidence/RC010-W5-GENERATED-QUALIFICATION-NATIVE7-TERMINAL.json"
+INTENT = "private/RC010-W5-GENERATED-QUALIFICATION-NATIVE7-INTENT.json"
 
 
 def _repository(path: Path) -> Path:
@@ -37,6 +38,7 @@ def _draft(root: Path, repo: Path, *, terminal: bytes = b"{}") -> dict:
                  "prior-proj/grant-review-draft.json", RECEIPT):
         (root / name).write_bytes(canonical_bytes({"member": name}))
     (root / "evidence/predecessor.json").write_bytes(terminal)
+    (root / INTENT).write_bytes(b'{"generated": "intent"}\n')
     (root / "evidence/projection.json").write_bytes(enc({
         "bundle_sha256": sha((root / "proj/bundle.json").read_bytes()),
         "draft_grant_sha256": sha((root / "proj/grant-review-draft.json").read_bytes()),
@@ -47,7 +49,8 @@ def _draft(root: Path, repo: Path, *, terminal: bytes = b"{}") -> dict:
         "mailbox": "private/mailbox", "projection": "proj", "projection_evidence": "evidence/projection.json",
         "inputs": {"owner": "owner", "publisher": "publisher", "guest": "guest", "prior": "prior"},
         "predecessor": {"kind": "passed", "phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE7",
-                        "terminal": "evidence/predecessor.json", "terminal_receipt": RECEIPT, "projection": "prior-proj",
+                        "terminal": "evidence/predecessor.json", "terminal_receipt": RECEIPT, "intent": INTENT,
+                        "projection": "prior-proj",
                         "source": list(OLD), "stages_approved": list(STAGES), "refusal": None},
         "protected_checkouts": [{"root": str(repo), "baseline": "private/protected-baseline.json"}],
     }
@@ -75,6 +78,7 @@ def test_prepare_writes_the_binding_and_every_mechanical_review_field(prepared) 
         "attempt_binding_sha256": sha(raw), "bundle_sha256": projection["bundle_sha256"],
         "grant_sha256": projection["draft_grant_sha256"], "predecessor_terminal_sha256": sha(b"{}"),
         "preparation_identity_sha256": "sha256:" + "9" * 64, "successor_starts": 1,
+        "predecessor_intent_sha256": sha(b'{"generated": "intent"}\n'),
         "host_source_sha256s": {name: sha((repo / name).read_bytes()) for name in sorted(runner.HOST_SOURCES)},
     }
     assert all((run / name).stat().st_mode & 0o777 == 0o600 for name in (prepare.BINDING_NAME, prepare.FIELDS_NAME))
@@ -90,15 +94,16 @@ def test_the_emitted_fields_plus_a_verdict_reach_the_successor_boundary(prepared
     monkeypatch.setattr(runner, "protect", lambda binding, source: None)
     seen: dict[str, object] = {}
 
-    def boundary(reviewed, *args, expected, terminal_receipt=None):
-        seen.update(starts=reviewed["successor_starts"], kind=expected.kind, receipt=terminal_receipt[0])
+    def boundary(reviewed, *args, expected, terminal_receipt=None, intent=None):
+        seen.update(starts=reviewed["successor_starts"], kind=expected.kind, receipt=terminal_receipt[0],
+                    intent=intent[0])
         raise LookupError("boundary reached")
     monkeypatch.setattr(runner, "verify_successor_boundary", boundary)
     with pytest.raises(LookupError, match="boundary reached"):
         runner.main(["--binding", str(run / prepare.BINDING_NAME), "--binding-sha256", report["attempt_binding_sha256"],
                      "--review", str(run / "private/exact-review.json"), "--review-sha256", sha(review),
                      "--mailbox", str(run / "private/mailbox")])
-    assert seen == {"starts": 1, "kind": "passed", "receipt": RECEIPT}
+    assert seen == {"starts": 1, "kind": "passed", "receipt": RECEIPT, "intent": INTENT}
 
 
 def test_prepare_refuses_a_dirty_host_source_without_writing(prepared) -> None:
@@ -171,3 +176,68 @@ def _review_keys(tree: ast.AST) -> set[str]:
 def test_the_emitted_fields_are_exactly_what_the_runner_reads_except_the_verdict() -> None:
     keys = _review_keys(ast.parse(Path(runner.__file__).read_bytes()))
     assert keys == prepare.REVIEW_FIELDS | {"verdict"}
+
+
+def _preparation(run: Path) -> dict:
+    for name in ("installed", "prior", "pred-proj"):
+        (run / name).mkdir()
+    for name in ("rank-runtime.json", "grade-runtime.json", "pred.json", "pred-evidence.json", "spent.json"):
+        (run / name).write_bytes(b"{}")
+    return {"schema": prepare.PREPARATION_SCHEMA, "run_root": str(run), "map_sha256": "f" * 64,
+            "installed": "installed", "rank_runtime_receipt": "rank-runtime.json",
+            "grade_runtime_receipt": "grade-runtime.json", "prior": "prior", "prior_bundle_sha256": "a" * 64,
+            "wheel_source_commit": "1" * 40, "attempt": 8, "spent_projection_evidence": ["spent.json"],
+            "predecessor": {"result": "pred.json", "projection_evidence": "pred-evidence.json",
+                            "projection": "pred-proj"},
+            "outputs": {"guest": "out/guest", "owner": "out/owner", "publisher": "out/publisher",
+                        "projection": "out/projection", "evidence": "out/projection.json"}}
+
+
+def test_the_preparation_draft_builds_every_input_from_this_checkout(tmp_path: Path, monkeypatch) -> None:
+    run = tmp_path.resolve()
+    (run / "out").mkdir()
+    calls: list[tuple] = []
+
+    def builder(name):
+        def build(repo, map_raw, *, expected_map_sha256, installed, output, runtime_receipt=None):
+            calls.append((name, repo, expected_map_sha256, installed, output, runtime_receipt))
+            return {"built": name}
+        return build
+    for name in ("rank", "grade", "owner", "publisher"):
+        monkeypatch.setattr(prepare, f"build_{name}_capsule", builder(name))
+    monkeypatch.setattr(prepare, "project_supervisor_inputs", lambda checkout, given: calls.append(
+        ("projection", checkout, given)) or {"built": "projection"})
+    report = prepare.prepare_inputs(_preparation(run), source_checkout=run / "checkout")
+    assert report == {name: {"built": name} for name in ("rank", "grade", "owner", "publisher", "projection")} | {
+        "reproduction_only": True}
+    assert [call[0] for call in calls] == ["rank", "grade", "owner", "publisher", "projection"]
+    assert {call[1] for call in calls[:4]} == {prepare.SOURCE} and calls[4][1] == run / "checkout"
+    assert calls[0][4] == run / "out/guest/rank" and calls[0][5] == b"{}" and calls[2][3] == run / "installed"
+    given = calls[4][2]
+    assert (given.output, given.evidence, given.attempt, given.spent_projection_evidence) == (
+        run / "out/projection", run / "out/projection.json", 8, (run / "spent.json",))
+
+
+@pytest.mark.parametrize("change, code", (
+    (lambda draft: draft.update(schema="other"), "prepare_draft_fields"),
+    (lambda draft: draft.pop("attempt"), "prepare_draft_fields"),
+    (lambda draft: draft.update(run_root="relative"), "prepare_run_root"),
+    (lambda draft: draft["outputs"].update(owner="installed"), "prepare_output_owner"),
+    (lambda draft: draft["outputs"].update(owner="../owner"), "prepare_output_owner"),
+    (lambda draft: draft.update(installed="absent"), "prepare_input_installed"),
+    (lambda draft: draft.update(prior="/prior"), "prepare_input_prior"),
+))
+def test_the_preparation_draft_refuses_before_building(tmp_path: Path, monkeypatch, change, code) -> None:
+    run = tmp_path.resolve()
+    (run / "out").mkdir()
+    draft = _preparation(run)
+    change(draft)
+    monkeypatch.setattr(prepare, "build_rank_capsule", lambda *a, **k: pytest.fail("built"))
+    with pytest.raises(ValueError, match="w5_qualification_host_" + code + "$"):
+        prepare.prepare_inputs(draft)
+    assert list((run / "out").iterdir()) == []
+
+
+def test_the_source_checkout_override_is_only_for_preparation(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="w5_qualification_host_prepare_source_checkout$"):
+        prepare.main(["--binding-draft", str(tmp_path / "draft.json"), "--source-checkout", str(tmp_path)])

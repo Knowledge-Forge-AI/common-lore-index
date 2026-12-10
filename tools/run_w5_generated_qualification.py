@@ -15,6 +15,11 @@ The successor boundary accepts exactly one reviewed predecessor kind from the bi
 the NATIVE7 checks. A passed predecessor (a requalification after source changes) must be a closed passed result
 whose runner-written terminal receipt is hash-bound by name and digest, with cleanup verified, all five stages
 approved, zero residue, no sealed study, one consumed start, and a successor candidate and tree that each differ.
+Its runner-written private start intent, named by the binding and pinned by the exact review, must attest the
+result's candidate, tree, bundle, grant, exact review and preparation identity.
+
+Every loaded repository module must also be in the reviewed host import census (pinned here as a host source) at
+its pinned digest; the check runs before the supervisor starts and again before any result record is written.
 """
 
 import sys
@@ -37,8 +42,8 @@ from w5_generated_outer_engine import bind_qualification_outer_engine  # noqa: E
 from w5_generated_supervisor_lifecycle import TERMINAL  # noqa: E402
 from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
 from w5_native_qualification_attempt import (  # noqa: E402
-    PREDECESSOR_KINDS, STAGES, enc, git, load, protect, put, read_attempt_binding, require_host, sha,
-    verify_loaded_sources,
+    HOST_CLOSURE, PREDECESSOR_KINDS, STAGES, enc, git, intent_record, load, protect, put, read_attempt_binding,
+    read_host_closure, require_host, sha, verify_intent_record, verify_loaded_sources,
 )
 from w5_native_qualification_host_replies import (  # noqa: E402
     ReviewedPublication, publish_publication_reply, publish_stage_reply,
@@ -53,7 +58,7 @@ HOST_SOURCES = frozenset({
     "tools/w5_generated_supervisor_envelope.py", "tools/w5_generated_supervisor_lifecycle.py",
     "tools/w5_native_qualification_host_replies.py", "tools/w5_native_qualification_supervisor.py",
     "tools/w5_native_qualification_stage_frames.py", "tools/w5_native_qualification_observation.py",
-    "tools/w5_native_qualification_pin.py", "tools/w5_native_qualification_live_stages.py",
+    "tools/w5_native_qualification_pin.py", "tools/w5_native_qualification_live_stages.py", HOST_CLOSURE,
 })
 WHEEL = "common_lore_index-0.1.0-py3-none-any.whl"
 FORBIDDEN_DIRECTORY_NAMES = frozenset({".claude", ".serena", ".cc-writes"})
@@ -67,17 +72,18 @@ PASSED_MARKERS = frozenset({"outcome", "cleanup_verified", "terminal_evidence", 
                             "terminal_sha256"})
 PASSED_RESULT_FIELDS = frozenset({
     "launcher_exit", "phase", "candidate", "tree", "bundle_sha256", "grant_sha256", "sealed_study_executed", *RESIDUE,
-    "stages_approved", "successor_starts_consumed", *PASSED_MARKERS,
+    "stages_approved", "successor_starts_consumed", "exact_review_sha256", "preparation_identity_sha256",
+    *PASSED_MARKERS,
 })
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _PASSED_HEX = ("bundle_sha256", "grant_sha256", "terminal_evidence_sha256", "terminal_sha256")
 _TEXT_LIST = lambda value: type(value) is list and all(type(item) is str and item for item in value)  # noqa: E731
-PASSED_RESULT_OPTIONAL = {
+PASSED_RESULT_TYPED = {
     "exact_review_sha256": lambda value: type(value) is str and _HEX64.fullmatch(value) is not None,
     "preparation_identity_sha256": lambda value: (type(value) is str and value.startswith("sha256:")
                                                   and _HEX64.fullmatch(value[7:]) is not None),
-    "generated_only_exceptions": _TEXT_LIST, "sealed_study_preconditions": _TEXT_LIST,
 }
+PASSED_RESULT_OPTIONAL = {"generated_only_exceptions": _TEXT_LIST, "sealed_study_preconditions": _TEXT_LIST}
 TERMINAL_RECEIPT_FIELDS = frozenset({"schema", "bundle_sha256", "terminal_sha256", "terminal_bytes",
                                      "cleanup_verified", "generated_only"})
 
@@ -136,13 +142,14 @@ def preflight_input_roots(inputs, run_root):
             "forbidden_directories": [], "approval_empty": True}
 
 
-def verify_passed_record(predecessor, terminal_receipt):
-    """A closed passed result, and the runner-written terminal receipt it names by run-root path and digest."""
+def verify_passed_record(predecessor, terminal_receipt, intent=None):
+    """A closed passed result, its runner-written terminal receipt (by run-root path and digest) and start intent."""
     keys = set(predecessor)
     require_host(PASSED_RESULT_FIELDS <= keys <= PASSED_RESULT_FIELDS | set(PASSED_RESULT_OPTIONAL)
                  and all(type(predecessor[name]) is str and _HEX64.fullmatch(predecessor[name]) for name in _PASSED_HEX)
                  and all(type(predecessor[name]) is int for name in (*RESIDUE, "successor_starts_consumed"))
                  and type(predecessor["terminal_evidence"]) is str
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_TYPED.items())
                  and all(check(predecessor[name]) for name, check in PASSED_RESULT_OPTIONAL.items() if name in keys),
                  "predecessor_passed_fields")
     require_host(predecessor["outcome"] == "passed" and type(predecessor["launcher_exit"]) is int
@@ -162,21 +169,25 @@ def verify_passed_record(predecessor, terminal_receipt):
                  and receipt["terminal_sha256"] == predecessor["terminal_sha256"]
                  and type(receipt["terminal_bytes"]) is int and receipt["terminal_bytes"] > 0,
                  "predecessor_terminal_receipt")
+    require_host(type(intent) is tuple and len(intent) == 2
+                 and intent[0] == f"private/{predecessor['phase']}-INTENT.json", "predecessor_intent")
+    verify_intent_record(intent[1], predecessor)
 
 
 def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bundle_sha256, predecessor_grant_sha256,
-                              *, expected, terminal_receipt=None):
+                              *, expected, terminal_receipt=None, intent=None):
     """Bind a single fresh preparation to an exact, unused successor grant after a refused or passed predecessor."""
     source = tuple(expected.source)
     require_host(type(reviewed["successor_starts"]) is int and reviewed["successor_starts"] == 1, "successor_starts")
     require_host(expected.kind in PREDECESSOR_KINDS and type(predecessor) is dict, "predecessor_kind")
     refused = expected.kind == "refused"
     if refused:
-        require_host(REFUSED_RESULT_FIELDS <= set(predecessor) and terminal_receipt is None, "predecessor_fields")
+        require_host(REFUSED_RESULT_FIELDS <= set(predecessor) and terminal_receipt is None and intent is None,
+                     "predecessor_fields")
         require_host(type(predecessor["launcher_exit"]) is int and predecessor["launcher_exit"] != 0,
                      "predecessor_passed")
     else:
-        verify_passed_record(predecessor, terminal_receipt)
+        verify_passed_record(predecessor, terminal_receipt, intent)
     require_host(predecessor["phase"] == expected.phase, "predecessor_phase")
     require_host(all(type(predecessor[name]) is int and predecessor[name] == 0 for name in RESIDUE)
                  and predecessor["sealed_study_executed"] is False, "predecessor_residue")
@@ -204,6 +215,8 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
 def host_module_file(relative, modules=None):
     """The loaded module for one host source; the runner may be __main__ but never also imported by name."""
     modules = sys.modules if modules is None else modules
+    if not relative.endswith(".py"):
+        return SOURCE / relative
     stem = Path(relative).stem
     main = modules.get("__main__")
     if relative == RUNNER and getattr(main, "__file__", None) == str(SOURCE / RUNNER):
@@ -221,7 +234,9 @@ def verify_host_sources(host):
         require_host(sha((SOURCE / name).read_bytes()) == pin, "host_source_digest:" + name)
         require_host(sha(git(SOURCE, "show", "HEAD:" + name)) == pin, "host_source_head:" + name)
         require_host(host_module_file(name) == SOURCE / name, "host_module_origin:" + name)
-    verify_loaded_sources(SOURCE)
+    pins = read_host_closure(SOURCE)
+    verify_loaded_sources(SOURCE, pins=pins)
+    return pins
 
 
 def main(argv=None):
@@ -255,6 +270,10 @@ def main(argv=None):
                  == sha(prior_terminal.read_bytes()), "review_predecessor_terminal")
     require_host(reviewed["preparation_identity_sha256"] == projection["preparation_identity_sha256"],
                  "review_preparation_identity")
+    prior_intent = binding.predecessor.intent
+    intent = None if prior_intent is None else (prior_intent.relative_to(R).as_posix(), prior_intent.read_bytes())
+    require_host("predecessor_intent_sha256" in reviewed and reviewed["predecessor_intent_sha256"]
+                 == (None if intent is None else sha(intent[1])), "review_predecessor_intent")
     predecessor_root, receipt = binding.predecessor.projection, binding.predecessor.terminal_receipt
     verify_successor_boundary(
         reviewed, projection, load(prior_terminal),
@@ -262,9 +281,10 @@ def main(argv=None):
         sha((predecessor_root / "grant-review-draft.json").read_bytes()),
         expected=binding.predecessor,
         terminal_receipt=None if receipt is None else (receipt.relative_to(R).as_posix(), receipt.read_bytes()),
+        intent=intent,
     )
     host = reviewed["host_source_sha256s"]
-    verify_host_sources(host)
+    pins = verify_host_sources(host)
     require_host(args.mailbox == binding.mailbox, "mailbox_binding")
     require_host(args.mailbox.resolve(strict=True) == args.mailbox, "mailbox_path")
     mailbox = private_authority_backing(args.mailbox)
@@ -295,11 +315,11 @@ def main(argv=None):
                  == bundle["rank_auxiliary_sha256"], "input_rank_auxiliary")
     def reserve(bundle_pin, grant_pin, arguments):
         require_host((bundle_pin, grant_pin) == (bundle_sha, grant_sha), "reservation_pins")
-        put(R, f"private/{PHASE}-INTENT.json", enc({
-            "candidate": head, "tree": tree, "bundle_sha256": bundle_pin, "grant_sha256": grant_pin,
-            "review_sha256": args.review_sha256, "command_sha256": sha(enc(arguments)),
-            "generated_only": True, "preparation_identity_sha256": bundle["preparation_identity_sha256"],
-        }))
+        put(R, f"private/{PHASE}-INTENT.json", intent_record(
+            candidate=head, tree=tree, bundle_sha256=bundle_pin, grant_sha256=grant_pin,
+            review_sha256=args.review_sha256, command_sha256=sha(enc(arguments)),
+            preparation_identity_sha256=bundle["preparation_identity_sha256"],
+        ))
         return True
 
     def request(stage, observation):
@@ -335,7 +355,7 @@ def main(argv=None):
     engine = bind_qualification_outer_engine(Path(docker))
     try:
         preflight_input_roots(inputs, R)
-        verify_loaded_sources(SOURCE)
+        verify_loaded_sources(SOURCE, pins=pins)
         terminal = run_owned_qualification_supervisor(
             engine=engine, root=R, inputs=inputs, image=bundle["supervisor_image"], bundle_sha256=bundle_sha,
             grant_sha256=grant_sha, name="cloe-w5-supervisor-" + uuid4().hex,
@@ -347,6 +367,7 @@ def main(argv=None):
         )
     finally:
         protect(binding, SOURCE)
+    verify_loaded_sources(SOURCE, pins=pins)
     if terminal.get("schema") == REFUSAL_RESULT:
         put(R, f"evidence/{PHASE}-REFUSAL.json", enc(terminal | {"generated_only": True}))
         print(json.dumps({"refusal": terminal["reason"], "exit_status": terminal["exit_status"]}), flush=True)

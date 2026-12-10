@@ -7,6 +7,7 @@ The passed-predecessor kind is owned by w5_native_qualification_host_predecessor
 
 import ast
 import inspect
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -108,6 +109,8 @@ FIVE = list(STAGES)
 RECEIPT_NAME = f"evidence/{SEVEN}-TERMINAL.json"
 RECEIPT = {"bundle_sha256": "a" * 64, "cleanup_verified": True, "generated_only": True, "schema": TERMINAL,
            "terminal_bytes": 1913, "terminal_sha256": "f" * 64}
+INTENT_NAME = f"private/{SEVEN}-INTENT.json"
+INTENT_RAW = b'{"generated": "intent"}\n'
 
 
 def _inputs(root: Path, litter: str) -> dict:
@@ -151,16 +154,21 @@ def _attempt(root: Path, kind: str = "refused") -> tuple[Path, str]:
     (root / RECEIPT_NAME).write_bytes(enc(RECEIPT))
     for name in ("prior-proj/bundle.json", "prior-proj/grant-review-draft.json"):
         (root / name).write_bytes(b"{}")
-    bundle = canonical_bytes({"mode": "generated-native-qualification", "slots": 72})
+    bundle = canonical_bytes({"mode": "generated-native-qualification", "slots": 72, "candidate_commit": NEW[0],
+                              "candidate_tree": NEW[1]})
     (root / "proj/bundle.json").write_bytes(bundle)
     (root / "evidence/projection.json").write_bytes(enc({
+        "candidate": NEW[0], "tree": NEW[1],
         "native_start": False, "sealed_inputs_opened": False, "bundle_sha256": sha(bundle),
         "draft_grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
         "preparation_identity_sha256": "sha256:" + "9" * 64}))
     prior = {"kind": "refused", "phase": SEVEN, "terminal": "evidence/predecessor.json", "terminal_receipt": None,
-             "projection": "prior-proj", "source": list(OLD), "stages_approved": FOUR, "refusal": REFUSAL}
+             "intent": None, "projection": "prior-proj", "source": list(OLD), "stages_approved": FOUR,
+             "refusal": REFUSAL}
     if kind == "passed":
-        prior |= {"kind": "passed", "terminal_receipt": RECEIPT_NAME, "stages_approved": FIVE, "refusal": None}
+        (root / INTENT_NAME).write_bytes(INTENT_RAW)
+        prior |= {"kind": "passed", "terminal_receipt": RECEIPT_NAME, "stages_approved": FIVE, "refusal": None,
+                  "intent": INTENT_NAME}
     raw = enc({
         "schema": BINDING_SCHEMA, "phase": "RC010-W5-GENERATED-QUALIFICATION-NATIVE8", "run_root": str(root),
         "mailbox": "private/mailbox", "projection": "proj", "projection_evidence": "evidence/projection.json",
@@ -184,22 +192,45 @@ def test_the_exact_review_must_name_the_attempt_binding(tmp_path: Path, monkeypa
         runner.main(argv)
 
 
+def _review(root: Path, digest: str, kind: str, **changes) -> bytes:
+    projection = runner.load(root / "evidence/projection.json")
+    return canonical_bytes({
+        "verdict": "pass", "attempt_binding_sha256": digest, "bundle_sha256": projection["bundle_sha256"],
+        "grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
+        "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
+        "predecessor_intent_sha256": None if kind == "refused" else sha(INTENT_RAW), "host_source_sha256s": {}}
+        | changes)
+
+
+@pytest.mark.parametrize("kind, changes", (
+    ("refused", {"predecessor_intent_sha256": sha(INTENT_RAW)}), ("passed", {"predecessor_intent_sha256": None}),
+    ("passed", {"predecessor_intent_sha256": "0" * 64}), ("refused", {"predecessor_intent_sha256": "absent"}),
+))
+def test_the_exact_review_must_pin_the_bound_predecessor_intent(tmp_path: Path, monkeypatch, kind, changes) -> None:
+    root = tmp_path.resolve()
+    binding, digest = _attempt(root, kind)
+    review = _review(root, digest, kind, **changes)
+    if changes["predecessor_intent_sha256"] == "absent":
+        review = canonical_bytes({k: v for k, v in json.loads(review).items() if k != "predecessor_intent_sha256"})
+    (root / "private/review.json").write_bytes(review)
+    monkeypatch.setattr(runner, "protect", lambda binding, source: None)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    with pytest.raises(ValueError, match="w5_qualification_host_review_predecessor_intent$"):
+        runner.main(argv)
+
+
 @pytest.mark.parametrize("kind", ("refused", "passed"))
 def test_main_hands_the_bound_predecessor_kind_and_receipt_to_the_boundary(tmp_path: Path, monkeypatch, kind) -> None:
     root = tmp_path.resolve()
     binding, digest = _attempt(root, kind)
-    projection = runner.load(root / "evidence/projection.json")
-    review = canonical_bytes({
-        "verdict": "pass", "attempt_binding_sha256": digest, "bundle_sha256": projection["bundle_sha256"],
-        "grant_sha256": "d" * 64, "predecessor_terminal_sha256": sha(b"{}"),
-        "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
-        "host_source_sha256s": {}})
+    review = _review(root, digest, kind)
     (root / "private/review.json").write_bytes(review)
     monkeypatch.setattr(runner, "protect", lambda binding, source: None)
     seen: dict[str, object] = {}
 
-    def boundary_seen(*args, expected, terminal_receipt=None):
-        seen.update(predecessor_bundle=args[3], kind=expected.kind, terminal_receipt=terminal_receipt)
+    def boundary_seen(*args, expected, terminal_receipt=None, intent=None):
+        seen.update(predecessor_bundle=args[3], kind=expected.kind, terminal_receipt=terminal_receipt, intent=intent)
         raise LookupError("boundary reached")
     monkeypatch.setattr(runner, "verify_successor_boundary", boundary_seen)
     argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
@@ -208,17 +239,23 @@ def test_main_hands_the_bound_predecessor_kind_and_receipt_to_the_boundary(tmp_p
         runner.main(argv)
     assert seen["kind"] == kind and seen["predecessor_bundle"] == sha(b"{}")
     assert seen["terminal_receipt"] == (None if kind == "refused" else (RECEIPT_NAME, enc(RECEIPT)))
+    assert seen["intent"] == (None if kind == "refused" else (INTENT_NAME, INTENT_RAW))
 
 
 def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
     source = inspect.getsource(runner.main)
-    needles = ("read_attempt_binding(", "protect(binding, SOURCE)", '"review_binding"', "verify_successor_boundary(",
+    needles = ("read_attempt_binding(", "protect(binding, SOURCE)", '"review_binding"', '"review_predecessor_intent"',
+               "verify_successor_boundary(",
                "verify_host_sources(host)", '"mailbox_not_empty"', '"candidate_source"', '"approval_not_empty"',
                'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
-               "verify_loaded_sources(SOURCE)", "terminal = run_owned_qualification_supervisor(",
+               "verify_loaded_sources(SOURCE, pins=pins)", "terminal = run_owned_qualification_supervisor(",
                'f"evidence/{PHASE}-REFUSAL.json"', 'f"evidence/{PHASE}-TERMINAL.json"')
     positions = [source.index(needle) for needle in needles]
     assert positions == sorted(positions)
+    # The census is checked again after the supervisor returns, before any result record is written.
+    final = source.rindex("verify_loaded_sources(SOURCE, pins=pins)")
+    assert source.index("        protect(binding, SOURCE)") < final < source.index('f"evidence/{PHASE}-REFUSAL.json"')
+    assert "pins = verify_host_sources(host)" in source
 
 
 def test_input_roots_render_exactly_the_qualification_supervisor_members(tmp_path: Path) -> None:
@@ -235,7 +272,9 @@ def test_host_source_census_and_pins_are_exact() -> None:
     assert {name.removeprefix("tools/") for name in runner.HOST_SOURCES} >= {
         "run_w5_generated_qualification.py", "w5_native_qualification_supervisor.py",
         "w5_native_qualification_attempt.py", "w5_native_qualification_live_stages.py"}
-    assert all((REPO / name).is_file() for name in runner.HOST_SOURCES) and len(runner.HOST_SOURCES) == 11
+    assert all((REPO / name).is_file() for name in runner.HOST_SOURCES) and len(runner.HOST_SOURCES) == 12
+    assert runner.HOST_CLOSURE in runner.HOST_SOURCES
+    assert runner.host_module_file(runner.HOST_CLOSURE, {}) == runner.SOURCE / runner.HOST_CLOSURE
     with pytest.raises(ValueError, match="w5_qualification_host_host_source_census"):
         runner.verify_host_sources({name: "0" * 64 for name in sorted(runner.HOST_SOURCES)[1:]})
     first = sorted(runner.HOST_SOURCES)[0]
@@ -296,12 +335,17 @@ def test_mailbox_helper_publishes_one_exact_stage_reply(tmp_path: Path, monkeypa
                              observed=dict.fromkeys(_STAGE_FIELDS["activation"], pin))
     (box / "publication-observation.json").write_bytes(publication)
     (box / "activation-observation.json").write_bytes(frame)
-    monkeypatch.setattr(mailbox_helper, "verify_loaded_sources", lambda source: 1)
+    checks: list[str] = []
+    monkeypatch.setattr(mailbox_helper, "read_host_closure", lambda source: {"tools/host.py": "0" * 64})
+    monkeypatch.setattr(mailbox_helper, "verify_loaded_sources", lambda source, pins: checks.append(sorted(pins)))
+    monkeypatch.setattr(mailbox_helper, "git", lambda *args: f"{NEW[0]} {NEW[1]}\n".encode())
     argv = ["--binding", str(binding), "--binding-sha256", digest, "--mailbox", str(box), "--stage", "activation",
             "--expected-observation", digest_bytes(frame)]
     with pytest.raises(ValueError, match="w5_qualification_host_mailbox_stage_review"):
         mailbox_helper.main(argv + ["--review-result", str(root / "private/x")])
+    checks.clear()
     mailbox_helper.main(argv)
+    assert checks == [["tools/host.py"], ["tools/host.py"]]
     assert (box / "activation-selection.json").read_bytes() == canonical_bytes({
         "schema": "cloe-w5-native-qualification-stage-reply-v1", "stage": "activation",
         "request_sha256": digest_bytes(frame), "approved": True})
@@ -313,6 +357,9 @@ def test_mailbox_helper_publishes_one_exact_stage_reply(tmp_path: Path, monkeypa
     unbound.mkdir(mode=0o700)
     with pytest.raises(ValueError, match="w5_qualification_host_mailbox_binding$"):
         mailbox_helper.main(argv[:4] + ["--mailbox", str(unbound)] + argv[6:])
+    monkeypatch.setattr(mailbox_helper, "git", lambda *args: f"{OLD[0]} {OLD[1]}\n".encode())
+    with pytest.raises(ValueError, match="w5_qualification_host_mailbox_candidate$"):
+        mailbox_helper.main(argv)
 
 
 def test_runtime_offer_and_stage_reply_refuse_out_of_scope_requests(tmp_path: Path) -> None:

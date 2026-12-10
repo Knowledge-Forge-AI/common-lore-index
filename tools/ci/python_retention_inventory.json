@@ -39,15 +39,19 @@
         "src/test/unit/python/tools/w5_generated_grade_predecessor.unit.test.py",
         "src/test/unit/python/tools/w5_generated_host_qualification.unit.test.py",
         "src/test/unit/python/tools/w5_generated_publisher_lifecycle.unit.test.py",
+        "src/test/unit/python/tools/w5_grade_entry_render.unit.test.py",
         "src/test/unit/python/tools/w5_live_rank_runtime.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_attempt.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_capsules.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_entry.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_frames.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_closure.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_live_stages.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_predecessor.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_refusal.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_prepare.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_projection.unit.test.py",
         "src/test/unit/python/tools/w5_native_source_projection.unit.test.py",
         "src/test/unit/python/tools/w5_rank_entry_render.unit.test.py"
       ],
@@ -98,6 +102,7 @@
         "tools/w5_generated_supervisor_lifecycle.py",
         "tools/w5_generated_supervisor_startup.py",
         "tools/w5_grade_command_adapter.py",
+        "tools/w5_grade_entry_render.py",
         "tools/w5_grade_guest_command.py",
         "tools/w5_guest_member_publisher.py",
         "tools/w5_guest_mount_policy.py",
@@ -126,6 +131,8 @@
         "tools/w5_native_qualification_activation.py",
         "tools/w5_native_qualification_attempt.py",
         "tools/w5_native_qualification_authority.py",
+        "tools/w5_native_qualification_capsules.py",
+        "tools/w5_native_qualification_host_closure.py",
         "tools/w5_native_qualification_host_replies.py",
         "tools/w5_native_qualification_inner.py",
         "tools/w5_native_qualification_live_stages.py",
@@ -136,6 +143,7 @@
         "tools/w5_native_qualification_pin.py",
         "tools/w5_native_qualification_preparation.py",
         "tools/w5_native_qualification_prepare.py",
+        "tools/w5_native_qualification_projection.py",
         "tools/w5_native_qualification_provision.py",
         "tools/w5_native_qualification_publication_exchange.py",
         "tools/w5_native_qualification_publisher_bootstrap.py",
@@ -179,6 +187,7 @@
         "tools/w5_retirement_attachment_draft.py",
         "tools/w5_retirement_issuer.py",
         "tools/w5_retirement_runtime_authority_draft.py",
+        "tools/w5_role_capsule_io.py",
         "tools/w5_role_command_envelope.py",
         "tools/w5_role_entry_controls.py",
         "tools/w5_role_runtime_view.py",
@@ -187,7 +196,8 @@
         "tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py",
         "tools/w5_role_sources/rank/w5_matched_admission_bytes.py",
         "tools/w5_role_sources/rank/w5_retained_publication_runtime.py",
-        "tools/w5_separated_owner_handoff.py"
+        "tools/w5_separated_owner_handoff.py",
+        "tools/w5_static_import_closure.py"
       ],
       "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
       "root": "tools"
@@ -73226,7 +73236,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/w5_generated_host_launch.py",
-      "rationale": "Launch a reviewed generated W5 bundle under a dedicated local run root.",
+      "rationale": "Refuse the retired generated-execution1 rehearsal launch; native qualification uses the in-tree runner.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -74651,6 +74661,96 @@
       "rationale": "CLOE v0.1.0 W8 hosted native AMD64 Local and Server kit builders, harness, job contract and receipts.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_grade_entry_render.py",
+      "rationale": "Render the W5 grade role entry from its in-tree template and build the checked grade role capsule.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_role_capsule_io.py",
+      "rationale": "Share the checks and private writes the W5 grade, owner, publisher and projection builders use.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_static_import_closure.py",
+      "rationale": "Resolve the static repository import closure in runtime sys.path order for capsules and the host census.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_capsules.py",
+      "rationale": "Build the W5 qualification owner and publisher capsules from the checkout and the reviewed map census.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_projection.py",
+      "rationale": "Project one W5 qualification bundle, draft grant and startup from built capsules without starting it.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_host_closure.py",
+      "rationale": "Render or check the reviewed W5 qualification host import census.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_grade_entry_render.unit.test.py",
+      "rationale": "Verify the grade entry render reproduces the executed qualification pin and the capsule builder refusals.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_capsules.unit.test.py",
+      "rationale": "Verify the owner and publisher capsule builders, the map owner census closure and the static import walk.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_projection.unit.test.py",
+      "rationale": "Verify the input projection derives one fresh preparation and refuses reused or unbound inputs.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_closure.unit.test.py",
+      "rationale": "Verify the host import census pins every loaded host module and refuses unpinned or altered imports.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

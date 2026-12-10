@@ -8,7 +8,10 @@ run the host code was an out-of-tree handoff draft. `CLOE-RC010-W5-HOST-INTREE1`
 moves that host into `tools/`, so the sealed held-out study and any
 requalification run reviewed in-tree code. `CLOE-RC010-W5-RENDER-PREDECESSOR1`
 adds the in-tree rank entry renderer, a reviewed passed-predecessor kind and an
-in-tree preparation entry point.
+in-tree preparation entry point. `CLOE-RC010-W5-PREP-INTREE1` adds the grade
+entry renderer, builds the owner, publisher and input projection from the
+checkout, binds the predecessor's start intent, pins the host's whole import
+closure and retires the older rehearsal launcher.
 
 ## Draft to in-tree mapping
 
@@ -27,7 +30,7 @@ Each "draft sha256" is the pin recorded in the NATIVE7 dossier
 | `w5_native_qualification_host_replies.py` | `5a9104c4…` | `tools/w5_native_qualification_host_replies.py` | byte-identical |
 | `w5_native_qualification_runtime_offer.py` | `c970c754…` (not pinned at run time) | `tools/w5_native_qualification_runtime_offer.py` | byte-identical; provenance below |
 | `w5_native7_checkout_host_modules.py` | `f11ee8cf…` | none | dropped; in-tree imports replace the loader |
-| out-of-tree `context.py` helpers `git`, `snapshot`, `state`, `put`, `sha`, `enc`, `load` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` | adopted without private paths; `put` takes the run root explicitly; RENDER-PREDECESSOR1 moves the binding to v2 |
+| out-of-tree `context.py` helpers `git`, `snapshot`, `state`, `put`, `sha`, `enc`, `load` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` | adopted without private paths; `put` takes the run root explicitly; RENDER-PREDECESSOR1 moves the binding to v2, PREP-INTREE1 to v3 |
 
 The four stage modules NATIVE7 loaded from the candidate checkout were already
 in-tree at the same digests and are unchanged:
@@ -81,28 +84,29 @@ Instead:
 - Each listed file must equal its pin and its `HEAD` blob, and its loaded
   module must come from that file. The runner may run as `__main__`, but must
   not also be imported under its own name.
-- `verify_loaded_sources` runs in the runner (before the supervisor starts) and
-  at mailbox-helper entry. Unpinned transitive imports were trusted by path in
-  NATIVE7; they are now covered here. It requires all of the following:
+- `verify_loaded_sources` runs in the runner before the supervisor starts and
+  again after it returns, before any result record is written. In the mailbox
+  helper it runs at entry and again before each publish. Unpinned transitive
+  imports were trusted by path in NATIVE7. They are now pinned by the host
+  import census (see "Host import census"). It requires all of the following:
   - Python started with bytecode writes disabled.
   - Every loaded module comes from `tools/`, `src/main/python`,
     `src/test/support/python` or the interpreter's own prefixes.
   - No interpreter-side module shadows a repository top-level name.
+  - Every loaded repository module is in the census at its pinned digest
+    (`loaded_source_unpinned:<path>`, `loaded_source_pin:<path>`).
   - Every loaded repository module equals its `HEAD` blob and has no bytecode
     cache present, so it was compiled from source.
 
-- The review census deliberately omits the mailbox helper and the runtime
-  offer. Both run only in the separate mailbox-helper process, never in the
-  runner, so the runner's loaded-module origin check can't cover them. They are
-  covered three ways:
-  - `verify_loaded_sources` at helper entry requires each to equal its `HEAD`
-    blob.
-  - The runtime envelope the offer renders is pinned by the operator's runtime
-    review.
-  - The runner re-reads every reply by digest.
-
-  Pinning them in the exact review would need a second census, read in the
-  helper.
+- The review's `host_source_sha256s` omits the mailbox helper and the runtime
+  offer. Both run only in the separate mailbox-helper process. The host import
+  census covers them: its entries include both, and the census file itself is
+  a reviewed host source. The helper requires this checkout's `HEAD` commit and
+  tree to equal the projection evidence's and the bundle's candidate
+  (`mailbox_candidate`). The candidate tree therefore fixes the census bytes,
+  and the census must equal its `HEAD` blob. In addition, the operator's
+  runtime review pins the runtime envelope the offer renders, and the runner
+  re-reads every reply by digest.
 
 **Review binding.** The exact review must be a JSON object whose
 `attempt_binding_sha256` equals the binding digest. A missing field refuses as
@@ -144,10 +148,10 @@ observation) reproduces the delivered `runtime-envelope.json` byte for byte
 
 ## Attempt binding
 
-The binding has schema `cloe-w5-native-qualification-attempt-binding-v2`, with
+The binding has schema `cloe-w5-native-qualification-attempt-binding-v3`, with
 exactly these keys. No v1 binding was ever executed (NATIVE7 used the draft's
-constants), so v1 is refused as `binding_fields` rather than accepted
-alongside v2.
+constants), and no v2 binding was executed, so v1 and v2 are both refused as
+`binding_fields`.
 
 | Key | Value |
 |---|---|
@@ -158,19 +162,20 @@ alongside v2.
 | `projection` | input projection directory (`bundle.json`, `grant-review-draft.json`, `startup.py`, `approval/`) |
 | `projection_evidence` | projection scope evidence JSON |
 | `inputs` | exactly `owner`, `publisher`, `guest`, and `prior` (the directory with `worker/`, `artifacts/`, `sdk.tar`, `postgres.tar`, the release wheel and `grant.json`) |
-| `predecessor` | exactly `kind`, `phase`, `terminal` (the predecessor result record), `terminal_receipt`, `projection`, `source` (`[commit, tree]`), `stages_approved`, `refusal`; rules per kind below |
+| `predecessor` | exactly `kind`, `phase`, `terminal` (the predecessor result record), `terminal_receipt`, `intent`, `projection`, `source` (`[commit, tree]`), `stages_approved`, `refusal`; rules per kind below |
 | `protected_checkouts` | a list of `{root, baseline}`; the runner refuses an empty list |
 
 Predecessor kinds:
 
-| `kind` | `refusal` | `terminal_receipt` | `stages_approved` |
-|---|---|---|---|
-| `refused` | a `w5_*` refusal code | `null` | a prefix of the stage order |
-| `passed` | `null` | a run-root member, different from `terminal` | all five stages |
+| `kind` | `refusal` | `terminal_receipt` | `intent` | `stages_approved` |
+|---|---|---|---|---|
+| `refused` | a `w5_*` refusal code | `null` | `null` | a prefix of the stage order |
+| `passed` | `null` | a run-root member, different from `terminal` | exactly `private/<predecessor phase>-INTENT.json`, present | all five stages |
 
 Any other kind refuses as `binding_predecessor_kind`. A field that doesn't fit
 its kind refuses as `binding_predecessor_refusal`,
-`binding_predecessor_terminal_receipt` or `binding_predecessor_stages`.
+`binding_predecessor_terminal_receipt`, `binding_predecessor_intent` or
+`binding_predecessor_stages`.
 
 Path rules:
 
@@ -214,14 +219,15 @@ order and codes. Two checks are new:
 **Passed kind.** This is for a requalification after source changes, such as a
 successor to the passed NATIVE7.
 
-- The record must hold these 17 fields: `launcher_exit`, `outcome`, `phase`,
+- The record must hold these 19 fields: `launcher_exit`, `outcome`, `phase`,
   `candidate`, `tree`, `bundle_sha256`, `grant_sha256`, `cleanup_verified`,
   the three residue counts, `sealed_study_executed`, `stages_approved`,
   `successor_starts_consumed`, `terminal_evidence`,
-  `terminal_evidence_sha256` and `terminal_sha256`.
-- It may also hold these, each type-checked: `exact_review_sha256`,
-  `preparation_identity_sha256` (`sha256:` form), and the free-text lists
-  `generated_only_exceptions` and `sealed_study_preconditions`.
+  `terminal_evidence_sha256`, `terminal_sha256`, `exact_review_sha256` (bare
+  hex) and `preparation_identity_sha256` (`sha256:` form). The last two were
+  optional before PREP-INTREE1; the start-intent check needs both.
+- It may also hold the free-text lists `generated_only_exceptions` and
+  `sealed_study_preconditions`.
 - Any other key, including `refusal`, `preflight_passed` or
   `terminal_receipt_sha256`, refuses as `predecessor_passed_fields`.
 - `outcome` must be `passed` and `launcher_exit` the integer 0
@@ -235,19 +241,41 @@ successor to the passed NATIVE7.
   `terminal_sha256`, a positive integer `terminal_bytes`, and `cleanup_verified`
   and `generated_only` both true. Its bundle and terminal digests must equal
   the record's (`predecessor_terminal_receipt`).
+- The start intent is the runner-written `private/<PHASE>-INTENT.json`, read
+  from the binding's `intent` path; that path must equal
+  `private/<record phase>-INTENT.json` (`predecessor_intent`). Its bytes must
+  be exactly the runner's encoding (`intent_record`, shared by the runner's
+  writer and this check): the keys `candidate`, `tree`, `bundle_sha256`,
+  `grant_sha256`, `review_sha256`, `command_sha256` (bare hex),
+  `generated_only` (true) and `preparation_identity_sha256`, indented and
+  sorted. Candidate, tree, bundle, grant and preparation identity must equal
+  the record's, and `review_sha256` must equal the record's
+  `exact_review_sha256`. Anything else, including an extra key or a
+  re-encoded file, refuses as `predecessor_intent`.
 - The binding must name all five stages, and the record must equal them.
 - The successor candidate and tree must each differ from the predecessor's
   (`successor_source`).
 
-NATIVE7's 21-key RESULT matches this schema exactly. The binding's
-`predecessor.terminal` is the RESULT file, which the exact review pins as
-`predecessor_terminal_sha256`, and the RESULT pins the receipt digest. The
-receipt therefore needs no new review field.
+NATIVE7's 21-key RESULT matches this schema exactly, and its INTENT passes the
+start-intent check against it. The binding's `predecessor.terminal` is the
+RESULT file, which the exact review pins as `predecessor_terminal_sha256`, and
+the RESULT pins the receipt digest. The exact review also pins the INTENT as
+`predecessor_intent_sha256` (`null` for a refused predecessor). The runner
+checks it against the bound file before the boundary
+(`review_predecessor_intent`).
 
 Trust boundary: the RESULT is a reviewed operator dossier, not runner output.
-Only the receipt attests the bundle, the supervisor terminal and cleanup. The
-claims for stage approval, residue, source and the consumed start rest on the
-reviewed RESULT digest alone.
+The receipt attests the bundle, the supervisor terminal and cleanup. The
+INTENT, written by the runner when the supervisor start was reserved, attests
+that this start used the RESULT's candidate, tree, bundle, grant, exact review
+and preparation identity. Stage approval is implied by the receipt. The runner
+approves publication before the stage driver starts. The driver
+(`bind_host_stage_driver`) waits for the supervisor terminal only after it has
+approved and delivered activation, rank, model and grade in order, and the
+runner writes the receipt only for a verified, non-refusal terminal. A receipt
+that names this RESULT's bundle and terminal therefore implies all five
+approvals for the start the INTENT attests. The residue counts and the
+consumed-start count still rest on the reviewed RESULT digest.
 
 ## Rank entry renderer
 
@@ -311,6 +339,57 @@ failure while writing or in the final re-verification (`verify_source`,
 `read_rank_auxiliary`) leaves the partial capsule directory in place for inspection; a rerun refuses
 it as `w5_rank_capsule_output` until the operator removes it.
 
+## Grade entry renderer
+
+`tools/w5_grade_entry_render.py` renders `entry/grade.py` from
+`tools/w5_role_templates/grade-entry.template` (`9dbecc4c…`). That template is
+the executed NATIVE7 (v11) entry with two sentinels, each present exactly once:
+
+- `@BOOTSTRAP_SHA256@`, the sha256 of `tools/w5_role_source_bootstrap.py`
+  (`83e5bb56…`);
+- `@RUNTIME_RECEIPT_SHA256@`, the sha256 of the grade `role-runtime.json`
+  (`97283454…`).
+
+The render is `d0ee688c…`, the map pin. The renderer refuses a digest that
+isn't 64 lowercase hex characters, a template without exactly one of each
+sentinel, and a render that doesn't compile to exactly one
+`run_grade_guest(sys.argv[1:], …)` call with exactly those two keyword
+literals. The grade receipt must be canonical, name `grade`, carry bare-hex
+wheel and archive digests, and have a null model profile and requirements, as
+the guest runtime view requires for grade.
+
+`build_grade_capsule` mirrors the rank builder (map digest as input, entry pin,
+manifest `35d3109e…`, in-tree reader, pinned `installed/` members, a new
+0700/0600 capsule re-verified with `verify_source`). Its controls are
+`role-runtime.json` and `role-source-manifest.json`. Built from this candidate
+with the v11 grade `source/installed` tree and receipt, it matches the
+executed v11 grade capsule byte for byte: 1012 files. Its command line matches
+the rank renderer's.
+
+## Host import census
+
+`tools/w5_native_qualification_host_closure.json` pins every repository module
+the four host entry points reach through static imports. The entry points are
+the runner, supervisor, mailbox helper and runtime offer. Modules are resolved
+in the runtime `sys.path` order: `tools/` (the script directory) first, then
+`src/main/python` and `src/test/support/python` as `PYTHONPATH` gives them.
+The first root wins, and namespace portions are used only when no module or
+package is found. The census is canonical JSON with `schema`, `entries`,
+`roots` and `members` (repository path to sha256). At PREP-INTREE1 it pins 653
+modules; a real import of the four entries loads 561 of them.
+
+- Regenerate it with `python -B tools/w5_native_qualification_host_closure.py
+  --write`, after removing the old file. It hashes the working tree, so the
+  census can be regenerated in the same change that edits a member. `--check`
+  refuses drift, and a unit test requires the committed census to equal a
+  fresh render.
+- Any edit to a census member needs a regenerated census, which is a reviewed
+  host source.
+- The walk is static. It follows `import` statements, including those inside
+  functions, but not `importlib` calls. None of the host modules loads code
+  dynamically. A module loaded some other way is refused at run time as
+  unpinned.
+
 ## Preparation entry point
 
 `tools/w5_native_qualification_prepare.py --binding-draft <json>` writes two
@@ -327,8 +406,11 @@ The review fields are all derived:
   checked against the projection's `bundle.json` and `grant-review-draft.json`;
 - `predecessor_terminal_sha256`, which must equal both the projection value and
   the record on disk;
+- `predecessor_intent_sha256`, the digest of the bound start intent (`null`
+  for a refused predecessor);
 - `preparation_identity_sha256`;
-- `host_source_sha256s`, where every working file must equal its `HEAD` blob;
+- `host_source_sha256s`, where every working file must equal its `HEAD` blob
+  (it now includes the host import census);
 - `successor_starts: 1`, now emitted mechanically instead of asserted by the
   reviewer.
 
@@ -342,19 +424,104 @@ fields to produce the review file that the runner takes with `--review` and
 `--review-sha256`. A unit test requires the emitted fields plus `verdict` to be
 exactly the keys the runner reads.
 
-Out-of-tree preparation must still supply:
+### Building the attempt inputs
 
-- the projection directory: `bundle.json`, `grant-review-draft.json`,
-  `startup.py` and an empty `approval/`;
-- projection evidence with `candidate`, `tree`, `bundle_sha256`,
-  `draft_grant_sha256`, `predecessor_terminal_sha256`,
-  `preparation_identity_sha256`, `owner_plan_sha256` and `cohort_sha256`;
-- the owner, publisher and guest role capsules. The rank capsule can now be
-  built in tree; the grade capsule can't yet.
-- the prior worker, artifacts, `sdk.tar`, `postgres.tar`, release wheel and
-  grant;
-- the protected-checkout baselines;
-- the binding draft.
+`tools/w5_native_qualification_prepare.py --preparation-draft <json>` builds
+the attempt's inputs from this checkout. Every output must not exist yet. The
+draft has schema `cloe-w5-native-qualification-preparation-draft-v1` and
+exactly these keys:
+
+| Key | Value |
+|---|---|
+| `schema` | the schema name |
+| `run_root` | absolute, canonical run directory; every other path is relative to it |
+| `map_sha256` | reviewed digest of `tools/w5_role_sources/source-map-v1.json` |
+| `installed` | the release-wheel installed tree |
+| `rank_runtime_receipt`, `grade_runtime_receipt` | the role `role-runtime.json` receipts |
+| `prior`, `prior_bundle_sha256` | the prior interruption inputs directory and its reviewed `bundle.json` digest |
+| `wheel_source_commit` | the commit the release wheel was built from; `src/main` and `pyproject.toml` must not have changed since |
+| `predecessor` | exactly `result`, `projection_evidence`, `projection` |
+| `attempt` | the positive attempt number in the preparation identity |
+| `spent_projection_evidence` | older projection evidence whose bundle and grant must not be reused |
+| `outputs` | exactly `guest`, `owner`, `publisher`, `projection`, `evidence` |
+
+The NATIVE7 generators it replaces (scratch `tools/`, sha256 prefix):
+
+| Generator | sha256 | In-tree |
+|---|---|---|
+| `prepare-rc010-w5-qualification-role-capsules-v11.py` (carried the v10 bytes) | `723f577d…` | `tools/w5_rank_entry_render.py`, `tools/w5_grade_entry_render.py` (rendered, not carried) |
+| `prepare-rc010-w5-qualification-owner-publisher-capsules-v11.py` | `6832b361…` | `tools/w5_native_qualification_capsules.py` |
+| its v9 helpers (`module_name`, `import_names`, `closure`, `with_pins`, `emit`) | `5c9e6cbe…` | `tools/w5_static_import_closure.py`, `tools/w5_native_qualification_capsules.py` |
+| `prepare-w5-generated-publisher-capsule-v2.py` `stage_static_closure` | `0516fba7…` | the same closure walk (v11 required both walks to agree) |
+| `project-w5-native-qualification-supervisor-inputs-v11.py` | `7242da06…` | `tools/w5_native_qualification_projection.py` |
+| `context.py` `git`, `enc`, `put`, `sha` | `4130a5cd…` | `tools/w5_native_qualification_attempt.py` (already adopted) |
+
+It builds, in order:
+
+1. `guest/rank` and `guest/grade` with the two renderers.
+2. The owner capsule (`tools/w5_native_qualification_capsules.py`). Its
+   tracked members are the static import closure of the qualification startup
+   and the guest ownership probe over `tools/` then `src/test/support/python/`,
+   plus the generator pins JSON. That closure must equal the map's owner
+   census exactly. Its `resources/rdbms` members come from their tracked
+   origins, its `installed/` members come from the installed tree against
+   their map pins, and every tracked member must equal its `HEAD` blob. It
+   adds `verify-source.py`, the publisher bootstrap with `ENTRY` switched to
+   the startup. The capsule's own verifier re-checks it.
+3. The publisher capsule: the publisher entry's closure, the same
+   `installed/` and `resources/` members as the owner census, and
+   `bootstrap.py`.
+4. The input projection (`tools/w5_native_qualification_projection.py`). It
+   writes `bundle.json`, `grant-review-draft.json`, `startup.py`, an empty
+   `approval/` and the projection evidence, never starting the supervisor or
+   opening sealed inputs. It binds the predecessor result to its own
+   projection (same bundle, grant, preparation identity and scope, zero
+   residue, one consumed start), refuses a reused bundle, grant or
+   preparation identity, and derives the preparation identity from the
+   attempt number, the predecessor result digest and the candidate.
+
+The candidate is this checkout's `HEAD`, which must be clean.
+`--source-checkout` changes only the projected candidate. It exists so an
+earlier projection can be reproduced. The cohort, scope, database plan and
+archive identity code always runs from this checkout.
+
+Provenance change from v11: v11 copied the owner and publisher `installed/`
+and `resources/` members from the previous capsule, checked against that
+capsule's manifest. They now come from the map's owner census: `installed/`
+members from the installed tree against their map pins, and `resources/rdbms`
+members from their tracked origins. The publisher carries the same 882
+`installed/` and 19 `resources/` members as the owner.
+
+v11 projection checks not carried, and why:
+
+- The private protected-checkout checks: the runner's `protect` enforces them
+  per attempt binding.
+- The check that exactly `candidate_commit`, `candidate_tree`,
+  `owner_source_sha256` and `preparation_identity_sha256` differ from the
+  predecessor bundle: this held only for NATIVE6 to NATIVE7. The builder
+  reports the changed set instead.
+- The check against projections 6 to 9 is now `spent_projection_evidence`.
+
+Byte identity: with the NATIVE7 inputs, the reviewed v11 runtime receipts, the
+v11 owner `source/installed` tree and `--source-checkout` set to the NATIVE7
+checkout, one `--preparation-draft` run reproduces every NATIVE7 artifact byte
+for byte:
+
+| Output | Files | Identity |
+|---|---|---|
+| guest rank | 1019 | manifest `6cbc2a43…`, entry `844a5184…` |
+| guest grade | 1012 | manifest `35d3109e…`, entry `d0ee688c…` |
+| owner projection | 1250 | manifest `731b22d8…`, verifier `9e51a987…` |
+| publisher capsule | 1147 | manifest `98055692…`, bootstrap `b57e2e71…` |
+| input projection | 3 files and an empty `approval/` | bundle `1f023381…`, grant `e808115e…` |
+| projection evidence | 1 | `61905ac4…` |
+
+The owner and publisher are built from this checkout's `HEAD`.
+
+Only run inputs remain out of tree: the prior worker, artifacts, `sdk.tar`,
+`postgres.tar`, release wheel and its installed tree, the grant, the prior
+bundle, the role runtime receipts, the predecessor records, the
+protected-checkout baselines and the two drafts.
 
 ## Invocation
 
@@ -410,18 +577,32 @@ no exception specific to the generated run.
 
 ## Open items and consequences
 
-- **Grade entry renderer.** The grade `entry/grade.py` pin `d0ee688c…` is still
-  a `rendered_entry` artifact with no in-tree renderer.
-- **Projection, owner and publisher preparation** stay out of tree. The
-  preparation entry point above lists what they must supply.
-- **Stage-approval attestation.** For a passed predecessor, the stage, residue,
-  source and start claims rest on the reviewed RESULT digest. The runner-written
-  `private/<PHASE>-INTENT.json` isn't bound.
-- **Older rehearsal path.** The older generated-execution1 rehearsal path is
-  affected in two ways:
-  - Its owner capsule needs the rehearsal grant, which is no longer in the map.
-  - Its launcher (`tools/w5_generated_host_launch.py`) pins the digests of the
-    lifecycle, envelope and outer engine, which changed.
-
-  A rehearsal review made against the older bytes no longer matches; that path
-  needs a fresh review before reuse.
+- **Older rehearsal path retired.** `launch_generated_supervisor` in
+  `tools/w5_generated_host_launch.py` now refuses at once, as
+  `w5_generated_host_launch_retired`, before touching the filesystem. Its
+  review pinned the old lifecycle, envelope and outer engine digests, and its
+  owner capsule needed the rehearsal grant, which the map's owner census no
+  longer carries. The rehearsal grant module stays for its own tests.
+  Requalification uses `tools/run_w5_generated_qualification.py`.
+- **Residue and consumed starts.** For a passed predecessor, the residue
+  counts and the consumed-start count rest on the reviewed RESULT digest (see
+  "Successor boundary"). The bound INTENT attests the start, source and
+  review. The receipt attests the end, and through the stage driver's order,
+  all five approvals.
+- **Census maintenance.** Any change to a module in the host import closure
+  needs a regenerated census in the same change
+  (`python tools/w5_native_qualification_host_closure.py --check`). The
+  closure reaches beyond W5 into `src/main/python/common_lore_index`, so an
+  unrelated product edit to a census member fails the W5 census unit test and
+  changes a reviewed host source. This coupling is accepted for this phase.
+- **Interpreter-side modules.** The loaded-source check pins every repository
+  module, but still accepts modules under the interpreter's own prefixes (the
+  standard library and site-packages, including `psycopg`, which census
+  members import) by location, not by digest. Pinning the interpreter side is
+  not done here.
+- **Reproduction checkout.** `--source-checkout` moves only the projection's
+  candidate; the owner and publisher capsules still come from this checkout.
+  Preparation does not refuse that split. Its report says
+  `reproduction_only: true`, and the runner's `candidate_source` check refuses
+  such a bundle at run time.
+- **Operational held-out caller.** Not added here; that is the next phase.
