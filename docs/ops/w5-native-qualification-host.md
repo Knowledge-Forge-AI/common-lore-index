@@ -1823,8 +1823,15 @@ The NATIVE8 generated qualification must exercise:
       no `outcome` or `cleanup_verified` (`predecessor_ambiguous`). The
       boundary accepts a refused predecessor for a successor with a failure
       point. The exact review pins `predecessor_intent_sha256` as `null`;
-   3. attempt 3 (`…NATIVE8-ATTEMPT3`): `after_observer`, predecessor attempt 2
-      (`failure_qualified`, three stages);
+   3. attempt 3 (`…NATIVE8-ATTEMPT3`, done, failure qualified):
+      `after_observer` on `481fe353`, predecessor attempt 2
+      (`failure_qualified`, three stages). Publication, activation, rank and
+      model were approved and the rank completed; the observer refused grade
+      with `matched_input:w5_heldout_qualification_observer_interrupt`; the
+      scope closure found the catalog, the study logins and the observer
+      absent, with the observer login enabled at closure; the runner wrote
+      `evidence/…NATIVE8-ATTEMPT3-FAILURE-QUALIFIED.json` (four stages), exited
+      0, and left no `cloe-w5` container, network or volume;
    4. attempt 4 (`…NATIVE8-ATTEMPT4`): no failure point, predecessor attempt 3
       (`failure_qualified`, four stages).
 
