@@ -1,6 +1,6 @@
 {
   "approval": {
-    "candidate_source_checkpoint": "6e2e945544a54eac3f7e4f6c91b5664f9f8fde55",
+    "candidate_source_checkpoint": "23f399618a919cd7300cf5e38baf1a8dc0e0255b",
     "event_action": "synchronize",
     "hosted_capacity": "AUTHORIZED",
     "operator_request": "operator-approved under the maintainer's delegation; hosted CI is authorized",
