@@ -1802,8 +1802,15 @@ The NATIVE8 generated qualification must exercise:
       `a92cafbc…`). It refused as
       `matched_input:w5_heldout_qualification_failure_scope` after publication
       and activation (see "Attempt-1 refusal");
-   2. attempt 2 (`…NATIVE8-ATTEMPT2`): `before_observer` again, on a commit
-      that contains FAILPOINT-DIAG1. Its predecessor is attempt 1, kind
+   2. attempt 2 (`…NATIVE8-ATTEMPT2`, done, failure qualified):
+      `before_observer` again, on `54e241dd`, which contains FAILPOINT-DIAG1.
+      Publication, activation and rank were approved; the observer refused the
+      model request with `matched_input:w5_qualification_model_approval` after
+      interrupting rank; the scope closure found the catalog, the study logins
+      and the observer absent, with the observer login never enabled; the
+      runner wrote `evidence/…NATIVE8-ATTEMPT2-FAILURE-QUALIFIED.json` (failure
+      record `1322d511…`), exited 0, and left no `cloe-w5` container, network
+      or volume. Its predecessor is attempt 1, kind
       `refused`: `refusal`
       `matched_input:w5_heldout_qualification_failure_scope`,
       `stages_approved` `["publication", "activation"]`, no
