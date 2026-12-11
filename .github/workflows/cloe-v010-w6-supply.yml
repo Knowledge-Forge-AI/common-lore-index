@@ -1,0 +1,50 @@
+name: CLOE v0.1.0 W6 input supply
+
+on:
+  push:
+    branches: [codex/cloe-v010-w6-supply]
+
+permissions:
+  contents: read
+
+jobs:
+  supply:
+    if: ${{ github.repository == 'Knowledge-Forge-AI/common-lore-index' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out supply commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Verify the two independently pinned inputs
+        shell: bash
+        env:
+          KIT_SHA256: 031a24ff239107ca5c22e649d80edbac0c5c30cfa1b9e78caee2bae867c731e0
+          PAYLOAD_SHA256: 9df2ccfa8370132b9cbb2806a71b2f681592ba1752c0a3fa8caf11be7b82fabf
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          test ! -L supply
+          test -f supply/server-kit.tar.gz
+          test ! -L supply/server-kit.tar.gz
+          test -f supply/wheel-payload.json
+          test ! -L supply/wheel-payload.json
+          kit_digest=$(sha256sum supply/server-kit.tar.gz)
+          payload_digest=$(sha256sum supply/wheel-payload.json)
+          test "${kit_digest%% *}" = "${KIT_SHA256}"
+          test "${payload_digest%% *}" = "${PAYLOAD_SHA256}"
+
+      - name: Upload the admitted input pair
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-v010-w6-inputs
+          path: |
+            supply/server-kit.tar.gz
+            supply/wheel-payload.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          overwrite: false
+          include-hidden-files: false
