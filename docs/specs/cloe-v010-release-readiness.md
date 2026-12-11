@@ -258,7 +258,7 @@ protocol and retained calibration of its delivery layer. The mixed-v1 guard
 requires exact re-derivation of the archived criteria, so the original
 artifact remains immutable.
 
-The staging-derived 0.1.0 source `1e1a5d46` reran the same
+The unadopted rehearsal source `1e1a5d46` reran the same
 unscoped context-v1 calibration. The terminal archive bound all 420
 observations and the same 20 public cases. Compared row by row with
 the retained calibration, ranks, statuses, omitted-item counts,
@@ -929,7 +929,7 @@ The sealed cohort and model were closed during these proofs. A reviewed
 runtime envelope and explicit operator activation remain required for
 the scientific comparison.
 
-On the staging-derived 0.1.0 candidate `1e1a5d46`, the same
+On the unadopted rehearsal candidate `1e1a5d46`, the same
 native ARM64 synthetic supervisor closed 72 slots and verified 40
 owned input reads. The fresh grader reopened both publications
 without refresh. A separate catalog reader reproduced the 24
@@ -1438,7 +1438,7 @@ deployment qualification remain open.
 
 The same retained wheel also passed 18 instrumented installed Server
 commands on Linux arm64. Its package source, metadata and dependency
-lock match the staging-derived candidate `1e1a5d46`. The two refreshes
+lock match the unadopted rehearsal candidate `1e1a5d46`. The two refreshes
 took 3.24 and 4.04 seconds against a predeclared 15-second bound. The
 second elapsed time includes interleaved context and lexical reads.
 The first and second refresh consumed 2.55 seconds of accounted CPU
@@ -1974,10 +1974,9 @@ matched the combined local projection.
 
 The staging-derived Rust closure differs in the two system grant
 owners. A scratch digest update validated the projected source
-members. The later rehearsal below supplies the staging-derived
-checkpoint. The final manifest still needs to bind the next
-authorized grant's exact bytes. The rehearsal created no public
-commit or CI run.
+members. The later rehearsal below was not adopted; the CI175
+binding refreshes those digests in place. The rehearsal created no
+public commit or CI run.
 
 Focused tests on the staging-derived tree found two assertions that
 still pinned Dockerfile recipes with the prior home option. The
@@ -2015,20 +2014,22 @@ separate acceptance gates.
 
 Independent review accepted the provisional source with advisory
 findings. Its worktree-only access left Git-object proof to the parent
-checks. The staging-derived checkpoint is `0e76f957` and the
-reviewed candidate is `1e1a5d46`. The candidate introduces
-`rust_pilot_qualification_manifest_cloe_v010_v1.json` after that
-checkpoint and switches eight references to it.
+checks. Checkpoint `0e76f957`, candidate `1e1a5d46` and the
+successor manifest `rust_pilot_qualification_manifest_cloe_v010_v1.json`
+came from a disposable rehearsal that was not adopted. The CI175
+binding instead refreshes the grant owner and history closure digests
+in place in `rust_pilot_qualification_manifest_cloe_namespace_v1.json`;
+its source checkpoint stays `5b1f935e`.
 
 The earlier 194 unit and five integration cases ran on tree
-`da50e5a7`. The exact candidate at tree `41656a72` differs
+`da50e5a7`. The rehearsal candidate at tree `41656a72` differs
 only in the roadmap ledger and successor manifest from that earlier
 tree. The 58 Rust unit and four Rust integration cases, current
 Python retention report and W7 recipe evidence bind to this latter
-tree. The review's test-scope advisory preceded receipt verification
-for the exact-commit Rust integration. Updating the future grant
-requires refreshing its two closure digests and binding the
-resulting tree before any authorized hosted execution.
+tree; that evidence does not bind the CI175 tree. The review's
+test-scope advisory preceded receipt verification for the
+exact-commit Rust integration. The CI175 binding binds the resulting
+tree before the authorized hosted execution.
 
 The deliverable is a source- and artifact-bound release decision packet.
 Release promotion, tag, GitHub release and registry publication require a
