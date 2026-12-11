@@ -217,6 +217,7 @@
         "src/test/unit/python/tools/w5_heldout_operational_run.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_owner_measurement.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_primary.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_qualification_composed.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_qualification_owner.unit.test.py",
         "src/test/unit/python/tools/w5_heldout_rank_plan.unit.test.py",
@@ -266,6 +267,7 @@
         "tools/w5_heldout_primary_reservation.py",
         "tools/w5_heldout_publication_inputs.py",
         "tools/w5_heldout_publisher_child.py",
+        "tools/w5_heldout_qualification_diagnostic.py",
         "tools/w5_heldout_qualification_owner.py",
         "tools/w5_heldout_rank_disclosure.py",
         "tools/w5_heldout_rank_plan.py",
@@ -74262,6 +74264,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/w5_heldout_qualification_diagnostic.py",
+      "rationale": "Name the stage and bounded cause of a W5 qualification failure-point refusal.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/w5_heldout_qualification_owner.py",
       "rationale": "Qualify the W5 held-out wire for the fabricated cohort under a disposable home.",
       "root": "tools",
@@ -75020,6 +75031,15 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_heldout_qualification_failure_point.unit.test.py",
       "rationale": "Maintain the operational W5 held-out provisioning, producer and qualification failure points under ADR0233.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_qualification_composed.unit.test.py",
+      "rationale": "Reproduce the W5 qualification failure-point path through the owner probe up to rank approval under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
     },

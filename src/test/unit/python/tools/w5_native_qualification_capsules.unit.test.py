@@ -3,9 +3,10 @@
 The real-repository check requires the owner closure at this checkout to be exactly the role-source map's owner
 census (347 tracked members at NATIVE7, ``731b22d8``; 353 since CALLER2 re-rendered the owner capsule around the
 held-out qualification owner; 342 since CALLER5 moved the shared cohort markers out of the operational caller,
-re-rendered by FAILPOINT-TERMINAL1 for the failure terminal at the same 342 members,
-``OWNER_MANIFEST``). Builder behavior is proved on a synthetic Git checkout with
-the real publisher bootstrap, whose own ``verify_publisher_source`` re-verifies every written capsule.
+re-rendered by FAILPOINT-TERMINAL1 for the failure terminal at the same 342 members; 343 since FAILPOINT-DIAG1
+added the standard-library failure diagnostic and fixed the owner-probe engine, ``OWNER_MANIFEST``). Builder
+behavior is proved on a synthetic Git checkout with the real publisher bootstrap, whose own
+``verify_publisher_source`` re-verifies every written capsule.
 """
 
 import ast
@@ -22,7 +23,7 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "10abd663ff06784bb20bbe1129218475f8c337edf5125526731434613cd5d39a"
+OWNER_MANIFEST = "8dc6744ae48fd47e8199346e7abadd91d3c722353fede54cfcfbacd4f2057408"
 
 
 def sha(raw: bytes) -> str:
@@ -44,14 +45,15 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 342
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 343
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
 
 
 HELDOUT_OWNER_MEMBERS = ("tools/w5_heldout_qualification_owner.py", "tools/w5_heldout_study_scope.py",
                          "tools/w5_heldout_role_provision.py", "tools/w5_heldout_role_staging.py",
-                         "tools/w5_heldout_model_admission.py", "tools/w5_heldout_cohort_markers.py")
+                         "tools/w5_heldout_model_admission.py", "tools/w5_heldout_cohort_markers.py",
+                         "tools/w5_heldout_qualification_diagnostic.py")
 
 
 def test_the_owner_capsule_enters_the_heldout_qualification_owner_under_its_home() -> None:

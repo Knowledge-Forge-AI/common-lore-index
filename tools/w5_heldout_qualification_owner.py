@@ -21,6 +21,7 @@ from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
+from w5_heldout_qualification_diagnostic import diagnostic_reason, failure_cause, progress_stage
 from w5_heldout_study_scope import ScopeClosure, StudyScopeCloser
 from w5_native_postgres_admission import LABEL
 from w5_native_qualification_owner import QualificationApproval, run_generated_native_qualification
@@ -41,6 +42,8 @@ EXPECTED_REFUSALS = {
 }
 FAILURE_SCHEMA = "cloe-w5-heldout-qualification-failure-v1"
 _CODE = re.compile(r"(?:matched_input:)?w5_[a-z0-9_]{1,120}\Z")
+FAILURE_SCOPE = "matched_input:w5_heldout_qualification_failure_scope"
+FAILURE_REFUSAL = "matched_input:w5_heldout_qualification_failure_refusal"
 # The grade guest's staged program members; the released controls are written only after grade approval.
 GRADE_PROGRAM_MEMBERS = frozenset({"role-source-manifest.json", "role-runtime.json"})
 
@@ -273,6 +276,9 @@ def run_failure_point_qualification(
     fail; ``verify_qualification_failure`` then checks the spent record, the rank terminal, the absent grade plan
     and output, the owner's direct scope closure and the Docker residue, while the inner engine still runs. The
     refusal must then be exactly the point's ``EXPECTED_REFUSALS`` code.
+
+    Every refusal after a failed run keeps its code as the exact prefix and appends ``__at_<stage>__<cause>``
+    (``w5_heldout_qualification_diagnostic``): how far the run got and its own error, never its message text.
     """
     require_match(point in QUALIFICATION_FAILURE_POINTS and type(close_scope) is StudyScopeCloser,
                   "w5_heldout_qualification_failure_point")
@@ -282,14 +288,17 @@ def run_failure_point_qualification(
     seen: dict[str, str] = {}
 
     def approve(observation):
+        seen["runtime"] = "entered"
         approval = approve_runtime(observation)
         require_match(type(approval) is QualificationApproval, "w5_heldout_qualification_custody")
 
         def approve_rank(rank_observation):
+            seen["rank_request"] = "entered"
             pins = approval.approve_rank(rank_observation)
             seen["rank_sha256"] = pins.rank_sha256
             return pins
 
+        seen["approved"] = "returned"
         return replace(approval, approve_rank=approve_rank)
 
     def close(database):
@@ -300,20 +309,31 @@ def run_failure_point_qualification(
         run_heldout_qualification(home=home, observer=observer, approve_runtime=approve, fixture=fixture,
                                   engine=engine, docker=docker, socket=socket, close_scope=close, **qualification)
     except Exception as error:
-        cause = str(error)
-        refusal = cause if _CODE.fullmatch(cause) else type(error).__name__
+        message = str(error)
+        refusal = message if _CODE.fullmatch(message) else type(error).__name__
+        cause = failure_cause(error)
     else:
         raise ValueError("matched_input:w5_heldout_qualification_failure_not_reached")
-    require_match("rank_sha256" in seen and "database" in seen, "w5_heldout_qualification_failure_scope")
-    failure = verify_qualification_failure(
-        home=home, rank_sha256=seen["rank_sha256"], rank_authority=mounts["rank"]["/rank-authority"],
-        grade_controls=mounts["grade"]["/controls"], grade_authority=mounts["grade"]["/grade-authority"],
-        assessment=mounts["grade"]["/assessment"], census=engine["census"], inspect=engine["inspect"],
-        database=seen["database"], phase=phase, observer=observer, scope=close_scope.closure,
-    )
+    stage = progress_stage(seen, ledger=home.ledger, rank_controls=lambda: mounts["rank"]["/controls"],
+                           observed=bool(observer.events))
+    if "rank_sha256" not in seen or "database" not in seen:
+        raise ValueError(diagnostic_reason(FAILURE_SCOPE, stage, cause))
+    try:
+        failure = verify_qualification_failure(
+            home=home, rank_sha256=seen["rank_sha256"], rank_authority=mounts["rank"]["/rank-authority"],
+            grade_controls=mounts["grade"]["/controls"], grade_authority=mounts["grade"]["/grade-authority"],
+            assessment=mounts["grade"]["/assessment"], census=engine["census"], inspect=engine["inspect"],
+            database=seen["database"], phase=phase, observer=observer, scope=close_scope.closure,
+        )
+    except ValueError as error:
+        # A coded verification refusal also names the run's own cause; any other error is unchanged.
+        if not _CODE.fullmatch(str(error)):
+            raise
+        raise ValueError(diagnostic_reason(str(error), stage, cause)) from error
     # Residue, scope and terminal are verified first; any other refusal (another point's code, an unrelated
     # code, or a non-code exception such as a cleanup ``BaseExceptionGroup``) then refuses the record.
-    require_match(refusal == EXPECTED_REFUSALS[point], "w5_heldout_qualification_failure_refusal")
+    if refusal != EXPECTED_REFUSALS[point]:
+        raise ValueError(diagnostic_reason(FAILURE_REFUSAL, stage, cause))
     return canonical_bytes({
         "schema": FAILURE_SCHEMA, "point": point, "refusal": refusal,
         "reservation_sha256": failure.reservation_sha256, "terminal_sha256": failure.terminal_sha256,

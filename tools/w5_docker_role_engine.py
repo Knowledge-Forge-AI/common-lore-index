@@ -10,11 +10,20 @@ from retrieval_w5_matched_inputs import require_match
 
 OBJECT_ID = re.compile(r"[a-f0-9]{64}\Z")
 RESPONSE_LIMIT = 1024 * 1024
+GUEST_NAME = re.compile(r"cloe-w5-(rank|grade|model)-[a-f0-9]{32}\Z")
+# The owner probe is never named as a study guest, so Docker inspection shows no rank or grade start before binding.
+OWNER_PROBE_NAME = re.compile(r"cloe-w5-owner-probe-(rank|grade)-[a-f0-9]{32}\Z")
 
 
-def bind_role_engine(docker, socket, *, verify_database, wait_timeout, run=subprocess.run, database_owner=False):
-    """Return scoped callbacks for the existing serial role owner."""
+def bind_role_engine(docker, socket, *, verify_database, wait_timeout, run=subprocess.run, database_owner=False,
+                     owner_probe=False):
+    """Return scoped callbacks for the existing serial role owner.
+
+    ``create`` accepts only study guest names, or with ``owner_probe`` only owner-probe names, never both.
+    """
     require_match(isinstance(docker, Path), "w5_engine_binary")
+    require_match(type(owner_probe) is bool and not (owner_probe and database_owner), "w5_engine_scope")
+    names = OWNER_PROBE_NAME if owner_probe else GUEST_NAME
     require_match(docker.is_absolute() and isinstance(socket, Path) and socket.is_absolute(),
                   "w5_engine_local_endpoint")
     require_match(socket != Path("/") and ".." not in socket.parts
@@ -50,8 +59,8 @@ def bind_role_engine(docker, socket, *, verify_database, wait_timeout, run=subpr
         return identifier(rows[0])
 
     def create(args):
-        require_match(type(args) is tuple and len(args) > 3 and args[0] == "--name"
-                      and re.fullmatch(r"cloe-w5-(rank|grade|model)-[a-f0-9]{32}", args[1]) is not None
+        require_match(type(args) is tuple and len(args) > 3 and args[0] == "--name" and type(args[1]) is str
+                      and names.fullmatch(args[1]) is not None
                       and args[2:4] == ("--pull", "never"), "w5_engine_create_arguments")
         return exact_id(invoke("create", "container", "create", *args), "create")
 

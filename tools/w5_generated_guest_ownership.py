@@ -37,7 +37,9 @@ def bind_generated_guest_owner_probe(*, docker, socket, probe, probe_sha256, tim
     require_match(type(probe) is bytes and 0 < len(probe) <= 16 * 1024
                   and sha256(probe).hexdigest() == digest_value(probe_sha256), "w5_guest_owner_probe_source")
     code = probe.decode("utf-8")
-    engine = bind_role_engine(docker, socket, verify_database=lambda _: False, wait_timeout=timeout, run=run)
+    # The probe's own engine creates only owner-probe names; the study guests' engine refuses them.
+    engine = bind_role_engine(docker, socket, verify_database=lambda _: False, wait_timeout=timeout, run=run,
+                              owner_probe=True)
 
     def measure(runtime, mounts):
         runtime.validate()

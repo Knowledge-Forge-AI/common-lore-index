@@ -368,7 +368,8 @@ check only the shape of the record's `reservation_sha256` and
 `terminal_sha256` (64 lowercase hex characters). Neither digest is bound to
 anything the host observes.
 
-The three-attempt NATIVE8 order (see the NATIVE8 list) is not enforced
+The four-attempt NATIVE8 order (see the NATIVE8 list; FAILPOINT-DIAG1 inserted
+a repeat `before_observer` attempt after attempt 1's refusal) is not enforced
 mechanically. The boundary accepts any failure-qualified predecessor for a
 successor with any failure point, or none. It does not tie an `-ATTEMPT<n>`
 suffix to the predecessor's attempt number, so an `-ATTEMPT3` phase could bind
@@ -733,8 +734,8 @@ for byte:
 The owner and publisher are built from this checkout's `HEAD`. Since
 `CLOE-RC010-W5-HELDOUT-CALLER5` the map's owner census is the re-rendered
 `410bcf75…` (see "Role-source map"), so the owner projection row above
-reproduces only from the NATIVE7 checkout. Since FAILPOINT-TERMINAL1 the owner
-census is `10abd663…`. A draft without
+reproduces only from the NATIVE7 checkout. FAILPOINT-TERMINAL1 re-rendered the owner census to
+`10abd663…`, and FAILPOINT-DIAG1 re-rendered it to `8dc6744a…`. A draft without
 `qualification_failure_point` projects a bundle without that key, so the
 NATIVE7 input projection is unchanged.
 
@@ -775,7 +776,7 @@ no exception specific to the generated run.
 |---|---|
 | grade | `35d3109e…` (unchanged) |
 | model | `98c44973…` (unchanged) |
-| owner | `10abd663…` (re-rendered by FAILPOINT-TERMINAL1; CALLER5 was `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `8dc6744a…` (re-rendered by FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `6cbc2a43…` |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -853,8 +854,17 @@ no exception specific to the generated run.
   the `installed/` and `resources/` rows and the rank, grade and model sections
   are unchanged. The host import census keeps its 653 members; five changed
   bytes (the runner, attempt module, supervisor, live stages and stage frames).
-- **Map digest and `base_head`.** The map's own digest is now `df9f997e…`
-  (CALLER5 `45aed082…`, CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2
+- **Owner re-render (FAILPOINT-DIAG1).** The owner import closure grows from
+  342 to 343 tracked members by adding the standard-library
+  `tools/w5_heldout_qualification_diagnostic.py` (see "Attempt-1 refusal").
+  Three existing owner members changed bytes: `w5_docker_role_engine.py`,
+  `w5_generated_guest_ownership.py` and `w5_heldout_qualification_owner.py`.
+  The `installed/` and `resources/` rows and the rank, grade and model sections
+  are unchanged. No changed module is a host import census member, so
+  `w5_native_qualification_host_closure.json` is unchanged (`--check` reports
+  `7198dcb0…`).
+- **Map digest and `base_head`.** The map's own digest is now `05b52f0a…`
+  (FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2
   `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1698,21 +1708,124 @@ TERMINAL for such an attempt, and writes a TERMINAL only with no declared point
 and all five approvals (`terminal_stages`). Refusals are still recorded as
 before.
 
+### Attempt-1 refusal (FAILPOINT-DIAG1)
+
+**Outcome.** NATIVE8 attempt 1 (`RC010-W5-GENERATED-QUALIFICATION-NATIVE8`,
+`before_observer`, candidate `d35ce46b`, bundle `c8c150de…`) spent its start
+and ended as a clean supervisor refusal:
+`matched_input:w5_heldout_qualification_failure_scope`, 3 frames, exit 2,
+cleanup verified. The host approved publication and activation. No rank
+request reached the host. The transcript was not retained.
+`run_failure_point_qualification` kept the run's own error only in a local
+variable and raised the scope code in its place, so the record names no cause.
+Attempt 1 is therefore a refused predecessor, not a failure-qualified one.
+
+**Root cause (high confidence, reproduced in process).** CALLER2 renamed the
+guest ownership probe's containers to `cloe-w5-owner-probe-<role>-<32 hex>`.
+The probe still created them through `bind_role_engine`, whose `create`
+accepted only `cloe-w5-(rank|grade|model)-<32 hex>`. Every probe `create`
+therefore refused as `matched_input:w5_engine_create_arguments`, which the
+lifecycle re-raised as `RoleOwnershipUnverified`. That happens in
+`measure_guest_owners`, inside the provisioner. By then the database has
+started, publication and activation have been approved, and the primary has
+been reserved (the slot is spent). It happens before `approve_rank`. This
+matches attempt 1 exactly: a recorded database, no `rank_sha256`, no rank
+frame, and a scope refusal. Neither the engine's name check nor the probe
+binder had a unit test. The operational owner measurement uses the same probe,
+so it was broken in the same way; its tests inject a fake probe binder.
+
+No in-process reproduction can rule out a second native-only cause after the
+probe. That includes the real Docker probe, root-owned publication hand-off
+and the SQLite lease, and the stage-authority rank frame.
+
+**Fixes.**
+
+- `bind_role_engine(..., owner_probe=True)` admits exactly the probe names, and
+  nothing else. The default engine still admits only the guest names. A probe
+  engine that also owns the database refuses as `w5_engine_scope`.
+  `bind_generated_guest_owner_probe` now binds the probe mode.
+- `w5_heldout_qualification_composed.unit.test.py` drives the real
+  failure-point, held-out and native owners, the provisioner, the probe and
+  `_run_custodied_guests` up to the rank request over a fake Docker CLI.
+  Against the pre-fix engine it reproduces
+  `…failure_scope__at_reserved__engine_create_arguments`. An AST check pins
+  the inner qualification keyword set to the native owner's parameters.
+- Static check of the publication hand-off: every publication tree is written
+  by the supervisor's effective uid (or its `nsenter --net` child, the same
+  uid), with no hard links, so `give_generated_publications_to_guest`'s
+  ownership precondition holds. This is unproven natively.
+
+**Diagnostic refusal reasons.** A failure-point run that refuses after the run
+itself failed now keeps its existing code as the exact prefix and appends
+`__at_<stage>__<cause>`. The new module `tools/w5_heldout_qualification_diagnostic.py`
+builds the suffix; it uses only the standard library.
+
+- `<stage>` is the furthest of `start`, `runtime` (approval asked),
+  `approved`, `reserved` (a `primary-*` record in the home ledger), `staged`
+  (`rank-plan.json` exists in the rank controls), `rankreq` (rank approval
+  asked), `ranked` and `observed`. `_nodb` is appended when the owned
+  database was never recorded. The two filesystem probes test existence only,
+  never read a member, and never raise.
+- `<cause>` is the body of the deepest coded error on the
+  `raise … from` chain, with `:` mapped to `_` (for example
+  `engine_create_arguments` through `RoleOwnershipUnverified`). An exception
+  group yields its first coded leaf. Otherwise the cause is
+  `type_<lowercased type>_s<8 hex of the raising file's basename>_l<line>`.
+  Message text that is not a refusal code is never included, so no held-out
+  data can leak.
+- The reason is bounded to the host grammar
+  `(?:matched_input:)?w5_[a-z0-9_]{1,120}`. A cause that doesn't fit is cut
+  and given an 8-hex digest suffix. If too little room is left, the cause is
+  dropped, and the bare code is the last fallback. The builder never raises.
+
+The suffix applies to `w5_heldout_qualification_failure_scope`, to
+`w5_heldout_qualification_failure_refusal`, and to any coded refusal from
+`verify_qualification_failure` after a failed run.
+`w5_heldout_qualification_failure_not_reached` and the record schema are
+unchanged. The host's strict readers (`read_supervisor_refusal`, the lifecycle
+and the attempt binding's `_REFUSAL`) already accept every such reason, so no
+host module changed. A unit test proves that every code, at every stage, with
+the longest cause, passes `read_supervisor_refusal` and the startup's
+`refusal_code` unchanged. A 121-character body still refuses as
+`w5_qualification_refusal_frame`.
+
 The NATIVE8 generated qualification must exercise:
 
 1. the re-rendered owner capsule entering `run_heldout_qualification` under a
    qualification home;
-2. both failure points natively, then a positive run, as three chained
-   attempts (FAILPOINT-TERMINAL1), each prepared and exactly reviewed on its own
-   commit, so each has a distinct candidate and tree:
-   1. attempt 1 (`RC010-W5-GENERATED-QUALIFICATION-NATIVE8`): `before_observer`,
-      predecessor NATIVE7 (`passed`, `published_commit` `a92cafbc…`);
-   2. attempt 2 (`…NATIVE8-ATTEMPT2`): `after_observer`, predecessor attempt 1
+2. both failure points natively, then a positive run, as chained attempts
+   (FAILPOINT-TERMINAL1; reordered by FAILPOINT-DIAG1), each prepared and
+   exactly reviewed on its own commit, so each has a distinct candidate and
+   tree:
+   1. attempt 1 (`RC010-W5-GENERATED-QUALIFICATION-NATIVE8`, done):
+      `before_observer`, predecessor NATIVE7 (`passed`, `published_commit`
+      `a92cafbc…`). It refused as
+      `matched_input:w5_heldout_qualification_failure_scope` after publication
+      and activation (see "Attempt-1 refusal");
+   2. attempt 2 (`…NATIVE8-ATTEMPT2`): `before_observer` again, on a commit
+      that contains FAILPOINT-DIAG1. Its predecessor is attempt 1, kind
+      `refused`: `refusal`
+      `matched_input:w5_heldout_qualification_failure_scope`,
+      `stages_approved` `["publication", "activation"]`, no
+      `terminal_receipt`, no `intent` and no `published_commit`. The runner
+      wrote only `evidence/…NATIVE8-REFUSAL.json`. The RESULT is the operator's
+      reviewed dossier with the refused fields (`launcher_exit` 2, the
+      residue counts, `sealed_study_executed` false, `stages_approved`,
+      `refusal`, `preflight_passed` true, `successor_starts_consumed` 1,
+      `terminal_receipt_sha256` null). It carries no passed marker, so it has
+      no `outcome` or `cleanup_verified` (`predecessor_ambiguous`). The
+      boundary accepts a refused predecessor for a successor with a failure
+      point. The exact review pins `predecessor_intent_sha256` as `null`;
+   3. attempt 3 (`…NATIVE8-ATTEMPT3`): `after_observer`, predecessor attempt 2
       (`failure_qualified`, three stages);
-   3. attempt 3 (`…NATIVE8-ATTEMPT3`): no failure point, predecessor attempt 2
+   4. attempt 4 (`…NATIVE8-ATTEMPT4`): no failure point, predecessor attempt 3
       (`failure_qualified`, four stages).
 
-   The sealed held-out activation requires attempt 3's passed RESULT and
+   If attempt 2 refuses again, its reason now names the stage reached and the
+   cause. The next attempt then binds it as another `refused` predecessor with
+   that full reason, and the later attempt numbers shift by one.
+
+   The sealed held-out activation requires the positive attempt's passed RESULT and
    TERMINAL. A FAILURE-QUALIFIED record cannot stand in for it (see
    "Failure-qualified kind"). Each point is selected by the preparation draft's
    `qualification_failure_point`. The projection writes it into the bundle,
@@ -1733,7 +1846,10 @@ The NATIVE8 generated qualification must exercise:
      Any other refusal refuses with
      `matched_input:w5_heldout_qualification_failure_refusal`. This includes the
      other point's code, a non-code exception, and an exception group from a
-     lifecycle cleanup failure.
+     lifecycle cleanup failure. Since FAILPOINT-DIAG1 that code, the
+     `failure_scope` code, and any coded residue refusal after a failed run carry
+     the `__at_<stage>__<cause>` suffix (see "Attempt-1 refusal"). The exact
+     codes above, and the failure record, are unchanged.
    - **The `before_observer` code.** It comes from the production model
      admission binder (`code="w5_qualification_model"` plus the matched-input
      prefix). NATIVE8 must confirm that the native path does not wrap it
@@ -1804,12 +1920,15 @@ cleanup, reviewed envelope v2 with full-closure publication inputs (v2), rank
 observation v4, grade observation v3 with the retirement witness, and
 maintainer rank- and grade-plan computations with checkout identity in source;
 the entrypoint spends once and completes end to end with fabricated approvals
-and the fake engine; qualification failure points require exact codes;
-primary only; no source gap before NATIVE8 beyond the accepted residuals
+and the fake engine; qualification failure points require exact codes, and a
+refusal before the point names the stage reached and a bounded cause; the
+owner-probe engine admits its own container names; primary only; no source gap before NATIVE8 beyond the accepted residuals
 (maintainer-file private markers, SDK image pinned through owner_plan, NATIVE7
 release binding of the grade capsule and model source, ignored files outside
 the checkout-identity check, host-reported retirement booleans); native
-generated qualification (NATIVE8) pending; operator activation not granted."
+generated qualification NATIVE8 attempt 1 refused before rank (owner-probe
+engine names, fixed), attempts 2 to 4 pending; operator activation not
+granted."
 
 ## Open items and consequences
 
