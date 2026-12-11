@@ -1832,8 +1832,15 @@ The NATIVE8 generated qualification must exercise:
       absent, with the observer login enabled at closure; the runner wrote
       `evidence/…NATIVE8-ATTEMPT3-FAILURE-QUALIFIED.json` (four stages), exited
       0, and left no `cloe-w5` container, network or volume;
-   4. attempt 4 (`…NATIVE8-ATTEMPT4`): no failure point, predecessor attempt 3
-      (`failure_qualified`, four stages).
+   4. attempt 4 (`…NATIVE8-ATTEMPT4`, done, passed): no failure point, on
+      `f88b1a8c`, predecessor attempt 3 (`failure_qualified`, four stages).
+      All five stages were approved, grade ran, and the runner wrote
+      `evidence/…NATIVE8-ATTEMPT4-TERMINAL.json` (terminal `02e8809b…`,
+      receipt `9d59c718…`), exited 0, and left no `cloe-w5` container,
+      network or volume. Its passed RESULT (`f5b88d99…`) satisfies
+      `verify_passed_record` against that receipt and the attempt-4 INTENT.
+      This passed RESULT and TERMINAL are the native qualification the sealed
+      held-out activation requires.
 
    If attempt 2 refuses again, its reason now names the stage reached and the
    cause. The next attempt then binds it as another `refused` predecessor with
@@ -1885,8 +1892,11 @@ The NATIVE8 generated qualification must exercise:
 8. the moved publication producer publishing inside the publisher capsule;
 9. (CALLER5) native capsule staging and real-profile model staging under the
    guest uid with `stage_generated_role_capsule` and `stage_generated_model`;
-10. (CALLER5) deferred grade-program staging after approval in Docker, and
-    the guest ownership probe over grade roots that are still empty;
+10. (CALLER5) the guest ownership probe over grade roots that are still
+    empty. Deferred grade-program staging after approval is not on the
+    qualification path (only the operational provisioner passes
+    `deferred_program`), so NATIVE8 cannot prove it; it keeps unit coverage
+    only (see below);
 11. (CALLER5) a v2 envelope's `publication_inputs` and the per-run recipe
     against a real `direct-<token>` job id, bound through the approved rank
     plan;
@@ -1903,7 +1913,8 @@ The NATIVE8 generated qualification must exercise:
     digest equal to the plan's image, user and environment, and
     `docker image inspect` layers;
 16. (CALLER6) grade-staging cleanup of guest-owned partial roots by the host,
-    across uids;
+    across uids. Like item 10, this is not on the qualification path and keeps
+    unit coverage only;
 17. (CALLER6) the v3 retirement query after the real transition;
 18. (CALLER6) the program-closure digest and both CLIs' checkout identity on a
     clean custody checkout with no git-ignored files, the CLIs run with
