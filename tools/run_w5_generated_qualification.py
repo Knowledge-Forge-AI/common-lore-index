@@ -379,11 +379,11 @@ def main(argv=None):
                       (inputs["publisher"] / "source-manifest.json", bundle["publisher_source_sha256"]),
                       (inputs["wheel"], bundle["release_wheel_sha256"])):
         require_host(sha(path.read_bytes()) == pin, "input_digest:" + path.name)
-    for role, pins in bundle["roles"].items():
+    for role, role_pins in bundle["roles"].items():
         require_host(sha((inputs["guest"] / role / "controls/role-source-manifest.json").read_bytes())
-                     == pins["source_manifest_sha256"], "input_role_source:" + role)
+                     == role_pins["source_manifest_sha256"], "input_role_source:" + role)
         require_host(sha((inputs["guest"] / role / "controls/role-runtime.json").read_bytes())
-                     == pins["runtime_receipt_sha256"], "input_role_runtime:" + role)
+                     == role_pins["runtime_receipt_sha256"], "input_role_runtime:" + role)
     require_host(sha((inputs["guest"] / "rank/controls/rank-auxiliary.json").read_bytes())
                  == bundle["rank_auxiliary_sha256"], "input_rank_auxiliary")
     def reserve(bundle_pin, grant_pin, arguments):

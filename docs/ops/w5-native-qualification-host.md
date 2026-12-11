@@ -41,7 +41,7 @@ Each "draft sha256" is the pin recorded in the NATIVE7 dossier
 
 | Draft file | Draft sha256 | In-tree file | Change |
 |---|---|---|---|
-| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind; REWRITE-PREDECESSOR1 adds the identity-rewritten predecessor ancestry; FAILPOINT-TERMINAL1 adds the FAILURE-QUALIFIED record and the failure-qualified kind |
+| `run_w5_generated_qualification_native7_v11.py` | `f80e68d6…` | `tools/run_w5_generated_qualification.py` | non-mechanical, see below; RENDER-PREDECESSOR1 adds the passed-predecessor kind; REWRITE-PREDECESSOR1 adds the identity-rewritten predecessor ancestry; FAILPOINT-TERMINAL1 adds the FAILURE-QUALIFIED record and the failure-qualified kind; RUNNER-PINS1 keeps the host census pins for the loaded-source checks |
 | `w5_native_qualification_mailbox_native7_v11.py` | `77f93315…` | `tools/w5_native_qualification_mailbox.py` | non-mechanical, see below |
 | `w5_native_qualification_supervisor_native7_v11.py` | `6736b3f5…` | `tools/w5_native_qualification_supervisor.py` | byte-identical at adoption; FAILPOINT-TERMINAL1 adds the declared failure terminal |
 | `w5_generated_supervisor_lifecycle.py` | `76317027…` | `tools/w5_generated_supervisor_lifecycle.py` | byte-identical; replaces the older in-tree file |
@@ -898,6 +898,14 @@ maintainer CLIs. It changes neither census.
 member digests of `run_w5_generated_qualification.py` and
 `w5_native_qualification_attempt.py`, still 653 members, and the census was
 regenerated in the same change. The owner census is unchanged.
+`CLOE-RC010-W5-RUNNER-PINS1` changes only the host import census member digest
+of `run_w5_generated_qualification.py`, still 653 members, and the census was
+regenerated in the same change. The runner's role-pin loop used to rebind
+`pins`, so the loaded-source checks before the supervisor starts and before
+the result is written got the last role's pins, not the census. NATIVE8
+attempt 1 was refused before reservation with
+`w5_qualification_host_loaded_source_unpinned:tools/run_w5_generated_qualification.py`.
+The owner census is unchanged.
 
 | Module | Role |
 |---|---|

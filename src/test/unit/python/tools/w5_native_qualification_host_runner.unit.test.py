@@ -362,6 +362,166 @@ def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
     assert source.count("approved.append(") == 2 and source.count("failure_point=failure_point") == 3
 
 
+def test_main_binds_each_checked_value_exactly_once() -> None:
+    # CLOE-RC010-W5-RUNNER-PINS1: a later loop rebinding pins handed the role pins to the loaded-source checks.
+    main = ast.parse(inspect.getsource(runner.main)).body[0]
+    nested = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp,
+              ast.GeneratorExp)
+    bound: dict[str, int] = {}
+
+    def visit(node: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, nested):
+                continue
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                bound[child.id] = bound.get(child.id, 0) + 1
+            visit(child)
+    visit(main)
+    assert {"pins", "head", "tree", "bundle", "bundle_sha", "grant_sha", "inputs", "mailbox", "projection"} <= set(bound)
+    assert {name: count for name, count in bound.items() if count != 1} == {}
+
+
+HOST_REFUSAL = "matched_input:w5_qualification_host_loaded_source_unpinned:" + runner.RUNNER
+
+
+def _startable(root: Path, monkeypatch, events: list) -> dict:
+    """A refused-predecessor attempt whose inputs agree, with every host seam before the supervisor faked."""
+    from types import SimpleNamespace
+
+    binding, digest = _attempt(root)
+    (root / "proj/startup.py").write_bytes(b"# generated startup\n")
+    grant = b'{"generated": "grant"}\n'
+    (root / "proj/grant-review-draft.json").write_bytes(grant)
+    for name in ("owner", "publisher"):
+        (root / name / "source-manifest.json").write_bytes(f'{{"{name}": true}}\n'.encode())
+    for name in ("worker", "artifacts"):
+        (root / "prior" / name).mkdir()
+    (root / "prior" / runner.WHEEL).write_bytes(b"generated wheel")
+    roles = {}
+    for role in ("rank", "grade"):
+        controls = root / "guest" / role / "controls"
+        controls.mkdir(parents=True)
+        (controls / "role-source-manifest.json").write_bytes(f'{{"source": "{role}"}}\n'.encode())
+        (controls / "role-runtime.json").write_bytes(f'{{"runtime": "{role}"}}\n'.encode())
+        roles[role] = {"source_manifest_sha256": sha((controls / "role-source-manifest.json").read_bytes()),
+                       "runtime_receipt_sha256": sha((controls / "role-runtime.json").read_bytes())}
+    (root / "guest/rank/controls/rank-auxiliary.json").write_bytes(b'{"auxiliary": true}\n')
+    bundle = canonical_bytes({
+        "preparation_identity_sha256": "sha256:" + "9" * 64, "supervisor_image": "sha256:" + "e" * 64,
+        "supervisor_startup_sha256": sha((root / "proj/startup.py").read_bytes()),
+        "owner_source_sha256": sha((root / "owner/source-manifest.json").read_bytes()),
+        "publisher_source_sha256": sha((root / "publisher/source-manifest.json").read_bytes()),
+        "release_wheel_sha256": sha((root / "prior" / runner.WHEEL).read_bytes()), "roles": roles,
+        "rank_auxiliary_sha256": sha((root / "guest/rank/controls/rank-auxiliary.json").read_bytes())})
+    (root / "proj/bundle.json").write_bytes(bundle)
+    projection = runner.load(root / "evidence/projection.json") | {
+        "bundle_sha256": sha(bundle), "draft_grant_sha256": sha(grant),
+        "owner_plan_sha256": "sha256:" + "a" * 64, "cohort_sha256": "sha256:" + "b" * 64}
+    (root / "evidence/projection.json").write_bytes(enc(projection))
+    review = _review(root, digest, "refused", grant_sha256=sha(grant), host_source_sha256s={
+        name: sha((runner.SOURCE / name).read_bytes()) for name in runner.HOST_SOURCES})
+    (root / "private/review.json").write_bytes(review)
+
+    host_pins = {runner.RUNNER: "0" * 64}
+    bound: dict[str, object] = {}
+
+    def fake_git(source, *args):
+        if args == ("show", "-s", "--format=%H %T"):
+            return f"{NEW[0]} {NEW[1]}\n".encode()
+        if len(args) == 2 and args[0] == "show" and args[1].startswith("HEAD:"):
+            return (runner.SOURCE / args[1].removeprefix("HEAD:")).read_bytes()
+        if args[:2] == ("merge-base", "--is-ancestor"):
+            return b""
+        pytest.fail(f"unexpected git call {args}")
+
+    def loaded(source, *, pins):
+        events.append(("verify", pins))
+        if pins is not host_pins:
+            raise ValueError(HOST_REFUSAL)
+
+    monkeypatch.setattr(runner, "protect", lambda binding, source: events.append("protect"))
+    monkeypatch.setattr(runner, "verify_successor_boundary", lambda *a, **k: None)
+    monkeypatch.setattr(runner, "git", fake_git)
+    monkeypatch.setattr(runner, "host_module_file", lambda name: runner.SOURCE / name)
+    monkeypatch.setattr(runner, "read_host_closure", lambda source: host_pins)
+    monkeypatch.setattr(runner, "verify_loaded_sources", loaded)
+    monkeypatch.setattr(runner, "shutil", SimpleNamespace(
+        which=lambda name: "/usr/local/bin/docker" if name == "docker" else None))
+    engine, driver = object(), object()
+
+    def bind_engine(path):
+        bound["docker"] = path
+        return engine
+
+    def bind_driver(**kwargs):
+        bound["driver"] = kwargs
+        return driver
+    monkeypatch.setattr(runner, "bind_qualification_outer_engine", bind_engine)
+    monkeypatch.setattr(runner, "bind_host_stage_driver", bind_driver)
+    argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
+            "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
+    return {"argv": argv, "binding": binding, "digest": digest, "pins": host_pins, "bound": bound, "engine": engine,
+            "driver": driver, "bundle_sha": sha(bundle), "grant_sha": sha(grant), "projection": projection}
+
+
+def _supervised(events: list, calls: dict, result=None):
+    def supervisor(**kwargs):
+        calls.update(kwargs)
+        events.append("supervisor")
+        if result is None:
+            raise LookupError("supervisor reached")
+        return result
+    return supervisor
+
+
+def test_main_hands_the_host_pins_to_both_pre_start_loaded_source_checks(tmp_path: Path, monkeypatch) -> None:
+    from w5_native_qualification_attempt import read_attempt_binding
+
+    root = tmp_path.resolve()
+    events: list = []
+    calls: dict = {}
+    started = _startable(root, monkeypatch, events)
+    monkeypatch.setattr(runner, "run_owned_qualification_supervisor", _supervised(events, calls))
+    before = _written(root)
+    with pytest.raises(LookupError, match="supervisor reached"):
+        runner.main(started["argv"])
+    assert [event if type(event) is str else event[0] for event in events] == [
+        "protect", "verify", "verify", "supervisor", "protect"]
+    assert all(event[1] is started["pins"] for event in events if type(event) is tuple)
+    binding = read_attempt_binding(started["binding"], started["digest"])
+    projection = started["projection"]
+    assert calls["root"] == root and calls["inputs"] == runner.input_roots(binding)
+    assert calls["image"] == "sha256:" + "e" * 64 and calls["source"] == NEW
+    assert (calls["bundle_sha256"], calls["grant_sha256"]) == (started["bundle_sha"], started["grant_sha"])
+    assert (calls["owner_plan"], calls["cohort"]) == (projection["owner_plan_sha256"], projection["cohort_sha256"])
+    assert calls["failure_point"] is None and calls["timeout"] == 1200 and calls["name"].startswith("cloe-w5-supervisor-")
+    assert calls["engine"] is started["engine"] and calls["finish"] is started["driver"]
+    assert callable(calls["reserve_start"]) and callable(calls["approve"])
+    assert started["bound"]["docker"] == Path("/usr/local/bin/docker")
+    driver = started["bound"]["driver"]
+    assert (driver["bundle_sha256"], driver["grant_sha256"], driver["failure_point"]) == (
+        started["bundle_sha"], started["grant_sha"], None)
+    # Nothing in the run root was written; the fake supervisor never calls reserve_start, so the
+    # missing intent record only restates that the fake stopped before reservation.
+    assert _written(root) == before and not (root / f"private/{PHASE8}-INTENT.json").exists()
+
+
+def test_main_hands_the_host_pins_to_the_post_run_loaded_source_check(tmp_path: Path, monkeypatch) -> None:
+    root = tmp_path.resolve()
+    events: list = []
+    calls: dict = {}
+    started = _startable(root, monkeypatch, events)
+    monkeypatch.setattr(runner, "run_owned_qualification_supervisor", _supervised(events, calls, PASSED_TERMINAL))
+    monkeypatch.setattr(runner, "write_result", lambda run_root, phase, terminal, *, failure_point, approved:
+                        events.append(("write", run_root, phase, terminal, failure_point, approved)))
+    runner.main(started["argv"])
+    assert [event if type(event) is str else event[0] for event in events] == [
+        "protect", "verify", "verify", "supervisor", "protect", "verify", "write"]
+    verified = [event for event in events if type(event) is tuple and event[0] == "verify"]
+    assert len(verified) == 3 and all(event[1] is started["pins"] for event in verified)
+    assert events[-1] == ("write", root, PHASE8, PASSED_TERMINAL, None, [])
+
+
 def test_input_roots_render_exactly_the_qualification_supervisor_members(tmp_path: Path) -> None:
     from w5_native_qualification_attempt import read_attempt_binding
 
@@ -439,7 +599,7 @@ def test_mailbox_helper_publishes_one_exact_stage_reply(tmp_path: Path, monkeypa
                              observed=dict.fromkeys(_STAGE_FIELDS["activation"], pin))
     (box / "publication-observation.json").write_bytes(publication)
     (box / "activation-observation.json").write_bytes(frame)
-    checks: list[str] = []
+    checks: list[list[str]] = []
     monkeypatch.setattr(mailbox_helper, "read_host_closure", lambda source: {"tools/host.py": "0" * 64})
     monkeypatch.setattr(mailbox_helper, "verify_loaded_sources", lambda source, pins: checks.append(sorted(pins)))
     monkeypatch.setattr(mailbox_helper, "git", lambda *args: f"{NEW[0]} {NEW[1]}\n".encode())
