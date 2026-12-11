@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 import signal as signal
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol
 
 import psycopg
 
@@ -63,8 +63,21 @@ from common_lore_index.storage.staging_resource_observability import (
     capture_staging_resources, emit_staging_resource_measurements,
 )
 
-if TYPE_CHECKING:
-    from common_lore_index.storage.staged_prepared_refresh import _RustPreparedAuthority
+
+class _RustPreparedAuthority(Protocol):
+    """The Rust prepared-publication authority surface this module drives.
+
+    ``staged_prepared_refresh`` implements it and imports this module lazily, so it is
+    declared here rather than imported, keeping the two modules free of an import cycle.
+    """
+
+    def validate_binding(self, observations: Sequence[object], prepared: PreparedStageRows) -> None: ...
+
+    def check_repository(self, connection: Any, repository_id: int) -> None: ...
+
+    def write(self, connection: Any, handoff: PublicationHandoff) -> None: ...
+
+    def matches_reconciled_publication(self, connection: Any, handoff: PublicationHandoff) -> bool: ...
 
 
 __all__ = (

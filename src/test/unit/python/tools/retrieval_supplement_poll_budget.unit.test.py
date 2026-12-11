@@ -32,6 +32,7 @@ from test_sandbox_ownership import CONTROL_SCHEMA, RECEIPT_SCHEMA
 OUTER_CID = "e" * 64
 MODEL_CID = "d" * 64
 MARKER_DIGEST = "sha256:" + "f" * 64
+_FROZEN_WORKER_CLOSURE_ID = contract.WORKER_CLOSURE_ID
 
 
 def _digest(letter: str) -> str:
@@ -179,7 +180,27 @@ def _response_files(case: SimpleNamespace) -> None:
         (attempt / name).write_bytes(value)
 
 
-def _case(tmp_path: Path, attempt: str) -> SimpleNamespace:
+def _admit_live_worker_closure(monkeypatch: pytest.MonkeyPatch, closure: dict[str, str]) -> str:
+    """Admit the live 17-file closure after proving how it left the frozen study closure.
+
+    The completed supplement study froze ``WORKER_CLOSURE_ID``; the committed body1 source freeze
+    records its per-file digests. CLOE-RC010-W2 (05be8dd7) later changed only
+    ``retrieval_evaluation_attempts.py``, which the executed W5 model role pins, so the live tree
+    no longer reproduces the frozen identity. The poll budget under test is independent of it.
+    """
+    repo = Path(__file__).resolve().parents[5]
+    record = json.loads((repo / "tools/ci/cloe-w5-body1-source-freeze-v1.json").read_text(encoding="utf-8"))
+    frozen = {name: record["source_closure"]["files"]["tools/" + name]["sha256"]
+              for name in contract.WORKER_SOURCE_FILES}
+    assert _closure_identity(frozen) == _FROZEN_WORKER_CLOSURE_ID
+    assert {name for name in frozen if closure[name] != frozen[name]} == {"retrieval_evaluation_attempts.py"}
+    identity = _closure_identity(closure)
+    monkeypatch.setattr(contract, "WORKER_CLOSURE_ID", identity)
+    monkeypatch.setattr(host, "WORKER_CLOSURE_ID", identity)
+    return identity
+
+
+def _case(tmp_path: Path, attempt: str, monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     root = tmp_path / attempt
     artifact, source, output = root / "artifacts", root / "source", root / "output"
     artifact.mkdir(parents=True)
@@ -191,7 +212,7 @@ def _case(tmp_path: Path, attempt: str) -> SimpleNamespace:
         raw = (repo_tools / name).read_bytes()
         (source / name).write_bytes(raw)
         closure[name] = "sha256:" + hashlib.sha256(raw).hexdigest()
-    assert _closure_identity(closure) == contract.WORKER_CLOSURE_ID
+    closure_identity = _admit_live_worker_closure(monkeypatch, closure)
     total, count = contract.ARTIFACT_BYTES, contract.ARTIFACT_FILES
     base, remainder = divmod(total, count)
     for index in range(count):
@@ -220,7 +241,7 @@ def _case(tmp_path: Path, attempt: str) -> SimpleNamespace:
         attempt, "sha256:" + hashlib.sha256(request_raw).hexdigest(),
         "sha256:" + hashlib.sha256(admission_raw).hexdigest(), identity["input_identity"],
         identity["representation_report_identity"], identity["publication_identity"],
-        source_closure=closure, record_count=1,
+        worker_closure_sha256=closure_identity, source_closure=closure, record_count=1,
         worker_entry_sha256="sha256:" + hashlib.sha256(entry.read_bytes()).hexdigest())
     profile = SimpleNamespace(source_identity_sha256=contract.ARTIFACT_PROFILE_ID,
                               pinned_profile_sha256=contract.ARTIFACT_PIN_ID,
@@ -271,7 +292,7 @@ def test_two_max_model_windows_use_real_lease_callbacks_and_bounded_streams(tmp_
     monkeypatch.setattr(host.time, "sleep", clock.sleep)
     results = []
     for index in (1, 2):
-        case = _case(tmp_path, f"study-{index}")
+        case = _case(tmp_path, f"study-{index}", monkeypatch)
         docker = _DockerDouble(case.root, commands)
         monkeypatch.setattr(host, "_bounded_process", docker)
         lease = _lease(case.root, full, cheap, stream, operations)

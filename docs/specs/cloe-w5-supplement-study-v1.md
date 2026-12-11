@@ -93,6 +93,17 @@ byte-identical to CAL5. This is neither the artifact pin nor evaluator identity.
 Any relevant source change requires the correct fresh closure and review; no
 cross-domain hash equality substitutes for recomputation.
 
+Closure drift (recorded by CLOE-RC010-UNIT-REGRESSIONS1): W2 commit `05be8dd7`
+changed `retrieval_evaluation_attempts.py`, one of the 17 closure files, so the
+live closure no longer reproduces 3ef59123. The real supplement study host
+therefore refuses the live tree with `worker_closure_identity`, as this section
+requires. The refusal is accepted, not repaired. No hosted CI or campaign-B path
+invokes the study host. The unit tests load that file's frozen digests from
+`cloe-w5-body1-source-freeze-v1.json`, prove they reproduce 3ef59123 and that
+only this file drifted, then admit the live closure for the behaviour under
+test. Another run of the study needs the fresh closure and review above.
+Changing any other closure file also breaks those unit tests by design.
+
 ## 4. Proposed source and runner authority
 
 Add a closed supplement-study plan/admission type and one opt-in exact owner:

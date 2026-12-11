@@ -1,12 +1,15 @@
 """Prove the in-tree rank entry renderer reproduces the executed qualification render and builds checked capsules.
 
 The golden digests are the executed NATIVE7 (v11) rank capsule: entry ``844a5184``, auxiliary ``e880c6af``,
-manifest ``6cbc2a43``, runtime receipt ``8bf1c6b0`` (public artifact digests only), and the earlier synthetic-only
-v1 qualification render ``faf64d18``. Builder behavior is proved on a synthetic census over a temporary checkout.
+executed manifest ``6cbc2a43``, runtime receipt ``8bf1c6b0`` (public artifact digests only), and the earlier
+synthetic-only v1 qualification render ``faf64d18``. The map's candidate manifest is ``c1796571`` (see below).
+Builder behavior is proved on a synthetic census over a temporary checkout.
 
 CALLER6: the operational render of the real map, for a fixed fabricated attempt and marker with the real v11
-receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``49511f85``, command shape ``f311b26d``);
-it differs from the map's qualification manifest in the entry row only.
+receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``35b6c3d2``, command shape ``e41fccb1``);
+it differs from the map's qualification manifest in the entry row only. UNIT-REGRESSIONS1 changed three installed
+release-wheel rows of the map (executed manifest ``6cbc2a43`` and operational ``49511f85``/``f311b26d`` before it);
+the entry, auxiliary and tracked members are unchanged.
 """
 
 import ast
@@ -31,7 +34,9 @@ BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91
 AUXILIARY_SHA256 = "e880c6afce85851f618bf23f6c4f42c5b74cf128ad505c73b8fceb3a832d086f"
 QUALIFICATION_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 SYNTHETIC_ENTRY = "faf64d18cb59c71d7580dc3a546a1dafd940eb8877b3ecd6ea0670842aa3b9c3"
-RANK_MANIFEST = "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b"
+# Executed as 6cbc2a43; UNIT-REGRESSIONS1 changed only three installed release-wheel rows (proved against the
+# executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
+RANK_MANIFEST = "c17965716b20e9777534b61df1cfaf1c1950ef36acc42ee9baa3e547aec0ad6e"
 RUNTIME_RECEIPT = canonical_bytes({
     "artifact_profile_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
     "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",
@@ -44,8 +49,8 @@ OPERATIONAL_ATTEMPT = "rc010-w5-operational-golden1"
 OPERATIONAL_MARKERS = ("GOLDEN_FIXTURE_PRIVATE_MARKER",)
 OPERATIONAL_AUXILIARY = "1856a4772c4eff8b9f399c6a0c9085ee55bf048daf9b713192d87178bbaa3f1c"
 OPERATIONAL_ENTRY = "368697c307e9b3ae30c5ec6f04835050f9ffdbd2698a7e80c532ddb754742d46"
-OPERATIONAL_MANIFEST = "49511f85a1652dc3d1de1eb33a6bfcaaa49733d8d0bcd565d161306d3f42cc3d"
-OPERATIONAL_SHAPE = "sha256:f311b26dab2bfca3d16a7b36d99bc163346835ab4db0941d981e1bca77c27c83"
+OPERATIONAL_MANIFEST = "35b6c3d27ce56def1b7661e11377f38c9527fd686d0b40a55cbf11e0fb95abd1"
+OPERATIONAL_SHAPE = "sha256:e41fccb18b82343007328aaf129116d6c65fe88fa7468a9ccd1338cff7b435f5"
 
 
 def sha(raw: bytes) -> str:
@@ -86,7 +91,7 @@ def test_the_held_out_capable_render_is_the_map_pin_and_differs_from_synthetic_i
                         b"    if len(args) == 8 and args[2:4] in (['--mode', 'synthetic'], ['--mode', 'held_out']):")]
 
 
-def test_the_real_map_rebuilds_the_executed_manifest_and_the_reader_accepts_it() -> None:
+def test_the_real_map_rebuilds_the_candidate_manifest_and_the_reader_accepts_it() -> None:
     raw, mapping = _real_map()
     rows = mapping["roles"]["rank"]
     manifest = canonical_bytes({member: "sha256:" + row["sha256"] for member, row in rows.items()})

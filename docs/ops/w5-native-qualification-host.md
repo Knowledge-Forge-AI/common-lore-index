@@ -768,16 +768,18 @@ the repository roots and the interpreter prefixes.
 
 ## Role-source map
 
-`tools/w5_role_sources/source-map-v1.json` now describes the capsules NATIVE7
-executed. The in-tree `project_role_source` reader accepts all four roles with
-no exception specific to the generated run.
+`tools/w5_role_sources/source-map-v1.json` describes the candidate capsules.
+Since `CLOE-RC010-UNIT-REGRESSIONS1` it no longer equals the manifests NATIVE8
+executed: three installed release-wheel rows differ (see "Unit-regression
+re-pin" below). The in-tree `project_role_source` reader accepts all four
+roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
-| grade | `35d3109e…` (unchanged) |
+| grade | `14da5f85…` (UNIT-REGRESSIONS1; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `8dc6744a…` (re-rendered by FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
-| rank | `6cbc2a43…` |
+| owner | `e776cd39…` (UNIT-REGRESSIONS1; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| rank | `c1796571…` (UNIT-REGRESSIONS1; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
   `.yaml`) has tracked origin `src/main/resources/rdbms/<path>`. All 19 members
@@ -863,9 +865,24 @@ no exception specific to the generated run.
   are unchanged. No changed module is a host import census member, so
   `w5_native_qualification_host_closure.json` is unchanged (`--check` reports
   `7198dcb0…`).
-- **Map digest and `base_head`.** The map's own digest is now `05b52f0a…`
-  (FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`, CALLER3 `48ebb67c…`, CALLER2
-  `df454f59…`, before that `fa5f4fce…`).
+- **Unit-regression re-pin (UNIT-REGRESSIONS1).** Breaking two production
+  import cycles changed `common_lore_index/retrieval/context_contracts.py` and
+  `common_lore_index/storage/staged_ingestion.py`. The rebuilt release wheel
+  differs from the executed one only in those two installed files and its
+  `RECORD`. Those three `installed/` rows changed in the grade, owner and rank
+  roles. No tracked census member, entry or auxiliary changed, and the model
+  role is unchanged. `w5_native_source_projection.unit.test.py` proves that
+  swapping the three rows back reproduces each executed manifest. The rank
+  operational golden render is now manifest `35b6c3d2…`, command shape
+  `e41fccb1…` (was `49511f85…`/`f311b26d…`). The host import census drops
+  `navigation_search`, `staged_prepared_refresh` and the three
+  `rust_direct_authority` modules that only the removed imports reached
+  (653 to 648 members); `--check` reports `11ddd3e2…`. The NATIVE8 manifests and the release-wheel
+  digest in its runtime receipts are therefore not the candidate's. Whether
+  NATIVE8 still qualifies the candidate is an operator decision.
+- **Map digest and `base_head`.** The map's own digest is now `502e2f2c…`
+  (FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+  CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
   `closure_members(repo, OWNER_ENTRIES)`: each `tools/` or `support/` member

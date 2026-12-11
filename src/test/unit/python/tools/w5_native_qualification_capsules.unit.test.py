@@ -23,7 +23,9 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-OWNER_MANIFEST = "8dc6744ae48fd47e8199346e7abadd91d3c722353fede54cfcfbacd4f2057408"
+# Executed by NATIVE8 as 8dc6744a; UNIT-REGRESSIONS1 changed only three installed release-wheel rows
+# (proved against the executed manifest in w5_native_source_projection), not the tracked owner closure.
+OWNER_MANIFEST = "e776cd395fdd35804d6b09d838dc892c2248d75cae588a7e646041f41770dbd0"
 
 
 def sha(raw: bytes) -> str:

@@ -114,12 +114,41 @@ def test_transport_ack_rejects_wrong_admission_digest():
         transport.parse_admission_ack_line(line, ready=ready, admission_sha256="sha256:" + "2" * 64)
 
 
-def test_source_closure_requires_exact_seventeen_names():
+def _live_worker_closure():
+    """Return the live 17-file worker closure after proving how it left the frozen study closure.
+
+    The completed supplement study froze ``WORKER_CLOSURE_ID``; the committed body1 source freeze
+    records its 17 per-file digests. CLOE-RC010-W2 (05be8dd7) later changed only
+    ``retrieval_evaluation_attempts.py``, a member the executed W5 model role pins, so the live
+    tree no longer reproduces the frozen identity and the study host refuses it.
+    """
+    from pathlib import Path
+    from retrieval_public_text_sources import closure_identity, worker_closure
+    from retrieval_supplement_model_contract import WORKER_CLOSURE_ID
+    repo = Path(exchange.__file__).resolve().parents[1]
+    record = json.loads((repo / "tools/ci/cloe-w5-body1-source-freeze-v1.json").read_text(encoding="utf-8"))
+    frozen = {name: record["source_closure"]["files"]["tools/" + name]["sha256"] for name in WORKER_SOURCE_FILES}
+    assert closure_identity("worker", frozen) == WORKER_CLOSURE_ID
+    live = worker_closure(repo)
+    assert live.identity != WORKER_CLOSURE_ID
+    assert {name for name in WORKER_SOURCE_FILES if live.digests[name] != frozen[name]} == {
+        "retrieval_evaluation_attempts.py"}
+    return live
+
+
+def _admit_worker_closure(monkeypatch, identity: str) -> None:
+    monkeypatch.setattr(exchange, "WORKER_CLOSURE_ID", identity)
+    monkeypatch.setattr(exchange, "WORKER_CLOSURE_SHA256", identity)
+
+
+def test_source_closure_requires_exact_seventeen_names(monkeypatch):
     with pytest.raises(exchange.HostExchangeError, match="worker_closure_shape"):
         exchange._source_digests({"foreign.py": DIGEST})
-    from pathlib import Path
-    from retrieval_public_text_sources import worker_closure
-    closure = worker_closure(Path(exchange.__file__).resolve().parents[1]).digests
+    live = _live_worker_closure()
+    closure = live.digests
+    with pytest.raises(exchange.HostExchangeError, match="worker_closure_identity"):
+        exchange._source_digests(closure)
+    _admit_worker_closure(monkeypatch, live.identity)
     assert exchange._source_digests(closure) == dict(sorted(closure.items()))
     with pytest.raises(exchange.HostExchangeError, match="worker_closure_identity"):
         exchange._source_digests({name: DIGEST for name in WORKER_SOURCE_FILES})
@@ -144,10 +173,10 @@ def test_admission_is_closed_and_binds_operator_gate_and_worker_closure():
 
 
 def test_sdk_admission_publication_failure_starts_no_model(monkeypatch, tmp_path):
-    from pathlib import Path
     import time
     from unittest.mock import Mock
-    from retrieval_public_text_sources import worker_closure
+    live = _live_worker_closure()
+    _admit_worker_closure(monkeypatch, live.identity)
     epoch = _epoch()
     request_raw = _raw(_request(epoch))
     ready = replace(_ready(epoch), request_sha256="sha256:" + hashlib.sha256(request_raw).hexdigest(),
@@ -188,7 +217,7 @@ def test_sdk_admission_publication_failure_starts_no_model(monkeypatch, tmp_path
                 "evaluator_closure_sha256": epoch.evaluator_closure_sha256,
                 "operator_decision_sha256": DIGEST}, artifact_root=tmp_path,
             worker_source=tmp_path, worker_entry=tmp_path / "entry", output_root=tmp_path,
-            worker_digests=worker_closure(Path(exchange.__file__).resolve().parents[1]).digests,
+            worker_digests=live.digests,
             gate_references={"parent": DIGEST})
     assert calls == ["request_read", "admission_publish"]
     assert (tmp_path / "request.json").read_bytes() == request_raw

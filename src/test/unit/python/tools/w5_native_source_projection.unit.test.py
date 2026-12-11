@@ -152,6 +152,27 @@ _EXECUTED = {
     "owner": "8dc6744ae48fd47e8199346e7abadd91d3c722353fede54cfcfbacd4f2057408",
     "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b",
 }
+# CLOE-RC010-UNIT-REGRESSIONS1 broke two production import cycles after NATIVE8 ran these manifests:
+# an annotation-only Protocol in staged_ingestion.py and removal of a never-raising NavigationSearchQuery
+# validation in context_contracts.py. The rebuilt release wheel changes exactly these installed rows
+# (executed digest, candidate digest), so the candidate census differs from the executed one only here.
+_EXECUTED_TO_CANDIDATE_ROWS = {
+    "installed/common_lore_index-0.1.0.dist-info/RECORD": (
+        "9f28a20695b6534919d070c44ee7dd17d31880bdf06926c1a1f39a409efb1c8a",
+        "6e9af0206bfbaf857b31d2990b488ab64083b24f743268a5606a11e9d8837cbc"),
+    "installed/common_lore_index/retrieval/context_contracts.py": (
+        "c5946f27661537f716881328ae9d394f612998c9196608a616133be2dc203e23",
+        "06deedd58997f54a7223d5e4ce5fe13697ff669f4b6d5bb8a1003b792e75f6f4"),
+    "installed/common_lore_index/storage/staged_ingestion.py": (
+        "21026e03af2453e3fa07159d10a1c864158824f69e0b9ae7bcddcc56bb384405",
+        "5ab84dbaca690baae90b83409384fdd51c19ef26c3f24f99e47a2d00f0f5c990"),
+}
+_CANDIDATE = {
+    "grade": "14da5f8552f6f4ee1041aad09c0f8d02fc7cdc497c50203c6d293448bd963785",
+    "model": _EXECUTED["model"],
+    "owner": "e776cd395fdd35804d6b09d838dc892c2248d75cae588a7e646041f41770dbd0",
+    "rank": "c17965716b20e9777534b61df1cfaf1c1950ef36acc42ee9baa3e547aec0ad6e",
+}
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 
@@ -164,9 +185,17 @@ def _real() -> tuple[bytes, dict]:
 def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
     raw, mapping = _real()
     assert raw == json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
-    assert mapping["manifest_sha256"] == _EXECUTED
+    assert mapping["manifest_sha256"] == _CANDIDATE
     for role in _ROLES:
-        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _EXECUTED[role]
+        rows = mapping["roles"][role]
+        assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
+        executed = dict(rows)
+        for member, (before, after) in _EXECUTED_TO_CANDIDATE_ROWS.items():
+            if member in rows:
+                assert rows[member] == {"artifact_source": "release_wheel", "sha256": after}
+                executed[member] = {"artifact_source": "release_wheel", "sha256": before}
+        assert sha256(_manifest(role, executed)).hexdigest() == _EXECUTED[role]
+        assert (role == "model") is (executed == rows)
 
 
 @pytest.mark.parametrize("role", _ROLES)
@@ -216,7 +245,7 @@ def test_owner_rerender_keeps_every_guest_census_and_the_owner_wheel_members() -
     assert "tools/w5_heldout_qualification_owner.py" in owner and "tools/w5_heldout_study_scope.py" in owner
     assert sum(member.startswith(("installed/", "resources/")) for member in owner) == 901
     for role in ("rank", "grade", "model"):
-        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _EXECUTED[role]
+        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _CANDIDATE[role]
         assert not any("heldout" in member for member in mapping["roles"][role])
     assert set(_project(_REPO, raw, "owner")) == {member for member, row in owner.items() if "tracked_origin" in row}
 
