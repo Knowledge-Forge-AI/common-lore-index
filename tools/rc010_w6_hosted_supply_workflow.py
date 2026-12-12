@@ -64,7 +64,7 @@ class RefuseRedirect(HTTPRedirectHandler):
 
 
 def fetch_metadata(approved: SupplyArtifact, token: str) -> dict:
-    if not token or not re.fullmatch(r"[A-Za-z0-9_]+", token):
+    if not token or not re.fullmatch(r"[A-Za-z0-9_.-]{1,4096}", token):
         raise ValueError("missing or malformed GitHub token")
     url = f"https://api.github.com/repos/{approved.repository}/actions/artifacts/{approved.artifact_id}"
     request = Request(url, headers={

@@ -4,6 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from typing import Any
 
 import pytest
@@ -17,7 +18,8 @@ from ci.workflow_model import Workflow
 from rc010_w6_hosted_installed_evidence import HostedCandidate, InstalledPins
 from rc010_w6_hosted_probe_lifecycle import ProbeExit, ProbePaths, run_probe
 from rc010_w6_hosted_supply_intake import SupplyArtifact
-from rc010_w6_hosted_supply_workflow import require_current_event, runner_temp_path
+import rc010_w6_hosted_supply_workflow as supply_workflow
+from rc010_w6_hosted_supply_workflow import RefuseRedirect, fetch_metadata, require_current_event, runner_temp_path
 
 
 def _contract(job: dict[str, Any]) -> list[str]:
@@ -114,6 +116,80 @@ def test_runner_temp_refuses_checkout_and_relative_paths(tmp_path: Path) -> None
     for invalid in (str(workspace), "", ".", str(unrelated) + "\n"):
         with pytest.raises(ValueError):
             runner_temp_path(invalid, str(workspace))
+
+
+_APPROVAL = SupplyArtifact("example/repo", "8", "9", "a" * 64, "b" * 64, "c" * 64)
+# Synthetic tokens are assembled at runtime so no token-shaped literal is committed.
+_CLASSIC_TOKEN = "ghs_" + "a1B2" * 9
+_STATELESS_TOKEN = "ghs_123456_" + ".".join(["aZ09-_" * 30] * 3)
+
+
+class _FakeOpener:
+    """Record the opener construction and request; never touch the network."""
+
+    def __init__(self) -> None:
+        self.handlers: tuple[Any, ...] | None = None
+        self.requests: list[tuple[Any, Any]] = []
+
+    def build(self, *handlers: Any) -> "_FakeOpener":
+        self.handlers = handlers
+        return self
+
+    def open(self, request: Any, timeout: Any = None) -> Any:
+        self.requests.append((request, timeout))
+        return _FakeResponse()
+
+
+class _FakeResponse:
+    def __enter__(self) -> "_FakeResponse":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def read(self, _: int) -> bytes:
+        return b'{"id": 9}'
+
+
+def _fetch_with_fake(monkeypatch: pytest.MonkeyPatch, token: str) -> tuple[dict[str, Any], _FakeOpener]:
+    opener = _FakeOpener()
+    monkeypatch.setattr(supply_workflow, "build_opener", opener.build)
+    return fetch_metadata(_APPROVAL, token), opener
+
+
+@pytest.mark.parametrize("token", [_CLASSIC_TOKEN, _STATELESS_TOKEN, "a" * 4096], ids=["classic", "stateless", "max"])
+def test_fetch_metadata_accepts_classic_and_stateless_tokens(monkeypatch: pytest.MonkeyPatch, token: str) -> None:
+    assert len(_CLASSIC_TOKEN) == 40 and len(_STATELESS_TOKEN) > 500
+    metadata, opener = _fetch_with_fake(monkeypatch, token)
+    assert metadata == {"id": 9}
+    assert opener.handlers == (RefuseRedirect,)
+    [(request, timeout)] = opener.requests
+    assert timeout == 15
+    assert request.get_header("Authorization") == f"Bearer {token}"
+    assert request.full_url == "https://api.github.com/repos/example/repo/actions/artifacts/9"
+
+
+@pytest.mark.parametrize("token", [
+    "", _CLASSIC_TOKEN + " x", _CLASSIC_TOKEN + "\r", _CLASSIC_TOKEN + "\n", _CLASSIC_TOKEN + "\r\nX-Injected: 1",
+    _CLASSIC_TOKEN + ":x", _CLASSIC_TOKEN + "/x", _CLASSIC_TOKEN + "é", "a" * 4097,
+], ids=["empty", "space", "cr", "lf", "crlf-header", "colon", "slash", "non-ascii", "too-long"])
+def test_fetch_metadata_refuses_malformed_tokens_before_any_request(
+    monkeypatch: pytest.MonkeyPatch, token: str,
+) -> None:
+    opener = _FakeOpener()
+    monkeypatch.setattr(supply_workflow, "build_opener", opener.build)
+    with pytest.raises(ValueError, match="missing or malformed GitHub token") as refused:
+        fetch_metadata(_APPROVAL, token)
+    assert opener.handlers is None and opener.requests == []
+    if token:
+        assert token not in str(refused.value)
+
+
+def test_ci175_stateless_installation_token_refusal_regression(monkeypatch: pytest.MonkeyPatch) -> None:
+    # CI175 refused every hosted run because the prior pattern rejected '.' and '-'.
+    assert re.fullmatch(r"[A-Za-z0-9_]+", _STATELESS_TOKEN) is None
+    metadata, opener = _fetch_with_fake(monkeypatch, _STATELESS_TOKEN)
+    assert metadata == {"id": 9} and len(opener.requests) == 1
 
 
 @pytest.mark.parametrize(("grant", "digest"), [("", ""), ("{}", ""), ("", "a" * 64)])
