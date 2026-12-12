@@ -1,11 +1,10 @@
 """Prove the generated qualification entry points refuse before any owned I/O."""
 
-import importlib
 import sys
 from dataclasses import FrozenInstanceError, asdict, fields, replace
 from hashlib import sha256
 from pathlib import Path
-from types import SimpleNamespace
+from types import FunctionType, ModuleType, SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -23,11 +22,33 @@ from w5_native_qualification_startup import main, refusal_code, verified
 from w5_native_qualification_transport import RuntimeHandoff, publication_frame
 from w5_postgres_grade_transition import StudyDatabase
 from w5_retirement_attachment_draft import Endpoint
+import w5_native_qualification_activation
+import w5_native_qualification_inner
+import w5_native_qualification_live_stages
+import w5_native_qualification_model_admission
+import w5_native_qualification_observation
+import w5_native_qualification_owner
+import w5_native_qualification_pin
+import w5_native_qualification_preparation
+import w5_native_qualification_provision
+import w5_native_qualification_publication_exchange
+import w5_native_qualification_stage_authority
+import w5_native_qualification_stage_frames
+import w5_native_qualification_startup
+import w5_native_qualification_transport
 
-MODULES = (
-    "activation", "inner", "live_stages", "model_admission", "observation", "owner", "pin", "preparation",
-    "provision", "publication_exchange", "stage_authority", "stage_frames", "startup", "transport",
-)
+ADOPTED: dict[str, ModuleType] = {
+    "activation": w5_native_qualification_activation, "inner": w5_native_qualification_inner,
+    "live_stages": w5_native_qualification_live_stages, "model_admission": w5_native_qualification_model_admission,
+    "observation": w5_native_qualification_observation, "owner": w5_native_qualification_owner,
+    "pin": w5_native_qualification_pin, "preparation": w5_native_qualification_preparation,
+    "provision": w5_native_qualification_provision,
+    "publication_exchange": w5_native_qualification_publication_exchange,
+    "stage_authority": w5_native_qualification_stage_authority,
+    "stage_frames": w5_native_qualification_stage_frames, "startup": w5_native_qualification_startup,
+    "transport": w5_native_qualification_transport,
+}
+MODULES = tuple(ADOPTED)
 PIN = digest_bytes(b"generated publication")
 BUNDLE = "b" * 64
 STARTS = {"supervisor": 1, "database": 1, "publisher": 1, "rank": 0, "model": 0, "grade": 0}
@@ -43,7 +64,7 @@ def _wrong_fixture():
 
 @pytest.mark.parametrize("name", MODULES)
 def test_every_adopted_module_imports_from_the_tools_root(name: str) -> None:
-    module = importlib.import_module("w5_native_qualification_" + name)
+    module = ADOPTED[name]
     origin = Path(module.__file__ or "").resolve()
     assert origin.parent.name == "tools" and origin.name == f"w5_native_qualification_{name}.py"
     assert module.__doc__
@@ -165,16 +186,27 @@ def test_startup_reports_only_bounded_refusal_codes() -> None:
     assert refusal_code(ValueError("host path /private/secret")) == "w5_qualification_diagnostic_value"
     assert refusal_code(KeyError("x")) == "w5_qualification_diagnostic_other"
     site = "/inputs/owner/source/tools/w5_generated_fixture.py"
-    try:
-        exec(compile("\n" * 6 + "raise TimeoutError('generated')", site, "exec"), {})
-    except TimeoutError as error:
-        code = refusal_code(error)
+    with pytest.raises(TimeoutError) as timeout:
+        _raising_at(site, 7, TimeoutError)()
+    assert timeout.value.__traceback__ is not None and timeout.tb.tb_next is not None
+    assert (timeout.tb.tb_next.tb_frame.f_code.co_filename, timeout.tb.tb_next.tb_lineno) == (site, 7)
     digest = sha256(site.encode("ascii")).hexdigest()[:12]
-    assert code == f"w5_qualification_diagnostic_timeout_site_{digest}_line_7"
-    try:
-        exec(compile("raise OSError('generated')", "/elsewhere/tools/module.py", "exec"), {})
-    except OSError as error:
-        assert refusal_code(error) == "w5_qualification_diagnostic_os"
+    assert refusal_code(timeout.value) == f"w5_qualification_diagnostic_timeout_site_{digest}_line_7"
+    with pytest.raises(OSError) as elsewhere:
+        _raising_at("/elsewhere/tools/module.py", 1, OSError)()
+    assert refusal_code(elsewhere.value) == "w5_qualification_diagnostic_os"
+
+
+def _raising_at(filename: str, line: int, kind: type[BaseException]) -> FunctionType:
+    """A function whose only frame reports ``filename``:``line`` when it raises ``kind``; no code is compiled."""
+
+    def generated() -> None:
+        raise kind("generated")
+
+    code = generated.__code__
+    raise_offset = max(row for _start, _end, row in code.co_lines() if row is not None) - code.co_firstlineno
+    relocated = code.replace(co_filename=filename, co_firstlineno=line - raise_offset)
+    return FunctionType(relocated, {}, closure=generated.__closure__)
 
 
 def test_startup_refuses_unpinned_writable_inputs_and_unisolated_entry(tmp_path: Path, monkeypatch) -> None:

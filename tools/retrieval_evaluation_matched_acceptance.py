@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
-from common_lore_index_test_support.retrieval_evaluation_canaries import scan_for_canaries
+from retrieval_evaluation_canaries import scan_for_canaries
 from retrieval_evaluation_matched_binding import FREEZE_SCHEMA, cell_key, matched_document_pins
 from retrieval_evaluation_matched_grade import RELEASE_SCHEMA, TERMINAL_SCHEMA, _FIELDS
 from retrieval_evaluation_mixed_grade import read_grade_release

@@ -76,7 +76,7 @@ def test_loaded_sources_accept_head_repository_modules_and_interpreter_modules(l
 
 
 def test_loaded_sources_refuse_drift_bytecode_foreign_origins_and_shadows(loaded) -> None:
-    repo, prefix, modules, verify = loaded
+    repo, prefix, census, verify = loaded
     with pytest.raises(ValueError, match="w5_qualification_host_bytecode_writes"):
         verify(dont_write_bytecode=False)
     with pytest.raises(ValueError, match="w5_qualification_host_loaded_source_pins$"):
@@ -99,16 +99,16 @@ def test_loaded_sources_refuse_drift_bytecode_foreign_origins_and_shadows(loaded
     foreign.parent.mkdir(parents=True)
     foreign.write_bytes(b"")
     with pytest.raises(ValueError, match="loaded_source_origin:retrieval_files"):
-        verify(modules=modules | {"retrieval_files": _module("retrieval_files", foreign)})
+        verify(modules=census | {"retrieval_files": _module("retrieval_files", foreign)})
     (repo / "src/test/unit").mkdir(parents=True)
     (repo / "src/test/unit/owner.py").write_bytes(b"")
     with pytest.raises(ValueError, match="loaded_source_origin:owner"):
-        verify(modules=modules | {"owner": _module("owner", repo / "src/test/unit/owner.py")})
+        verify(modules=census | {"owner": _module("owner", repo / "src/test/unit/owner.py")})
     (prefix / "lib/host.py").write_bytes(b"")
     with pytest.raises(ValueError, match="loaded_source_shadow:host"):
         verify(modules={"host": _module("host", prefix / "lib/host.py")})
     with pytest.raises(ValueError, match="loaded_source_empty"):
-        verify(modules={"json": modules["json"]})
+        verify(modules={"json": census["json"]})
 
 
 def test_loaded_sources_refuse_a_non_canonical_module_path(loaded) -> None:

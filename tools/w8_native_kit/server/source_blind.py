@@ -13,8 +13,8 @@ import psycopg
 
 from common_lore_index.runtime.database_roles import READ_STATUS_ROLE, RoleSecrets, render_database_role_sql
 from common_lore_index.server._mcp_dispatch import MCP_PROTOCOL_VERSION
-from common_lore_index_test_support.installed_environment import InstalledEnvironment
-from common_lore_index_test_support.installed_mcp_session import useful_question
+from installed_mcp_probe import useful_question
+from installed_runtime_environment import InstalledEnvironment
 
 TABLES = ("repositories", "runs", "graph_publication_authority", "canonical_nodes", "canonical_edges")
 CODE_PATH = "src/main/python/common_lore_index/retrieval/context_work.py"

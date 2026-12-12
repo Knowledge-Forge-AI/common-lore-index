@@ -4,15 +4,15 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
-from common_lore_index_test_support.retrieval_w5_matched_fixture import EVALUATOR, GRADE, make_native_qualification_archives, make_synthetic_archives, synthetic_policy
 from retrieval_body_study_files import publish_member, read_member
+from retrieval_body_unit_identity import make_body_identity
 from retrieval_w5_matched_design import DRY_COHORT
 from retrieval_w5_matched_grade_process import GRADE_MEMBER
 from retrieval_w5_matched_inputs import load_matched_input, require_match
 from retrieval_w5_matched_launch import EVALUATOR_MEMBER
 from w5_guest_member_publisher import bind_guest_member_publisher
 from w5_native_qualification_authority import require_native_qualification_commitment
+from w5_synthetic_matched_archives import EVALUATOR, GRADE, make_native_qualification_archives, make_synthetic_archives, synthetic_policy
 
 
 def stage_generated_study_inputs(*, mounts, captured: Path, guest_uid: int, guest_gid: int):

@@ -4,7 +4,7 @@ from hashlib import sha256
 
 from retrieval_supplement_primitives import strict_json
 from retrieval_w5_matched_inputs import InputCommitment, require_match
-from common_lore_index_test_support.retrieval_w5_matched_fixture import make_native_qualification_archives, synthetic_tar
+from w5_synthetic_matched_archives import make_native_qualification_archives, synthetic_tar
 
 
 def native_qualification_commitment() -> InputCommitment:

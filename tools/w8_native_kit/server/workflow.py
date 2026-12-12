@@ -10,11 +10,10 @@ import subprocess
 from time import monotonic, sleep
 from typing import Any
 
-from common_lore_index_test_support.resource_report_cli_files import metric
-from common_lore_index_test_support.retrieval_evaluation_fixture import (
-    binding_id_for_alias, write_mixed_v1_postgres_home,
-)
-from common_lore_index_test_support.sqlite_local_fixtures import multi_graph_toml
+from resource_report_metrics import metric
+from retrieval_evaluation_mixed_homes import write_mixed_v1_postgres_home
+from retrieval_evaluation_mixed_policy import binding_id_for_alias
+from sqlite_multi_graph_toml import multi_graph_toml
 from w8_native_kit.server.measurements import CommandMeasurements
 from w8_native_kit.server.recovery import backup, restore
 from w8_native_kit.server.source_blind import verify_mcp

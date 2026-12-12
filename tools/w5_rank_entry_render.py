@@ -29,6 +29,7 @@ import json
 import os
 from pathlib import Path
 import re
+import symtable
 from types import MappingProxyType
 
 from retrieval_body_study_files import read_member
@@ -86,7 +87,8 @@ def read_template(repo: Path) -> bytes:
 def _parse(rendered: bytes) -> ast.Module:
     try:
         tree = ast.parse(rendered, filename=ENTRY)
-        compile(tree, ENTRY, "exec")
+        # Scope analysis without code generation (CI175-FIXES3); the entry runs only in its guest.
+        symtable.symtable(rendered.decode("utf-8"), ENTRY, "exec")
     except SyntaxError:
         raise ValueError("matched_input:w5_rank_entry_render_syntax") from None
     return tree

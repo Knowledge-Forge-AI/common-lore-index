@@ -9,7 +9,6 @@ PostgreSQL connection.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
 from pathlib import Path
 
 from common_lore_index.artifacts.bundle import PublicationBundle
@@ -21,6 +20,7 @@ from common_lore_index_test_support.portable_publication_fixtures import (
     _binding,
     _seven_family_bundle,
 )
+from sqlite_multi_graph_toml import multi_graph_toml as multi_graph_toml
 
 SERVICE_TOML = '[service]\nmode = "local"\nmcp_transport = "stdio"\nlog_level = "info"\n'
 MEMORY_TOML = '[server_memory]\nenabled = false\npath = "./server-memory"\nmode = "read_only"\n'
@@ -44,22 +44,6 @@ def graph_toml(
         f"enabled = {str(enabled).lower()}\nmcp_visible = {str(visible).lower()}\n"
         f'extractor_profile = "default"\nrefresh_policy = "manual"\n{extra}'
     )
-
-
-def multi_graph_toml(graph_id: str, bindings: Sequence[tuple[str, Path | str]]) -> str:
-    text = (
-        f'[[graphs]]\nid = "{graph_id}"\nname = "{graph_id}"\nenabled = true\n'
-        'mcp_visible = true\nrefresh_policy = "manual"\n'
-    )
-    for alias, root in bindings:
-        text += (
-            f'[[graphs.source_bindings]]\nschema_version = 1\nsource_definition_id = "src1:{alias}"\n'
-            f'alias = "{alias}"\nrevision = 1\nkind = "folder"\nroot_path = "{root}"\n'
-            f'repository_name = "{alias}"\nlogical_root = "{alias}"\nprivacy = "public-dev"\n'
-            'evidence_retention = "inherit"\nextractor_profile = "default"\n'
-            'resolution_policy = "isolated"\nrole = "source"\nenabled = true\n'
-        )
-    return text
 
 
 def sqlite_home_toml(graphs: str, *, storage: str = '[storage]\nbackend = "sqlite"\n') -> str:

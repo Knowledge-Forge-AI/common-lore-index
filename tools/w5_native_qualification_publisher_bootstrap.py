@@ -42,14 +42,14 @@ def _member(name):
             and all(part not in (".", "..") and COMPONENT.fullmatch(part) is not None for part in path.parts))
 
 
-def verify_publisher_source(root, manifest_path, expected):
+def verify_publisher_source(root, manifest_path, expected, entry=ENTRY):
     require(SHA.fullmatch(expected) is not None and root.is_absolute() and root.resolve(strict=True) == root
             and manifest_path.parent == root.parent and manifest_path.resolve(strict=True) == manifest_path,
             "w5_publisher_capsule_scope")
     raw = read(manifest_path, MANIFEST_LIMIT)
     require(sha256(raw).hexdigest() == expected, "w5_publisher_capsule_manifest_digest")
     members = json.loads(raw)
-    require(type(members) is dict and ENTRY in members and 0 < len(members) <= 8192
+    require(type(members) is dict and entry in members and 0 < len(members) <= 8192
             and raw == json.dumps(members, sort_keys=True, separators=(",", ":")).encode()
             and all(_member(name) and type(pin) is str and SHA.fullmatch(pin) is not None
                     for name, pin in members.items()), "w5_publisher_capsule_inventory")

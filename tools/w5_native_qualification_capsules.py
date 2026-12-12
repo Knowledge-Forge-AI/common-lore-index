@@ -15,7 +15,6 @@ member name to bare hex digest. Every check raises ``ValueError`` through ``requ
 """
 
 from pathlib import Path
-from runpy import run_path
 
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes
@@ -25,6 +24,7 @@ from w5_native_source_projection import project_role_source
 from w5_role_capsule_io import installed_members, require_new_output, role_census, sha, write_private
 from w5_role_source_bootstrap import MEMBER_LIMIT
 from w5_static_import_closure import static_closure
+import w5_native_qualification_publisher_bootstrap as host_bootstrap
 
 CAPSULE_ROOTS = ("tools", "src/test/support/python")
 SUPPORT = "src/test/support/python/"
@@ -36,6 +36,7 @@ ARTIFACTS = "tools/retrieval_semantic_generator_artifacts.py"
 BOOTSTRAP = "tools/w5_native_qualification_publisher_bootstrap.py"
 PUBLISHER_ENTRY_LINE = b'ENTRY = "tools/w5_native_qualification_publisher_entry.py"\n'
 OWNER_ENTRY_LINE = b'ENTRY = "tools/w5_native_qualification_startup.py"\n'
+OWNER_ENTRY = "tools/w5_native_qualification_startup.py"
 
 
 def origin(member: str) -> str:
@@ -87,6 +88,18 @@ def owner_verifier(bootstrap: bytes) -> bytes:
     return bootstrap.replace(PUBLISHER_ENTRY_LINE, OWNER_ENTRY_LINE)
 
 
+def verify_emitted(extra: bytes, root: Path, manifest_path: Path, expected: str) -> None:
+    """Re-verify a capsule with the host verifier, only when it is the emitted verifier's exact bytes.
+
+    The emitted ``bootstrap.py`` must equal the imported bootstrap module's source and ``verify-source.py`` must
+    equal that source with its entry switched to the startup; the matching entry is passed explicitly.
+    """
+    host = Path(host_bootstrap.__file__).read_bytes()
+    entries = {host: host_bootstrap.ENTRY, owner_verifier(host): OWNER_ENTRY}
+    require_match(extra in entries, "w5_native_capsule_verifier_identity")
+    host_bootstrap.verify_publisher_source(root, manifest_path, expected, entry=entries[extra])
+
+
 def _emit(output: Path, members: dict[str, bytes], extra: tuple[str, bytes], code: str) -> bytes:
     manifest = canonical_bytes({name: sha(raw) for name, raw in members.items()})
     require_new_output(output, code)
@@ -95,8 +108,7 @@ def _emit(output: Path, members: dict[str, bytes], extra: tuple[str, bytes], cod
         write_private(output / "source" / name, raw)
     write_private(output / "source-manifest.json", manifest)
     write_private(output / extra[0], extra[1])
-    verify = run_path(str(output / extra[0]), run_name="w5_native_capsule_verifier")["verify_publisher_source"]
-    verify(output / "source", output / "source-manifest.json", sha(manifest))
+    verify_emitted(extra[1], output / "source", output / "source-manifest.json", sha(manifest))
     return manifest
 
 

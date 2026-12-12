@@ -17,6 +17,7 @@ from typing import Any
 
 from common_lore_index.ops.resource_reports._codec import decode_report
 from common_lore_index.ops.resource_reports._files import read_report_file
+from resource_report_metrics import metric as metric
 
 CLI_CHILD_TIMEOUT_SECONDS = 300
 TEMP_PREFIX = ".cloe-resource-report-"
@@ -56,10 +57,6 @@ def report_payload(
         if item:
             assert str(item) not in text, "report retained an identity or path"
     return payload
-
-
-def metric(payload: Mapping[str, Any], name: str) -> dict[str, Any]:
-    return next(item for item in payload["metrics"] if item["name"] == name)
 
 
 def limit(payload: Mapping[str, Any], name: str) -> dict[str, Any]:

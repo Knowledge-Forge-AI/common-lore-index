@@ -7,14 +7,10 @@ from typing import Any
 
 from common_lore_index.graph.multi_source_records import graph_source_binding_id
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy, ResolvedBindingPolicy
-from retrieval_body_values import ARMS, BodyIdentity, digest_bytes
+from retrieval_body_unit_identity import GRAPH as GRAPH
+from retrieval_body_unit_identity import make_body_identity as make_body_identity
+from retrieval_body_values import ARMS, digest_bytes
 from retrieval_public_text_excerpt import encode_model_text
-
-GRAPH = "unit-body-canopy"
-
-
-def make_body_identity() -> BodyIdentity:
-    return BodyIdentity("unit-body-catalog", "unit-body-corpus", "CLOE-W5-BODY1-UNIT", GRAPH, "unit-body-")
 
 
 def make_body_bindings() -> dict[str, str]:

@@ -30,12 +30,12 @@ from common_lore_index_test_support.retrieval_evaluation_fixture import (
 
 from common_lore_index_test_support.retrieval_evaluation_publication_readback import PublicationObserver
 # The product-side producer owns these; test support re-exports the same objects.
-from w5_study_publication_readers import (
+from w5_study_publication_reader_core import (
     PublishedCorpusState,
     _load_and_validate_retained_attempt,
 )
-from w5_study_publication_readers import read_postgres_accepted_publication as _read_postgres_accepted_publication
-from w5_study_publication_readers import read_sqlite_accepted_publication as _read_sqlite_accepted_publication
+from w5_study_publication_reader_core import read_postgres_accepted_publication as _read_postgres_accepted_publication
+from w5_study_publication_reader_core import read_sqlite_accepted_publication as _read_sqlite_accepted_publication
 
 
 def read_sqlite_accepted_publication(

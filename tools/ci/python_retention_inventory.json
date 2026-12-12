@@ -678,6 +678,126 @@
     },
     {
       "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "cloe.rc010-ci175-fixes3.test_owners.python_retention_dynamic_verified_guest_unit_test",
+      "members": [
+        "src/test/unit/python/tools/ci/python_retention_dynamic_verified_guest.unit.test.py"
+      ],
+      "rationale": "ADR0066 CI175-FIXES3 negative witness for the verified guest execution retention recipe.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "cloe.rc010-ci175-fixes3.test_owners.w5_guest_execution_witness_unit_test",
+      "members": [
+        "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py"
+      ],
+      "rationale": "ADR0066 CI175-FIXES3 witness that W5 guest dynamic sites run only after their digest guards.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.installed_mcp_probe",
+      "members": [
+        "tools/installed_mcp_probe.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); installed MCP session probe owner.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.installed_runtime_environment",
+      "members": [
+        "tools/installed_runtime_environment.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); installed experience runtime environment owner.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.python_retention_dynamic_verified_guest",
+      "members": [
+        "tools/ci/python_retention_dynamic_verified_guest.py"
+      ],
+      "rationale": "ADR0066 CI175-FIXES3 closed verified guest execution retention recipe; exact site, guard and digest source, no project edges.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.resource_report_metrics",
+      "members": [
+        "tools/resource_report_metrics.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); resource-report metric lookup.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.retrieval_body_unit_identity",
+      "members": [
+        "tools/retrieval_body_unit_identity.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); deterministic unit body-canopy identity shared by tools and test support.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.retrieval_evaluation_canaries",
+      "members": [
+        "tools/retrieval_evaluation_canaries.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); canary registry and scanner for evaluation outputs.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.retrieval_evaluation_mixed_homes",
+      "members": [
+        "tools/retrieval_evaluation_mixed_homes.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); mixed-v1 fixture root and SQLite/PostgreSQL home writers.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.sqlite_multi_graph_toml",
+      "members": [
+        "tools/sqlite_multi_graph_toml.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); multi-graph SQLite source-bindings TOML renderer.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.w5_study_publication_reader_core",
+      "members": [
+        "tools/w5_study_publication_reader_core.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); W5 accepted study publication readers; the old module re-exports.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "cloe.rc010-ci175-fixes3.tools.w5_synthetic_matched_archives",
+      "members": [
+        "tools/w5_synthetic_matched_archives.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); synthetic W5 matched archives, cohort constants and policy.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
       "governing_profile": "clean_tooling",
       "id": "cloe.rc010.w2_mixed_policy.tools",
       "members": [
@@ -22036,6 +22156,69 @@
       "to": [
         "src/test/unit/python/tools/w5_native_qualification_host_custody.unit.test.py"
       ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/retrieval_w5_matched_fixture.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/w5_synthetic_matched_archives.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/retrieval_body_fixtures.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/retrieval_body_unit_identity.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_fixture.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/retrieval_evaluation_mixed_homes.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_canaries.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/retrieval_evaluation_canaries.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/resource_report_cli_files.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/resource_report_metrics.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/sqlite_local_fixtures.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/sqlite_multi_graph_toml.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/installed_environment.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/installed_runtime_environment.py"
+      ]
+    },
+    {
+      "from": "src/test/support/python/common_lore_index_test_support/installed_mcp_session.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/installed_mcp_probe.py"
+      ]
+    },
+    {
+      "from": "tools/w5_study_publication_readers.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 moved tools-needed code out of test support (tools must not import test_support); the source re-exports.",
+      "to": [
+        "tools/w5_study_publication_reader_core.py"
+      ]
     }
   ],
   "dynamic_boundaries": [
@@ -35725,6 +35908,365 @@
       ],
       "test": "src/test/unit/python/repomap_kg/cli/core.unit.test.py",
       "test_sha256": "19728ab279179eea6b20b545dcd25806a88f0757c33b0c0a97fd0ca4faf3605f"
+    },
+    {
+      "fingerprint": "1fdfd63fb981b1c9fc8aaf5c6684fba69bd5650ea524f6914fb9142ca1d1bdd2",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.generated-supervisor.verifier",
+      "kind": "run_path",
+      "owner": "tools/w5_generated_supervisor_startup.py",
+      "owner_sha256": "2eec98fdd555253f52ea96a027038408e3ea86a5ae0ebbf2c0cbfe9274731a79",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verified",
+          "digest": {
+            "key": "owner_verifier_sha256",
+            "kind": "bundle",
+            "name": "bundle",
+            "position": 1
+          },
+          "fingerprint": "21728cf729b217e15af27e44351ba0bb529b59867de0aee97dd37b1f95eadefe",
+          "function": "run_verified",
+          "mode": "same_block_call"
+        },
+        "line": 83,
+        "operand": "verifier",
+        "schema": "verified-guest-execution-v1",
+        "selector": "verify_publisher_source",
+        "shape": "run_path_entry"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "1fdfd63fb981b1c9fc8aaf5c6684fba69bd5650ea524f6914fb9142ca1d1bdd2",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.native-startup.verifier",
+      "kind": "run_path",
+      "owner": "tools/w5_native_qualification_startup.py",
+      "owner_sha256": "e9dfe117f42efcdaab2e72247a8422124dab89ac87323424ae8bbfbc92b4e5bc",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verified",
+          "digest": {
+            "key": "owner_verifier_sha256",
+            "kind": "bundle",
+            "name": "bundle",
+            "position": 1
+          },
+          "fingerprint": "21728cf729b217e15af27e44351ba0bb529b59867de0aee97dd37b1f95eadefe",
+          "function": "run_verified",
+          "mode": "same_block_call"
+        },
+        "line": 84,
+        "operand": "verifier",
+        "schema": "verified-guest-execution-v1",
+        "selector": "verify_publisher_source",
+        "shape": "run_path_entry"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "3f3af07544b6c0b4f34ee7fadda70e6989344891c6dd663b8e77e702ba0b65b3",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.native-startup.deliver-pin",
+      "kind": "run_path",
+      "owner": "tools/w5_native_qualification_startup.py",
+      "owner_sha256": "e9dfe117f42efcdaab2e72247a8422124dab89ac87323424ae8bbfbc92b4e5bc",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verified",
+          "digest": {
+            "key": "approval_pin_source_sha256",
+            "kind": "bundle",
+            "name": "bundle",
+            "position": 1
+          },
+          "fingerprint": "65f4e3bd64742b586bce701c12c685c3968ac359798e5e5c914e5e226c1d009b",
+          "function": "main",
+          "mode": "same_block_call"
+        },
+        "line": 155,
+        "operand": "program",
+        "schema": "verified-guest-execution-v1",
+        "selector": "deliver_pin",
+        "shape": "run_path_entry"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "main",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "eda6c692c02121f0bb8fcbb5c8d12c74387101b342d20a28219b4fca1336bdec",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.role-source.exec",
+      "kind": "exec",
+      "owner": "tools/w5_role_source_bootstrap.py",
+      "owner_sha256": "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verify_source",
+          "digest": {
+            "index": 2,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "891220c43c6b5f8e7aaed73a5e6f30821c137fa0a5908ef7b534098157272c16",
+          "function": "main",
+          "mode": "same_function_assignment"
+        },
+        "line": 107,
+        "operand": "program",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "exec_compiled"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "main",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "279d8ba0b20f8c342b8840615f5a32eb342cf958d7a72aaac82a58a7db69b2ad",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.role-source.compile",
+      "kind": "compile",
+      "owner": "tools/w5_role_source_bootstrap.py",
+      "owner_sha256": "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verify_source",
+          "digest": {
+            "index": 2,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "891220c43c6b5f8e7aaed73a5e6f30821c137fa0a5908ef7b534098157272c16",
+          "function": "main",
+          "mode": "same_function_assignment"
+        },
+        "line": 107,
+        "operand": "program",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "exec_compiled"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "main",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "409ec2a76e5e41049571f1359c8bf4ca5ccce4eb13a9d3df930c099c13e59fe9",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.model-worker.exec",
+      "kind": "exec",
+      "owner": "tools/w5_model_worker_preimport.py",
+      "owner_sha256": "126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verify_capsule",
+          "digest": {
+            "index": 1,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "cf3afed6ab4465033c53886d5d7ebe6812b0da0f80c1281d7d7ea0006209e032",
+          "function": "main",
+          "mode": "caller_assignment"
+        },
+        "line": 127,
+        "operand": "worker",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "exec_compiled"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified_worker",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "4e9579bc011cd90c156f409bce89a7e77162bf3917bb140377bc6cba2c396b69",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.model-worker.compile",
+      "kind": "compile",
+      "owner": "tools/w5_model_worker_preimport.py",
+      "owner_sha256": "126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8",
+      "parameters": {
+        "artifacts": null,
+        "guard": {
+          "call": "verify_capsule",
+          "digest": {
+            "index": 1,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "cf3afed6ab4465033c53886d5d7ebe6812b0da0f80c1281d7d7ea0006209e032",
+          "function": "main",
+          "mode": "caller_assignment"
+        },
+        "line": 127,
+        "operand": "worker",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "exec_compiled"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified_worker",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "2ad2b65c2ef1e6e6c97997a7918211b7a8909bb40c4328bfcde83570c55a9fdc",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.model-worker.locked-numpy",
+      "kind": "import_module",
+      "owner": "tools/w5_model_worker_preimport.py",
+      "owner_sha256": "126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8",
+      "parameters": {
+        "artifacts": {
+          "artifact_pin_document_sha256": "f0237e38018f3524b87f85f7fff2bef41eda125b8f954d575aaee233541896b6",
+          "artifact_source_identity_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
+          "artifacts_source_path": "tools/retrieval_semantic_generator_artifacts.py",
+          "artifacts_source_sha256": "50d8bfb7113d102c4aa44c030a590040e39c5484c6a5b185ba6dbefcf180a27f",
+          "kernel_source_path": "tools/retrieval_semantic_generator_kernel_contracts.py",
+          "kernel_source_sha256": "5e48544da3c729f22a701c4b522f65c1acbc1859a7ac646eb29239ccacad05d8",
+          "versions": {
+            "numpy": "2.5.4",
+            "onnxruntime": "1.31.1",
+            "tokenizers": "0.23.3"
+          }
+        },
+        "guard": {
+          "call": "prepare_dependencies",
+          "digest": {
+            "index": 3,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "f1ffc0979595930590a75edf49b265aae712e904337a22394d2aacda53afb842",
+          "function": "main",
+          "mode": "locked_site"
+        },
+        "line": 118,
+        "operand": "numpy",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "locked_import"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified_worker",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "c0066f64dfdb0b0ccb95061fde9eda5fb6a8686b6e9b6648a936972a804d717c",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.model-worker.locked-onnxruntime",
+      "kind": "import_module",
+      "owner": "tools/w5_model_worker_preimport.py",
+      "owner_sha256": "126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8",
+      "parameters": {
+        "artifacts": {
+          "artifact_pin_document_sha256": "f0237e38018f3524b87f85f7fff2bef41eda125b8f954d575aaee233541896b6",
+          "artifact_source_identity_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
+          "artifacts_source_path": "tools/retrieval_semantic_generator_artifacts.py",
+          "artifacts_source_sha256": "50d8bfb7113d102c4aa44c030a590040e39c5484c6a5b185ba6dbefcf180a27f",
+          "kernel_source_path": "tools/retrieval_semantic_generator_kernel_contracts.py",
+          "kernel_source_sha256": "5e48544da3c729f22a701c4b522f65c1acbc1859a7ac646eb29239ccacad05d8",
+          "versions": {
+            "numpy": "2.5.4",
+            "onnxruntime": "1.31.1",
+            "tokenizers": "0.23.3"
+          }
+        },
+        "guard": {
+          "call": "prepare_dependencies",
+          "digest": {
+            "index": 3,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "f1ffc0979595930590a75edf49b265aae712e904337a22394d2aacda53afb842",
+          "function": "main",
+          "mode": "locked_site"
+        },
+        "line": 119,
+        "operand": "onnxruntime",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "locked_import"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified_worker",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
+    },
+    {
+      "fingerprint": "0c9d628f39f33712ed3209d214df992f8a3d4f5b5ac4ab18803ae52584ea2f33",
+      "id": "cloe.rc010-ci175-fixes3.verified-guest.model-worker.locked-tokenizers",
+      "kind": "import_module",
+      "owner": "tools/w5_model_worker_preimport.py",
+      "owner_sha256": "126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8",
+      "parameters": {
+        "artifacts": {
+          "artifact_pin_document_sha256": "f0237e38018f3524b87f85f7fff2bef41eda125b8f954d575aaee233541896b6",
+          "artifact_source_identity_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
+          "artifacts_source_path": "tools/retrieval_semantic_generator_artifacts.py",
+          "artifacts_source_sha256": "50d8bfb7113d102c4aa44c030a590040e39c5484c6a5b185ba6dbefcf180a27f",
+          "kernel_source_path": "tools/retrieval_semantic_generator_kernel_contracts.py",
+          "kernel_source_sha256": "5e48544da3c729f22a701c4b522f65c1acbc1859a7ac646eb29239ccacad05d8",
+          "versions": {
+            "numpy": "2.5.4",
+            "onnxruntime": "1.31.1",
+            "tokenizers": "0.23.3"
+          }
+        },
+        "guard": {
+          "call": "prepare_dependencies",
+          "digest": {
+            "index": 3,
+            "kind": "argv",
+            "position": 2
+          },
+          "fingerprint": "f1ffc0979595930590a75edf49b265aae712e904337a22394d2aacda53afb842",
+          "function": "main",
+          "mode": "locked_site"
+        },
+        "line": 120,
+        "operand": "tokenizers",
+        "schema": "verified-guest-execution-v1",
+        "selector": null,
+        "shape": "locked_import"
+      },
+      "recipe": "verified_guest_execution",
+      "supersedes": null,
+      "symbol": "run_verified_worker",
+      "targets": [],
+      "test": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "test_sha256": "82c252f534e259e0b65dcacaa706329813646e08fd2477cf1b8bc99ef6a698c0"
     }
   ],
   "dynamic_schema": "repomap-python-retention-dynamic-v1",
@@ -75373,6 +75915,114 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/runner_unregistered_shard_message.unit.test.py",
       "rationale": "CLOE-RC010-CI175-FIXES2 bounded owner summary for unregistered coverage shard rejections.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_body_unit_identity.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); deterministic unit body-canopy identity shared by tools and test support.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_synthetic_matched_archives.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); synthetic W5 matched archives, cohort constants and policy.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_mixed_homes.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); mixed-v1 fixture root and SQLite/PostgreSQL home writers.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_canaries.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); canary registry and scanner for evaluation outputs.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/resource_report_metrics.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); resource-report metric lookup.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/sqlite_multi_graph_toml.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); multi-graph SQLite source-bindings TOML renderer.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/installed_runtime_environment.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); installed experience runtime environment owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/installed_mcp_probe.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); installed MCP session probe owner.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_study_publication_reader_core.py",
+      "rationale": "CLOE-RC010-CI175-FIXES3 layering move (tools must not import test_support); W5 accepted study publication readers; the old module re-exports.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/ci/python_retention_dynamic_verified_guest.py",
+      "rationale": "ADR0066 CI175-FIXES3 closed verified guest execution retention recipe; exact site, guard and digest source, no project edges.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/python_retention_dynamic_verified_guest.unit.test.py",
+      "rationale": "ADR0066 CI175-FIXES3 negative witness for the verified guest execution retention recipe.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
+      "rationale": "ADR0066 CI175-FIXES3 witness that W5 guest dynamic sites run only after their digest guards.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

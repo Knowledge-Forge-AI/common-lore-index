@@ -17,7 +17,6 @@ report returns the changed set instead). The v11 check against projections 6 to 
 from dataclasses import asdict, dataclass
 from hashlib import file_digest
 from pathlib import Path
-from runpy import run_path
 
 from retrieval_supplement_primitives import canonical_bytes, digest_json, strict_json
 from retrieval_w5_matched_inputs import require_match
@@ -27,7 +26,7 @@ from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_heldout_qualification_owner import QUALIFICATION_FAILURE_POINTS
 from w5_native_qualification_attempt import enc, git, put
 from w5_native_qualification_authority import native_qualification_commitment
-from w5_native_qualification_capsules import owner_verifier, publisher_bootstrap
+from w5_native_qualification_capsules import owner_verifier, publisher_bootstrap, verify_emitted
 from w5_native_qualification_inner import PHASE
 from w5_native_qualification_owner import PublicationObservation, QualificationApproval, QualificationScope
 from w5_native_qualification_preparation import bind_preparation_grant
@@ -90,8 +89,7 @@ def _capsules(repo: Path, owner: Path, publisher: Path, guest: Path) -> dict:
     pins = {}
     for name, root, extra in (("owner", owner, "verify-source.py"), ("publisher", publisher, "bootstrap.py")):
         manifest = sha((root / "source-manifest.json").read_bytes())
-        run_path(str(root / extra), run_name="w5_projection_verifier")["verify_publisher_source"](
-            root / "source", root / "source-manifest.json", manifest)
+        verify_emitted((root / extra).read_bytes(), root / "source", root / "source-manifest.json", manifest)
         pins[name] = manifest
     roles = {}
     for role in ("rank", "grade"):

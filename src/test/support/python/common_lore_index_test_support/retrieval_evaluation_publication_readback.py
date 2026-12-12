@@ -6,7 +6,7 @@ from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.retrieval.publication_binding import AcceptedPublicationReference
 from common_lore_index.storage.publication import RunPublicationReceipt
 from retrieval_w5_publication_readback import PublicationObserver
-from w5_study_publication_readers import read_postgres_matched_accepted_publication as _read_matched
+from w5_study_publication_reader_core import read_postgres_matched_accepted_publication as _read_matched
 
 
 def sqlite_publication_mapping(

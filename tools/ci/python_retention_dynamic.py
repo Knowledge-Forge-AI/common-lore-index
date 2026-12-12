@@ -20,6 +20,7 @@ from ci.python_retention_dynamic_recipes import (
 from ci.python_retention_dynamic_native_guest import external_native_guest_import
 from ci.python_retention_dynamic_supplement_guest import supplement_native_guest_import
 from ci.python_retention_dynamic_substitution import optional_import_substitution
+from ci.python_retention_dynamic_verified_guest import RECIPE as VERIFIED_GUEST, verified_guest_execution
 from ci.python_retention_owner_contract import validate_owner_context
 
 
@@ -115,6 +116,13 @@ def validate_boundary(root: Path, candidates: set[str], graph: Mapping[str, Any]
         if not isinstance(nodes[0], ast.Call):
             raise ValueError("supplement guest recipe requires a call")
         required = supplement_native_guest_import(
+            nodes[0], tree, record["parameters"], root, modules,
+            record=record, active_records=active_records,
+        )
+    elif record["recipe"] == VERIFIED_GUEST:
+        if not isinstance(nodes[0], ast.Call):
+            raise ValueError("verified guest recipe requires a call")
+        required = verified_guest_execution(
             nodes[0], tree, record["parameters"], root, modules,
             record=record, active_records=active_records,
         )

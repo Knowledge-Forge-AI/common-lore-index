@@ -773,14 +773,15 @@ the repository roots and the interpreter prefixes.
 `tools/w5_role_sources/source-map-v1.json` describes the candidate capsules.
 Since `CLOE-RC010-UNIT-REGRESSIONS1` it no longer equals the manifests NATIVE8
 executed: three installed release-wheel rows differ (see "Unit-regression
-re-pin" and "Retention re-pin" below). The in-tree `project_role_source` reader accepts all four
+re-pin" and "Retention re-pin" below), and since `CLOE-RC010-CI175-FIXES3` the
+owner's tracked closure differs too (see "Layering re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
 | grade | `c35af327…` (CI175-FIXES1; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `28b6009f…` (CI175-FIXES1; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `905af806…` (CI175-FIXES3; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `791c2112…` (CI175-FIXES1; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -904,8 +905,50 @@ roles with no exception specific to the generated run.
   companion rule `repomap-python-dynamic-exec-verified-guest` still flags any
   other `exec` call in those two files. This exclusion is not visible to the
   `scanner_suppressions.py` directive inventory.
-- **Map digest and `base_head`.** The map's own digest is now `b20658e1…`
-  (UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **Layering re-pin (CI175-FIXES3).** Tools no longer import test support.
+  The code tools needed moved to tools-owned modules, and the old test-support
+  modules re-export it. The moved code includes:
+  - `w5_synthetic_matched_archives.py` and `retrieval_body_unit_identity.py`
+  - `w5_study_publication_reader_core.py`, which `w5_study_publication_readers.py`
+    now re-exports
+  - the mixed-v1 homes, canaries, metric and TOML helpers, and the installed
+    runtime and MCP probe used by the W8 kit
+
+  `w5_generated_rehearsal_fixture.py` now builds its own structural PostgreSQL
+  route. The owner import closure therefore no longer reaches the
+  `common_lore_index_test_support` package and its resource, sandbox, pgvector
+  and body-study subtree: it shrinks from 343 to 236 tracked members.
+  - **Added:** the three moved modules above, plus
+    `retrieval_semantic_generator_kernel_runtime_factory.py`, which the model
+    worker bootstrap now imports statically.
+  - **Removed:** 111 members.
+  - **Changed bytes:**
+    - `w5_generated_postgres_child.py`
+    - `w5_generated_rehearsal_fixture.py`
+    - `w5_generated_study_inputs.py`
+    - `w5_model_worker_preimport.py`
+    - `w5_native_qualification_authority.py`
+    - `w5_native_qualification_publisher_bootstrap.py`, which gained an `entry=`
+      parameter so the host calls it directly instead of `run_path`; bootstrap
+      `b57e2e71…` to `3eabebab…`, derived owner verifier `9e51a987…` to
+      `84135a7c…`
+    - `w5_study_publication_readers.py`
+
+  The owner manifest is `28b6009f…` to `905af806…`. The `installed/` and
+  `resources/` rows, and the grade, model and rank sections, are unchanged. So
+  are the rank operational golden render (`65befaa6…`/`3ade30df…`), the host
+  import census (`--check` reports `5c66c9d6…`), the d12 `source_sha256` and
+  the betterleaks configuration.
+
+  `src/test/fixtures/w5_role_sources/owner-ci175-fixes3-executed-rows.json`
+  records the executed value of each of the 122 differing owner rows.
+  `w5_native_source_projection.unit.test.py` still proves that the map, with
+  those rows and the three wheel rows swapped back, is the NATIVE8-executed
+  `8dc6744a…`. The publisher-capsule and owner-projection rows of the NATIVE7
+  byte-identity table reproduce only from the NATIVE7 checkout. NATIVE9
+  requalifies this owner capsule.
+- **Map digest and `base_head`.** The map's own digest is now `37210421…`
+  (CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from

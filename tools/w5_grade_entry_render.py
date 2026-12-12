@@ -13,6 +13,7 @@ import argparse
 import ast
 import json
 from pathlib import Path
+import symtable
 
 from retrieval_body_study_files import read_member
 from retrieval_supplement_primitives import canonical_bytes, strict_json
@@ -51,7 +52,8 @@ def render_grade_entry(template: bytes, *, bootstrap_sha256: str, runtime_receip
     require_match(b"@" not in rendered, "w5_grade_entry_render_template")
     try:
         tree = ast.parse(rendered, filename=ENTRY)
-        compile(tree, ENTRY, "exec")
+        # Scope analysis without code generation (CI175-FIXES3); the entry runs only in its guest.
+        symtable.symtable(rendered.decode("utf-8"), ENTRY, "exec")
     except SyntaxError:
         raise ValueError("matched_input:w5_grade_entry_render_syntax") from None
     calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)

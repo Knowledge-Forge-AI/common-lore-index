@@ -168,10 +168,14 @@ _EXECUTED_TO_CANDIDATE_ROWS = {
         "21026e03af2453e3fa07159d10a1c864158824f69e0b9ae7bcddcc56bb384405",
         "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"),
 }
+# CLOE-RC010-CI175-FIXES3 moved the code tools needed out of test support, so the owner's tracked import closure
+# changed (343 to 236 members). The fixture records each differing row's executed value (null: not executed).
+_OWNER_EXECUTED_ROWS = json.loads((Path(__file__).resolve().parents[3] / "fixtures/w5_role_sources"
+                                   / "owner-ci175-fixes3-executed-rows.json").read_bytes())["executed_rows"]
 _CANDIDATE = {
     "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
     "model": _EXECUTED["model"],
-    "owner": "28b6009f1f88a8659b35dbbfe911624caa695cb7598aed60c82b9032fc735a79",
+    "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
     "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205",
 }
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
@@ -195,6 +199,11 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
             if member in rows:
                 assert rows[member] == {"artifact_source": "release_wheel", "sha256": after}
                 executed[member] = {"artifact_source": "release_wheel", "sha256": before}
+        if role == "owner":
+            assert _OWNER_EXECUTED_ROWS and all(rows.get(member) != row for member, row in _OWNER_EXECUTED_ROWS.items())
+            executed.update({member: row for member, row in _OWNER_EXECUTED_ROWS.items() if row is not None})
+            for member in [member for member, row in _OWNER_EXECUTED_ROWS.items() if row is None]:
+                del executed[member]
         assert sha256(_manifest(role, executed)).hexdigest() == _EXECUTED[role]
         assert (role == "model") is (executed == rows)
 

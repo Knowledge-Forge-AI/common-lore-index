@@ -8,9 +8,8 @@ import re
 import stat
 from types import SimpleNamespace
 
-from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
-from common_lore_index_test_support.retrieval_w5_matched_fixture import synthetic_policy
 from retrieval_body_study_files import publish_member, read_member
+from retrieval_body_unit_identity import make_body_identity
 from retrieval_public_text_study_schema import StudyNames
 from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_json
 from retrieval_w5_matched_design import DRY_COHORT
@@ -20,6 +19,7 @@ from w5_generated_postgres_bootstrap import PUBLISHER_LOGIN, STUDY_DATABASE
 from w5_generated_postgres_publication import prepare_generated_postgres_publication, publish_generated_postgres_result
 from w5_generated_role_config import PORT
 from w5_owned_postgres_network import OwnedNetwork
+from w5_synthetic_matched_archives import synthetic_policy
 
 
 PLAN_NAME = "generated-postgres-publisher.json"

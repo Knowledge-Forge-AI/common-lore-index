@@ -118,7 +118,7 @@ def run_verified_worker(worker, program, request, admission, model, response, ad
     numpy = import_module("numpy")
     onnxruntime = import_module("onnxruntime")
     tokenizers = import_module("tokenizers")
-    make_native_runtime_factory = import_module("retrieval_semantic_generator_kernel_runtime_factory").make_native_runtime_factory
+    from retrieval_semantic_generator_kernel_runtime_factory import make_native_runtime_factory
     from retrieval_semantic_generator_kernel_runtime_types import NativeRuntimeModules
     from retrieval_semantic_generator_worker_protocol import WorkerRequestError
 

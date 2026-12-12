@@ -9,7 +9,6 @@ from types import MappingProxyType
 
 from common_lore_index.ops.config_local import LocalSqliteConfig, load_graph_registry_config_home, sqlite_graph_database_path
 from common_lore_index.retrieval.projection_policy import BodyProjectionPolicy
-from common_lore_index_test_support.postgres_container_config import PostgresContainerDatabase
 from retrieval_w5_matched_inputs import MatchedInput, require_match
 from w5_generated_capsule_staging import stage_generated_role_capsule
 from w5_generated_model_staging import stage_generated_model
@@ -19,6 +18,17 @@ from w5_generated_role_config import CONFIG_MEMBER, PORT, RoleConfiguration, pre
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_generated_study_inputs import stage_generated_study_inputs, stage_native_qualification_study_inputs
 from w5_study_publication_producer import publish_body_fixture, write_body_home
+
+
+@dataclass(frozen=True, slots=True)
+class _PublisherRoute:
+    """The publisher's PostgreSQL route; satisfies the producer's structural ``PostgresEndpoint``."""
+
+    host: str
+    port: int
+    database: str
+    user: str
+    password: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,8 +92,8 @@ def _prepare_fixture(root, *, owner_uid, owner_gid, capsules, worker_inputs, sta
     sqlite_database = sqlite_graph_database_path(config, graph)
 
     credentials = GeneratedCredentials(publisher=token_hex(24), rank=token_hex(24), grade=token_hex(24))
-    database = PostgresContainerDatabase(host="127.0.0.1", port=PORT, database=STUDY_DATABASE,
-                                         user=PUBLISHER_LOGIN, psql_command="psql", password=credentials.publisher)
+    database = _PublisherRoute(host="127.0.0.1", port=PORT, database=STUDY_DATABASE,
+                               user=PUBLISHER_LOGIN, password=credentials.publisher)
     postgres_home = write_body_home(root / "postgres-publisher", captured, identity=identity, bindings=bindings,
                                     policy=publication_policy, postgres=database)
     template = (postgres_home / CONFIG_MEMBER).read_bytes()

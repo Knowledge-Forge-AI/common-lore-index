@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-import importlib
 import importlib.util
 import json
 from pathlib import Path
@@ -24,7 +23,9 @@ def main(host: str, port: str) -> dict[str, object]:
     assert Path(psycopg.__file__).is_relative_to(sys.prefix)
     assert psycopg.pq.__impl__ == "c"
     assert psycopg.pq.version() == psycopg.pq.__build_version__ >= 170000
-    extension = Path(str(importlib.import_module("psycopg_c.pq").__file__))
+    spec = importlib.util.find_spec("psycopg_c.pq")
+    assert spec is not None and spec.origin is not None
+    extension = Path(spec.origin)
     assert extension.is_relative_to(sys.prefix)
     needed = subprocess.check_output(["readelf", "-d", str(extension)], text=True)
     assert "Shared library: [libpq.so.5]" in needed

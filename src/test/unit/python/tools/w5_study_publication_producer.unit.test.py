@@ -16,14 +16,15 @@ import pytest
 
 import w5_study_catalog_producer as catalog
 import w5_study_publication_producer as producer
+import w5_study_publication_reader_core as reader_core
 import w5_study_publication_readers as readers
 
 TOOLS = Path(producer.__file__).resolve().parent
-MODULES = {"w5_study_publication_readers": readers, "w5_study_publication_producer": producer,
+MODULES = {"w5_study_publication_reader_core": reader_core, "w5_study_publication_producer": producer,
            "w5_study_catalog_producer": catalog}
 # Pre-move sha256 of each definition's exact source segment in its test-support module.
 PRE_MOVE = {
-    "w5_study_publication_readers": {
+    "w5_study_publication_reader_core": {
         "PublishedCorpusState": "26957c1e7fb1980701ba7ad2eba78f297de30551070bb28ef260221299674c84",
         "_find_manifest_in_store": "83034190c431b1c8864df96188e10bf197c63cba335f58dda2f12fbc97ddc74c",
         "_load_and_validate_retained_attempt": "550e5f9d8d8e0e5cdac11160eb68705de61fedac0b9b69f45daa8831974dc774",
@@ -106,6 +107,9 @@ def test_test_support_re_exports_the_product_objects():
     assert body.write_body_home is producer.write_body_home
     assert evaluation.PublishedCorpusState is readers.PublishedCorpusState
     assert evaluation._load_and_validate_retained_attempt is readers._load_and_validate_retained_attempt
+    # CI175-FIXES3: the readers module is a re-export of the single-file reader core.
+    for name in (*readers.__all__, "_load_and_validate_retained_attempt"):
+        assert getattr(readers, name) is getattr(reader_core, name)
     for name in ("PostgresHandle", "execute_sql", "install_candidate_schema", "READ_ROLE", "WRITE_ROLE",
                  "HNSW_OWNER_ROLE", "_role_sql"):
         assert getattr(experiment, name) is getattr(catalog, name)

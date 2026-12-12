@@ -15,9 +15,6 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
-from common_lore_index_test_support.retrieval_w5_matched_fixture import (
-    DENIED, EVALUATOR, GRADE, PUBLIC, SyntheticArchives, _make_generated_archives, synthetic_policy,
-)
 from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World
 from retrieval_supplement_primitives import canonical_bytes, digest_json
 from w5_generated_postgres_bootstrap import GeneratedCredentials
@@ -26,6 +23,7 @@ from w5_generated_role_roots import allocate_generated_role_roots
 from w5_heldout_operational_caller import NATIVE_QUALIFICATION_COHORT
 from w5_heldout_operational_provisioning import load_operational_provisioning
 from w5_owned_postgres_network import OwnedNetwork
+from w5_synthetic_matched_archives import DENIED, EVALUATOR, GRADE, PUBLIC, SyntheticArchives, _make_generated_archives, synthetic_policy
 import w5_generated_postgres_publication as publication
 import w5_heldout_catalog_publisher as publisher
 import w5_heldout_publisher_child as child
