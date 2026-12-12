@@ -124,6 +124,7 @@ def _wheel(python: Path, source: Path, output: Path, epoch: int, prefix: str) ->
 
 
 def build_candidate(python: Path, source: Path, work: Path, epoch: int) -> dict[str, Any]:
+    work.mkdir()
     direct = _wheel(python, source, work / "direct", epoch, CANDIDATE_WHEEL_PREFIX)
     sdists = work / "sdist"
     sdists.mkdir()

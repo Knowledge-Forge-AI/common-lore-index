@@ -9,6 +9,7 @@ import pytest
 
 import run_w5_generated_qualification as runner
 import w5_native_qualification_prepare as prepare
+import w5_native_qualification_successor_boundary as successor_boundary
 from retrieval_supplement_primitives import canonical_bytes
 from w5_native_qualification_attempt import BINDING_SCHEMA, STAGES, enc, read_attempt_binding, sha
 
@@ -243,7 +244,9 @@ def _review_keys(tree: ast.AST) -> set[str]:
 
 
 def test_the_emitted_fields_are_exactly_what_the_runner_reads_except_the_verdict() -> None:
-    keys = _review_keys(ast.parse(Path(runner.__file__).read_bytes()))
+    # The runner reads the review itself and through its successor-boundary module (CI175-FIXES1 split).
+    keys = set().union(*(_review_keys(ast.parse(Path(module.__file__).read_bytes()))
+                         for module in (runner, successor_boundary)))
     assert keys == prepare.REVIEW_FIELDS | {"verdict"}
 
 

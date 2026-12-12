@@ -12,17 +12,17 @@ import sys
 if not __debug__ or sys.flags.optimize:
     raise RuntimeError("generated qualification requires non-optimized Python")
 
-import argparse  # noqa: E402
-from pathlib import Path  # noqa: E402
+import argparse
+from pathlib import Path
 
-from retrieval_body_study_files import publish_pinned_root_member, read_member, read_pinned_root  # noqa: E402
-from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json  # noqa: E402
-from w5_heldout_authority_channel import private_authority_backing  # noqa: E402
-from w5_native_qualification_attempt import (  # noqa: E402
+from retrieval_body_study_files import publish_pinned_root_member, read_member, read_pinned_root
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
+from w5_heldout_authority_channel import private_authority_backing
+from w5_native_qualification_attempt import (
     git, load, read_attempt_binding, read_host_closure, require_host, sha, verify_loaded_sources,
 )
-from w5_native_qualification_runtime_offer import render_runtime_offer  # noqa: E402
-from w5_native_qualification_stage_frames import read_stage_frame  # noqa: E402
+from w5_native_qualification_runtime_offer import render_runtime_offer
+from w5_native_qualification_stage_frames import read_stage_frame
 
 SOURCE = Path(__file__).resolve().parents[1]
 STAGES = ("activation", "rank", "model", "grade")

@@ -46,9 +46,13 @@
         "src/test/unit/python/tools/w5_native_qualification_entry.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_frames.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_closure.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_custody.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_live_stages.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_pins.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_predecessor.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_refusal.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_results.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_rewrite.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_prepare.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_projection.unit.test.py",
@@ -57,6 +61,16 @@
       ],
       "rationale": "Maintain the generated split-authority W5 runtime and its local qualification coverage under ADR0233.",
       "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "adr0233.w5-generated-runtime.test-support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w5_native_qualification_host_cases.py"
+      ],
+      "rationale": "Maintain shared W5 native qualification host-runner test cases under ADR0233.",
+      "root": "test_support"
     },
     {
       "admission": "admitted",
@@ -133,6 +147,7 @@
         "tools/w5_native_qualification_authority.py",
         "tools/w5_native_qualification_capsules.py",
         "tools/w5_native_qualification_host_closure.py",
+        "tools/w5_native_qualification_host_custody.py",
         "tools/w5_native_qualification_host_replies.py",
         "tools/w5_native_qualification_inner.py",
         "tools/w5_native_qualification_live_stages.py",
@@ -152,6 +167,7 @@
         "tools/w5_native_qualification_stage_authority.py",
         "tools/w5_native_qualification_stage_frames.py",
         "tools/w5_native_qualification_startup.py",
+        "tools/w5_native_qualification_successor_boundary.py",
         "tools/w5_native_qualification_supervisor.py",
         "tools/w5_native_qualification_transport.py",
         "tools/w5_native_rank_command_io.py",
@@ -21972,6 +21988,43 @@
       "rationale": "REPOMAP-PRODUCT6-NAVIGATION47-CI84REPAIR1 ADR0104/0105 conditional qualification, complete evidence and current stable-slim maintenance; zero-debt admission.",
       "to": [
         "src/test/unit/python/tools/system/d12_qualification_fixtures.py"
+      ]
+    },
+    {
+      "from": "tools/run_w5_generated_qualification.py",
+      "rationale": "CLOE-RC010-CI175-FIXES1 ADR0233 retained-length split by concern; zero-debt admission.",
+      "to": [
+        "tools/w5_native_qualification_successor_boundary.py"
+      ]
+    },
+    {
+      "from": "tools/w5_native_qualification_attempt.py",
+      "rationale": "CLOE-RC010-CI175-FIXES1 ADR0233 retained-length split by concern; zero-debt admission.",
+      "to": [
+        "tools/w5_native_qualification_host_custody.py"
+      ]
+    },
+    {
+      "from": "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
+      "rationale": "CLOE-RC010-CI175-FIXES1 ADR0233 retained-length split by concern; zero-debt admission.",
+      "to": [
+        "src/test/unit/python/tools/w5_native_qualification_host_pins.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_host_results.unit.test.py",
+        "src/test/support/python/common_lore_index_test_support/w5_native_qualification_host_cases.py"
+      ]
+    },
+    {
+      "from": "src/test/unit/python/tools/w5_native_qualification_host_predecessor.unit.test.py",
+      "rationale": "CLOE-RC010-CI175-FIXES1 ADR0233 retained-length split by concern; zero-debt admission.",
+      "to": [
+        "src/test/unit/python/tools/w5_native_qualification_host_rewrite.unit.test.py"
+      ]
+    },
+    {
+      "from": "src/test/unit/python/tools/w5_native_qualification_attempt.unit.test.py",
+      "rationale": "CLOE-RC010-CI175-FIXES1 ADR0233 retained-length split by concern; zero-debt admission.",
+      "to": [
+        "src/test/unit/python/tools/w5_native_qualification_host_custody.unit.test.py"
       ]
     }
   ],
@@ -75240,6 +75293,69 @@
       "rationale": "Maintain the shared W5 held-out role provisioner staging and lease-ordered rank admission under ADR0233.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_host_custody.py",
+      "rationale": "Hold the W5 qualification host custody primitives, host import census and loaded-source provenance checks.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_successor_boundary.py",
+      "rationale": "Verify the W5 qualification successor boundary against the refused, failure-qualified or passed predecessor record.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_custody.unit.test.py",
+      "rationale": "Verify host HEAD-blob custody, loaded-source provenance and the attempt module re-exports.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_pins.unit.test.py",
+      "rationale": "Verify host source pins, the host import census, non-optimized guards and the mailbox seam.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_results.unit.test.py",
+      "rationale": "Verify the qualification runner's bounded result record writer.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_host_rewrite.unit.test.py",
+      "rationale": "Verify the successor boundary refuses rewritten predecessor history.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w5_native_qualification_host_cases.py",
+      "rationale": "Maintain shared fabricated W5 qualification host-runner attempt and review cases under ADR0233.",
+      "root": "test_support",
+      "status": "active_test_support"
     }
   ],
   "historical_revise10_counts": {

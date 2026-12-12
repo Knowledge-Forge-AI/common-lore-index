@@ -63,7 +63,7 @@ def test_carriers_are_frozen_with_reviewed_shapes() -> None:
     for carrier, names in shapes.items():
         assert tuple(field.name for field in fields(carrier)) == names
     with pytest.raises(FrozenInstanceError):
-        SCOPE.catalog_identity = "changed"  # type: ignore[misc]
+        setattr(SCOPE, "catalog_identity", "changed")
 
 
 def test_publication_frame_exposes_only_digests_bound_to_the_scope() -> None:
@@ -72,7 +72,7 @@ def test_publication_frame_exposes_only_digests_bound_to_the_scope() -> None:
     assert row["endpoint_sha256"] == digest_json(asdict(OBSERVED.endpoint))
     assert b"fixture" not in raw and b"postgres" not in raw
     with pytest.raises(ValueError, match="w5_qualification_observation_type"):
-        publication_frame(SCOPE)  # type: ignore[arg-type]
+        publication_frame(cast(Any, SCOPE))
 
 
 def _grant(**changed: object) -> bytes:

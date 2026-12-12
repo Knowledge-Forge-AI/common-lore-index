@@ -201,6 +201,33 @@ def test_go_helper_must_be_a_static_x86_64_elf(tmp_path: Path, monkeypatch: Any)
         kits.build_go_helper("go", tmp_path, tmp_path / "b/out")
 
 
+def test_build_candidate_creates_and_uses_its_candidate_directory(tmp_path: Path, monkeypatch: Any) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    work = tmp_path / "work" / "candidate"
+    (tmp_path / "work").mkdir()
+    cwds: list[Path] = []
+
+    def run(args: list[Any], *, cwd: Path, env: Any, timeout: float = 900) -> str:
+        cwds.append(cwd)
+        if "wheel" in args:
+            output = Path(args[args.index("--wheel-dir") + 1])
+            (output / kits.WHEEL).write_bytes(b"wheel")
+        else:
+            (Path(args[-1]) / "candidate.tar.gz").write_bytes(b"sdist")
+        return ""
+
+    monkeypatch.setattr(kits, "_run", run)
+    monkeypatch.setattr(kits, "payload", lambda wheel: {"member": "a"})
+    built = kits.build_candidate(tmp_path / "python", source, work, 1)
+    assert work.is_dir()
+    assert built["wheel"] == work / "rebuilt" / kits.WHEEL
+    assert built["sdist"] == work / "sdist" / "candidate.tar.gz"
+    assert cwds == [work, source, work]
+    with pytest.raises(FileExistsError):
+        kits.build_candidate(tmp_path / "python", source, work, 1)
+
+
 def test_candidate_identity_binds_the_hosted_merge_and_refuses_dirty_or_unbound(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

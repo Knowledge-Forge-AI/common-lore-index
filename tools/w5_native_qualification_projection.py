@@ -99,7 +99,7 @@ def _capsules(repo: Path, owner: Path, publisher: Path, guest: Path) -> dict:
         verify_source(guest / role / "source", role_manifest, "sha256:" + sha(role_manifest), role)
         roles[role] = {"source_manifest_sha256": sha(role_manifest),
                        "runtime_receipt_sha256": sha((guest / role / "controls/role-runtime.json").read_bytes())}
-    member = lambda name: sha((owner / "source/tools" / name).read_bytes())  # noqa: E731
+    member = lambda name: sha((owner / "source/tools" / name).read_bytes())
     return {
         "owner_source_sha256": pins["owner"], "owner_verifier_sha256": sha(owner_verifier(bootstrap)),
         "publisher_source_sha256": pins["publisher"], "publisher_bootstrap_sha256": sha(bootstrap),

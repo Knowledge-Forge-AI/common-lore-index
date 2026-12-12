@@ -294,7 +294,7 @@ class World:
         def bind(prepared, lease, grade_approval, retirement_sha256):
             self.events.append("bind-approved-controls")
             self.grade_approvals.append(grade_approval)
-            noop = lambda *_, **__: None  # noqa: E731
+            noop = lambda *_, **__: None
             return owner.HeldOutGuestControls(sha(self.bootstrap), b"model bootstrap", ModelInputPins(*("5" * 64,) * 4),
                                               {}, self.plan.phase, noop, noop, noop, noop, "7" * 64, (1000, 1))
 

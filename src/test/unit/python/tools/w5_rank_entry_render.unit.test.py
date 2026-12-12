@@ -2,14 +2,15 @@
 
 The golden digests are the executed NATIVE7 (v11) rank capsule: entry ``844a5184``, auxiliary ``e880c6af``,
 executed manifest ``6cbc2a43``, runtime receipt ``8bf1c6b0`` (public artifact digests only), and the earlier
-synthetic-only v1 qualification render ``faf64d18``. The map's candidate manifest is ``c1796571`` (see below).
+synthetic-only v1 qualification render ``faf64d18``. The map's candidate manifest is ``791c2112`` (see below).
 Builder behavior is proved on a synthetic census over a temporary checkout.
 
 CALLER6: the operational render of the real map, for a fixed fabricated attempt and marker with the real v11
-receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``35b6c3d2``, command shape ``e41fccb1``);
-it differs from the map's qualification manifest in the entry row only. UNIT-REGRESSIONS1 changed three installed
-release-wheel rows of the map (executed manifest ``6cbc2a43`` and operational ``49511f85``/``f311b26d`` before it);
-the entry, auxiliary and tracked members are unchanged.
+receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``65befaa6``, command shape ``3ade30df``);
+it differs from the map's qualification manifest in the entry row only. UNIT-REGRESSIONS1 and CI175-FIXES1 changed
+three installed release-wheel rows of the map (executed manifest ``6cbc2a43``; operational ``49511f85``/``f311b26d``
+before UNIT-REGRESSIONS1 and ``35b6c3d2``/``e41fccb1`` before CI175-FIXES1); the entry, auxiliary and tracked
+members are unchanged.
 """
 
 import ast
@@ -34,9 +35,9 @@ BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91
 AUXILIARY_SHA256 = "e880c6afce85851f618bf23f6c4f42c5b74cf128ad505c73b8fceb3a832d086f"
 QUALIFICATION_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 SYNTHETIC_ENTRY = "faf64d18cb59c71d7580dc3a546a1dafd940eb8877b3ecd6ea0670842aa3b9c3"
-# Executed as 6cbc2a43; UNIT-REGRESSIONS1 changed only three installed release-wheel rows (proved against the
-# executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
-RANK_MANIFEST = "c17965716b20e9777534b61df1cfaf1c1950ef36acc42ee9baa3e547aec0ad6e"
+# Executed as 6cbc2a43; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
+# against the executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
+RANK_MANIFEST = "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205"
 RUNTIME_RECEIPT = canonical_bytes({
     "artifact_profile_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
     "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",
@@ -49,8 +50,8 @@ OPERATIONAL_ATTEMPT = "rc010-w5-operational-golden1"
 OPERATIONAL_MARKERS = ("GOLDEN_FIXTURE_PRIVATE_MARKER",)
 OPERATIONAL_AUXILIARY = "1856a4772c4eff8b9f399c6a0c9085ee55bf048daf9b713192d87178bbaa3f1c"
 OPERATIONAL_ENTRY = "368697c307e9b3ae30c5ec6f04835050f9ffdbd2698a7e80c532ddb754742d46"
-OPERATIONAL_MANIFEST = "35b6c3d27ce56def1b7661e11377f38c9527fd686d0b40a55cbf11e0fb95abd1"
-OPERATIONAL_SHAPE = "sha256:e41fccb18b82343007328aaf129116d6c65fe88fa7468a9ccd1338cff7b435f5"
+OPERATIONAL_MANIFEST = "65befaa69174041ca8e454e756551be02f2c07dc2279872d4feb9bc16d66cb17"
+OPERATIONAL_SHAPE = "sha256:3ade30df2511c0511455b255dcce33dc5303ab2a01704e54e2a5fd451d6d5f45"
 
 
 def sha(raw: bytes) -> str:

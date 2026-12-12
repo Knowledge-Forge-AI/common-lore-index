@@ -231,7 +231,9 @@ Path rules:
 
 ## Successor boundary
 
-`verify_successor_boundary` checks the predecessor result record named by
+`verify_successor_boundary` (in
+`tools/w5_native_qualification_successor_boundary.py` since CI175-FIXES1)
+checks the predecessor result record named by
 `predecessor.terminal` against the binding's kind. Every kind requires:
 
 - exactly one reviewed successor start;
@@ -771,15 +773,15 @@ the repository roots and the interpreter prefixes.
 `tools/w5_role_sources/source-map-v1.json` describes the candidate capsules.
 Since `CLOE-RC010-UNIT-REGRESSIONS1` it no longer equals the manifests NATIVE8
 executed: three installed release-wheel rows differ (see "Unit-regression
-re-pin" below). The in-tree `project_role_source` reader accepts all four
+re-pin" and "Retention re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
-| grade | `14da5f85…` (UNIT-REGRESSIONS1; NATIVE7 and NATIVE8 executed `35d3109e…`) |
+| grade | `c35af327…` (CI175-FIXES1; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `e776cd39…` (UNIT-REGRESSIONS1; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
-| rank | `c1796571…` (UNIT-REGRESSIONS1; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
+| owner | `28b6009f…` (CI175-FIXES1; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| rank | `791c2112…` (CI175-FIXES1; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
   `.yaml`) has tracked origin `src/main/resources/rdbms/<path>`. All 19 members
@@ -880,8 +882,30 @@ roles with no exception specific to the generated run.
   (653 to 648 members); `--check` reports `11ddd3e2…`. The NATIVE8 manifests and the release-wheel
   digest in its runtime receipts are therefore not the candidate's. Whether
   NATIVE8 still qualifies the candidate is an operator decision.
-- **Map digest and `base_head`.** The map's own digest is now `502e2f2c…`
-  (FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **Retention re-pin (CI175-FIXES1).** `staged_ingestion.py` was compacted to
+  the 400-line retention limit (docstring and blank lines only; no semantic
+  change and no new module), so its `installed/` row (`5ab84dba…` to
+  `5ff03b9a…`) and the wheel `RECORD` row (`6e9af020…` to `940c00aa…`) changed
+  in the grade, owner and rank roles. The drifted set against NATIVE8 is still
+  the same three `installed/` rows; the model role is unchanged. The rank
+  operational golden render is now manifest `65befaa6…`, command shape
+  `3ade30df…`. The runner's successor-boundary checks moved to
+  `tools/w5_native_qualification_successor_boundary.py`, and the attempt
+  module's host custody and loaded-source helpers moved to
+  `tools/w5_native_qualification_host_custody.py` (re-exported unchanged from
+  the attempt module). Both are reviewed host sources: the runner's
+  `HOST_SOURCES` grows from 12 to 14, and the host import census grows from
+  648 to 650 members; `--check` reports `5c66c9d6…`.
+- **Scanner exclusions (CI175-FIXES1).** The digest-verified `exec` in the
+  guest bootstraps `tools/w5_role_source_bootstrap.py` and
+  `tools/w5_model_worker_preimport.py` is excluded from the general
+  `repomap-python-dynamic-exec` Semgrep rule at config level, because an
+  inline directive would change bytes pinned by the executed capsules. The
+  companion rule `repomap-python-dynamic-exec-verified-guest` still flags any
+  other `exec` call in those two files. This exclusion is not visible to the
+  `scanner_suppressions.py` directive inventory.
+- **Map digest and `base_head`.** The map's own digest is now `b20658e1…`
+  (UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from

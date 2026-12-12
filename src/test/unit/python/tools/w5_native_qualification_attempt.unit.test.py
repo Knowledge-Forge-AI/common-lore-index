@@ -1,18 +1,17 @@
-"""Prove the reviewed attempt binding, host custody and loaded-source provenance of the in-tree qualification host."""
+"""Prove the reviewed attempt binding and checkout custody of the in-tree qualification host.
 
-import importlib.util
+HEAD-blob identities and loaded-source provenance are owned by w5_native_qualification_host_custody.unit.test.py.
+"""
+
 import json
 import subprocess
 from pathlib import Path
-from types import ModuleType
 
 import pytest
 
 from w5_native_qualification_attempt import (
     BINDING_FIELDS, BINDING_SCHEMA, FAILURE_STAGES, INPUT_FIELDS, PREDECESSOR_FIELDS, PREDECESSOR_KINDS,
-    PREDECESSOR_OPTIONAL, STAGES,
-    enc, git, git_blob_id, head_blobs, parse_attempt_binding, protect, put, read_attempt_binding, sha, state,
-    verify_loaded_sources,
+    PREDECESSOR_OPTIONAL, STAGES, enc, parse_attempt_binding, protect, put, read_attempt_binding, sha, state,
 )
 
 PHASE = "RC010-W5-GENERATED-QUALIFICATION-NATIVE8"
@@ -324,87 +323,6 @@ def test_put_writes_one_new_private_record_and_never_replaces_it(tmp_path: Path)
         put(root, "evidence/RECORD.json", b"{}\n")
     with pytest.raises(ValueError, match="w5_qualification_host_record_path"):
         put(root, "../escape.json", b"{}\n")
-
-
-def test_head_blobs_are_git_object_identities(tmp_path: Path) -> None:
-    repo = _repository(tmp_path / "repo", {"tools/a.py": b"A = 1\n", "docs/b.md": b"b"})
-    blobs = head_blobs(repo)
-    assert blobs == {"tools/a.py": git_blob_id(b"A = 1\n")}
-    assert git(repo, "hash-object", "tools/a.py").decode().strip() == git_blob_id(b"A = 1\n")
-
-
-def _module(name: str, path: Path) -> ModuleType:
-    module = ModuleType(name)
-    module.__file__ = str(path)
-    return module
-
-
-@pytest.fixture
-def loaded(tmp_path: Path):
-    root = tmp_path.resolve()
-    repo, prefix = root / "repo", root / "prefix"
-    (repo / "tools").mkdir(parents=True)
-    (prefix / "lib").mkdir(parents=True)
-    (repo / "tools/host.py").write_bytes(b"HOST = 1\n")
-    (prefix / "lib/json.py").write_bytes(b"")
-    modules = {"host": _module("host", repo / "tools/host.py"), "json": _module("json", prefix / "lib/json.py"),
-               "sys": ModuleType("sys")}
-    blobs = {"tools/host.py": git_blob_id(b"HOST = 1\n")}
-
-    def verify(**changes):
-        arguments = dict(modules=modules, dont_write_bytecode=True, blobs=blobs, prefixes={prefix},
-                         pins={"tools/host.py": sha(b"HOST = 1\n")})
-        return verify_loaded_sources(repo, **(arguments | changes))
-    return repo, prefix, modules, verify
-
-
-def test_loaded_sources_accept_head_repository_modules_and_interpreter_modules(loaded) -> None:
-    *_, verify = loaded
-    assert verify() == 1
-
-
-def test_loaded_sources_refuse_drift_bytecode_foreign_origins_and_shadows(loaded) -> None:
-    repo, prefix, modules, verify = loaded
-    with pytest.raises(ValueError, match="w5_qualification_host_bytecode_writes"):
-        verify(dont_write_bytecode=False)
-    with pytest.raises(ValueError, match="w5_qualification_host_loaded_source_pins$"):
-        verify(pins={})
-    with pytest.raises(ValueError, match="loaded_source_unpinned:tools/host.py$"):
-        verify(pins={"tools/other.py": sha(b"HOST = 1\n")})
-    with pytest.raises(ValueError, match="loaded_source_pin:tools/host.py$"):
-        verify(pins={"tools/host.py": sha(b"HOST = 2\n")})
-    with pytest.raises(ValueError, match="loaded_source_head:tools/host.py"):
-        verify(blobs={"tools/host.py": git_blob_id(b"HOST = 2\n")})
-    with pytest.raises(ValueError, match="loaded_source_head:tools/host.py"):
-        verify(blobs={})
-    cache = Path(importlib.util.cache_from_source(str(repo / "tools/host.py")))
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_bytes(b"")
-    with pytest.raises(ValueError, match="loaded_source_bytecode:tools/host.py"):
-        verify()
-    cache.unlink()
-    foreign = repo.parent / "scratch/tools/retrieval_files.py"
-    foreign.parent.mkdir(parents=True)
-    foreign.write_bytes(b"")
-    with pytest.raises(ValueError, match="loaded_source_origin:retrieval_files"):
-        verify(modules=modules | {"retrieval_files": _module("retrieval_files", foreign)})
-    (repo / "src/test/unit").mkdir(parents=True)
-    (repo / "src/test/unit/owner.py").write_bytes(b"")
-    with pytest.raises(ValueError, match="loaded_source_origin:owner"):
-        verify(modules=modules | {"owner": _module("owner", repo / "src/test/unit/owner.py")})
-    (prefix / "lib/host.py").write_bytes(b"")
-    with pytest.raises(ValueError, match="loaded_source_shadow:host"):
-        verify(modules={"host": _module("host", prefix / "lib/host.py")})
-    with pytest.raises(ValueError, match="loaded_source_empty"):
-        verify(modules={"json": modules["json"]})
-
-
-def test_loaded_sources_refuse_a_non_canonical_module_path(loaded) -> None:
-    repo, _prefix, modules, verify = loaded
-    alias = repo.parent / "alias"
-    alias.symlink_to(repo)
-    with pytest.raises(ValueError, match="loaded_source_path:host"):
-        verify(modules=modules | {"host": _module("host", alias / "tools/host.py")})
 
 
 def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:

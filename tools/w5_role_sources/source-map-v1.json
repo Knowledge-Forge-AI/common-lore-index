@@ -1,10 +1,10 @@
 {
   "base_head": "3f2761c678c26e8a90d583d872d3d7d5d0abf867",
   "manifest_sha256": {
-    "grade": "14da5f8552f6f4ee1041aad09c0f8d02fc7cdc497c50203c6d293448bd963785",
+    "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "e776cd395fdd35804d6b09d838dc892c2248d75cae588a7e646041f41770dbd0",
-    "rank": "c17965716b20e9777534b61df1cfaf1c1950ef36acc42ee9baa3e547aec0ad6e"
+    "owner": "28b6009f1f88a8659b35dbbfe911624caa695cb7598aed60c82b9032fc735a79",
+    "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205"
   },
   "roles": {
     "grade": {
@@ -18,7 +18,7 @@
       },
       "installed/common_lore_index-0.1.0.dist-info/RECORD": {
         "artifact_source": "release_wheel",
-        "sha256": "6e9af0206bfbaf857b31d2990b488ab64083b24f743268a5606a11e9d8837cbc"
+        "sha256": "940c00aa3aa3e31beaaf6549a2c6a5b437187a00a561091778453d19912a8655"
       },
       "installed/common_lore_index-0.1.0.dist-info/WHEEL": {
         "artifact_source": "release_wheel",
@@ -3282,7 +3282,7 @@
       },
       "installed/common_lore_index/storage/staged_ingestion.py": {
         "artifact_source": "release_wheel",
-        "sha256": "5ab84dbaca690baae90b83409384fdd51c19ef26c3f24f99e47a2d00f0f5c990"
+        "sha256": "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"
       },
       "installed/common_lore_index/storage/staged_prepared_refresh.py": {
         "artifact_source": "release_wheel",
@@ -4146,7 +4146,7 @@
       },
       "installed/common_lore_index-0.1.0.dist-info/RECORD": {
         "artifact_source": "release_wheel",
-        "sha256": "6e9af0206bfbaf857b31d2990b488ab64083b24f743268a5606a11e9d8837cbc"
+        "sha256": "940c00aa3aa3e31beaaf6549a2c6a5b437187a00a561091778453d19912a8655"
       },
       "installed/common_lore_index-0.1.0.dist-info/WHEEL": {
         "artifact_source": "release_wheel",
@@ -7410,7 +7410,7 @@
       },
       "installed/common_lore_index/storage/staged_ingestion.py": {
         "artifact_source": "release_wheel",
-        "sha256": "5ab84dbaca690baae90b83409384fdd51c19ef26c3f24f99e47a2d00f0f5c990"
+        "sha256": "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"
       },
       "installed/common_lore_index/storage/staged_prepared_refresh.py": {
         "artifact_source": "release_wheel",
@@ -9128,7 +9128,7 @@
       },
       "installed/common_lore_index-0.1.0.dist-info/RECORD": {
         "artifact_source": "release_wheel",
-        "sha256": "6e9af0206bfbaf857b31d2990b488ab64083b24f743268a5606a11e9d8837cbc"
+        "sha256": "940c00aa3aa3e31beaaf6549a2c6a5b437187a00a561091778453d19912a8655"
       },
       "installed/common_lore_index-0.1.0.dist-info/WHEEL": {
         "artifact_source": "release_wheel",
@@ -12392,7 +12392,7 @@
       },
       "installed/common_lore_index/storage/staged_ingestion.py": {
         "artifact_source": "release_wheel",
-        "sha256": "5ab84dbaca690baae90b83409384fdd51c19ef26c3f24f99e47a2d00f0f5c990"
+        "sha256": "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"
       },
       "installed/common_lore_index/storage/staged_prepared_refresh.py": {
         "artifact_source": "release_wheel",

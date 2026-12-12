@@ -218,9 +218,10 @@ def read_rank_observation(record: object) -> RankObservation:
                   "w5_heldout_rank_observation_shape")
     require_match(type(route["database"]) is str and type(route["supervisor"]) is str
                   and type(route["server_version_number"]) is int, "w5_heldout_rank_observation_route")
+    profile_sha256, catalog_sha256, route_sha256, sqlite_config_sha256 = (digest_value(value) for value in digests)
     disclosure = RankDisclosure(
         commitment,
-        (recipe_sha256(recipe), *(digest_value(value) for value in digests)),  # type: ignore[arg-type]
+        (recipe_sha256(recipe), profile_sha256, catalog_sha256, route_sha256, sqlite_config_sha256),
         ConfigurationGrant(measured.rank_configuration, tuple((name, digest) for name, digest in members),
                            configuration["credential_name"], configuration["credential_sha256"]),
         PostgresAuthority(digest_value(rank["configuration_sha256"]), rank["login"]),

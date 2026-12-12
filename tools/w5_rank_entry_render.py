@@ -270,8 +270,12 @@ def operational_markers(markers: object) -> tuple[str, ...]:
     try:
         PrivateMarkerScope.create(markers)
     except ValueError:
-        require_match(False, "w5_rank_capsule_operational_markers")
-    return markers  # type: ignore[return-value]
+        pass
+    else:
+        if isinstance(markers, tuple):  # always true: the scope admits only a tuple of strings
+            return markers
+    require_match(False, "w5_rank_capsule_operational_markers")
+    raise AssertionError("unreachable: require_match refuses")
 
 
 def operational_rank_source(repo: Path, map_raw: bytes, *, expected_map_sha256: str, runtime_receipt: bytes,

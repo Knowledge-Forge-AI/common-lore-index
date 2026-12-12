@@ -102,11 +102,7 @@ def test_rust_server_commands_publish_and_keep_previous_run_on_refusal(
             host=postgres.host, port=postgres.port, dbname=postgres.database,
             user=postgres.user, password=postgres.password,
         ) as admin:
-            admin.execute(
-                sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
-                    sql.Identifier(READ_STATUS_ROLE), sql.Literal(reader_password),
-                )
-            )
+            _provision_read_status_role(admin, reader_password)
             admin.execute(sql.SQL("GRANT SELECT ON ALL TABLES IN SCHEMA public TO {}").format(
                 sql.Identifier(READ_STATUS_ROLE),
             ))
@@ -134,3 +130,24 @@ def test_rust_server_commands_publish_and_keep_previous_run_on_refusal(
         assert cli.main(locate + ["--run-id", str(first["run_id"])]) == 1
         stale = json.loads(capsys.readouterr().out)
         assert stale["authority_status"] != "eligible" and stale["locations"] == []
+
+
+def _provision_read_status_role(admin: psycopg.Connection, password: str) -> None:
+    """Mirror database_roles._role_sql: roles are cluster-global on the session cluster."""
+    role, name = sql.Identifier(READ_STATUS_ROLE), sql.Literal(READ_STATUS_ROLE)
+    admin.execute(sql.SQL(
+        "DO $cloe$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = {}) "
+        "THEN CREATE ROLE {} LOGIN; END IF; END $cloe$"
+    ).format(name, role))
+    admin.execute(sql.SQL(
+        "DO $cloe$ DECLARE granted record; BEGIN FOR granted IN "
+        "SELECT parent.rolname FROM pg_auth_members AS membership "
+        "JOIN pg_roles AS member ON member.oid = membership.member "
+        "JOIN pg_roles AS parent ON parent.oid = membership.roleid "
+        "WHERE member.rolname = {} LOOP "
+        "EXECUTE format('REVOKE %I FROM %I', granted.rolname, {}); END LOOP; END $cloe$"
+    ).format(name, name))
+    admin.execute(sql.SQL(
+        "ALTER ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION "
+        "NOBYPASSRLS PASSWORD {}"
+    ).format(role, sql.Literal(password)))

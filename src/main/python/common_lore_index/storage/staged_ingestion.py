@@ -65,28 +65,16 @@ from common_lore_index.storage.staging_resource_observability import (
 
 
 class _RustPreparedAuthority(Protocol):
-    """The Rust prepared-publication authority surface this module drives.
-
-    ``staged_prepared_refresh`` implements it and imports this module lazily, so it is
-    declared here rather than imported, keeping the two modules free of an import cycle.
-    """
-
+    """What ``staged_prepared_refresh`` implements; declared here, not imported, to avoid an import cycle."""
     def validate_binding(self, observations: Sequence[object], prepared: PreparedStageRows) -> None: ...
-
     def check_repository(self, connection: Any, repository_id: int) -> None: ...
-
     def write(self, connection: Any, handoff: PublicationHandoff) -> None: ...
-
     def matches_reconciled_publication(self, connection: Any, handoff: PublicationHandoff) -> bool: ...
 
 
 __all__ = (
-    "IngestionAuthority",
-    "build_staged_rows",
-    "new_direct_authority",
-    "run_staged_full_refresh",
-    "run_staged_portable_refresh",
-    "stage_id_for_authority",
+    "IngestionAuthority", "build_staged_rows", "new_direct_authority", "run_staged_full_refresh",
+    "run_staged_portable_refresh", "stage_id_for_authority",
 )
 
 def run_staged_full_refresh(

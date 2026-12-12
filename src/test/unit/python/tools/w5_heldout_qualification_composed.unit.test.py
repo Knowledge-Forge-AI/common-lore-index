@@ -237,7 +237,7 @@ class Composed:
         bind_engine = role_engine.bind_role_engine
         if pre_fix_engine:
             # The probe binder as committed on d35ce46b: its engine admitted only study guest names.
-            bind_engine = lambda *args, owner_probe=False, **kwargs: role_engine.bind_role_engine(*args, **kwargs)  # noqa: E731
+            bind_engine = lambda *args, owner_probe=False, **kwargs: role_engine.bind_role_engine(*args, **kwargs)
 
         @contextmanager
         def snapshot(*_args, **_kwargs):

@@ -154,24 +154,25 @@ _EXECUTED = {
 }
 # CLOE-RC010-UNIT-REGRESSIONS1 broke two production import cycles after NATIVE8 ran these manifests:
 # an annotation-only Protocol in staged_ingestion.py and removal of a never-raising NavigationSearchQuery
-# validation in context_contracts.py. The rebuilt release wheel changes exactly these installed rows
+# validation in context_contracts.py. CLOE-RC010-CI175-FIXES1 then compacted staged_ingestion.py to the
+# file-length limit without a semantic change. The rebuilt release wheel changes exactly these installed rows
 # (executed digest, candidate digest), so the candidate census differs from the executed one only here.
 _EXECUTED_TO_CANDIDATE_ROWS = {
     "installed/common_lore_index-0.1.0.dist-info/RECORD": (
         "9f28a20695b6534919d070c44ee7dd17d31880bdf06926c1a1f39a409efb1c8a",
-        "6e9af0206bfbaf857b31d2990b488ab64083b24f743268a5606a11e9d8837cbc"),
+        "940c00aa3aa3e31beaaf6549a2c6a5b437187a00a561091778453d19912a8655"),
     "installed/common_lore_index/retrieval/context_contracts.py": (
         "c5946f27661537f716881328ae9d394f612998c9196608a616133be2dc203e23",
         "06deedd58997f54a7223d5e4ce5fe13697ff669f4b6d5bb8a1003b792e75f6f4"),
     "installed/common_lore_index/storage/staged_ingestion.py": (
         "21026e03af2453e3fa07159d10a1c864158824f69e0b9ae7bcddcc56bb384405",
-        "5ab84dbaca690baae90b83409384fdd51c19ef26c3f24f99e47a2d00f0f5c990"),
+        "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"),
 }
 _CANDIDATE = {
-    "grade": "14da5f8552f6f4ee1041aad09c0f8d02fc7cdc497c50203c6d293448bd963785",
+    "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
     "model": _EXECUTED["model"],
-    "owner": "e776cd395fdd35804d6b09d838dc892c2248d75cae588a7e646041f41770dbd0",
-    "rank": "c17965716b20e9777534b61df1cfaf1c1950ef36acc42ee9baa3e547aec0ad6e",
+    "owner": "28b6009f1f88a8659b35dbbfe911624caa695cb7598aed60c82b9032fc735a79",
+    "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205",
 }
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"

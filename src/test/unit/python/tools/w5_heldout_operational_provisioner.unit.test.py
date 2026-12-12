@@ -175,7 +175,7 @@ def test_unavailable_inputs_refuse_in_require_available(tmp_path, changes, code)
 def test_the_runtime_archive_is_checked_against_the_pin_and_plan_before_the_stager(tmp_path, archive_checks,
                                                                                   monkeypatch):
     harness = Harness(tmp_path)
-    inspect = lambda _image: b"[]"  # noqa: E731
+    inspect = lambda _image: b"[]"
     harness.bind(inspect_image=inspect).require_available(harness.reviewed())
     assert archive_checks == [(harness.provisioning.archive_path, harness.world.pins["oci_archive"],
                                harness.world.plan, inspect)]

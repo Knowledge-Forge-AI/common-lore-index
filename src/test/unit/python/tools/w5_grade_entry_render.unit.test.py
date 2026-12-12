@@ -3,8 +3,9 @@
 The golden digests are the executed NATIVE7 (v11) grade capsule: template ``9dbecc4c``, bootstrap ``83e5bb56``,
 runtime receipt ``97283454`` (public artifact digests only, null model profile and requirements), entry
 ``d0ee688c`` and executed manifest ``35d3109e``. Builder behavior is proved on a synthetic census over a temporary
-checkout. UNIT-REGRESSIONS1 changed three installed release-wheel rows of the map, so the map's candidate manifest is
-now ``14da5f85``; the entry render and tracked members are unchanged.
+checkout. UNIT-REGRESSIONS1 and CI175-FIXES1 changed three installed release-wheel rows of the map, so the map's
+candidate manifest is now ``c35af327`` (``14da5f85`` before CI175-FIXES1); the entry render and tracked members are
+unchanged.
 """
 
 import ast
@@ -25,9 +26,9 @@ REPO = Path(render.__file__).resolve().parents[1]
 TEMPLATE_SHA256 = "9dbecc4c5b0efc8d75b596676ff14cc1a0c146f10bf27e1077a25a9c25e455dd"
 BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903"
 GRADE_ENTRY = "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703"
-# Executed as 35d3109e; UNIT-REGRESSIONS1 changed only three installed release-wheel rows (proved against the
-# executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
-GRADE_MANIFEST = "14da5f8552f6f4ee1041aad09c0f8d02fc7cdc497c50203c6d293448bd963785"
+# Executed as 35d3109e; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
+# against the executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
+GRADE_MANIFEST = "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71"
 RUNTIME_RECEIPT = canonical_bytes({
     "artifact_profile_sha256": None,
     "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",

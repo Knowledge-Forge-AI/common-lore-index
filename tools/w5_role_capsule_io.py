@@ -41,9 +41,11 @@ def write_private(path: Path, raw: bytes) -> None:
 
 def require_new_output(output: object, code: str) -> Path:
     """An absolute, not yet existing output whose parent is canonical."""
-    require_match(isinstance(output, Path) and output.is_absolute() and not output.is_symlink()
-                  and not output.exists() and output.parent.resolve(strict=True) == output.parent, code)
-    return output  # type: ignore[return-value]
+    if (isinstance(output, Path) and output.is_absolute() and not output.is_symlink()
+            and not output.exists() and output.parent.resolve(strict=True) == output.parent):
+        return output
+    require_match(False, code)
+    raise AssertionError("unreachable: require_match refuses")
 
 
 def role_census(map_raw: bytes, expected_map_sha256: str, role: str, code: str) -> tuple[dict, str]:

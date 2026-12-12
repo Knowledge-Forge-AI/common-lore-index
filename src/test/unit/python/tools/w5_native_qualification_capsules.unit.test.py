@@ -23,9 +23,9 @@ from w5_role_capsule_io import MAP
 from w5_static_import_closure import import_names, static_closure
 
 REPO = Path(capsules.__file__).resolve().parents[1]
-# Executed by NATIVE8 as 8dc6744a; UNIT-REGRESSIONS1 changed only three installed release-wheel rows
-# (proved against the executed manifest in w5_native_source_projection), not the tracked owner closure.
-OWNER_MANIFEST = "e776cd395fdd35804d6b09d838dc892c2248d75cae588a7e646041f41770dbd0"
+# Executed by NATIVE8 as 8dc6744a; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel
+# rows (proved against the executed manifest in w5_native_source_projection), not the tracked owner closure.
+OWNER_MANIFEST = "28b6009f1f88a8659b35dbbfe911624caa695cb7598aed60c82b9032fc735a79"
 
 
 def sha(raw: bytes) -> str:

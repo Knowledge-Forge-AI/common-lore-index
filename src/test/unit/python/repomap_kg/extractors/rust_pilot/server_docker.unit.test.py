@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 import socket
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -18,13 +17,19 @@ def test_server_client_ignores_ambient_docker_context(
 ) -> None:
     guest = rust_server_guest("linux/arm64")
     path = tmp_path / "d.sock"
+    # A dedicated, user-owned client keeps the trusted-ancestor check honest
+    # on hosts whose interpreter lives under an untrusted toolcache.
+    cli = tmp_path / "bin" / "docker"
+    cli.parent.mkdir(mode=0o700)
+    cli.write_text("#!/bin/sh\nexit 0\n")
+    cli.chmod(0o755)
     monkeypatch.setenv("DOCKER_CONTEXT", "foreign")
     monkeypatch.setenv("DOCKER_HOST", "tcp://example.invalid:2375")
 
     config_paths = []
 
     def bounded(argv, **kwargs):
-        assert argv[0] == sys.executable
+        assert argv[0] == str(cli)
         assert argv[1] == "--config"
         config = Path(argv[2])
         assert config.is_dir() and not list(config.iterdir())
@@ -41,14 +46,14 @@ def test_server_client_ignores_ambient_docker_context(
             socket_context.chdir(tmp_path)
             daemon.bind(path.name)
         boundary, image_id = server_docker.server_docker_boundary(
-            sys.executable, server_docker.LocalDockerSocket(path), guest.manifest_digest, guest.platform,
+            str(cli), server_docker.LocalDockerSocket(path), guest.manifest_digest, guest.platform,
         )
         assert image_id == guest.config_digest
         assert boundary.journal == [("image", "inspect", guest.image_reference)]
         assert len(config_paths) == 1 and not config_paths[0].exists()
         with pytest.raises(DockerRefused, match="unadmitted_rust_server_guest"):
             server_docker.server_docker_boundary(
-                sys.executable, server_docker.LocalDockerSocket(path), "sha256:" + "a" * 64, guest.platform,
+                str(cli), server_docker.LocalDockerSocket(path), "sha256:" + "a" * 64, guest.platform,
             )
 
     with pytest.raises(DockerRefused, match="local_docker_socket_required"):

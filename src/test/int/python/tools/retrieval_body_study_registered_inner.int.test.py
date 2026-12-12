@@ -177,6 +177,28 @@ def _unavailable_slot(
     }
 
 
+def _admit_live_worker_closure(
+    exchange: Any, repo_root: Path, live: Mapping[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Admit the live 17-file worker closure after proving how it left the frozen one.
+
+    The body exchange pins the frozen study ``WORKER_CLOSURE_ID``; the committed body1 source
+    freeze records its per-file digests. CLOE-RC010-W2 (05be8dd7) later changed only
+    ``retrieval_evaluation_attempts.py``, so the live tree refuses with
+    ``worker_closure_identity``. The handshake under test is independent of that identity.
+    """
+    from retrieval_public_text_sources import closure_identity
+
+    record = json.loads((repo_root / "tools/ci/cloe-w5-body1-source-freeze-v1.json").read_text(encoding="utf-8"))
+    frozen = {name: record["source_closure"]["files"]["tools/" + name]["sha256"]
+              for name in exchange.WORKER_SOURCE_FILES}
+    assert closure_identity("worker", frozen) == exchange.WORKER_CLOSURE_ID
+    assert {name for name in frozen if live[name] != frozen[name]} == {"retrieval_evaluation_attempts.py"}
+    with pytest.raises(exchange.BodyExchangeError, match="worker_closure_identity"):
+        exchange._closure(live)
+    monkeypatch.setattr(exchange, "WORKER_CLOSURE_ID", closure_identity("worker", dict(live)))
+
+
 def _assert_owned_preparation_handshake(
     requests: Any, root: Path, repo_root: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -223,6 +245,7 @@ def _assert_owned_preparation_handshake(
     monkeypatch.setattr(exchange, "await_acknowledgement", acknowledge)
     monkeypatch.setattr(exchange.ComponentExchange, "publish_request", stop_before_readiness)
     worker_digests = fresh_worker_closure(repo_root)["digests"]
+    _admit_live_worker_closure(exchange, repo_root, worker_digests, monkeypatch)
     for request in requests.ordered():
         with pytest.raises(exchange.BodyExchangeError, match="request_publish"):
             exchange.run_exchange_epoch(

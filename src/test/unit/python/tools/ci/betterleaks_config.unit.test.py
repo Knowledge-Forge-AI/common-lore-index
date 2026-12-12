@@ -1,9 +1,11 @@
 """ADR 0103 Betterleaks configuration and command contract (stdlib only; the scanner itself is never run here).
 
 The repository configuration extends every Betterleaks 1.8.1 default, restates the upstream global filter verbatim
-(MIT, pinned v1.8.1 ``config/config.go``) and adds one conjunction: the generic rule, the exact public metadata path,
-the exact public OpenPGP fingerprint and its immediate ``GPG_`` context. Native pinned-scanner canaries, which this
-owner does not replace, prove the rule behavior; these tests pin the bytes, structure, scope and command.
+(MIT, pinned v1.8.1 ``config/config.go``) and adds two conjunctions. The first binds the generic rule, the exact public
+metadata path, the exact public OpenPGP fingerprint and its immediate ``GPG_`` context. The second binds the generic
+rule, the exact W5 host closure census path and a whole-value lowercase SHA-256 digest. Native pinned-scanner
+canaries, which this owner does not replace, prove the rule behavior; these tests pin the bytes, structure, scope and
+command.
 """
 
 from __future__ import annotations
@@ -18,8 +20,8 @@ from ci.pre_review_records import ROOT
 from common_lore_index_test_support import d12_native_python_proof as proof
 
 CONFIG = Path("tools/ci/betterleaks.toml")
-CONFIG_SHA256 = "8bdcf25ee360db68a0646353d05ab2df34832412f78db3dc3f2257ff392f5fbb"
-PROTOTYPE_SHA256 = "1b9998be9a618d11abdc4842684ed79f23a45447b00ad2aadeee71d5a9160cba"  # natively canary-tested bytes
+CONFIG_SHA256 = "a911641bd5a7e49fedfb347fb9b33336ff0b2bfc259d414a87c36970e2cb1563"
+PROTOTYPE_SHA256 = "53e238f993edda9f1945b5f5963d1a4b28594b719d3a2032a5a73ade123c651f"  # natively canary-tested bytes
 ATTRIBUTION = (  # the only lines added to the prototype: pinned upstream MIT attribution of the copied filter
     "# Global filter copied from github.com/betterleaks/betterleaks tag v1.8.1, config/config.go.",
     "# Copyright (c) 2026 Zachary Rice. Used under the MIT License.")
@@ -32,6 +34,12 @@ EXACT_CLASSIFICATION = (
     f'finding["secret"] == "{FINGERPRINT}" &&\n'
     'finding["match_start_idx"] >= 4 &&\n'
     'finding["fragment_raw"][finding["match_start_idx"]-4:finding["match_start_idx"]] == "GPG_"'
+)
+HOST_CLOSURE_PATH = "tools/w5_native_qualification_host_closure.json"
+HOST_CLOSURE_CLASSIFICATION = (
+    'finding["rule_id"] == "generic-api-key" &&\n'
+    f'attributes["path"] == "{HOST_CLOSURE_PATH}" &&\n'
+    'matchesAny(finding["secret"], [`^[0-9a-f]{64}$`])'
 )
 # Betterleaks 1.8.1 generic-api-key regex, copied verbatim from the pinned upstream config/betterleaks.toml (unlike
 # gitleaks, no leading identifier prefix), for a raw static check only; native canaries remain the rule authority.
@@ -47,12 +55,12 @@ def _config() -> dict[str, object]:
     return tomllib.loads((ROOT / CONFIG).read_text(encoding="utf-8"))
 
 
-def _filter_parts() -> tuple[str, str]:
+def _filter_parts() -> tuple[str, str, str]:
     text = _config()["filter"]
     assert isinstance(text, str)
-    upstream, separator, exact = text.rpartition(") || (\n")
-    assert separator and upstream.startswith("(") and exact.endswith("\n)\n"), text[:80]
-    return upstream[1:], exact.removesuffix("\n)\n")
+    upstream, *exact = text.split("\n) || (\n")
+    assert len(exact) == 2 and upstream.startswith("(") and exact[-1].endswith("\n)\n"), text[:80]
+    return upstream[1:] + "\n", exact[0], exact[1].removesuffix("\n)\n")
 
 
 def test_config_bytes_are_the_tested_prototype_extending_every_upstream_default() -> None:
@@ -71,12 +79,27 @@ def test_config_bytes_are_the_tested_prototype_extending_every_upstream_default(
         assert forbidden not in body, forbidden
 
 
-def test_upstream_global_filter_is_restated_verbatim_before_one_exact_disjunct() -> None:
-    upstream, exact = _filter_parts()
+def test_upstream_global_filter_is_restated_verbatim_before_two_scoped_disjuncts() -> None:
+    upstream, exact, host = _filter_parts()
     assert hashlib.sha256(upstream.encode("utf-8")).hexdigest() == UPSTREAM_GLOBAL_FILTER_SHA256
     assert upstream.startswith('(matchesAny(finding["secret"], [') and upstream.count("containsAny(") == 1
     assert exact == EXACT_CLASSIFICATION
     assert exact.count("&&") == 4 and "||" not in exact and "matches" not in exact, "a conjunction, no pattern"
+    assert host == HOST_CLOSURE_CLASSIFICATION
+    assert host.count("&&") == 2 and "||" not in host and host.count("matchesAny(") == 1, "one anchored pattern"
+
+
+def test_host_closure_disjunct_binds_only_whole_lowercase_digests_in_the_census() -> None:
+    _upstream, _exact, host = _filter_parts()
+    clauses = host.split(" &&\n")
+    assert clauses[:2] == ['finding["rule_id"] == "generic-api-key"', f'attributes["path"] == "{HOST_CLOSURE_PATH}"']
+    pattern = re.fullmatch(r'matchesAny\(finding\["secret"\], \[`(.+)`\]\)', clauses[2])
+    assert pattern and pattern.group(1) == "^[0-9a-f]{64}$", "anchored at both ends, lowercase hex, exact length"
+    digest = re.compile(pattern.group(1))
+    assert not any(digest.search(value) for value in ("A" * 64, "a" * 63, "a" * 65, "g" * 64, " " + "a" * 64))
+    text = (ROOT / HOST_CLOSURE_PATH).read_text(encoding="utf-8")
+    matches = list(GENERIC_API_KEY.finditer(text))
+    assert matches and all(digest.fullmatch(m.group(1)) for m in matches), "every raw match is a whole file digest"
 
 
 def test_exact_scope_value_and_context_bind_only_the_unchanged_public_metadata() -> None:
@@ -93,7 +116,7 @@ def test_exact_scope_value_and_context_bind_only_the_unchanged_public_metadata()
 
 
 def test_classification_rejects_other_values_paths_and_contexts_by_construction() -> None:
-    _upstream, exact = _filter_parts()
+    _upstream, exact, _host = _filter_parts()
     clauses = exact.split(" &&\n")
     assert clauses == [
         'finding["rule_id"] == "generic-api-key"', f'attributes["path"] == "{proof.ENVELOPE_PATH}"',

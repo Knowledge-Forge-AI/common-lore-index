@@ -5,28 +5,25 @@ refuses a record missing a refused field or carrying any passed marker. The pass
 TERMINAL key shapes; its digests are synthetic. Its INTENT is the runner's own encoding (``intent_record``) of the
 result's candidate, tree, bundle, grant, exact review and preparation identity.
 
-An identity-rewritten predecessor (a binding naming ``published_commit``) is proven over a temporary Git repository:
-the recorded commit stays off HEAD's history and a distinct published commit carries the same tree.
+An identity-rewritten predecessor (a binding naming ``published_commit``) is owned by
+w5_native_qualification_host_rewrite.unit.test.py.
 
 The failure-qualified kind (FAILPOINT-TERMINAL1) binds a runner-written FAILURE-QUALIFIED record and never satisfies a
 passed or refused predecessor, nor the operational caller.
 """
 
-from collections.abc import Callable
 import dataclasses
 import json
 from pathlib import Path
-import subprocess
-from typing import Any
 
 import pytest
 
 import run_w5_generated_qualification as runner
 from w5_generated_supervisor_lifecycle import TERMINAL
 from w5_native_qualification_attempt import (
-    FAILURE_STAGES, INTENT_FIELDS, STAGES, Predecessor, enc, failure_qualified_record, intent_record,
-    predecessor_ancestor, sha,
+    FAILURE_STAGES, INTENT_FIELDS, STAGES, Predecessor, enc, failure_qualified_record, intent_record, sha,
 )
+import w5_native_qualification_successor_boundary as boundary_rules
 
 PRIOR = "RC010-W5-GENERATED-QUALIFICATION-NATIVE6"
 REFUSAL = "matched_input:w5_grade_predecessor_plan"
@@ -49,14 +46,14 @@ def boundary(predecessor=None):
                                      "a" * 64, "b" * 64, expected=EXPECTED)
 
 
-@pytest.mark.parametrize("marker", sorted(runner.PASSED_MARKERS))
+@pytest.mark.parametrize("marker", sorted(boundary_rules.PASSED_MARKERS))
 def test_a_refused_record_carrying_any_passed_marker_is_ambiguous(marker: str) -> None:
     with pytest.raises(ValueError, match="w5_qualification_host_predecessor_ambiguous$"):
         boundary(predecessor={marker: True})
 
 
 def test_a_refused_record_must_carry_every_refused_field_and_no_receipt() -> None:
-    for name in sorted(runner.REFUSED_RESULT_FIELDS):
+    for name in sorted(boundary_rules.REFUSED_RESULT_FIELDS):
         record = {key: value for key, value in PREDECESSOR.items() if key != name}
         with pytest.raises(ValueError, match="w5_qualification_host_predecessor_fields$"):
             runner.verify_successor_boundary({"successor_starts": 1}, PROJECTION, record, "a" * 64, "b" * 64,
@@ -120,9 +117,9 @@ def passed_boundary(reviewed=None, projection=None, predecessor=None, drop=(), r
 
 def test_the_passed_predecessor_boundary_accepts_one_fresh_successor_after_a_source_change() -> None:
     assert set(PASSED) | {"terminal_evidence_sha256"} == NATIVE7_RESULT_KEYS
-    assert NATIVE7_RESULT_KEYS == runner.PASSED_RESULT_FIELDS | set(runner.PASSED_RESULT_OPTIONAL)
+    assert NATIVE7_RESULT_KEYS == boundary_rules.PASSED_RESULT_FIELDS | set(boundary_rules.PASSED_RESULT_OPTIONAL)
     passed_boundary()
-    passed_boundary(drop=tuple(runner.PASSED_RESULT_OPTIONAL))
+    passed_boundary(drop=tuple(boundary_rules.PASSED_RESULT_OPTIONAL))
 
 
 PASSED_REJECTIONS: dict[str, tuple[dict, str]] = {
@@ -221,109 +218,6 @@ def test_the_intent_record_is_the_runner_shape_and_attests_the_passed_result() -
     reserve = runner.main.__code__.co_consts
     assert "intent_record" in runner.main.__code__.co_names or any(
         "intent_record" in getattr(const, "co_names", ()) for const in reserve)
-
-
-# Rewritten predecessor: R0 <- X (recorded, tree T, on no branch); R0 <- P (published, tree T) <- H (HEAD, tree T2).
-def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-                           "-c", "commit.gpgsign=false", *args], cwd=repo, check=True, capture_output=True,
-                          text=True).stdout.strip()
-
-
-def _commit(repo: Path, tree: str, message: str, *parents: str) -> str:
-    return _git(repo, "commit-tree", tree, *[arg for parent in parents for arg in ("-p", parent)], "-m", message)
-
-
-def _tree(repo: Path, content: str) -> str:
-    (repo / "a.txt").write_text(content)
-    _git(repo, "add", "a.txt")
-    return _git(repo, "write-tree")
-
-
-@pytest.fixture
-def rewritten(tmp_path: Path) -> dict:
-    repo = tmp_path.resolve() / "repo"
-    repo.mkdir()
-    _git(repo, "init", "-q")
-    rows: dict[str, Any] = {"repo": repo, "T0": _tree(repo, "0"), "T": _tree(repo, "1"), "T2": _tree(repo, "2")}
-    rows["R0"] = _commit(repo, rows["T0"], "root")
-    rows["X"] = _commit(repo, rows["T"], "recorded before the rewrite", rows["R0"])
-    rows["P"] = _commit(repo, rows["T"], "published after the rewrite", rows["R0"])
-    rows["S"] = _commit(repo, rows["T"], "side commit carrying the tree", rows["R0"])
-    rows["H"] = _commit(repo, rows["T2"], "successor head", rows["P"])
-    rows["M"] = _commit(repo, rows["T2"], "head that also reaches the recorded commit", rows["H"], rows["X"])
-    _git(repo, "update-ref", "HEAD", rows["H"])
-    return rows
-
-
-def _rewritten(rows: dict, published: str | None, source: tuple[str, str] | None = None) -> Predecessor:
-    return dataclasses.replace(PASSED_EXPECTED, source=source or (rows["X"], rows["T"]), published_commit=published)
-
-
-def test_a_rewritten_predecessor_uses_its_published_commit_for_ancestry(rewritten) -> None:
-    rows = rewritten
-    assert len({rows["X"], rows["P"], rows["S"]}) == 3
-    chosen = predecessor_ancestor(rows["repo"], _rewritten(rows, rows["P"]), rows["H"])
-    assert chosen == rows["P"]
-    _git(rows["repo"], "merge-base", "--is-ancestor", chosen, rows["H"])
-    with pytest.raises(subprocess.CalledProcessError):
-        _git(rows["repo"], "merge-base", "--is-ancestor", rows["X"], rows["H"])
-
-
-REWRITE_REFUSALS: dict[str, tuple[Callable[[dict], tuple[Predecessor, str]], str]] = {
-    "published equals recorded": (lambda rows: (_rewritten(rows, rows["X"]), rows["H"]),
-                                  "predecessor_published_distinct"),
-    "recorded object missing": (lambda rows: (_rewritten(rows, rows["P"], ("e" * 40, rows["T"])), rows["H"]),
-                                "predecessor_recorded_object"),
-    "recorded names a tree": (lambda rows: (_rewritten(rows, rows["P"], (rows["T"], rows["T"])), rows["H"]),
-                              "predecessor_recorded_object"),
-    "recorded commit on another tree": (lambda rows: (_rewritten(rows, rows["P"], (rows["X"], rows["T2"])),
-                                                      rows["H"]), "predecessor_recorded_tree"),
-    "published on another tree": (lambda rows: (_rewritten(rows, rows["R0"]), rows["H"]),
-                                  "predecessor_published_tree"),
-    "published object missing": (lambda rows: (_rewritten(rows, "e" * 40), rows["H"]), "predecessor_published_tree"),
-    "published not an ancestor": (lambda rows: (_rewritten(rows, rows["S"]), rows["H"]),
-                                  "predecessor_published_ancestor"),
-    "recorded commit is itself an ancestor": (lambda rows: (_rewritten(rows, rows["P"]), rows["M"]),
-                                              "predecessor_recorded_ancestor"),
-}
-
-
-@pytest.mark.parametrize("label", list(REWRITE_REFUSALS))
-def test_a_rewritten_predecessor_refuses_each_unproven_equivalence(rewritten, label: str) -> None:
-    build, code = REWRITE_REFUSALS[label]
-    expected, head = build(rewritten)
-    with pytest.raises(ValueError, match="matched_input:w5_qualification_host_" + code + "$"):
-        predecessor_ancestor(rewritten["repo"], expected, head)
-
-
-def test_the_equivalence_ignores_replace_refs(rewritten) -> None:
-    rows, repo = rewritten, rewritten["repo"]
-    # Honoured, this replace ref would make the off-history side commit S an ancestor of H.
-    _git(repo, "replace", rows["H"], _commit(repo, rows["T2"], "replacement head", rows["S"]))
-    assert _git(repo, "merge-base", "--is-ancestor", rows["S"], rows["H"]) == ""
-    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_published_ancestor$"):
-        predecessor_ancestor(repo, _rewritten(rows, rows["S"]), rows["H"])
-    # Honoured, this one would give an unrelated commit on another tree the recorded tree.
-    fake = _commit(repo, rows["T2"], "unrelated", rows["R0"])
-    _git(repo, "replace", fake, rows["P"])
-    assert _git(repo, "rev-parse", fake + "^{tree}") == rows["T"]
-    with pytest.raises(ValueError, match="w5_qualification_host_predecessor_published_tree$"):
-        predecessor_ancestor(repo, _rewritten(rows, fake), rows["H"])
-
-
-def test_a_git_failure_is_not_read_as_a_missing_recorded_object(tmp_path: Path, rewritten) -> None:
-    broken = tmp_path.resolve() / "broken"
-    broken.mkdir()
-    (broken / ".git").write_text("gitdir: " + str(tmp_path.resolve() / "absent") + "\n")
-    with pytest.raises(RuntimeError, match="^bounded Git observation failed$"):
-        predecessor_ancestor(broken, _rewritten(rewritten, rewritten["P"]), rewritten["H"])
-
-
-def test_an_absent_published_commit_keeps_the_recorded_commit_without_git(tmp_path: Path) -> None:
-    assert PASSED_EXPECTED.published_commit is None and EXPECTED.published_commit is None
-    assert predecessor_ancestor(tmp_path / "not-a-repository", PASSED_EXPECTED, NEW[0]) == OLD[0]
-    assert predecessor_ancestor(tmp_path / "not-a-repository", EXPECTED, NEW[0]) == OLD[0]
 
 
 # CLOE-RC010-W5-FAILPOINT-TERMINAL1: a qualified failure, chained into the next NATIVE8 attempt.
@@ -466,7 +360,7 @@ def test_a_qualified_failure_never_satisfies_a_passed_or_refused_predecessor(poi
     # Even a RESULT forged to the passed shape cannot use a FAILURE-QUALIFIED record as its terminal receipt.
     forged = PASSED | {"phase": ATTEMPT1, "terminal_evidence": FQ_NAME, "terminal_evidence_sha256": sha(receipt[1])}
     with pytest.raises(ValueError, match="w5_qualification_host_predecessor_terminal_receipt$"):
-        runner.verify_passed_record(forged, receipt, intent)
+        boundary_rules.verify_passed_record(forged, receipt, intent)
     # Bound as refused, it lacks the refused fields.
     with pytest.raises(ValueError, match="w5_qualification_host_predecessor_fields$"):
         runner.verify_successor_boundary({"successor_starts": 1}, PROJECTION, record, "a" * 64, "b" * 64,

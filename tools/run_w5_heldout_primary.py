@@ -23,25 +23,25 @@ import sys
 if not __debug__ or sys.flags.optimize:
     raise RuntimeError("operational held-out caller requires non-optimized Python")
 
-import argparse  # noqa: E402
-from hashlib import sha256  # noqa: E402
-from pathlib import Path  # noqa: E402
-import re  # noqa: E402
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import re
 
-from retrieval_body_study_files import read_member  # noqa: E402
-from retrieval_w5_matched_inputs import require_match  # noqa: E402
-from w5_docker_role_engine import bind_role_engine  # noqa: E402
-from w5_heldout_catalog_publisher import bind_operational_catalog_publisher  # noqa: E402
-from w5_heldout_checkout_identity import checkout_source  # noqa: E402
-from w5_heldout_operational_caller import (  # noqa: E402
+from retrieval_body_study_files import read_member
+from retrieval_w5_matched_inputs import require_match
+from w5_docker_role_engine import bind_role_engine
+from w5_heldout_catalog_publisher import bind_operational_catalog_publisher
+from w5_heldout_checkout_identity import checkout_source
+from w5_heldout_operational_caller import (
     STATIC_MEMBERS, load_operational_inputs, run_operational_primary,
 )
-from w5_heldout_operational_provisioner import bind_operational_provisioner  # noqa: E402
-from w5_heldout_operational_provisioning import OperationalProvisioning, load_operational_provisioning  # noqa: E402
-from w5_heldout_owner_measurement import bind_operational_owner_measurement  # noqa: E402
-from w5_heldout_publication_inputs import ROLE_SOURCE_MAP  # noqa: E402
-from w5_heldout_release_identity import bind_image_inspection  # noqa: E402
-from w5_heldout_role_programs import RankSourceInputs, bind_operational_role_stager  # noqa: E402
+from w5_heldout_operational_provisioner import bind_operational_provisioner
+from w5_heldout_operational_provisioning import OperationalProvisioning, load_operational_provisioning
+from w5_heldout_owner_measurement import bind_operational_owner_measurement
+from w5_heldout_publication_inputs import ROLE_SOURCE_MAP
+from w5_heldout_release_identity import bind_image_inspection
+from w5_heldout_role_programs import RankSourceInputs, bind_operational_role_stager
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _REFUSAL = re.compile(r"[a-z0-9_:.-]{1,160}\Z")

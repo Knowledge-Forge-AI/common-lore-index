@@ -1,7 +1,7 @@
 """Exercise the operational provisioning record and the shared model identity check; fabricated inputs, no Docker."""
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -149,7 +149,7 @@ def test_release_inputs_must_follow_the_model_pins(tmp_path):
     with pytest.raises(ValueError, match="w5_heldout_provisioning_release_model"):
         verify_reviewed_provisioning(stale, _reviewed(world))
     with pytest.raises(ValueError, match="w5_heldout_provisioning_review_scope"):
-        verify_reviewed_provisioning(provisioning, "reviewed")  # type: ignore[arg-type]
+        verify_reviewed_provisioning(provisioning, cast(Any, "reviewed"))
 
 
 def test_v2_publisher_inputs_are_bound_before_the_spend(tmp_path):
