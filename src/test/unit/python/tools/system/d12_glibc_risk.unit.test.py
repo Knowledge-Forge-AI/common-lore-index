@@ -75,7 +75,7 @@ def _libc_rows(image: dict[str, Any]) -> list[dict[str, Any]]:
 def test_assessor_constants_match_retained_approval_and_module_is_stdlib_only() -> None:
     assert hashlib.sha256(RECORD_BYTES).hexdigest() == risk.APPROVED_RECORD_SHA256
     assert risk.RECORD_PATH == (REPO_ROOT / risk.RECORD_RELPATH).resolve()
-    assert risk.BASE_REFERENCES == (HISTORICAL_POSTGRES, HISTORICAL_PYTHON)
+    assert risk.BASE_REFERENCES[:2] == (HISTORICAL_POSTGRES, HISTORICAL_PYTHON)  # full tuple: ci107 companion
     assert risk.PYTHON_INDEX == HISTORICAL["python_index"]
     assert set(risk.PLATFORMS) == set(json.loads(RECORD_BYTES)["platforms"]) and risk.PLATFORMS == ARCH
     assert risk.LIBC_NOTICE in NOTICES
@@ -390,9 +390,9 @@ def test_refusal_result_retains_bounded_identity_evidence() -> None:
     assert len(json.dumps(long)) < 4000
 
 
-def test_current_runtime_pins_do_not_retroactively_extend_the_finite_approval() -> None:
-    for current in (release.POSTGRES_RELEASE_IMAGE, release.PYTHON_RELEASE_IMAGE):
-        assert current not in risk.BASE_REFERENCES
-        result = risk.evaluate_glibc_disposition([_image(base=current)])
-        assert result["status"] == risk.REFUSED and "not an approved index" in result["refusal"]
+def test_current_python_pin_does_not_retroactively_extend_the_finite_approval() -> None:
+    # The CI107 PostgreSQL index is approved by the ADR 0101 2026-12-12 amendment; the Python pin is not.
+    assert release.PYTHON_RELEASE_IMAGE not in risk.BASE_REFERENCES
+    result = risk.evaluate_glibc_disposition([_image(base=release.PYTHON_RELEASE_IMAGE)])
+    assert result["status"] == risk.REFUSED and "not an approved index" in result["refusal"]
     assert (REPO_ROOT / risk.RECORD_RELPATH).read_bytes() == RECORD_BYTES

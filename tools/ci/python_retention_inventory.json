@@ -6066,7 +6066,8 @@
       "id": "product6.navigation47.ci73trixie1.glibc_risk.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/runtime/d12_glibc_disposition.int.test.py",
-        "src/test/unit/python/tools/system/d12_glibc_risk.unit.test.py"
+        "src/test/unit/python/tools/system/d12_glibc_risk.unit.test.py",
+        "src/test/unit/python/tools/system/d12_glibc_risk_ci107.unit.test.py"
       ],
       "rationale": "REPOMAP-PRODUCT6-NAVIGATION47-CI73TRIXIE1 ADR 0101 finite Trixie glibc risk disposition assessor and native component proof; strict zero-debt admission.",
       "root": "test_owners"
@@ -65934,6 +65935,15 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/system/d12_glibc_risk.unit.test.py",
       "rationale": "REPOMAP-PRODUCT6-NAVIGATION47-CI73TRIXIE1 ADR 0101 finite Trixie glibc risk disposition assessor and native component proof; strict zero-debt admission.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/system/d12_glibc_risk_ci107.unit.test.py",
+      "rationale": "CLOE-RC010-D12-GLIBC-BASE-INDEX1 ADR 0101 2026-12-12 amendment: CI107 PostgreSQL index joins the approved glibc bases; strict zero-debt admission.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
