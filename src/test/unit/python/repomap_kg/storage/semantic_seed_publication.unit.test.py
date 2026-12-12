@@ -297,6 +297,21 @@ def test_mcp_child_environment_and_real_module_lookup(
     assert resolved.returncode == 0 and resolved.stdout == resolved.stderr == ""
 
 
+def test_mcp_child_never_inherits_coverage_capability(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CI175 m0: an inherited COVERAGE_PROCESS_START made this unregistered child write a shard."""
+    session = tmp_path / "coverage-session"
+    for key, value in {"COVERAGE_PROCESS_START": session / ".coveragerc", "COVERAGE_FILE": session / ".coverage",
+                       "COVERAGE_CHILD_MANIFEST_DIR": session / "child_procs", "COVERAGE_PROCESS_CONFIG": "x"}.items():
+        monkeypatch.setenv(key, str(value))
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join((str(session / "bootstrap"), "untrusted")))
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0, "", "")) as launch:
+        assert run_mcp_stdio_requests(tmp_path / "public-test.toml", "inert-psql", [], timeout=9) == []
+    env = launch.call_args.kwargs["env"]
+    assert not [key for key in env if key.startswith("COVERAGE_")]
+    assert env["PYTHONPATH"] == str(Path(common_lore_index.__file__).resolve().parent.parent)
+    assert os.environ["COVERAGE_PROCESS_START"] == str(session / ".coveragerc")
+
+
 def _inert_mcp_module(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str | None,
 ) -> None:

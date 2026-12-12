@@ -47,6 +47,7 @@ from common_lore_index.storage.staged_ingestion import (
     run_staged_portable_refresh,
     stage_id_for_authority,
 )
+from runner_coverage_execution import prepare_child_coverage_environment
 
 
 SEED_KEY = "python.module:src.common"
@@ -359,7 +360,9 @@ def run_mcp_stdio_requests(
     import sys
 
 
-    env = os.environ.copy()
+    # The child bypasses runner registration, so it must not inherit coverage capability:
+    # a COVERAGE_PROCESS_START left here makes coverage's .pth write an unregistered shard.
+    env = prepare_child_coverage_environment(os.environ, family="unmeasured")
     # Parent pytest sys.path changes do not cross the interpreter boundary.
     env["PYTHONPATH"] = str(Path(common_lore_index.__file__).resolve().parent.parent)
     env["CLOE_OPS_CONFIG"] = str(config_path)

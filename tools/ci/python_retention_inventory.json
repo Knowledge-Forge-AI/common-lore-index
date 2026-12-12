@@ -17399,6 +17399,16 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "src-test-unit-python-tools.runner_unregistered_shard_message.unit.test",
+      "members": [
+        "src/test/unit/python/tools/runner_unregistered_shard_message.unit.test.py"
+      ],
+      "rationale": "CLOE-RC010-CI175-FIXES2 bounded owner summary for unregistered coverage shard rejections.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "src-test-unit-python-tools.scale11_profile_contracts.unit.test",
       "members": [
         "src/test/unit/python/tools/scale11_profile_contracts.unit.test.py"
@@ -75356,6 +75366,15 @@
       "rationale": "Maintain shared fabricated W5 qualification host-runner attempt and review cases under ADR0233.",
       "root": "test_support",
       "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/runner_unregistered_shard_message.unit.test.py",
+      "rationale": "CLOE-RC010-CI175-FIXES2 bounded owner summary for unregistered coverage shard rejections.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

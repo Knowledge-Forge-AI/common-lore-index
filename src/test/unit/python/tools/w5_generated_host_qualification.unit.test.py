@@ -1,5 +1,6 @@
 """Regression tests for generated supervisor receipts and creation custody."""
 
+from functools import partial
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -223,15 +224,15 @@ def test_native_qualification_publisher_refuses_dry_and_substituted_plans(tmp_pa
     inputs, *_ = stage_native_qualification_study_inputs(mounts=mounts, captured=captured, **owner)
     fixture = SimpleNamespace(inputs=inputs, postgres_home=root / "postgres-publisher", mounts=mounts,
                               credentials=GeneratedCredentials("1" * 48, "2" * 48, "3" * 48))
-    options = {"psql": Path("/generated/psql"), "catalog_identity": "sha256:" + "a" * 64}
+    psql, catalog_identity = Path("/generated/psql"), "sha256:" + "a" * 64
     with pytest.raises(ValueError, match="w5_pg_publisher_child_cohort"):
-        child.stage_generated_publisher(root, fixture, **options)
+        child.stage_generated_publisher(root, fixture, psql=psql, catalog_identity=catalog_identity)
     bad = replace(inputs, commitment=replace(inputs.commitment, frame_sha256="0" * 64))
     with pytest.raises(ValueError, match="w5_native_qualification_commitment"):
-        child.stage_native_qualification_publisher(root, SimpleNamespace(inputs=bad), **options)
+        child.stage_native_qualification_publisher(root, SimpleNamespace(inputs=bad), psql=psql, catalog_identity=catalog_identity)
     assert not (root / child.PASS_NAME).exists() and not (root / child.PLAN_NAME).exists()
 
-    passfile, plan_pin = child.stage_native_qualification_publisher(root, fixture, **options)
+    passfile, plan_pin = child.stage_native_qualification_publisher(root, fixture, psql=psql, catalog_identity=catalog_identity)
     for name in tuple(os.environ):
         if name.startswith("PG"):
             monkeypatch.delenv(name)
@@ -258,7 +259,7 @@ def test_native_qualification_publisher_refuses_dry_and_substituted_plans(tmp_pa
     (root / child.REPORT_DIR).rmdir()
     passfile.unlink()
     with pytest.raises(ValueError, match="io:destination_exists"):
-        child.stage_native_qualification_publisher(root, fixture, **options)
+        child.stage_native_qualification_publisher(root, fixture, psql=psql, catalog_identity=catalog_identity)
     assert not passfile.exists()
 
 
@@ -289,8 +290,10 @@ def test_qualification_setup_checks_bootstrap_and_retires_publisher(tmp_path: Pa
     )
     commitment = native_qualification_commitment()
     fixture = SimpleNamespace(inputs=SimpleNamespace(commitment=commitment), credentials=object())
-    options = {"fixture": fixture, "root": tmp_path, "database": object(), "inspect": Mock(),
-               "publisher": runtime, "catalog_identity": "sha256:" + "a" * 64}
+    owned = {"fixture": fixture, "root": tmp_path, "database": object(), "inspect": Mock()}
+    catalog_identity = "sha256:" + "a" * 64
+    prepare = partial(setup.prepare_owned_native_qualification_postgres, **owned, publisher=runtime,
+                      catalog_identity=catalog_identity)
     events = []
     passfile = tmp_path / "publisher.pass"
 
@@ -320,18 +323,18 @@ def test_qualification_setup_checks_bootstrap_and_retires_publisher(tmp_path: Pa
     command.write_bytes(b"alternate bootstrap")
     revised = replace(runtime, bootstrap_sha256=sha256(command.read_bytes()).hexdigest())
     with pytest.raises(ValueError, match="w5_qualification_publisher_bootstrap"):
-        setup.prepare_owned_native_qualification_postgres(**(options | {"publisher": revised}))
+        prepare(publisher=revised)
     command.write_bytes(program)
     entrypoint.write_bytes(b"changed entry")
     with pytest.raises(ValueError, match="w5_publisher_capsule_digest"):
-        setup.prepare_owned_native_qualification_postgres(**options)
+        prepare()
     supervisor.assert_not_called()
 
     entrypoint.write_bytes(member)
     receipt = tmp_path / setup.REPORT_DIR
     receipt.mkdir()
     (receipt / "publisher-result.json").write_bytes(b"{}")
-    study, controls, admit = setup.prepare_owned_native_qualification_postgres(**options)
+    study, controls, admit = prepare()
     assert (study, controls) == ("study", "controls")
     assert not passfile.exists()
     admit()

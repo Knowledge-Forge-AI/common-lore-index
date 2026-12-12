@@ -6,6 +6,7 @@ supervisor has actually exited; the silent-exit case exits after the final deliv
 A declared failure point (FAILPOINT-TERMINAL1) is accepted only as its own failure terminal at its own slot.
 """
 
+from dataclasses import dataclass
 import json
 
 import pytest
@@ -141,7 +142,17 @@ def raw_failure_line(point: str, record: dict, bundle: str = BUNDLE) -> bytes:
                             "failure_record": record}) + b"\n"
 
 
-def drive(declared: str | None, at: str, final: bytes, fault: str = "") -> tuple[str, list[str], list[str], object]:
+@dataclass
+class RelayState:
+    stream: bytes
+    status: str = "running"
+    emitted: bool = False
+    checks: int = 0
+
+
+def drive(
+    declared: str | None, at: str, final: bytes, fault: str = ""
+) -> tuple[str, list[str], list[str], tuple[bytes, bytes] | bytes]:
     """Relay normally until the slot `at` (a stage, or "terminal" after grade), where `final` is printed instead."""
     publication_line = PUBLICATION + b"\n"
     previous, lines = PIN, []
@@ -151,35 +162,35 @@ def drive(declared: str | None, at: str, final: bytes, fault: str = "") -> tuple
         previous = digest_bytes(raw)
         lines.append(raw + b"\n")
     slots = list(STAGES) + ["terminal"]
-    state = {"stream": publication_line, "status": "running", "emitted": False, "checks": 0}
+    state = RelayState(publication_line)
     deliveries: list[str] = []
     approved: list[str] = []
 
     def emit(index: int) -> None:
         if slots[index] == at:
             # A paused supervisor never prints; any other prints `final` and exits (or keeps running).
-            state["stream"] += b"" if fault == "paused" else final
-            state["emitted"] = True
-            state["status"] = {"stay-running": "running", "paused": "paused"}.get(fault, "exited")
+            state.stream += b"" if fault == "paused" else final
+            state.emitted = True
+            state.status = {"stay-running": "running", "paused": "paused"}.get(fault, "exited")
         elif index < len(lines):
-            state["stream"] += lines[index]
+            state.stream += lines[index]
         else:
-            state["stream"] += TERMINAL
-            state["status"] = "exited"
+            state.stream += TERMINAL
+            state.status = "exited"
 
     def verify(status):
-        if state["emitted"]:
-            state["checks"] += 1
-            if state["checks"] == 2 and fault == "drift":
-                state["stream"] += b"late\n"
-            if state["checks"] == 2 and fault == "container":
+        if state.emitted:
+            state.checks += 1
+            if state.checks == 2 and fault == "drift":
+                state.stream += b"late\n"
+            if state.checks == 2 and fault == "container":
                 raise ValueError("generated supervisor envelope changed")
-        if status is not None and state["status"] != status:
+        if status is not None and state.status != status:
             raise ValueError("generated supervisor state changed unexpectedly")
-        return state["status"]
+        return state.status
 
     def logs(container):
-        return state["stream"]
+        return state.stream
 
     def approve(stage, frame, deadline, check_live):
         check_live()
@@ -198,7 +209,7 @@ def drive(declared: str | None, at: str, final: bytes, fault: str = "") -> tuple
                                         failure_point=declared, clock=lambda: 0, pause=lambda _s: next(ticks))
         result = finish({"logs": logs, "deliver_approval_pin": deliver}, ID, verify, publication_line, 1)
     except (ValueError, StopIteration) as error:
-        return "refused:" + str(error), approved, deliveries, state["stream"]
+        return "refused:" + str(error), approved, deliveries, state.stream
     return "ok", approved, deliveries, result
 
 
@@ -209,6 +220,7 @@ def test_a_declared_failure_point_ends_the_relay_with_its_failure_terminal(point
     outcome, approved, deliveries, result = drive(point, stage, line, fault)
     earlier = list(STAGES[:STAGES.index(stage)])
     assert outcome == "ok" and approved == deliveries == earlier
+    assert isinstance(result, tuple)
     terminal, transcript = result
     assert terminal == line and transcript.endswith(line) and transcript.count(b"\n") == len(earlier) + 2
 
@@ -296,5 +308,5 @@ def test_an_unknown_failure_point_refuses_at_bind_time(point: object) -> None:
 @pytest.mark.parametrize("slot", STAGES)
 def test_a_supervisor_refusal_still_ends_a_failure_point_relay_at_or_before_its_point(slot: str) -> None:
     outcome, approved, deliveries, result = drive("after_observer", slot, REFUSAL)
-    assert outcome == "ok" and result[0] == REFUSAL
+    assert outcome == "ok" and isinstance(result, tuple) and result[0] == REFUSAL
     assert approved == deliveries == list(STAGES[:STAGES.index(slot)])

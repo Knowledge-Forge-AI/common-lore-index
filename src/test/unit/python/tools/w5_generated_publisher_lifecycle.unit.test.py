@@ -1,5 +1,6 @@
 """Regression coverage for the generated publisher credential and owned cleanup."""
 
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -34,7 +35,7 @@ def test_publisher_plan_precedes_credential_and_preserves_dry_route(
     inputs, *_ = stage_inputs(mounts=mounts, captured=captured, **owner)
     fixture = SimpleNamespace(inputs=inputs, postgres_home=root / "postgres-publisher", mounts=mounts,
                               credentials=GeneratedCredentials("1" * 48, "2" * 48, "3" * 48))
-    options = {"psql": Path("/generated/psql"), "catalog_identity": "sha256:" + "a" * 64}
+    psql, catalog_identity = Path("/generated/psql"), "sha256:" + "a" * 64
     stage = child.stage_native_qualification_publisher if qualification else child.stage_generated_publisher
     launch = child.run_native_qualification_publisher_child if qualification else child.run_generated_publisher_child
     reject_other = child.run_generated_publisher_child if qualification else child.run_native_qualification_publisher_child
@@ -45,7 +46,7 @@ def test_publisher_plan_precedes_credential_and_preserves_dry_route(
         original_write(path, raw)
 
     monkeypatch.setattr(child, "_write_passfile", write_after_plan)
-    passfile, plan_pin = stage(root, fixture, **options)
+    passfile, plan_pin = stage(root, fixture, psql=psql, catalog_identity=catalog_identity)
     plan = (root / child.PLAN_NAME).read_bytes()
     assert sha256(plan).hexdigest() == plan_pin
     for name in tuple(os.environ):
@@ -64,7 +65,7 @@ def test_publisher_plan_precedes_credential_and_preserves_dry_route(
     (root / child.REPORT_DIR).rmdir()
     passfile.unlink()
     with pytest.raises(ValueError, match="io:destination_exists"):
-        stage(root, fixture, **options)
+        stage(root, fixture, psql=psql, catalog_identity=catalog_identity)
     assert not passfile.exists()
 
 
@@ -95,8 +96,8 @@ def test_owned_publisher_cleanup_on_success_and_failure(tmp_path: Path, monkeypa
     )
     commitment = native_qualification_commitment() if qualification else make_synthetic_archives().write(tmp_path / "dry")
     fixture = SimpleNamespace(inputs=SimpleNamespace(commitment=commitment), credentials=object())
-    options = {"fixture": fixture, "root": tmp_path, "database": object(), "inspect": Mock(),
-               "publisher": runtime, "catalog_identity": "sha256:" + "a" * 64}
+    owned = {"fixture": fixture, "root": tmp_path, "database": object(), "inspect": Mock()}
+    catalog_identity = "sha256:" + "a" * 64
     events = []
     passfile = tmp_path / "publisher.pass"
 
@@ -142,13 +143,14 @@ def test_owned_publisher_cleanup_on_success_and_failure(tmp_path: Path, monkeypa
     output = tmp_path / setup.REPORT_DIR
     output.mkdir()
     (output / "publisher-result.json").write_bytes(b"{}")
-    prepare = setup.prepare_owned_native_qualification_postgres if qualification else setup.prepare_owned_generated_postgres
+    owner = setup.prepare_owned_native_qualification_postgres if qualification else setup.prepare_owned_generated_postgres
+    prepare = partial(owner, **owned, publisher=runtime, catalog_identity=catalog_identity)
     if failure:
         with pytest.raises(ValueError, match=f"test {failure} failure"):
-            prepare(**options)
+            prepare()
         assert events == (["stage", "retire"] if failure == "stage" else ["stage", "launch", "retire"])
     else:
-        route, files, admit = prepare(**options)
+        route, files, admit = prepare()
         assert (route, files) == ("study", "controls")
         admit()
         assert events == ["stage", "launch", "retire", "bind", "admit"]

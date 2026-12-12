@@ -47,7 +47,7 @@ def _python_files():
 
 def test_no_behavior_bearing_test_allocates_outside_the_scratch_owner():
     offenders = []
-    exempted = {}
+    exempted: dict[str, int] = {}
     for relative, path in _python_files():
         text = path.read_text(encoding="utf-8")
         for match in ALLOCATION_WITH_DIR.finditer(text):

@@ -245,8 +245,10 @@ def _review_keys(tree: ast.AST) -> set[str]:
 
 def test_the_emitted_fields_are_exactly_what_the_runner_reads_except_the_verdict() -> None:
     # The runner reads the review itself and through its successor-boundary module (CI175-FIXES1 split).
-    keys = set().union(*(_review_keys(ast.parse(Path(module.__file__).read_bytes()))
-                         for module in (runner, successor_boundary)))
+    sources = tuple(module.__file__ for module in (runner, successor_boundary))
+    assert all(source is not None for source in sources)
+    keys = set().union(*(_review_keys(ast.parse(Path(source).read_bytes()))
+                         for source in sources if source is not None))
     assert keys == prepare.REVIEW_FIELDS | {"verdict"}
 
 

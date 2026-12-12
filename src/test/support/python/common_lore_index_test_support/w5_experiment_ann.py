@@ -40,8 +40,13 @@ HNSW_OWNER_ROLE = DEFAULT_OWNER_IDENTITY
 
 
 class PostgresHandle(Protocol):
-    psql_command: str
-    psql_args: Sequence[str]
+    """Read-only fixture surface; structurally the same as the study catalog producer's handle."""
+
+    @property
+    def psql_command(self) -> str: ...
+
+    @property
+    def psql_args(self) -> Sequence[str]: ...
 
     def psql_scalar(self, sql: str) -> str: ...
 

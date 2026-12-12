@@ -250,14 +250,15 @@ def _legacy_inventory(schema: str, fs_id: str) -> dict:
                        "ambiguous_run_count": 0, "internal_unsafe_link_count": 0,
                        "recovery_record_id": "c" * 64, "generation_basis": "recovery_epoch",
                        "prior_generation": None}
-    extra = {
+    extras: dict[str, dict[str, object]] = {
         records.INVENTORY_SCHEMA: {},
         records.INVENTORY_MEMBERSHIP_SCHEMA: {"measured_run_entries": []},
         physical.PHYSICAL_INVENTORY_SCHEMA: {"measured_physical_entries": []},
         records.RECOVERY_INVENTORY_SCHEMA: recovery_fields,
         records.RECOVERY_INVENTORY_MEMBERSHIP_SCHEMA: {**recovery_fields, "measured_run_entries": []},
         physical.RECOVERY_PHYSICAL_INVENTORY_SCHEMA: {**recovery_fields, "measured_physical_entries": []},
-    }[schema]
+    }
+    extra = extras[schema]
     seed = {**base, **extra}
     return {**seed, "provenance_record_id": hashlib.sha256(canonical_json(seed)).hexdigest()}
 

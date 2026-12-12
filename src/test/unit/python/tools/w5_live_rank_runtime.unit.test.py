@@ -1,12 +1,13 @@
 """Prove the live rank runtime reads canonical study state through the owner role in every mode."""
 
 import ast
+from collections.abc import Callable
 import inspect
 import json
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from hashlib import sha256
 from types import SimpleNamespace
-from typing import get_args, get_type_hints
+from typing import Any, get_args, get_type_hints
 
 import pytest
 
@@ -118,7 +119,9 @@ def _bind_runtime(monkeypatch, tmp_path, events):
 def _open(mode, catalog, events):
     plan = FakePlan(mode)
     catalog_sha256 = sha256(canonical_bytes(catalog.to_private_dict())).hexdigest()
-    return runtime.open_live_rank_runtime(
+    # The fakes stand in for the typed live boundaries, so the call is checked through the widened signature.
+    open_live: Callable[..., AbstractContextManager[object]] = runtime.open_live_rank_runtime
+    return open_live(
         FakeInputs(plan), plan=plan, approved_plan_sha256=PLAN, sqlite_config="sqlite-config",
         postgres_config="postgres-config", recipe=FakeRecipe(events), approved_recipe_sha256=RECIPE,
         policy="policy", approved_policy_sha256=POLICY, catalog=catalog, approved_catalog_sha256=catalog_sha256,
@@ -129,7 +132,7 @@ def _open(mode, catalog, events):
 
 @pytest.mark.parametrize("mode", MODES)
 def test_every_mode_reads_through_the_study_owner_role(monkeypatch, tmp_path, mode):
-    events = []
+    events: list[tuple[Any, ...]] = []
     sentinel = _bind_runtime(monkeypatch, tmp_path, events)
     catalog = FakeCatalog(OWNER)
 
@@ -147,7 +150,7 @@ def test_every_mode_reads_through_the_study_owner_role(monkeypatch, tmp_path, mo
 
 @pytest.mark.parametrize("mode", MODES)
 def test_owner_equal_to_rank_login_is_refused_in_every_mode(monkeypatch, tmp_path, mode):
-    events = []
+    events: list[tuple[Any, ...]] = []
     _bind_runtime(monkeypatch, tmp_path, events)
 
     with pytest.raises(ValueError, match="^matched_input:w5_rank_runtime_catalog$"):
@@ -205,7 +208,7 @@ def test_rank_text_with_an_owner_never_reads_directly(monkeypatch):
 
 
 def test_lexical_read_with_a_rank_login_enters_the_owner_role(monkeypatch):
-    events = []
+    events: list[object] = []
 
     class Connection:
         def close(self):
@@ -219,5 +222,6 @@ def test_lexical_read_with_a_rank_login_enters_the_owner_role(monkeypatch):
     bound = SimpleNamespace(generated_rank_login=AUTHORITY.login, study_catalog=FakeCatalog(OWNER))
     params = SimpleNamespace(user=AUTHORITY.login, read_only=True)
 
-    assert rank_postgres.MatchedPostgres._open_lexical_read(bound, params) is connection
+    open_read: Callable[..., object] = rank_postgres.MatchedPostgres._open_lexical_read
+    assert open_read(bound, params) is connection
     assert events == [(connection, {"rank_login": AUTHORITY.login, "study_owner": OWNER})]
