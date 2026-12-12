@@ -44,6 +44,7 @@ from common_lore_index.extractors.rust_pilot.readback import (
     verify_confinement,
     verify_install_tree,
 )
+from common_lore_index.extractors.rust_pilot.server_guest import PILOT_PYTHON_VERSIONS, QUALIFICATION_PYTHON_VERSION
 
 SETUP_MAGIC = b"REPOMAP-RUST-SETUP-1\n"
 SETUP_OK = b"REPOMAP-RUST-SETUP-OK "
@@ -54,7 +55,7 @@ PROBE_DEADLINE = 10.0
 PROBE_STDOUT_LIMIT = 65_536
 PARSE_DEADLINE = 5.0
 PYTHON_FLAGS = ("-I", "-S", "-B")
-EXPECTED_PYTHON = ("/usr/local/bin/python3.13", "3.13.12", "cpython-313")
+EXPECTED_PYTHON = ("/usr/local/bin/python3.13", QUALIFICATION_PYTHON_VERSION, "cpython-313")
 EXPECTED_ABI_VERSION = 15
 MIN_GLIBC = (2, 28)
 REQUIRED_KINDS = ("mod_item", "function_item", "function_signature_item", "struct_item", "enum_item",
@@ -196,7 +197,7 @@ def _glibc_ok(libc: object) -> bool:
     return version >= MIN_GLIBC
 
 
-def check_runtime_facts(facts: dict[str, Any], cpu: str) -> None:
+def check_runtime_facts(facts: dict[str, Any], cpu: str, *, python_version: str = QUALIFICATION_PYTHON_VERSION) -> None:
     """Spec 5.6 requirements; values are recorded observations, not pins."""
 
     kinds = facts.get("kind_ids") or {}
@@ -210,7 +211,9 @@ def check_runtime_facts(facts: dict[str, Any], cpu: str) -> None:
     )
     checks = (
         facts.get("import") == "ok",
-        (facts.get("executable"), facts.get("version"), facts.get("cache_tag")) == EXPECTED_PYTHON,
+        python_version in PILOT_PYTHON_VERSIONS,
+        (facts.get("executable"), facts.get("version"), facts.get("cache_tag"))
+        == (EXPECTED_PYTHON[0], python_version, EXPECTED_PYTHON[2]),
         facts.get("soabi") == f"cpython-313-{cpu}-linux-gnu", facts.get("abiflags") == "",
         facts.get("machine") == cpu, _glibc_ok(facts.get("libc")), facts.get("ts_version") == "0.26.0",
         version_range_ok,
@@ -225,7 +228,7 @@ def check_runtime_facts(facts: dict[str, Any], cpu: str) -> None:
 
 
 def run_runtime_probe(boundary: DockerBoundary, container_id: str, material: RuntimeMaterial,
-                      cpu: str) -> dict[str, Any]:
+                      cpu: str, *, python_version: str = QUALIFICATION_PYTHON_VERSION) -> dict[str, Any]:
     result = boundary.run_guest(container_id, user=PARSER_USER,
                            tail=[*PYTHON_FLAGS, "-c", material.sources.text("runtime_probe")],
                            stdin=None, stdout_limit=PROBE_STDOUT_LIMIT, deadline=PROBE_DEADLINE)
@@ -237,7 +240,7 @@ def run_runtime_probe(boundary: DockerBoundary, container_id: str, material: Run
         raise ConstructionRefused("runtime_probe_unparseable") from None
     if type(facts) is not dict or facts.get("t") != "probe":
         raise ConstructionRefused("runtime_probe_unparseable")
-    check_runtime_facts(facts, cpu)
+    check_runtime_facts(facts, cpu, python_version=python_version)
     return facts
 
 

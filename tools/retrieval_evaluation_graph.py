@@ -9,20 +9,23 @@ from typing import Any, Protocol
 
 import common_lore_index.retrieval.query_contracts as qc
 from common_lore_index.ops.config_local import LocalSqliteConfig, load_graph_registry_config_home
+from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 from common_lore_index.retrieval.projection_policy import (
     ALLOWED_BINDING_PRIVACY, ALLOWED_EVIDENCE_RETENTION, ALLOWED_GRAPH_PRIVACY,
 )
+from common_lore_index.server.graph_selection import select_graph
 from common_lore_index.server.ops import investigation_stores
+from common_lore_index.storage.errors import StaleExpectedPublication
 from common_lore_index.storage.navigation_search import NavigationSearchQuery
 from common_lore_index.storage.node_locations import NodeLocationsQuery
-from repomap_test_support.retrieval_evaluation_fixture import (
+from retrieval_evaluation_mixed_policy import (
     binding_id_for_alias,
 )
-from retrieval_evaluation_accounting import ByteLayerAccounting
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 import retrieval_evaluation_correspondence_graph_scope as graph_scope
-from retrieval_evaluation_grading import ExecutionState
-from retrieval_evaluation_schema import EvaluationTask
-from retrieval_evaluation_observation_contracts import ObservationPublicationPin, CurrentObservationReadError
+from retrieval_evaluation_observation_contracts import (
+    CurrentObservationReadError, ObservationPublicationPin, expected_publication_pin,
+)
 from retrieval_evaluation_graph_records import (
     _parse_prefixed_graph_path as _parse_prefixed_graph_path,
     _opt_pos_int as _opt_pos_int,
@@ -33,7 +36,7 @@ from retrieval_evaluation_graph_records import (
 )
 from retrieval_evaluation_graph_traversal import _traverse_graph_neighborhood as _traverse_graph_neighborhood
 from retrieval_evaluation_graph_pages import GraphPageEvidence
-from retrieval_evaluation_scope import source_path_matches_prefix
+from retrieval_evaluation_scope import EvaluationQueryRequest, source_path_matches_prefix
 
 _GraphTaskOutcome = tuple[ExecutionState, qc.QueryEnvelope, int, ByteLayerAccounting]
 
@@ -55,8 +58,8 @@ class _LocationsReadStore(Protocol):
 
 
 def _execute_navigation_or_locations_mode(
-    inv_store: _NavigationReadStore, task: EvaluationTask,
-    scope: qc.QueryScope, requested_mode: qc.QueryMode,
+    inv_store: _NavigationReadStore, task: EvaluationQueryRequest,
+    scope: qc.QueryScope, requested_mode: qc.QueryMode, expected: ExpectedPublicationPin | None = None,
 ) -> _GraphTaskOutcome:
     t0, plan = time.perf_counter_ns(), task.permitted_query_plan
     limit = int(plan.get("limit", 10))
@@ -67,11 +70,14 @@ def _execute_navigation_or_locations_mode(
     )
     nav_q = NavigationSearchQuery(
         query=str(plan.get("graph_query") or plan["query"]),
-        scope="all", source_binding_id=source_b_id,
+        scope="all", source_binding_id=source_b_id, expected_publication=expected,
     )
     nav_res = inv_store.navigation_search(task.graph_id, nav_q)
     elapsed = time.perf_counter_ns() - t0
     acct = ByteLayerAccounting(observed_output_payload_bytes=_json_len(nav_res))
+    if nav_res.get("reason") == "stale_expected_publication":
+        env = qc.stale_envelope(requested_mode=requested_mode, scope=scope, detail="stale_expected_publication")
+        return ExecutionState.UNAVAILABLE, env, elapsed, acct
     if nav_res.get("status") == "unavailable":
         reason = str(nav_res.get("reason") or "backend_unsupported")
         env = qc.unavailable_envelope(requested_mode=requested_mode, scope=scope, reason=reason)
@@ -114,7 +120,7 @@ def _execute_navigation_or_locations_mode(
 
 
 def _evaluate_graph_body_safety_refusal(
-    config: Any, task: EvaluationTask, requested_mode: qc.QueryMode
+    config: Any, task: EvaluationQueryRequest, requested_mode: qc.QueryMode
 ) -> str | None:
     if (
         requested_mode != qc.QueryMode.LITERAL_CAPTURED_TEXT
@@ -165,16 +171,21 @@ def _evaluate_graph_body_safety_refusal(
 
 
 def _execute_direct_handoff(
-    inv_store: _LocationsReadStore, task: EvaluationTask, scope: qc.QueryScope,
-    requested_mode: qc.QueryMode, selected_b_ids: tuple[str, ...],
+    inv_store: _LocationsReadStore, task: EvaluationQueryRequest, scope: qc.QueryScope,
+    requested_mode: qc.QueryMode, selected_b_ids: tuple[str, ...], expected: ExpectedPublicationPin | None = None,
 ) -> _GraphTaskOutcome:
     t0 = time.perf_counter_ns()
     c_key = str(task.permitted_query_plan.get("canonical_key") or "file:core/pkg/pipeline.py")
     loc_res = inv_store.node_locations(
-        task.graph_id, NodeLocationsQuery(canonical_key=c_key, evidence_role="direct", limit=5)
+        task.graph_id, NodeLocationsQuery(
+            canonical_key=c_key, evidence_role="direct", limit=5, expected_publication=expected,
+        )
     )
     elapsed = time.perf_counter_ns() - t0
     acct = ByteLayerAccounting(observed_output_payload_bytes=_json_len(loc_res))
+    if loc_res.get("reason") == "stale_expected_publication":
+        env = qc.stale_envelope(requested_mode=requested_mode, scope=scope, detail="stale_expected_publication")
+        return ExecutionState.UNAVAILABLE, env, elapsed, acct
     if loc_res.get("status") != "ok":
         reason = str(loc_res.get("reason") or "backend_unsupported")
         env = qc.unavailable_envelope(requested_mode=requested_mode, scope=scope, reason=reason)
@@ -219,8 +230,20 @@ def _execute_direct_handoff(
     return ExecutionState.COMPLETED, env, elapsed, acct
 
 
+def _graph_read_pin(config: Any, scope: qc.QueryScope, pin: ObservationPublicationPin | None) -> ExpectedPublicationPin | None:
+    if pin is None:
+        return None
+    selection = select_graph(config, scope.graph_id)
+    if (
+        pin.graph_id != scope.graph_id or pin.backend != scope.backend
+        or pin.repository_identity != selection.repository_identity
+    ):
+        raise CurrentObservationReadError("graph_publication_scope_mismatch", "expected publication names another store")
+    return expected_publication_pin(pin)
+
+
 def _execute_graph_baseline_task(
-    task: EvaluationTask, home_root: Path, *, psql_command: str = "psql",
+    task: EvaluationQueryRequest, home_root: Path, *, psql_command: str = "psql",
     expected_pin: ObservationPublicationPin | None = None,
 ) -> _GraphTaskOutcome:
     """Execute one evaluation task against the real SQLite or PostgreSQL read store."""
@@ -255,15 +278,14 @@ def _execute_graph_baseline_task(
         )
         env = qc.unavailable_envelope(requested_mode=requested_mode, scope=scope, reason=reason)
         return ExecutionState.UNAVAILABLE, env, 0, zero_bytes
-    inv_store = investigation_stores(config).investigation_store()
     plan = task.permitted_query_plan
-    if (
-        str(plan.get("workflow") or "") == "direct_handoff"
-        or task.intended_match_surface == "direct_handoff"
-    ):
-        return _execute_direct_handoff(inv_store, task, scope, requested_mode, selected_b_ids)
-    if requested_mode == qc.QueryMode.RANKED_DISCOVERY:
-        return _execute_navigation_or_locations_mode(inv_store, task, scope, requested_mode)
+    direct = str(plan.get("workflow") or "") == "direct_handoff" or task.intended_match_surface == "direct_handoff"
+    if direct or requested_mode == qc.QueryMode.RANKED_DISCOVERY:
+        point_pin = _graph_read_pin(config, scope, expected_pin)
+        inv_store = investigation_stores(config).investigation_store()
+        if direct:
+            return _execute_direct_handoff(inv_store, task, scope, requested_mode, selected_b_ids, point_pin)
+        return _execute_navigation_or_locations_mode(inv_store, task, scope, requested_mode, point_pin)
 
     t0 = time.perf_counter_ns()
     q_text, limit = str(plan.get("graph_query") or plan["query"]), int(plan.get("limit", 10))
@@ -272,10 +294,19 @@ def _execute_graph_baseline_task(
     page_evidence = GraphPageEvidence()
     if is_inv:
         seed = str(plan.get("seed_node") or "file:core/pkg/pipeline.py")
-        hits_list, payload_bytes = _traverse_graph_neighborhood(
-            inv_store, config, task, seed, q_text, limit, selected_b_ids,
-            psql_command=psql_command, expected_pin=expected_pin, page_evidence=page_evidence,
-        )
+        neighborhood_pin = _graph_read_pin(config, scope, expected_pin)
+        inv_store = investigation_stores(config).investigation_store()
+        try:
+            hits_list, payload_bytes = _traverse_graph_neighborhood(
+                inv_store, config, task, seed, q_text, limit, selected_b_ids,
+                psql_command=psql_command, expected_pin=expected_pin,
+                neighborhood_pin=neighborhood_pin, page_evidence=page_evidence,
+            )
+        except StaleExpectedPublication:
+            env = qc.stale_envelope(
+                requested_mode=requested_mode, scope=scope, detail="stale_expected_publication",
+            )
+            return ExecutionState.UNAVAILABLE, env, time.perf_counter_ns() - t0, zero_bytes
     else:
         obs_res = graph_scope.query_fenced_current_observations(
             config, graph_id=task.graph_id, query=q_text, limit=limit,

@@ -108,7 +108,7 @@ class CliStorageCommonUnitTests(unittest.TestCase):
                     [
                         "storage",
                         subcommand,
-                        "--repo-map-home",
+                        "--cloe-home",
                         "/tmp/repo-map-home",
                         "--graph",
                         "graph-a",
@@ -141,7 +141,7 @@ class CliStorageCommonUnitTests(unittest.TestCase):
             ), patch("common_lore_index.cli.query_canonical_edge_records", return_value=[]) as query:
                 with redirect_stdout(io.StringIO()):
                     result = main([
-                        "storage", "edges", "--repo-map-home", "/public/home",
+                        "storage", "edges", "--cloe-home", "/public/home",
                         "--graph", "graph-a", "--kind", "sources", "--json",
                     ])
                 self.assertEqual(result, 0)

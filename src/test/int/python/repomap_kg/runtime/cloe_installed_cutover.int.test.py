@@ -11,6 +11,7 @@ import venv
 import zipfile
 
 import pytest
+from installed_experience_pins import CANDIDATE_VERSION, CANDIDATE_WHEEL_PREFIX
 
 from runner_coverage_bootstrap import resolve_bootstrap_capability
 from runner_coverage_execution import prepare_child_coverage_environment
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[6]
 INCUMBENT = "6d818ad6d43d38d47c64b8c474c2b64b853f631a"
 CATALOGS = ("rdbms", "coordinator-rdbms")
 W3_APPEND_ONLY = {"rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql"}
+W6_APPEND_ONLY = {"rdbms/2026/11/27-001-cloe-rust-direct-authority.sql"}
 
 
 def run(args: tuple[str, ...], cwd: Path, *, pip: bool = False) -> subprocess.CompletedProcess[str]:
@@ -47,14 +49,14 @@ def catalog_bytes(wheel: Path, prefix: str) -> dict[str, str]:
 @pytest.fixture(scope="module")
 def wheels(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     # Immutable predecessor objects and the exact candidate, shared per pytest process.
-    from repomap_test_support.installed_candidate import candidate_wheel, incumbent_wheel
+    from common_lore_index_test_support.installed_candidate import candidate_wheel, incumbent_wheel
 
     old_build, new_build = incumbent_wheel(tmp_path_factory, ROOT), candidate_wheel(tmp_path_factory, ROOT)
     incumbent = old_build.source
     built = [old_build.wheel, new_build.wheel]
     old, new = built
     assert old.name.startswith("repomap_kg-0.0.3-")
-    assert new.name.startswith("common_lore_index-0.0.4-")
+    assert new.name.startswith(CANDIDATE_WHEEL_PREFIX)
     old_catalog = catalog_bytes(old, "repomap-kg")
     new_catalog = catalog_bytes(new, "common-lore-index")
     old_expected = {path.relative_to(incumbent / "src/main/resources").as_posix():
@@ -75,16 +77,13 @@ def wheels(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     assert old_catalog == old_expected and old_expected
     assert new_catalog == new_expected and new_expected
     assert old_expected.items() <= new_expected.items()
-    assert set(new_expected) - set(old_expected) == W3_APPEND_ONLY
+    assert set(new_expected) - set(old_expected) == W3_APPEND_ONLY | W6_APPEND_ONLY
     dated_rdbms = [k for k in sorted(new_expected) if k.startswith("rdbms/202")]
-    assert dated_rdbms and dated_rdbms[-1] == "rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql"
+    assert dated_rdbms[-2:] == sorted(W3_APPEND_ONLY | W6_APPEND_ONLY)
     with zipfile.ZipFile(new) as wheel:
         names = wheel.namelist()
         assert not any(".data/data/share/repomap-kg/" in name for name in names)
-        legacy = {name for name in names if name.startswith("repomap_kg/")}
-        assert legacy == {"repomap_kg/" + suffix for suffix in (
-            "__init__.py", "__main__.py", "ops/__init__.py", "ops/config_migration.py",
-            "server/__init__.py", "server/mcp.py")}
+        assert not any(name.startswith("repomap_kg/") for name in names)
     source_files = require(("git", "ls-files", "--cached", "--others", "--exclude-standard"), ROOT).splitlines()
     inputs = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in sorted(set(source_files))
               if (ROOT / name).is_file() and (name in {"README.md", "LICENSE", "pyproject.toml"}
@@ -130,7 +129,7 @@ print(json.dumps({'graph':encode(discover_migrations()),'control':encode(discove
 """
 
 
-def test_fresh_candidate_commands_resources_and_finite_object_identity(wheels, tmp_path: Path) -> None:
+def test_fresh_candidate_commands_resources_and_legacy_absence(wheels, tmp_path: Path) -> None:
     _old, new = wheels
     python = interpreter(tmp_path)
     install(python, new, tmp_path)
@@ -138,32 +137,22 @@ def test_fresh_candidate_commands_resources_and_finite_object_identity(wheels, t
     from smoke.host_mcp_native_launch import console_entrypoint
     console = console_entrypoint(python.parent / "cloe")
     assert console.form == "absolute-shebang" and console.targets_cli_main
-    for name in ("cloe", "common-lore-index", "repomap-kg"):
+    obsolete = python.parent / "repomap-kg"
+    assert not obsolete.exists() and not obsolete.is_symlink()
+    for name in ("cloe", "common-lore-index"):
         wrapper = python.parent / name
         result = run((str(wrapper), "--version"), tmp_path)
-        assert result.returncode == 0 and result.stdout == name + " 0.0.4\n"
-        assert bool(result.stderr) == (name == "repomap-kg")
+        assert result.returncode == 0 and result.stdout == f"{name} {CANDIDATE_VERSION}\n"
+        assert result.stderr == ""
         identity = run((str(wrapper), "identity", "--json"), tmp_path)
         payload = json.loads(identity.stdout)
         assert identity.returncode == 0 and len(payload) == 6
         assert payload["distribution"] == "common-lore-index" and payload["package"] == "common_lore_index"
         assert payload["cli"] == "cloe"
-    objects = probe(python, """import json
-from common_lore_index.ops import config_migration as current
-from repomap_kg.ops import config_migration as legacy
-names=('apply_cloe_config_migration','rollback_cloe_config_migration','finalize_cloe_config_migration')
-print(json.dumps({'same':all(getattr(current,n) is getattr(legacy,n) for n in names)}))
+    package_absent = probe(python, """import importlib.util,json
+print(json.dumps({'absent':importlib.util.find_spec('repomap_kg') is None}))
 """, tmp_path)
-    assert objects == {"same": True}
-    unsupported = probe(python, """import importlib,json
-names=('repomap_kg.cli','repomap_kg.storage','repomap_kg.server.http','repomap_kg.ops.config')
-refused=[]
-for name in names:
-    try: importlib.import_module(name)
-    except ModuleNotFoundError: refused.append(name)
-print(json.dumps({'refused':refused}))
-""", tmp_path)
-    assert unsupported == {"refused": ["repomap_kg.cli", "repomap_kg.storage", "repomap_kg.server.http", "repomap_kg.ops.config"]}
+    assert package_absent == {"absent": True}
     installed = probe(python, CATALOG_PROBE, tmp_path)
     from common_lore_index.storage import discover_migrations
     from common_lore_index.coordinator._control_schema import discover_control_migrations
@@ -174,32 +163,35 @@ print(json.dumps({'refused':refused}))
 
 @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
 @pytest.mark.parametrize("remove", [0, 1])
-def test_overlap_is_diagnosed_and_shared_wrapper_uninstall_is_observed(wheels, tmp_path: Path, order, remove):
+def test_installer_ownership_remains_separate_in_both_orders(wheels, tmp_path: Path, order, remove):
     python = interpreter(tmp_path)
     for index in order:
         install(python, wheels[index], tmp_path)
     assert probe(python, OWNERSHIP, tmp_path)["state"] == "conflicting"
-    shared = python.parent / "repomap-kg"
-    assert shared.is_file()
-    legacy_files = probe(python, """import json,sysconfig
-from pathlib import Path
-root=Path(sysconfig.get_path('purelib'))/'repomap_kg'
-names=('__init__.py','__main__.py','ops/__init__.py','ops/config_migration.py','server/__init__.py','server/mcp.py')
-print(json.dumps({name:str(root/name) for name in names}))
-""", tmp_path)
-    assert len(legacy_files) == 6 and all(Path(path).is_file() for path in legacy_files.values())
+    canonical = python.parent / "cloe"
+    legacy = python.parent / "repomap-kg"
+    assert canonical.is_file() and legacy.is_file()
+    wrappers = (legacy, canonical)
+    survivor = wrappers[1 - remove]
+    surviving_bytes = survivor.read_bytes()
     owner = ("repomap-kg", "common-lore-index")[remove]
     require((sys.executable, "-m", "pip", "--python", str(python), "uninstall", "-y", owner), tmp_path, pip=True)
-    # RECORD ownership is per distribution; neither installer order makes overlap safe.
-    assert not shared.exists()
-    assert not any(Path(path).exists() for path in legacy_files.values())
-    canonical = python.parent / "cloe"
-    assert canonical.exists() is (remove == 0)
+    retired = wrappers[remove]
+    assert not retired.exists() and not retired.is_symlink()
+    assert survivor.read_bytes() == surviving_bytes
+    identity = probe(python, """from importlib.machinery import PathFinder
+import json, sysconfig
+owned = [sysconfig.get_path('purelib')]
+def has_package(name):
+    spec = PathFinder.find_spec(name, owned)
+    return spec is not None and spec.origin is not None
+print(json.dumps({name: has_package(name) for name in ('common_lore_index', 'repomap_kg')}))
+""", tmp_path)
+    assert identity == {"common_lore_index": remove == 0, "repomap_kg": remove == 1}, identity
     if remove == 0:
-        result = run((str(canonical), "identity", "--json"), tmp_path)
-        assert result.returncode == 0 and json.loads(result.stdout)["distribution"] == "common-lore-index"
+        version = run((str(canonical), "--version"), tmp_path)
+        assert version.returncode == 0 and version.stdout.startswith("cloe ")
         assert probe(python, OWNERSHIP, tmp_path)["state"] == "single-owner"
-    print(json.dumps({"schema": "cloe-installer-overlap-proof-v1", "order": order,
-                      "removed": owner, "shared_wrapper_removed": True,
-                      "shared_legacy_files_removed": sorted(legacy_files),
+    print(json.dumps({"schema": "cloe-installer-separate-ownership-proof-v1", "order": order,
+                      "removed": owner, "surviving_wrapper_preserved": True,
                       "canonical_wrapper_present": canonical.exists()}, sort_keys=True))

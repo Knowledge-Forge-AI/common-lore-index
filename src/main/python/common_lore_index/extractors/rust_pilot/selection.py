@@ -132,6 +132,10 @@ def select_one(root_fd: int, info: FileInfo) -> SelectionRecord:
     return SelectionRecord(info.path, "selected", info.content_hash, data, build_script)
 
 
+def is_rust_source_path(path: str) -> bool:
+    return path.endswith(".rs")
+
+
 def select_inputs(root: Path | str, file_infos: Sequence[FileInfo]) -> tuple[SelectionRecord, ...]:
     """Apply the selection rule to one discovered inventory, one record per ``.rs`` path."""
 
@@ -140,7 +144,7 @@ def select_inputs(root: Path | str, file_infos: Sequence[FileInfo]) -> tuple[Sel
         records: list[SelectionRecord] = []
         seen: set[str] = set()
         for info in file_infos:
-            if type(info) is not FileInfo or not info.path.endswith(".rs"):
+            if type(info) is not FileInfo or not is_rust_source_path(info.path):
                 continue
             if info.path in seen:
                 records.append(SelectionRecord(info.path, "selection_refused", info.content_hash, None,

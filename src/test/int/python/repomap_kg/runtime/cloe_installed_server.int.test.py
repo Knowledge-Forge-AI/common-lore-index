@@ -14,7 +14,7 @@ import contextlib
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 
@@ -27,20 +27,20 @@ from installed_experience_pins import (
     CODE_KIND, GRAPH_ID, POSTGRES_BIN, PSYCOPG_IMPL, PSYCOPG_VERSION, RELEASED_CLOE_COMMIT,
 )
 from installed_experience_rules import classify_environment
-from repomap_test_support.installed_candidate import (
+from common_lore_index_test_support.installed_candidate import (
     ROOT, candidate_wheel, installed_graph_parser_digest, released_cloe_wheel,
 )
-from repomap_test_support.installed_environment import InstalledEnvironment, include_system_site_packages, run_child
-from repomap_test_support.installed_experience_driver import (
+from common_lore_index_test_support.installed_environment import InstalledEnvironment, include_system_site_packages, run_child
+from common_lore_index_test_support.installed_experience_driver import (
     Observed, OwnerRun, intent_for, json_object, preparation, pure_environment,
 )
-from repomap_test_support.installed_experience_fixture import (
+from common_lore_index_test_support.installed_experience_fixture import (
     expectations, provisioned_postgres_home, write_tiny_material,
 )
-from repomap_test_support.installed_mcp_session import result_digest, useful_question
-from repomap_test_support.installed_origin import classify, closure, observe_origin
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.installed_mcp_session import result_digest, useful_question
+from common_lore_index_test_support.installed_origin import classify, closure, observe_origin
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
@@ -48,7 +48,8 @@ from repomap_test_support.retrieval_evaluation_fixture import (
 )
 
 OUT, MCP = "child-stdout", "mcp-reply"
-READBACK = {"REPOMAP_STORAGE_READBACK_DRIVER": "psycopg"}
+READBACK = {"CLOE_STORAGE_READBACK_DRIVER": "psycopg"}
+PREDECESSOR_READBACK = {"REPOMAP_STORAGE_READBACK_DRIVER": "psycopg"}
 SERVER_PROBE = """import json, os, sys
 home, psql, database, graph, query = sys.argv[1:6]
 secret = os.path.join(home, 'pgpass.secret')
@@ -65,8 +66,8 @@ print(json.dumps({'stage': 'refresh', 'result': result.result,
                   'publication_state': result.publication_state,
                   'failure_category': result.error_category}), flush=True)
 os.environ['CLOE_HOME'] = home
-from common_lore_index.server._mcp_navigation import repomap_navigation_search
-found = repomap_navigation_search(graph_id=graph, query=query, scope='code')
+from common_lore_index.server._mcp_navigation import cloe_navigation_search
+found = cloe_navigation_search(graph_id=graph, query=query, scope='code')
 kinds = [member.get('kind') for group in found.get('results', []) for member in group.get('members', [])]
 print(json.dumps({'result': result.result, 'publication_state': result.publication_state,
                   'function_present': %r in kinds}))
@@ -146,7 +147,7 @@ def test_installed_provisioned_server(tmp_path_factory, tmp_path: Path) -> None:
         if not payload:
             return Observed(failure_code="protocol-violation")
         selected = run_child(env, (str(env.wrapper("cloe")), "ops", "context-select",
-                                   "--repo-map-home", str(home), "--graph", GRAPH_ID,
+                                   "--cloe-home", str(home), "--graph", GRAPH_ID,
                                    "--binding", graph_source_binding_id(GRAPH_ID, "code"),
                                    "--pin-publication", "--output", str(owned / "server-selection.json")),
                              extra=READBACK)
@@ -159,7 +160,7 @@ def test_installed_provisioned_server(tmp_path_factory, tmp_path: Path) -> None:
 
     def s04() -> Observed:
         home = state["home"]
-        answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", "--repo-map-home", str(home)),
+        answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", "--cloe-home", str(home)),
                                  graph_id=GRAPH_ID, code_query=expect.code_query, code_kind=CODE_KIND,
                                  docs_query=expect.docs_query, protocol=MCP_PROTOCOL_VERSION, extra=READBACK)
         if not answer.complete:
@@ -190,7 +191,7 @@ def test_released_provisioned_server_upgrade(
     for env in (old, new):
         normal = observe_origin(env, ROOT, isolated=False)
         isolated = observe_origin(env, ROOT, isolated=True)
-        assert closure("provisioned-server", normal, isolated)
+        assert closure("provisioned-server", normal, isolated, legacy_facade=env is old)
         driver = (isolated.payload or {}).get("driver") or {}
         assert driver.get("impl") == PSYCOPG_IMPL and driver.get("version") == PSYCOPG_VERSION
         assert classify(driver.get("file"), env, ROOT) == "system-site"
@@ -204,32 +205,37 @@ def test_released_provisioned_server_upgrade(
                                         host=postgres.host, port=postgres.port, database=postgres.database,
                                         user=postgres.user, password=postgres.password)
 
-        def refresh(env: InstalledEnvironment, query: str) -> None:
-            result = run_child(env, (str(env.python), "-c", SERVER_PROBE, str(home), str(client),
-                                     postgres.database, GRAPH_ID, query), extra=READBACK)
+        def refresh(env: InstalledEnvironment, query: str, *, probe: str = SERVER_PROBE) -> None:
+            result = run_child(env, (str(env.python), "-c", probe, str(home), str(client),
+                                     postgres.database, GRAPH_ID, query), extra=PREDECESSOR_READBACK if env is old else READBACK)
             assert result.exit == 0, result.exit
             payload = json_object(result.stdout.strip().splitlines()[-1])
             assert payload == {"result": "success", "publication_state": "committed", "function_present": True}
 
         def generation(env: InstalledEnvironment, output: Path) -> object:
+            home_option = "--repo-map-home" if env is old else "--cloe-home"
             selected = run_child(env, (str(env.wrapper("cloe")), "ops", "context-select",
-                                       "--repo-map-home", str(home), "--graph", GRAPH_ID,
+                                       home_option, str(home), "--graph", GRAPH_ID,
                                        "--binding", graph_source_binding_id(GRAPH_ID, "code"),
-                                       "--pin-publication", "--output", str(output)), extra=READBACK)
+                                       "--pin-publication", "--output", str(output)), extra=PREDECESSOR_READBACK if env is old else READBACK)
             assert selected.exit == 0, selected.exit
             return ((json_object(selected.stdout) or {}).get("expected_publication") or {}).get("generation")
 
-        def locations(env: InstalledEnvironment, query: str) -> tuple[object, ...]:
-            answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", "--repo-map-home", str(home)),
+        def locations(env: InstalledEnvironment, query: str, *,
+                      tool_prefix: Literal["cloe", "repomap"] = "cloe") -> tuple[object, ...]:
+            home_option = "--repo-map-home" if env is old else "--cloe-home"
+            answer = useful_question(env, (str(env.wrapper("cloe")), "mcp", "serve", home_option, str(home)),
                                      graph_id=GRAPH_ID, code_query=query, code_kind=CODE_KIND,
-                                     docs_query=expected.docs_query, protocol=MCP_PROTOCOL_VERSION, extra=READBACK)
+                                     docs_query=expected.docs_query, protocol=MCP_PROTOCOL_VERSION,
+                                     extra=PREDECESSOR_READBACK if env is old else READBACK, tool_prefix=tool_prefix)
             assert answer.complete and answer.protocol_version == MCP_PROTOCOL_VERSION
             return tuple(answer.facts[key][0] for key in ("code_kind", "code_path", "code_line", "docs_path"))
 
-        refresh(old, expected.code_query)
+        released_probe = SERVER_PROBE.replace("cloe_navigation_search", "repomap_navigation_search")
+        refresh(old, expected.code_query, probe=released_probe)
         assert generation(old, tmp_path / "release-selection.json") == 1
         original = (CODE_KIND, expected.code_path, expected.code_line, expected.docs_path)
-        assert locations(old, expected.code_query) == original
+        assert locations(old, expected.code_query, tool_prefix="repomap") == original
         hidden = material.with_name("material offline")
         material.rename(hidden)
         assert locations(new, expected.code_query) == original
@@ -277,7 +283,7 @@ def test_installed_server_builds_ranked_index_from_retained_sources(
         assert initialized is not None and initialized["publication_state"] == "committed"
         material.rename(tmp_path / "retained-source-only")
         selected = binding_id_for_alias("companion")
-        scope = ("--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json")
+        scope = ("--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID, "--json")
         common = (*scope, "--authorize-body")
         cli = (str(installed.wrapper("cloe")), "ops")
         build = run_child(installed, (*cli, "lexical-build", *common, "--binding", selected), extra=READBACK)
@@ -314,3 +320,70 @@ def test_installed_server_builds_ranked_index_from_retained_sources(
         envelope = answer["envelope"]
         assert envelope["unavailable_reason"] == "projection_absent" and envelope["hits"] == []
         assert not material.exists()
+
+
+def test_installed_server_context_modes_and_stale_publication(
+    tmp_path_factory: pytest.TempPathFactory, tmp_path: Path,
+) -> None:
+    wheel = candidate_wheel(tmp_path_factory)
+    installed = pure_environment(tmp_path / "context env", wheel, env_class="provisioned-server")
+    material = write_tiny_material(tmp_path / "context material")
+    expected = expectations()
+    with temporary_postgres() as postgres:
+        home = provisioned_postgres_home(
+            tmp_path / "context home", material, host=postgres.host, port=postgres.port,
+            database=postgres.database, user=postgres.user, password=postgres.password,
+        )
+        refresh = (
+            str(installed.python), "-I", "-c", SERVER_PROBE, str(home),
+            str(Path(POSTGRES_BIN) / "psql"), postgres.database, GRAPH_ID, expected.code_query,
+        )
+        def publish() -> None:
+            capture = run_child(installed, refresh, extra=READBACK)
+            result = json_object(capture.stdout.strip().splitlines()[-1]) if capture.stdout.strip() else None
+            assert capture.returncode == 0 and result is not None and result["publication_state"] == "committed"
+
+        publish()
+        cli = (str(installed.wrapper("cloe")), "ops")
+        scope = ("--cloe-home", str(home), "--graph", GRAPH_ID)
+        selection = tmp_path / "pinned-selection.json"
+        selected = run_child(
+            installed, (*cli, "context-select", *scope, "--binding", graph_source_binding_id(GRAPH_ID, "code"),
+                        "--pin-publication", "--output", str(selection)), extra=READBACK,
+        )
+        assert selected.returncode == 0
+        query = (*cli, "context-pack", *scope, "--max-items", "10")
+
+        def read_packet(mode: str, *opts: str, exit_code: int = 0, use_pin: bool = True) -> dict[str, Any]:
+            pin_args = ("--selection", str(selection)) if use_pin else ()
+            capture = run_child(installed, (*query, *pin_args, "--mode", mode, *opts), extra=READBACK)
+            packet = json_object(capture.stdout)
+            assert capture.returncode == exit_code and packet is not None, (mode, capture.returncode)
+            assert packet["requested_mode"] == mode
+            assert len(capture.stdout.encode("utf-8")) == packet["work_ledger"]["actual_bytes"] <= 16384
+            return packet
+
+        literal = read_packet("current_literal_enumeration", "--query", expected.code_query, "--kind",
+                              CODE_KIND, "--allow-partial")
+        keys = [item["canonical_key"] for item in literal["items"] if item["kind"] == CODE_KIND]
+        assert len(keys) == 1
+        ranked = read_packet("ranked_discovery", "--query", expected.code_query, "--intent", "definition",
+                             "--kind", CODE_KIND, "--allow-partial")
+        assert ranked["items"][0]["canonical_key"] == keys[0]
+        for mode in ("exact_identity", "graph_investigation"):
+            packet = read_packet(mode, "--canonical-key", keys[0], "--kind", CODE_KIND, "--allow-partial")
+            assert packet["effective_mode"] == mode and packet["fallback"] is None
+            assert [item["canonical_key"] for item in packet["items"]] == keys
+            assert packet["scope"]["backend"] == "postgresql"
+        refused = read_packet("semantic_discovery", "--query", expected.code_query, exit_code=1)
+        assert (refused["status"], refused["reason"], refused["items"]) == ("unavailable", "capability_not_admitted", [])
+
+        (material / "code" / expected.code_path).unlink()
+        publish()
+        stale = read_packet("exact_identity", "--canonical-key", keys[0], exit_code=1)
+        assert (stale["status"], stale["reason"], stale["items"]) == ("stale", "selection_publication_advanced", [])
+        fresh = read_packet("exact_identity", "--canonical-key", keys[0], use_pin=False)
+        assert fresh["status"] == "complete"
+        assert [item["canonical_key"] for item in fresh["items"]] == keys
+        destinations = fresh["items"][0]["locations"]
+        assert all(location["publication_relation"] != "accepted_run" for location in destinations)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from common_lore_index.runtime.database_role_contract import read_configured_postgres_password
 from common_lore_index.runtime.postgres_route import PostgresRoute, effective_postgres_route
 
 import secrets
@@ -91,6 +92,11 @@ def execute_portable_refresh(
     if publication_witness is None:
         publication_witness = PublicationPhaseWitness()
     execution_postgres = (postgres_route or effective_postgres_route(config)).apply(config.postgres)
+    # Coordinator workers already receive their distinct publication credential.
+    password = (
+        read_configured_postgres_password(config)
+        if authority is None or authority.execution_mode == "direct" else None
+    )
     mark(resource_observer, "capture")
     capture = capture_portable_candidate(
         config, graph, authority=authority, limits=limits,
@@ -119,6 +125,8 @@ def execute_portable_refresh(
             "staging_measurements": staging_measurements,
         }
         publisher_kwargs["publication_witness"] = publication_witness
+        if password is not None:
+            publisher_kwargs["password"] = password
         summary = run_staged_portable_refresh(
             execution_postgres.psql_args_for_database(database),
             validated,

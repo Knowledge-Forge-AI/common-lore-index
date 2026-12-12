@@ -96,20 +96,25 @@ file. The custodian must attest that the corpus, intents and golds are
 independent of the exposed calibrations and original held-outs, including
 renamed or near-duplicate files and paraphrased duplicate intents.
 Use a sealed comparison or existing digest registers for exact exclusions
-without opening earlier held-out values. Require a separate blind
-adjudicator to review overlap and golds before the first exposure. Preserve
-the manifest, grading policy and provenance with the sealed cohort.
+without opening earlier held-out values. Review overlap and golds in a
+blind adjudication step before the first exposure. The sole maintainer
+may administer custody and adjudication under ADR 0233 using the
+restricted input views for each step. Preserve the manifest, grading
+policy and provenance with the sealed cohort.
 
-Separate corpus and case authors, gold adjudicators, native-plan authors
-and runners. Corpus and case authors can inspect public sources but must
-be blind to treatment output. The native-plan author receives only the
-frozen clue, declared mode and binding/path scope, and a fixed
+Separate the input views for corpus and case authoring, gold adjudication,
+native-plan authoring and study execution. Corpus and case authors can
+inspect public sources and must remain blind to treatment output. The
+native-plan author receives only the frozen clue, declared mode and
+binding/path scope, and a fixed
 source-neutral rubric. The native-plan author has no source, gold or
 treatment-result access and cannot inject answer-bearing paths, symbols
 or terms. Freeze the results of this rubric in the sealed manifest.
-Record independent custody and adjudication. Claim independence from
-project evaluation and tuning. Public-source exposure during model
-pretraining cannot be determined from this study.
+Record the custody and adjudication steps, their input views and any
+prior exposure relevant to a blindness claim. Claim independence from
+project evaluation and tuning only where those records establish it.
+Public-source exposure during model pretraining cannot be determined
+from this study.
 
 Assign ordinals 1–12 to body positives, 13–16 to anchors, 17–18 to
 absence, 19–20 to ambiguity, 21–22 to privacy and 23–24 to semantic
@@ -177,6 +182,10 @@ refusal occupies its slot without forbidden work. Preserve all slots
 including intentionally unstarted ones. No hidden warm-up or automatic
 retry is permitted. The later runtime grant binds the exact model census,
 offline dependencies, source, publications and ownership proof.
+The reviewed runtime freezes each guest command shape before operator
+approval. The entry policy digest is filled in after approval. Each
+separately approved stage plan binds the full command template with
+its issued policy digest before starting that guest.
 
 ## Source adapter
 

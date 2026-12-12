@@ -22,10 +22,9 @@ from common_lore_index.retrieval.query_contracts import (
     QueryScope,
     unavailable_envelope,
 )
-from repomap_test_support.retrieval_evaluation_fixture import binding_id_for_alias
-from retrieval_evaluation_accounting import ByteLayerAccounting
-from retrieval_evaluation_grading import ExecutionState
-from retrieval_evaluation_schema import EvaluationTask
+from retrieval_evaluation_mixed_policy import binding_id_for_alias
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
+from retrieval_evaluation_scope import EvaluationQueryRequest
 
 
 def _outcome(
@@ -39,7 +38,7 @@ def _outcome(
 
 
 def execute_projection_reference_task(
-    task: EvaluationTask,
+    task: EvaluationQueryRequest,
     projection: CapturedTextProjection,
     *,
     current_accepted: AcceptedPublicationReference,

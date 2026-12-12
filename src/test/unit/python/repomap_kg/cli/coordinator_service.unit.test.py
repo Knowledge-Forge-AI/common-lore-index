@@ -39,7 +39,7 @@ def test_neutral_coordinator_service_actions_require_one_repo_map_home(action):
             "ops",
             "coordinator-service",
             action,
-            "--repo-map-home",
+            "--cloe-home",
             "/placeholder/home",
         ]
     )
@@ -58,7 +58,7 @@ def test_service_cli_exposes_no_native_or_executable_selection(option):
                 "ops",
                 "coordinator-service",
                 "status",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 option,
                 "synthetic-value",
@@ -89,7 +89,7 @@ def test_service_action_emits_public_safe_json():
                     "ops",
                     "coordinator-service",
                     "install",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--json",
                 ]
@@ -114,7 +114,7 @@ def test_render_is_an_explicit_non_mutating_raw_definition_surface():
                     "ops",
                     "coordinator-service",
                     "render",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                 ]
             )
@@ -138,7 +138,7 @@ def test_service_errors_are_bounded_and_path_sanitized():
                     "ops",
                     "coordinator-service",
                     "status",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                 ]
             )
@@ -186,7 +186,7 @@ def test_packaged_foreground_scrubs_ambient_authority_before_start():
                     [
                         "ops",
                         "coordinator-serve",
-                        "--repo-map-home",
+                        "--cloe-home",
                         "/placeholder/home",
                         "--service-package-environment",
                         "--service-package-psql",
@@ -223,14 +223,14 @@ def test_container_foreground_accepts_fixed_psql_and_bounded_startup_wait():
             }
         )
 
-    with patch.dict(os.environ, {"REPOMAP_HOME": "/repo-map-home"}, clear=True):
+    with patch.dict(os.environ, {"CLOE_HOME": "/repo-map-home"}, clear=True):
         with patch("common_lore_index.cli.serve_configured_coordinator", side_effect=serve):
             with redirect_stdout(io.StringIO()):
                 exit_code = main(
                     [
                         "ops",
                         "coordinator-serve",
-                        "--repo-map-home",
+                        "--cloe-home",
                         "/repo-map-home",
                         "--service-package-psql",
                         "/usr/lib/postgresql/16/bin/psql",
@@ -242,7 +242,7 @@ def test_container_foreground_accepts_fixed_psql_and_bounded_startup_wait():
 
     assert exit_code == 0
     assert observed == {
-        "environment": {"REPOMAP_HOME": "/repo-map-home"},
+        "environment": {"CLOE_HOME": "/repo-map-home"},
         "psql_path": "/usr/lib/postgresql/16/bin/psql",
         "startup_wait_seconds": 75,
     }
@@ -263,7 +263,7 @@ def test_coordinator_health_renders_non_json_not_ready_status():
             [
                 "ops",
                 "coordinator-health",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
             ]
         )
@@ -280,7 +280,7 @@ def test_service_package_environment_requires_fixed_psql():
             [
                 "ops",
                 "coordinator-serve",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 "--service-package-environment",
             ]
@@ -316,7 +316,7 @@ def test_foreground_without_packaged_psql_renders_recovery_table():
             [
                 "ops",
                 "coordinator-serve",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
             ]
         )
@@ -348,7 +348,7 @@ def test_coordinator_connection_failure_does_not_invoke_service_packaging():
                     "refresh-graph",
                     "--mode",
                     "coordinator",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/placeholder/home",
                     "--graph",
                     "repo-map",
@@ -362,5 +362,5 @@ def test_coordinator_connection_failure_does_not_invoke_service_packaging():
 def test_stale_packaged_mode_refusal_exits_without_restart_failure(capsys):
     from common_lore_index.coordinator.local_mode import CoordinatorModeError
     with patch("common_lore_index.cli.apply_service_environment"), patch("common_lore_index.cli.serve_configured_coordinator", side_effect=CoordinatorModeError("coordinator_service_requires_native_mode")):
-        assert main(["ops", "coordinator-serve", "--repo-map-home", "/placeholder/home", "--service-package-environment", "--service-package-psql", "/placeholder/psql"]) == 0
+        assert main(["ops", "coordinator-serve", "--cloe-home", "/placeholder/home", "--service-package-environment", "--service-package-psql", "/placeholder/psql"]) == 0
     assert "coordinator_service_requires_native_mode" in capsys.readouterr().err

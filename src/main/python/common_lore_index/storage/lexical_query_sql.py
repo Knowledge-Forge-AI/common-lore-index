@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from common_lore_index.retrieval.lexical_policy import normalize_lexical_path_prefix
+from common_lore_index.retrieval.publication_binding import AcceptedPublicationReference
 from common_lore_index.storage.lexical_driver import (
     LexicalStorageError,
     execute_fetchone,
@@ -290,6 +291,7 @@ def execute_single_statement_lexical_query(
     offset: int = 0,
     max_occurrences_per_file: int = DEFAULT_MAX_OCCURRENCES_PER_FILE,
     privacy_excluded_bindings_json: str = "{}",
+    expected_publication: AcceptedPublicationReference | None = None,
 ) -> RawLexicalQueryRow:
     """Execute one lexical query style in a single SQL statement."""
     if query_style == "ranked_terms":
@@ -309,6 +311,12 @@ def execute_single_statement_lexical_query(
         "repository_name": repository_name,
         "root_path": root_path,
         "expected_policy_digest": expected_policy_digest,
+        "expected_run_id": None if expected_publication is None else str(expected_publication.run_id),
+        "expected_bundle_id": None if expected_publication is None else expected_publication.publication_bundle_id,
+        "expected_manifest_id": None if expected_publication is None else expected_publication.snapshot_manifest_id,
+        "expected_receipt_id": None if expected_publication is None else expected_publication.extraction_receipt_id,
+        "expected_job_id": None if expected_publication is None else expected_publication.job_id,
+        "expected_attempt": None if expected_publication is None else str(expected_publication.attempt),
         "expected_binding_policy_digests_json": expected_binding_policy_digests_json,
         "privacy_excluded_bindings_json": privacy_excluded_bindings_json,
         "admitted_binding_ids": list(admitted_binding_ids),
@@ -344,44 +352,20 @@ def execute_single_statement_lexical_query(
         for item in (payload.get("capped_files") or ())
         if isinstance(item, Mapping)
     )
+    def optional_text(field: str) -> str | None:
+        value = payload.get(field)
+        return None if value is None else str(value)
+
     return RawLexicalQueryRow(
         fence_status=str(payload["fence_status"]),
-        lexical_generation_id=(
-            str(payload["lexical_generation_id"])
-            if payload.get("lexical_generation_id") is not None
-            else None
-        ),
-        latest_generation_id=(
-            str(payload["latest_generation_id"])
-            if payload.get("latest_generation_id") is not None
-            else None
-        ),
-        latest_revocation_reason=(
-            str(payload["latest_revocation_reason"])
-            if payload.get("latest_revocation_reason") is not None
-            else None
-        ),
+        lexical_generation_id=optional_text("lexical_generation_id"),
+        latest_generation_id=optional_text("latest_generation_id"),
+        latest_revocation_reason=optional_text("latest_revocation_reason"),
         run_id=int(payload["run_id"]) if payload.get("run_id") is not None else None,
-        publication_bundle_id=(
-            str(payload["publication_bundle_id"])
-            if payload.get("publication_bundle_id") is not None
-            else None
-        ),
-        snapshot_manifest_id=(
-            str(payload["snapshot_manifest_id"])
-            if payload.get("snapshot_manifest_id") is not None
-            else None
-        ),
-        extraction_receipt_id=(
-            str(payload["extraction_receipt_id"])
-            if payload.get("extraction_receipt_id") is not None
-            else None
-        ),
-        graph_candidate_id=(
-            str(payload["graph_candidate_id"])
-            if payload.get("graph_candidate_id") is not None
-            else None
-        ),
+        publication_bundle_id=optional_text("publication_bundle_id"),
+        snapshot_manifest_id=optional_text("snapshot_manifest_id"),
+        extraction_receipt_id=optional_text("extraction_receipt_id"),
+        graph_candidate_id=optional_text("graph_candidate_id"),
         empty_tsquery=bool(payload.get("empty_tsquery", False)),
         total_matches=int(payload.get("total_matches", 0)),
         capped_files=capped,

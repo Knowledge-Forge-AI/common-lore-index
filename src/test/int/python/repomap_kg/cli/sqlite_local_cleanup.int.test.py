@@ -38,8 +38,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
-from repomap_test_support.sqlite_local_harness import (
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
+from common_lore_index_test_support.sqlite_local_harness import (
     LocalHarness,
     await_ready,
     initialize,
@@ -83,7 +83,7 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str, env: dict[str, str] | None = None) -> dict[str, Any]:
-    completed = _ok(harness.run(*args, "--repo-map-home", str(home), "--json", extra_env=env))
+    completed = _ok(harness.run(*args, "--cloe-home", str(home), "--json", extra_env=env))
     payload = json.loads(completed.stdout)
     assert isinstance(payload, dict)
     return payload
@@ -116,8 +116,8 @@ def _mcp_state(harness: LocalHarness, home: Path) -> tuple[dict[str, Any], list[
         home,
         [
             initialize(),
-            tool(2, "repomap_graph_status", {"graph_id": GRAPH}),
-            tool(3, "repomap_canonical_nodes", {"project": GRAPH, "limit": 50}),
+            tool(2, "cloe_graph_status", {"graph_id": GRAPH}),
+            tool(3, "cloe_canonical_nodes", {"project": GRAPH, "limit": 50}),
         ],
     )
     nodes = sorted(str(item["canonical_key"]) for item in structured(responses, 3)["items"])
@@ -154,7 +154,7 @@ def _rewrite_record(attempt: Path, change: dict[str, Any], *, drop: tuple[str, .
 
 def test_attempt_cleanup_dry_run_and_current_durability(tmp_path: Path) -> None:
     home, source, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     for generation in (1, 2):
         assert _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)["accepted_generation"] == generation
     publication = home / "state" / "portable-publication"
@@ -228,7 +228,7 @@ def _killed_at(harness: LocalHarness, tmp_path: Path, point: str, *args: str) ->
 
 def test_orphan_cleanup_beside_live_and_absent_database(tmp_path: Path) -> None:
     home, source, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     assert _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)["accepted_generation"] == 1
     backup = tmp_path / "backup"
     _json(harness, home, "ops", "sqlite-backup", "--graph", GRAPH, "--output", str(backup))
@@ -236,8 +236,8 @@ def test_orphan_cleanup_beside_live_and_absent_database(tmp_path: Path) -> None:
     baseline = _mcp_state(harness, home)
     database = _database(home)
     remove_database(database)
-    init = ("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH)
-    restore = ("ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", GRAPH, "--backup", str(backup))
+    init = ("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH)
+    restore = ("ops", "sqlite-restore", "--cloe-home", str(home), "--graph", GRAPH, "--backup", str(backup))
 
     # 6-7: orphans beside an absent database.
     _killed_at(harness, tmp_path, "init:temporary-created", *init)

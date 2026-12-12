@@ -274,6 +274,18 @@ def merge_diagnostic_snapshot(
     )
 
 
+def unregistered_shard_message(snap: ShardDiagnosticSnapshot, shard_name: str) -> str:
+    """Rejection text naming the shard's owner; never argv, environment or token values."""
+    samples = (snap.measured_classification or {}).get("retained_samples") or ()
+    labels = [str(s.get("safe_label"))[:96] for s in samples if isinstance(s, dict)][:3]
+    owner = {"probe": snap.child_probe_id, "ppid": snap.ppid, "role": snap.launch_role,
+             "test_owner": snap.test_owner, "launch_shape": snap.launch_shape,
+             "failure_class": snap.failure_class, "measured_files": snap.measured_files_count,
+             "measured_sample": ",".join(labels) or None}
+    text = " ".join(f"{k}={str(v)[:160]}" for k, v in owner.items() if v is not None)
+    return f"unregistered coverage shard rejected: {shard_name}; owner: {text or 'unknown'}"
+
+
 def validate_shard_file(
     sp: str, registered_children: dict[int, dict[str, Any]],
     snapshot_fn: Callable[..., ShardDiagnosticSnapshot],
@@ -374,5 +386,6 @@ __all__ = (
     "extract_pid_match",
     "merge_diagnostic_snapshot",
     "record_diagnostic",
+    "unregistered_shard_message",
     "validate_shard_file",
 )

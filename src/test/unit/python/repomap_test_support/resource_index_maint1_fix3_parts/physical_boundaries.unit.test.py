@@ -9,12 +9,12 @@ from typing import TypedDict
 
 import pytest
 
-from repomap_test_support import resource_index_physical_membership as records
-from repomap_test_support import resource_index_recovery as recovery
-from repomap_test_support.resource_index_recovery_records import IndexRecoveryError
-from repomap_test_support.resource_ledger import ResourceLedger, RunIdentity
-from repomap_test_support.resource_scratch import ScratchAccountingError, measure_scratch
-from repomap_test_support.resource_validation import HygieneValidationError
+from common_lore_index_test_support import resource_index_physical_membership as records
+from common_lore_index_test_support import resource_index_recovery as recovery
+from common_lore_index_test_support.resource_index_recovery_records import IndexRecoveryError
+from common_lore_index_test_support.resource_ledger import ResourceLedger, RunIdentity
+from common_lore_index_test_support.resource_scratch import ScratchAccountingError, measure_scratch
+from common_lore_index_test_support.resource_validation import HygieneValidationError
 
 
 class PhysicalEntryDict(TypedDict):
@@ -64,8 +64,7 @@ def test_d10_unsafe_physical_boundaries_refuse(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, boundary: str
 ) -> None:
     root = _private_root(tmp_path)
-    entry = root / "r/entry"
-    entry.mkdir()
+    entry = _valid_run(root, "entry")  # SCOPE1: only owned entries are measured.
     if boundary == "owner":
         current_uid = os.getuid()
         monkeypatch.setattr(recovery.os, "getuid", lambda: current_uid + 1)
@@ -97,12 +96,13 @@ def test_d10_unsafe_physical_boundaries_refuse(
         assert observed.value.category == "physical_entry_unmeasurable"
 
 
-def test_d11_casefold_aliases_refuse_before_hashing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("owned", [True, False])
+def test_d11_casefold_alias_refuses_only_when_it_touches_an_owned_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owned: bool
 ) -> None:
     root = _private_root(tmp_path)
-    entry = root / "r/Run"
-    entry.mkdir()
+    entry = _valid_run(root, "Run") if owned else root / "r/Run"
+    entry.mkdir(exist_ok=True)
     metadata = entry.lstat()
     monkeypatch.setattr(
         recovery,
@@ -113,6 +113,10 @@ def test_d11_casefold_aliases_refuse_before_hashing(
         ),
     )
 
+    if not owned:  # SCOPE1: foreign-only aliases cannot block accounting.
+        scan = recovery.scan_run_population(root, "repo-map_dev")
+        assert (scan.entry_count, scan.ambiguous_run_count) == (2, 2)
+        return
     with pytest.raises(IndexRecoveryError, match="ambiguous"):
         recovery.scan_run_population(root, "repo-map_dev")
 
@@ -138,28 +142,25 @@ def test_d13_population_and_aggregate_reconcile_for_mixed_entries(
     malformed = root / "r/malformed"
     malformed.mkdir()
     (malformed / "manifest.json").write_text("{}", encoding="utf-8")
-    physical = [
-        measure_scratch(item, reject_unsafe_links=False)
-        for item in (valid, invalid_name, malformed)
-    ]
+    owned = measure_scratch(valid, reject_unsafe_links=False)
 
     scan = recovery.scan_run_population(root, "repo-map_dev")
 
-    assert scan.entry_count == len(scan.identities) == 3
+    # SCOPE1: the aggregate is the owned run alone; the rest are tallied.
+    assert scan.entry_count == 3
+    assert len(scan.identities) == 1
     assert scan.valid_run_count == 1
     assert scan.ambiguous_run_count == 2
     assert scan.valid_run_count + scan.ambiguous_run_count == scan.entry_count
-    assert scan.allocated_bytes == sum(item.allocated_bytes for item in physical)
-    assert scan.inode_count == sum(item.inode_count for item in physical)
-    assert len([item for item in scan.identities if item[1] is not None]) == 2
+    assert scan.allocated_bytes == owned.allocated_bytes
+    assert scan.inode_count == owned.inode_count
 
 
 def test_d14_replacement_during_measurement_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _private_root(tmp_path)
-    entry = root / "r/entry"
-    entry.mkdir()
+    _valid_run(root, "entry")
     original_measure = recovery.measure_scratch
 
     def replacing(path: Path, *, reject_unsafe_links: bool):

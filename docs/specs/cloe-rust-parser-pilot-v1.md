@@ -1120,8 +1120,12 @@ or runtime-image build.
 
 ## 15. AMD gate: exact workflow delta
 
-Insert these two steps after `Upload native D12 qualification evidence` in
-`d12-native-amd64`, identically in `tools/ci/d12_native_amd64_job.yml`:
+The original pilot delta inserted these two steps after
+`Upload native D12 qualification evidence` in `d12-native-amd64`, identically
+in `tools/ci/d12_native_amd64_job.yml`. The block below is that original
+delta, kept as a record. The run step now reads
+`tools/ci/rust_pilot_qualification_manifest_cloe_namespace_v1.json` and sets
+`CLOE_W6_INSTALLED_PROFILE_EXPORT`; the current job is described in §15.1.
 
 ```yaml
       - name: Run Rust parser component qualification
@@ -1178,17 +1182,60 @@ Neither `psycopg`, `storage.staged_ingestion`, `storage.staged_prepared_refresh`
 nor the PostgreSQL publication owner is imported. A subprocess import-boundary
 unit test blocks those names and proves the command can still load.
 
-`qualification_native_contracts.py::validate_d12_native_amd64_job` owns the
-existing D12 checks, including exactly one D12 artifact upload. Narrow that
-upload selector to identify the existing D12 upload, retaining every D12
-condition and ordering check. A new small `qualification_rust_contracts.py`
-owner enforces exactly two total uploads and exactly the two permitted Rust
-steps; rejects extra, missing, duplicated or weakened steps; and asserts:
+### 15.1 Current job topology
 
-- the two steps, in that position;
-- `if: always()` on both;
-- no `continue-on-error`;
-- the unchanged job, runner, timeout, permissions and triggers;
+The workflow job in `.github/workflows/repomap-release-qualification.yml` and
+its fragment `tools/ci/d12_native_amd64_job.yml` must stay identical. After
+checkout, merge-identity binding and Python setup, the job runs these steps in
+order:
+
+1. **Optional W6 supply route.** Three read-only steps verify the installed-input
+   artifact metadata (`id: w6-supply`, only when
+   `vars.CLOE_W6_SUPPLY_CONFIGURATION` is set), download that exact archive and
+   stage it (both only when the metadata step returned an artifact ID).
+2. **Native image preparation** (`id: native-preparation`). It runs
+   `python3 -B tools/rc010_native_image_preparation.py` only when one of
+   `CLOE_NATIVE_IMAGE_PREPARATION_GRANT`,
+   `CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256`, `CLOE_W6_INSTALLED_GRANT` or
+   `CLOE_W6_INSTALLED_GRANT_SHA256` is set. It receives those four variables
+   and `W6_SUPPLY_ROOT`. It sits immediately before D12 prepare so the attempt
+   and the pinned Linux AMD64 image set are verified before D12 takes its
+   Docker baseline. D12 prepare is unconditional, so a failed preparation still
+   blocks D12.
+3. **D12:** prepare, the canonical native preflight, then seal and upload, both
+   under `if: always()`.
+4. **Rust parser component:** the run step and its upload, both under
+   `if: always()` with no `continue-on-error`. The run step refuses before any
+   Docker work unless the sealed D12 evidence is positive.
+5. **Installed Rust AMD64** (`id: w6-installed`). It runs
+   `python3 -B tools/rc010_w6_hosted_activation.py` under
+   `success()` and only when an installed grant variable is set. Its receipt
+   upload runs only when `steps.w6-installed.outcome == 'success'`.
+6. **Native image preparation upload**, the exact final step, under
+   `always() && steps.native-preparation.outcome != 'skipped'`. Cancelled or
+   failed preparation still uploads its per-pull receipts. A skipped step writes
+   no files, so it cannot trip `if-no-files-found: error`.
+
+The job therefore has exactly four uploads: D12, the Rust component, installed
+Rust AMD64, and native image preparation.
+
+### 15.2 Contract owners
+
+`qualification_native_contracts.py::validate_d12_native_amd64_job` owns the
+existing D12 checks, including exactly one D12 artifact upload, every D12
+condition and the ordering checks. `qualification_w6_supply_contract.py` owns
+the exact read-only W6 route and the single native-preparation step, which
+must sit immediately before D12 prepare. `qualification_rust_contracts.py`
+owns the Rust steps. It rejects extra, missing, duplicated or weakened steps,
+and asserts:
+
+- one D12 upload, then the Rust run, then the Rust upload;
+- `if: always()` on the Rust run and Rust upload, without `continue-on-error`;
+- the installed Rust run and its receipt upload directly after the Rust
+  upload, equal to their closed projections;
+- the native-preparation upload as the exact final step;
+- exactly four uploads in the job;
+- the unchanged job, runner, timeout, needs and pinned checkout history;
 - projection equality.
 
 ## 16. Implementation owners and exact selectors

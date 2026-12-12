@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 __all__ = (
+    "StaleExpectedPublication",
     "StorageCommitUnknownError",
     "StorageSchemaError",
 )
 
+
+class StaleExpectedPublication(ValueError):
+    """A pinned read observed a different accepted publication."""
 
 
 class StorageSchemaError(ValueError):

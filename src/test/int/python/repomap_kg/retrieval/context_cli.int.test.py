@@ -9,18 +9,18 @@ from pathlib import Path
 import pytest
 
 from common_lore_index.cli.main import main
-from repomap_test_support.context_assertions import (
+from common_lore_index_test_support.context_assertions import (
     assert_valid_budget_error,
     assert_valid_context_packet,
     build_postgres_context_fixture,
 )
-from repomap_test_support.context_fixture import (
+from common_lore_index_test_support.context_fixture import (
     BINDING_CORE,
     BINDING_DOCS,
     CTX_GRAPH_ID,
     build_sqlite_context_fixture,
 )
-from repomap_test_support.postgres_harness import (
+from common_lore_index_test_support.postgres_harness import (
     require_postgres_binaries,
     temporary_postgres,
 )
@@ -65,7 +65,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-select",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -89,7 +89,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -115,7 +115,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -137,7 +137,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
         [
             "ops",
             "context-pack",
-            "--repo-map-home",
+            "--cloe-home",
             str(sq_dir),
             "--graph",
             CTX_GRAPH_ID,
@@ -158,7 +158,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
 
     # PostgreSQL home CLI execution
     with temporary_postgres() as postgres:
-        monkeypatch.setenv("REPOMAP_PSQL_COMMAND", postgres.psql_command)
+        monkeypatch.setenv("CLOE_PSQL_COMMAND", postgres.psql_command)
         pg_dir = tmp_path / "pg_home"
         pg_dir.mkdir(parents=True, exist_ok=True)
         build_postgres_context_fixture(pg_dir, postgres)
@@ -169,7 +169,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
                 "ops",
                 "context-select",
                 "--config",
-                str(pg_dir / "repomap.rpl.toml"),
+                str(pg_dir / "repomap.local.cloe.toml"),
                 "--graph",
                 CTX_GRAPH_ID,
                 "--binding",
@@ -189,7 +189,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
                 "ops",
                 "context-pack",
                 "--config",
-                str(pg_dir / "repomap.rpl.toml"),
+                str(pg_dir / "repomap.local.cloe.toml"),
                 "--graph",
                 CTX_GRAPH_ID,
                 "--mode",
@@ -212,7 +212,7 @@ def test_cli_context_select_and_pack_over_sqlite_and_postgres_homes(
 
         rc_pg_fallback, raw_pg_fallback, err_pg_fallback = _invoke_cli(
             [
-                "ops", "context-pack", "--config", str(pg_dir / "repomap.rpl.toml"),
+                "ops", "context-pack", "--config", str(pg_dir / "repomap.local.cloe.toml"),
                 "--graph", CTX_GRAPH_ID, "--mode", "graph_investigation",
                 "--canonical-key", "py:pkg.billing.InvoiceService", "--query", "InvoiceService",
                 "--fallback-to", "ranked_discovery", "--allow-partial",
@@ -284,7 +284,7 @@ def test_cli_context_pack_refuses_unsupported_modes_and_target_combinations(
     build_sqlite_context_fixture(home)
     rc, raw, _err = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", mode,
             *extra,
         ],
@@ -307,7 +307,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
     selected = tmp_path / "selected.json"
     rc, raw, err = _invoke_cli(
         [
-            "ops", "context-select", "--repo-map-home", str(home),
+            "ops", "context-select", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--binding", BINDING_CORE,
             "--binding", BINDING_CORE, "--path-prefix", f"{BINDING_CORE}=src",
             "--path-prefix", f"{BINDING_CORE}=src", "--output", str(selected),
@@ -322,7 +322,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
 
     rc_exists, _raw_exists, err_exists = _invoke_cli(
         [
-            "ops", "context-select", "--repo-map-home", str(home),
+            "ops", "context-select", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--binding", BINDING_CORE,
             "--output", str(selected),
         ],
@@ -346,7 +346,7 @@ def test_cli_context_select_deduplicates_bindings_and_rejects_invalid_scopes(
         output = tmp_path / ("invalid-" + str(len(list(tmp_path.iterdir()))) + ".json")
         rc_bad, _raw_bad, err_bad = _invoke_cli(
             [
-                "ops", "context-select", "--repo-map-home", str(home),
+                "ops", "context-select", "--cloe-home", str(home),
                 "--graph", CTX_GRAPH_ID, *args, "--output",
                 str(output),
             ],
@@ -368,7 +368,7 @@ def test_cli_context_pack_freshness_scope_and_graph_fallback_are_real_boundary_p
 
     rc, raw, err = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", "ranked_discovery",
             "--query", "InvoiceService", "--intent", "implementation",
             "--binding", BINDING_CORE, "--path-prefix", f"{BINDING_CORE}=src",
@@ -385,7 +385,7 @@ def test_cli_context_pack_freshness_scope_and_graph_fallback_are_real_boundary_p
 
     rc_graph, raw_graph, err_graph = _invoke_cli(
         [
-            "ops", "context-pack", "--repo-map-home", str(home),
+            "ops", "context-pack", "--cloe-home", str(home),
             "--graph", CTX_GRAPH_ID, "--mode", "graph_investigation",
             "--canonical-key", "py:pkg.billing.InvoiceService", "--allow-partial",
         ],

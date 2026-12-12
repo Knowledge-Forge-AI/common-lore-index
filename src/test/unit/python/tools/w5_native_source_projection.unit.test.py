@@ -1,0 +1,277 @@
+"""Prove the W5 role-source map reader accepts only exact pinned census bytes."""
+
+import ast
+import json
+from hashlib import sha256
+from pathlib import Path
+
+import pytest
+
+from retrieval_supplement_primitives import canonical_bytes
+from w5_native_source_projection import artifact_source, project_role_source, safe_member, tracked_origins
+
+_ROLES = ("grade", "model", "owner", "rank")
+_RUNTIME = b"RUNTIME = 'generated rank runtime'\n"
+_SUPPORT = b"SUPPORT = 'generated owner support'\n"
+
+
+def _row(origin: str, raw: bytes) -> dict[str, str]:
+    return {"sha256": sha256(raw).hexdigest(), "tracked_origin": origin}
+
+
+def _manifest(role: str, entries: dict[str, dict[str, str]]) -> bytes:
+    prefix = "" if role == "owner" else "sha256:"
+    return canonical_bytes({member: prefix + row["sha256"] for member, row in entries.items()})
+
+
+def _census(root: Path) -> dict[str, dict[str, dict[str, str]]]:
+    (root / "tools").mkdir()
+    (root / "tools/generated_runtime.py").write_bytes(_RUNTIME)
+    support = root / "src/test/support/python/generated_support"
+    support.mkdir(parents=True)
+    (support / "owned.py").write_bytes(_SUPPORT)
+    runtime = _row("tools/generated_runtime.py", _RUNTIME)
+    installed = {"artifact_source": "release_wheel", "sha256": "1" * 64}
+    return {
+        "rank": {"entry/rank.py": {"artifact_source": "rendered_entry", "sha256": "2" * 64},
+                 "installed/generated.py": installed, "tools/generated_runtime.py": runtime},
+        "grade": {"entry/grade.py": {"artifact_source": "rendered_entry", "sha256": "3" * 64},
+                  "tools/generated_runtime.py": runtime},
+        "owner": {"installed/generated.py": installed, "tools/generated_runtime.py": runtime,
+                  "support/generated_support/owned.py": _row("src/test/support/python/generated_support/owned.py", _SUPPORT)},
+        "model": {"generated_runtime.py": runtime},
+    }
+
+
+def _map(roles: dict[str, dict[str, dict[str, str]]]) -> bytes:
+    pins = {role: sha256(_manifest(role, roles[role])).hexdigest() for role in roles}
+    value = {"base_head": "0" * 40, "manifest_sha256": pins, "roles": roles, "schema": "cloe-w5-role-source-map-v1"}
+    return json.dumps(value, indent=2, sort_keys=True).encode() + b"\n"
+
+
+def _project(root: Path, mapping: bytes, role: str, manifest: bytes | None = None) -> dict[str, bytes]:
+    roles = json.loads(mapping)["roles"]
+    manifest = _manifest(role, roles[role]) if manifest is None else manifest
+    return project_role_source(
+        root, mapping, expected_map_sha256=sha256(mapping).hexdigest(), role=role,
+        manifest_bytes=manifest, expected_manifest_sha256=sha256(manifest).hexdigest(),
+    )
+
+
+@pytest.mark.parametrize("role", _ROLES)
+def test_every_role_reads_exactly_its_pinned_tracked_members(tmp_path: Path, role: str) -> None:
+    roles = _census(tmp_path)
+    result = _project(tmp_path, _map(roles), role)
+    expected = {member for member, row in roles[role].items() if "tracked_origin" in row}
+    assert set(result) == expected
+    assert all(raw in (_RUNTIME, _SUPPORT) for raw in result.values())
+
+
+@pytest.mark.parametrize("role", ("rank", "owner"))
+def test_drifted_member_bytes_refuse_with_a_member_digest_mismatch(tmp_path: Path, role: str) -> None:
+    mapping = _map(_census(tmp_path))
+    (tmp_path / "tools/generated_runtime.py").write_bytes(_RUNTIME + b"# drift\n")
+    with pytest.raises(ValueError, match="member_digest_mismatch"):
+        _project(tmp_path, mapping, role)
+
+
+def test_manifest_census_and_identity_must_match_the_map(tmp_path: Path) -> None:
+    roles = _census(tmp_path)
+    mapping = _map(roles)
+    fewer = canonical_bytes({"entry/rank.py": "sha256:" + "2" * 64})
+    with pytest.raises(ValueError, match="w5_source_projection_census"):
+        _project(tmp_path, mapping, "rank", fewer)
+    with pytest.raises(ValueError, match="w5_source_projection_input_identity"):
+        project_role_source(tmp_path, mapping, expected_map_sha256="0" * 64, role="rank",
+                            manifest_bytes=_manifest("rank", roles["rank"]),
+                            expected_manifest_sha256=json.loads(mapping)["manifest_sha256"]["rank"])
+    with pytest.raises(ValueError, match="w5_source_projection_role"):
+        _project(tmp_path, mapping, "supervisor", _manifest("rank", roles["rank"]))
+
+
+def test_member_census_must_equal_the_supplied_manifest(tmp_path: Path) -> None:
+    roles = _census(tmp_path)
+    extra = dict(roles["grade"]) | {"tools/unlisted.py": _row("tools/unlisted.py", b"")}
+    manifest = _manifest("grade", extra)
+    roles["grade"] = extra
+    mapping = _map(roles)
+    del roles["grade"]["tools/unlisted.py"]
+    altered = json.loads(mapping)
+    altered["roles"]["grade"] = roles["grade"]
+    raw = json.dumps(altered, indent=2, sort_keys=True).encode() + b"\n"
+    with pytest.raises(ValueError, match="w5_source_projection_member_census"):
+        _project(tmp_path, raw, "grade", manifest)
+
+
+@pytest.mark.parametrize("fault", ("foreign_origin", "artifact_for_tracked", "foreign_artifact"))
+def test_origins_and_artifact_sources_are_role_scoped(tmp_path: Path, fault: str) -> None:
+    roles = _census(tmp_path)
+    code = "w5_source_projection_role_origin"
+    if fault == "foreign_origin":
+        roles["grade"]["tools/generated_runtime.py"] = _row("tools/w5_role_sources/rank/generated_runtime.py", _RUNTIME)
+    elif fault == "artifact_for_tracked":
+        roles["grade"]["tools/generated_runtime.py"] = {"artifact_source": "release_wheel", "sha256": "4" * 64}
+    else:
+        roles["grade"]["entry/grade.py"] = {"artifact_source": "release_wheel", "sha256": "3" * 64}
+        code = "w5_source_projection_artifact"
+    with pytest.raises(ValueError, match=code):
+        _project(tmp_path, _map(roles), "grade")
+
+
+def test_origin_and_artifact_policies_are_closed() -> None:
+    assert tracked_origins("model", "generated.py") == {"tools/generated.py"}
+    assert tracked_origins("model", "nested/generated.py") == set()
+    assert tracked_origins("owner", "support/package/module.py") == {"src/test/support/python/package/module.py"}
+    assert tracked_origins("owner", "support/../escape.py") == set()
+    assert tracked_origins("owner", "resources/rdbms/changelog.yaml") == {"src/main/resources/rdbms/changelog.yaml"}
+    assert tracked_origins("owner", "resources/rdbms/2026/06/28-001-core.sql") == {
+        "src/main/resources/rdbms/2026/06/28-001-core.sql"}
+    for refused in ("resources/rdbms/../escape.sql", "resources/rdbms/notes.txt", "resources/rdbms/x.py",
+                    "resources/other/changelog.yaml", "resources/rdbms/"):
+        assert tracked_origins("owner", refused) == set()
+    for role in ("rank", "grade", "model"):
+        assert tracked_origins(role, "resources/rdbms/changelog.yaml") == set()
+    assert tracked_origins("grade", "tools/generated.py") == {
+        "tools/generated.py", "tools/w5_role_sources/grade/generated.py", "tools/w5_role_sources/guest/generated.py",
+    }
+    assert tracked_origins("owner", "tools/generated.py") == {"tools/generated.py", "tools/w5_role_sources/owner/generated.py"}
+    assert artifact_source("rank", "entry/rank.py") == "rendered_entry"
+    assert artifact_source("owner", "entry/rank.py") is None
+    assert artifact_source("model", "installed/generated.py") is None
+    assert not safe_member("tools/../generated.py") and not safe_member("tools\\generated.py")
+
+
+_REPO = Path(__file__).resolve().parents[5]
+_MAP = _REPO / "tools/w5_role_sources/source-map-v1.json"
+# The guest capsule manifests NATIVE7 executed on b1b116f9, tree 8f0e512d, published as a92cafbc
+# (role capsules v11, model worker). The owner census was
+# re-rendered by CALLER2 around the held-out qualification owner; NATIVE7 executed owner projection 731b22d8.
+_EXECUTED = {
+    "grade": "35d3109ebb4bd247a5ad71c9f7c7d26caff2d7fc77f7ca887e5897ecbaf60209",
+    "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
+    "owner": "8dc6744ae48fd47e8199346e7abadd91d3c722353fede54cfcfbacd4f2057408",
+    "rank": "6cbc2a43a168b571e09074d70fb20a8ad40986a001a72e37e8c496f73096431b",
+}
+# CLOE-RC010-UNIT-REGRESSIONS1 broke two production import cycles after NATIVE8 ran these manifests:
+# an annotation-only Protocol in staged_ingestion.py and removal of a never-raising NavigationSearchQuery
+# validation in context_contracts.py. CLOE-RC010-CI175-FIXES1 then compacted staged_ingestion.py to the
+# file-length limit without a semantic change. The rebuilt release wheel changes exactly these installed rows
+# (executed digest, candidate digest), so the candidate census differs from the executed one only here.
+_EXECUTED_TO_CANDIDATE_ROWS = {
+    "installed/common_lore_index-0.1.0.dist-info/RECORD": (
+        "9f28a20695b6534919d070c44ee7dd17d31880bdf06926c1a1f39a409efb1c8a",
+        "940c00aa3aa3e31beaaf6549a2c6a5b437187a00a561091778453d19912a8655"),
+    "installed/common_lore_index/retrieval/context_contracts.py": (
+        "c5946f27661537f716881328ae9d394f612998c9196608a616133be2dc203e23",
+        "06deedd58997f54a7223d5e4ce5fe13697ff669f4b6d5bb8a1003b792e75f6f4"),
+    "installed/common_lore_index/storage/staged_ingestion.py": (
+        "21026e03af2453e3fa07159d10a1c864158824f69e0b9ae7bcddcc56bb384405",
+        "5ff03b9aaef4d40f60a457801049e8239b96c5d7c9d8438579666079f0e272ea"),
+}
+# CLOE-RC010-CI175-FIXES3 moved the code tools needed out of test support, so the owner's tracked import closure
+# changed (343 to 236 members). The fixture records each differing row's executed value (null: not executed).
+_OWNER_EXECUTED_ROWS = json.loads((Path(__file__).resolve().parents[3] / "fixtures/w5_role_sources"
+                                   / "owner-ci175-fixes3-executed-rows.json").read_bytes())["executed_rows"]
+_CANDIDATE = {
+    "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
+    "model": _EXECUTED["model"],
+    "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
+    "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205",
+}
+_NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
+_QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
+
+
+def _real() -> tuple[bytes, dict]:
+    raw = _MAP.read_bytes()
+    return raw, json.loads(raw)
+
+
+def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
+    raw, mapping = _real()
+    assert raw == json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
+    assert mapping["manifest_sha256"] == _CANDIDATE
+    for role in _ROLES:
+        rows = mapping["roles"][role]
+        assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
+        executed = dict(rows)
+        for member, (before, after) in _EXECUTED_TO_CANDIDATE_ROWS.items():
+            if member in rows:
+                assert rows[member] == {"artifact_source": "release_wheel", "sha256": after}
+                executed[member] = {"artifact_source": "release_wheel", "sha256": before}
+        if role == "owner":
+            assert _OWNER_EXECUTED_ROWS and all(rows.get(member) != row for member, row in _OWNER_EXECUTED_ROWS.items())
+            executed.update({member: row for member, row in _OWNER_EXECUTED_ROWS.items() if row is not None})
+            for member in [member for member, row in _OWNER_EXECUTED_ROWS.items() if row is None]:
+                del executed[member]
+        assert sha256(_manifest(role, executed)).hexdigest() == _EXECUTED[role]
+        assert (role == "model") is (executed == rows)
+
+
+@pytest.mark.parametrize("role", _ROLES)
+def test_real_map_projects_every_executed_role_from_the_repository(role: str) -> None:
+    raw, mapping = _real()
+    result = _project(_REPO, raw, role)
+    assert set(result) == {member for member, row in mapping["roles"][role].items() if "tracked_origin" in row}
+
+
+def test_owner_rdbms_members_are_the_tracked_changelog_and_equal_their_wheel_twins() -> None:
+    owner = _real()[1]["roles"]["owner"]
+    resources = {member: row for member, row in owner.items() if member.startswith("resources/")}
+    tracked = {path.relative_to(_REPO / "src/main/resources/rdbms").as_posix()
+               for path in (_REPO / "src/main/resources/rdbms").rglob("*") if path.is_file()}
+    # The executed capsule is pinned; a later tracked changelog addition must not invalidate it.
+    assert len(resources) == 19 and {member.removeprefix("resources/rdbms/") for member in resources} <= tracked
+    for member, row in resources.items():
+        relative = member.removeprefix("resources/rdbms/")
+        assert row == {"sha256": row["sha256"], "tracked_origin": "src/main/resources/rdbms/" + relative}
+        assert owner["installed/share/common-lore-index/rdbms/" + relative] == {
+            "artifact_source": "release_wheel", "sha256": row["sha256"]}
+
+
+def test_rehearsal_grant_is_outside_the_owner_census_and_its_import_closure() -> None:
+    raw, mapping = _real()
+    owner = mapping["roles"]["owner"]
+    assert "tools/w5_generated_rehearsal_grant.py" not in owner and (_REPO / "tools/w5_generated_rehearsal_grant.py").is_file()
+    members = _project(_REPO, raw, "owner")
+    for member, source in members.items():
+        assert b"rehearsal_grant" not in source, member
+        if member.endswith(".py"):
+            for node in ast.walk(ast.parse(source)):
+                names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                         else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
+                assert not any(name.split(".")[-1] == "w5_generated_rehearsal_grant" for name in names), member
+
+
+def test_rank_entry_pin_is_the_held_out_capable_qualification_render() -> None:
+    rank = _real()[1]["roles"]["rank"]
+    assert rank["entry/rank.py"] == {"artifact_source": "rendered_entry", "sha256": _QUALIFICATION_RANK_ENTRY}
+
+
+def test_owner_rerender_keeps_every_guest_census_and_the_owner_wheel_members() -> None:
+    raw, mapping = _real()
+    assert mapping["manifest_sha256"]["owner"] != _NATIVE7_OWNER
+    owner = mapping["roles"]["owner"]
+    assert "tools/w5_heldout_qualification_owner.py" in owner and "tools/w5_heldout_study_scope.py" in owner
+    assert sum(member.startswith(("installed/", "resources/")) for member in owner) == 901
+    for role in ("rank", "grade", "model"):
+        assert sha256(_manifest(role, mapping["roles"][role])).hexdigest() == _CANDIDATE[role]
+        assert not any("heldout" in member for member in mapping["roles"][role])
+    assert set(_project(_REPO, raw, "owner")) == {member for member, row in owner.items() if "tracked_origin" in row}
+
+
+
+def test_the_reader_refuses_an_operational_rank_manifest_as_the_census_manifest() -> None:
+    """CALLER6: the operational rank manifest replaces the entry row, so the map's reader never accepts it.
+
+    The operational render is pinned by the reviewed envelope's ``rank_source``, not by the map; the map stays
+    byte-identical and keeps pinning the qualification render, which the reader still accepts.
+    """
+    raw, mapping = _real()
+    rows = mapping["roles"]["rank"]
+    operational = canonical_bytes({member: "sha256:" + ("4" * 64 if member == "entry/rank.py" else row["sha256"])
+                                   for member, row in rows.items()})
+    with pytest.raises(ValueError, match="w5_source_projection_census"):
+        project_role_source(_REPO, raw, expected_map_sha256=sha256(raw).hexdigest(), role="rank",
+                            manifest_bytes=operational, expected_manifest_sha256=sha256(operational).hexdigest())
+    assert set(_project(_REPO, raw, "rank")) == {member for member, row in rows.items() if "tracked_origin" in row}

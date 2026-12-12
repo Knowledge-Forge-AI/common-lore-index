@@ -20,7 +20,7 @@ import signal
 import subprocess
 from typing import Any
 
-ALLOWED_CHILD_KEYS = ("HOME", "LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "REPOMAP_STORAGE_READBACK_DRIVER", "TMPDIR")
+ALLOWED_CHILD_KEYS = ("CLOE_STORAGE_READBACK_DRIVER", "HOME", "LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "TMPDIR")
 SHIM_COMMANDS = ("docker", "podman", "nerdctl", "docker-compose", "launchctl", "systemctl")
 SHIM_EXIT = 97
 NATIVE_FORMS = ("absolute-shebang", "sh-exec-trampoline")
@@ -31,7 +31,7 @@ _TOPOLOGY_MARKERS = ("docker", "Postgres container")
 PROBE_SOURCE = (
     "import json, platform, sys\n"
     "import common_lore_index, psycopg\n"
-    "print(json.dumps({'repomap_kg_file': common_lore_index.__file__, 'psycopg': psycopg.__version__,\n"
+    "print(json.dumps({'common_lore_index_file': common_lore_index.__file__, 'psycopg': psycopg.__version__,\n"
     "  'python': sys.version.split()[0], 'executable': sys.executable, 'machine': platform.machine(),\n"
     "  'platform': sys.platform}))\n"
 )
@@ -136,11 +136,11 @@ def child_environment(layout: ChildLayout, platform: str, *,
     """
     path = ":".join((str(layout.shims), *test_extra_path, "/usr/bin", "/bin"))
     return {
+        "CLOE_STORAGE_READBACK_DRIVER": "psycopg",
         "HOME": str(layout.user_home),
         "LANG": "en_US.UTF-8" if platform == "darwin" else "C.UTF-8",
         "PATH": path,
         "PYTHONDONTWRITEBYTECODE": "1",
-        "REPOMAP_STORAGE_READBACK_DRIVER": "psycopg",
         "TMPDIR": str(layout.tmp),
     }
 
@@ -222,7 +222,7 @@ def run_session(label: str, console: Path, home: Path, layout: ChildLayout, env:
                 requests: Sequence[dict[str, Any]], *, deadline: float = 120,
                 tracker: ChildTracker | None = None) -> SessionRecord:
     """One real ``cloe mcp serve`` process: write all requests, close stdin, read to EOF."""
-    argv = (str(console), "mcp", "serve", "--repo-map-home", str(home))
+    argv = (str(console), "mcp", "serve", "--cloe-home", str(home))
     record = SessionRecord(label=label, argv=argv, cwd=str(layout.cwd), env=dict(env), requests=list(requests))
     tracker = tracker or ChildTracker()
     process = subprocess.Popen(list(argv), cwd=layout.cwd, env=dict(env), stdin=subprocess.PIPE,

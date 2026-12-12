@@ -97,7 +97,8 @@ def _validate_staging_runner_tokens(workflow: Workflow, job_name: str) -> list[s
 
 
 def _validate_downstream_dependencies(workflow: Workflow) -> list[str]:
-    jobs = ("pre-review-static", "unit-tests", "d12-native-amd64", "staging-integration-gate", "main-system-gate",
+    jobs = ("pre-review-static", "unit-tests", "d12-native-amd64", "w8-native-amd64", "staging-integration-gate",
+            "main-system-gate",
             *[name for name in workflow.jobs if "codeql" in name.lower() or "sbom" in name.lower()])
     violations: list[str] = []
     for name in jobs:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Protocol
 
 from common_lore_index.retrieval.query_contracts import (
     CapabilityState,
@@ -15,22 +16,33 @@ from common_lore_index.retrieval.query_contracts import (
     QUERY_CONTRACT_VERSION,
     unavailable_envelope,
 )
-from retrieval_evaluation_accounting import ByteLayerAccounting
-from retrieval_evaluation_context_catalog import ContextEvaluationTask
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_context_manifest import (
     ContextNativeView,
     materialize_context_native_view,
     validate_context_native_identity,
     validate_materialized_context_native_view,
 )
-from retrieval_evaluation_grading import ExecutionState
-from retrieval_evaluation_native import (
+from retrieval_evaluation_git_grep import (
     build_git_grep_argv,
     parse_git_grep_z_output,
     probe_git_version,
     resolve_git_executable,
     run_git_grep_process,
 )
+
+
+class ContextNativeQuery(Protocol):
+    """Query fields required by the native comparator."""
+
+    @property
+    def expand_depth(self) -> int: ...
+
+    @property
+    def mode(self) -> str: ...
+
+    @property
+    def query(self) -> str | None: ...
 
 
 def _failed_native_result(
@@ -62,7 +74,7 @@ def _failed_native_result(
 
 
 def execute_context_native_task(
-    task: ContextEvaluationTask,
+    task: ContextNativeQuery,
     view: ContextNativeView,
     *,
     graph_id: str,

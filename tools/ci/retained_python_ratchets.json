@@ -741,7 +741,7 @@
   },
   "ownership": {
     "manifest_path": "tools/ci/python_type_ownership.json",
-    "sha256": "fcf53151c8c4e2703f7da60902b60e45b29522d34c922a26c4f689cb5c49391c"
+    "sha256": "d55f43736c2bca08c85afbdf0d4e886a78aa5b8735b93ed3e50a8bdf8030ed51"
   },
   "ruff": {
     "findings": [
@@ -14799,6 +14799,12 @@
         "tier": "T1-future"
       },
       {
+        "module": "common_lore_index.cli.ops_rust_commands",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/cli/ops_rust_commands.py",
+        "tier": "T1-future"
+      },
+      {
         "module": "common_lore_index.cli.ops_sealing_plan_commands",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/cli/ops_sealing_plan_commands.py",
@@ -16077,6 +16083,18 @@
         "tier": "T1-future"
       },
       {
+        "module": "common_lore_index.extractors.rust_pilot.server_docker",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_docker.py",
+        "tier": "T1-future"
+      },
+      {
+        "module": "common_lore_index.extractors.rust_pilot.server_guest",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/extractors/rust_pilot/server_guest.py",
+        "tier": "T1-future"
+      },
+      {
         "module": "common_lore_index.extractors.rust_pilot.witness_state",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/extractors/rust_pilot/witness_state.py",
@@ -17337,9 +17355,21 @@
         "tier": "T1-future"
       },
       {
+        "module": "common_lore_index.ops.rust_graph_target",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/ops/rust_graph_target.py",
+        "tier": "T1-future"
+      },
+      {
         "module": "common_lore_index.ops.rust_pilot_publication",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/ops/rust_pilot_publication.py",
+        "tier": "T1-future"
+      },
+      {
+        "module": "common_lore_index.ops.rust_server_refresh",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/ops/rust_server_refresh.py",
         "tier": "T1-future"
       },
       {
@@ -18081,6 +18111,12 @@
         "tier": "T1-future"
       },
       {
+        "module": "common_lore_index.server.postgres_rust_read_store",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/server/postgres_rust_read_store.py",
+        "tier": "T1-future"
+      },
+      {
         "module": "common_lore_index.server.source_read_store",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/server/source_read_store.py",
@@ -18210,6 +18246,18 @@
         "module": "common_lore_index.storage._repository_publication_lock",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/storage/_repository_publication_lock.py",
+        "tier": "T1-future"
+      },
+      {
+        "module": "common_lore_index.storage._rust_direct_authority_records",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/storage/_rust_direct_authority_records.py",
+        "tier": "T1-future"
+      },
+      {
+        "module": "common_lore_index.storage._rust_direct_authority_sql",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/storage/_rust_direct_authority_sql.py",
         "tier": "T1-future"
       },
       {
@@ -18519,6 +18567,12 @@
         "tier": "T1-future"
       },
       {
+        "module": "common_lore_index.storage.postgres_rust_locations",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/storage/postgres_rust_locations.py",
+        "tier": "T1-future"
+      },
+      {
         "module": "common_lore_index.storage.psql",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/storage/psql.py",
@@ -18606,6 +18660,12 @@
         "module": "common_lore_index.storage.run_authority",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/storage/run_authority.py",
+        "tier": "T1-future"
+      },
+      {
+        "module": "common_lore_index.storage.rust_direct_authority",
+        "ownership_class": "python_retained",
+        "path": "src/main/python/common_lore_index/storage/rust_direct_authority.py",
         "tier": "T1-future"
       },
       {
@@ -19086,42 +19146,6 @@
         "module": "common_lore_index.storage.table_rows",
         "ownership_class": "python_retained",
         "path": "src/main/python/common_lore_index/storage/table_rows.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/__init__.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg.__main__",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/__main__.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg.ops",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/ops/__init__.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg.ops.config_migration",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/ops/config_migration.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg.server",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/server/__init__.py",
-        "tier": "T1-future"
-      },
-      {
-        "module": "repomap_kg.server.mcp",
-        "ownership_class": "python_retained",
-        "path": "src/main/python/repomap_kg/server/mcp.py",
         "tier": "T1-future"
       }
     ],

@@ -18,7 +18,7 @@ from common_lore_index.runtime.backup_commands import backup_root
 from common_lore_index.runtime.backup_records import LocalDbBackupError
 from common_lore_index.runtime.local import setup_local_runtime
 from common_lore_index.runtime.plan import LocalRuntimeIdentity, build_local_runtime_plan
-from repomap_test_support.local_db_backup import (
+from common_lore_index_test_support.local_db_backup import (
     maybe_provenance_runner_result,
     unit_maintenance_window_patch,
 )
@@ -162,7 +162,7 @@ def test_cli_dump_all_holds_window_through_atomic_operation() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--json",
             ]
@@ -205,7 +205,7 @@ def test_cli_dump_all_failure_releases_window() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--json",
             ]
@@ -235,7 +235,7 @@ def test_cli_dump_all_dry_run_does_not_open_window() -> None:
                 "local",
                 "db",
                 "dump-all",
-                "--repo-map-home",
+                "--cloe-home",
                 "/tmp/repo-map-home",
                 "--dry-run",
                 "--json",

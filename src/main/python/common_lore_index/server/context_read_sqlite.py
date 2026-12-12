@@ -20,10 +20,10 @@ from common_lore_index.retrieval.intent_policy import CONTEXT_DIRECT_EVIDENCE_RO
 from common_lore_index.server._navigation_groups import source_scope_admission
 from common_lore_index.storage.navigation_search import NavigationSearchQuery
 from common_lore_index.storage.node_locations import NodeLocationsQuery
+from common_lore_index.storage.sqlite_local.investigation_queries import read_sqlite_context_publication
 from common_lore_index.storage.sqlite_local.context_expansion_queries import (
     batch_neighbor_direct_locations,
     expand_seed_incident_edges,
-    read_sqlite_context_publication,
 )
 from common_lore_index.storage.sqlite_local.connection import read_transaction
 from common_lore_index.storage.sqlite_local.navigation_queries import navigation_candidates
@@ -200,7 +200,7 @@ class SqliteContextReadAdapter:
             return {"status": "exhausted", "reason": ledger.exhausted_reason or "statement_limit"}
         admits = (
             source_scope_admission(query, self.private_markers)
-            if query.source_binding_id is not None
+            if query.source_binding_id is not None or query.current_direct_only
             else None
         )
         try:

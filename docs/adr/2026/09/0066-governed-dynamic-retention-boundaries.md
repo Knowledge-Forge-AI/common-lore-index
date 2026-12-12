@@ -258,3 +258,168 @@ negative controls, and explicit source-bound declaration transitions. Closeout
 adds unique recursive callback discovery without changing the admitted dynamic
 loader target or runtime-name domain. Child fixture declarations reject unknown
 keys; branch expectations remain enforced by the complete maintained AST.
+
+## CLOE-RC010-CI175-FIXES3 amendment (2026-12-12): verified guest execution
+
+### Why
+
+The W5 guest bootstraps and startups run program bytes only after checking them
+against a pinned digest. The verifier, the delivered pin program, the rank or
+grade role entry and the model worker are capsule members. A static import would
+run whatever module the interpreter finds on `sys.path` without that check, so it
+would break custody. The model worker's three third-party modules are installed
+from hash-locked offline requirements into a scratch site directory. They are
+absent from the CI lock, so a static import fails type checking with
+import-not-found. These are the only essential dynamic loads in the new W5 code;
+the inventory reported every one of them as "dynamic import uncertainty".
+
+Dynamic loads that were not essential were removed instead of admitted:
+
+- The host-side `run_path` of the emitted verifier in
+  `w5_native_qualification_capsules._emit` and
+  `w5_native_qualification_projection._capsules` is now a direct call to
+  `w5_native_qualification_publisher_bootstrap.verify_publisher_source(...,
+  entry=...)`. `verify_emitted` first requires the emitted bytes to equal the
+  imported module's own bytes or its derived owner verifier, so the host still
+  runs exactly the bytes the guest will run.
+- The `compile(tree, ENTRY, "exec")` self-check in the grade and rank entry
+  renderers is now `symtable.symtable(rendered, ENTRY, "exec")`. Scope errors
+  (duplicate arguments, misplaced `nonlocal` or `global`) are still caught at
+  render time. **Residual, accepted by this amendment:** errors found only
+  during code generation, such as `return`, `yield`, `await` or `break` outside
+  their construct, are no longer caught at render time. They are still caught
+  when the role-entry unit tests and the native qualification run the rendered
+  entries.
+- `import_module` of fixed names (the model worker's runtime factory, the
+  native qualification entry test's module list, and the W8 server check's
+  `psycopg_c.pq` origin) became static imports or `importlib.util.find_spec`.
+  The entry test builds its relocated traceback frames with
+  `CodeType.replace` instead of `compile` and `exec`. A host custody test
+  variable named `modules` was renamed, because the detector reads a
+  subscripted name `modules` as `sys.modules`.
+
+### What is admitted
+
+There is one new closed recipe kind: `verified_guest_execution`, in
+`tools/ci/python_retention_dynamic_verified_guest.py`. It is dispatched by one
+new branch in `validate_boundary` and declared only in
+`tools/ci/python_retention_inventory.json`; no pinned file was edited to declare
+it.
+
+Parameters (schema `verified-guest-execution-v1`, closed keys):
+
+- `shape`: `run_path_entry`, `exec_compiled` or `locked_import`.
+- `line`: the call's line.
+- `operand`: the verified name that is run, or the locked module name.
+- `selector`: for `run_path_entry` only, the entry read from the result.
+- `guard`:
+  - `mode`
+  - `function`
+  - `call`: the owner's module-level verifying function
+  - `fingerprint`: the full guard call
+  - `digest`: either `{kind: bundle, position, name, key}` or
+    `{kind: argv, position, index}`
+- `artifacts`: for `locked_import` only, exactly the supplement guest recipe's
+  artifact source identity, pin document, artifacts and kernel source paths and
+  digests, and versions. The two source digests are re-verified.
+
+The validator enforces all of the following:
+
+- **Owner, test and targets.**
+  - The owner is `tools/w5_*.py` and is bound by `owner_sha256`.
+  - The test is under `src/test/unit/python/tools/` and statically imports the owner.
+  - `targets` is empty, so the recipe creates no project dependency edge.
+- **Shape.** The call has exactly the declared shape, on the declared line, in
+  the declared module-level function. No other call with the same fingerprint
+  exists in that function. The shape-specific bindings (`run_path`, `exec`,
+  `compile`, `str`, `import_module`) are closed.
+- **Guard.**
+  - The guard is the only matching call. It is a module-level function that is
+    never rebound.
+  - Its digest argument is the pinned bundle subscript or `sys.argv` element,
+    and does not mention the operand.
+  - The guard statement dominates the call: it comes earlier in the same
+    statement list, or sits directly in a `try` whose every handler ends in
+    `return` or `raise`.
+- **Operand.** It is bound exactly once in its function. A rebinding, `del`,
+  `global` or extra parameter refuses it. A tuple-unpack assignment from the
+  guard is accepted.
+- **Groups.** `exec` and `compile` are one declaration pair. The three locked
+  imports are one group, with identical parameters except `operand` and `line`.
+- **Locked imports.** The imports follow a single local `from importlib import
+  import_module`. They run in the only function whose only caller first
+  assigns the site from `prepare_dependencies(..., sys.argv[3])` and then
+  inserts `str(site)` into `sys.path`, in that order. `prepare_dependencies`
+  must use `--no-index`, `--only-binary=:all:`, `--require-hashes` and
+  `--no-deps`, and must derive its requirements through
+  `derive_offline_requirements` after `verify_artifact_directory`. The
+  `sys.path.insert` index must be the integer literal 0 or 1, which puts the
+  locked site ahead of the interpreter's own standard-library and
+  site-packages entries. The admitted worker inserts the site at index 1,
+  directly after `/source`.
+
+Admitted sites (ten records, ids `cloe.rc010-ci175-fixes3.verified-guest.*`,
+tested by `src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py`):
+
+| Owner:line | Call | Shape / guard |
+|---|---|---|
+| `w5_generated_supervisor_startup.py:83` | `run_path` | `run_path_entry`, `verified(verifier, bundle["owner_verifier_sha256"], …)` |
+| `w5_native_qualification_startup.py:84` | `run_path` | `run_path_entry`, same guard |
+| `w5_native_qualification_startup.py:155` | `run_path` | `run_path_entry`, `verified(program, bundle["approval_pin_source_sha256"], …)` |
+| `w5_role_source_bootstrap.py:107` | `exec` and `compile` | `exec_compiled`, `entry, program = verify_source(…, sys.argv[2], …)` |
+| `w5_model_worker_preimport.py:127` | `exec` and `compile` | `exec_compiled`, `worker = verify_capsule(…, sys.argv[1])` in the caller |
+| `w5_model_worker_preimport.py:118–120` | `import_module` ×3 | `locked_import` of numpy, onnxruntime, tokenizers |
+
+The last row admits hash-locked third-party wheels, not repository program
+bytes. That is wider than "digest-verified pinned program bytes". It binds the
+same artifact identities that the existing `supplement_native_guest_import`
+recipe binds for the supplement worker's identical imports.
+
+`src/test/unit/python/tools/ci/python_retention_dynamic_verified_guest.unit.test.py`
+proves that each of these leaves the owner uncertain:
+
+- a wrong line
+- a missing guard
+- a guard after the call
+- a guard with an added keyword
+- a different selector
+- a second identical call in the same function or in another function
+- a guard digest bound to another key
+- `exec` without `compile`
+- a rebound or deleted operand
+- a partial locked-import group
+- a site not inserted on the path
+- a site inserted after the interpreter's own entries (index other than 0 or 1)
+- drifted artifact identity
+- non-empty targets
+- an unknown parameter
+- an owner outside `tools/w5_*`
+
+### What would make this wrong
+
+- A guard that does not always run, and always refuse on mismatch, before the
+  call: for example, a guard inside a branch, a handler that falls through, or a
+  guard whose own body (bound only by `owner_sha256`) stops raising on a digest
+  mismatch.
+- Bytes that are not covered by a pinned digest: a digest computed from the
+  operand itself, or a bundle that is not itself digest-verified.
+  **Validator residual:** the validator checks only the syntactic shape of the
+  digest argument, `<name>["<key>"]` or `sys.argv[<n>]`. It does not trace
+  where `<name>` was bound, so it cannot tell that the bundle came from a
+  digest-verified document. It also does not check whether `sys` is rebound
+  before the `argv` read. Both properties are left to human review of the
+  owner bytes, which `owner_sha256` binds. Any edit to an owner therefore
+  needs that review again before its superseding record is appended.
+- Any admitted use outside `tools/w5_*`, or any host-side (non-guest) site
+  admitted under this kind. Host-side verification must be a direct call, as
+  the capsule builders now do.
+- A record that discharges more than one call.
+- Locked imports whose site is not the hash-locked install, or whose artifact
+  identities drift from the supplement guest recipe.
+
+### Upkeep cost
+
+Records bind `owner_sha256` and `test_sha256` in append-only history. Any later
+edit to one of the four owners or to the witness test needs appended
+superseding records, with both the owner and the test changed, recomputed on
+the final bytes. Line numbers and fingerprints are part of each record.

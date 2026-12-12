@@ -25,7 +25,7 @@ from common_lore_index.storage.lexical_query_sql import (
     NORMALIZED_PHRASE_QUERY_SQL,
     RANKED_TERMS_QUERY_SQL,
 )
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
 )
@@ -321,6 +321,7 @@ def test_sql_fences_preserve_an_unscoped_empty_prefix_array() -> None:
         compact = _compact(sql)
         assert "cardinality(%(path_prefixes)s::text[]) = 0" in compact
         assert "OR EXISTS ( SELECT 1 FROM unnest(%(path_prefixes)s::text[])" in compact
+        assert compact.index("stale_expected_publication_mismatch") < compact.index("JOIN fence_state")
 
 
 def test_ranked_aliases_preserve_acronyms_and_token_order() -> None:
@@ -354,6 +355,7 @@ def test_only_ranked_queries_prepare_alias_parameters(style: str, monkeypatch: p
     )
     assert result.fence_status == "no_generation"
     assert calls == ([query] if style == "ranked_terms" else [])
+    assert sent[0]["expected_run_id"] is None
     assert sent[0]["query_text"] == query
     assert sent[0]["alias_query_text"] == ("http server" if style == "ranked_terms" else "")
 

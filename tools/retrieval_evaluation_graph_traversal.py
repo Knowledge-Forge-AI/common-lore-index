@@ -1,15 +1,17 @@
 """Bounded graph traversal with explicit current-observation page omissions."""
 from __future__ import annotations
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 import common_lore_index.retrieval.query_contracts as qc
 from common_lore_index.server.investigation_read_store import ConfiguredNeighborhoodQuery
 from retrieval_evaluation_graph_records import _parse_prefixed_graph_path, _json_len, _locator_from_observation_row, _make_hit
 from retrieval_evaluation_graph_pages import GraphPageEvidence
-from retrieval_evaluation_scope import source_path_matches_prefix
+from retrieval_evaluation_scope import EvaluationQueryRequest, source_path_matches_prefix
 import retrieval_evaluation_correspondence_graph_scope as graph_scope
-from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_observation_contracts import ObservationPublicationPin, CurrentObservationReadError
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 class _NeighborhoodReadStore(Protocol):
     """Minimal graph read surface consumed by bounded traversal evaluation."""
@@ -18,9 +20,10 @@ class _NeighborhoodReadStore(Protocol):
 
 
 def _traverse_graph_neighborhood(
-    inv_store: _NeighborhoodReadStore, config: Any, task: EvaluationTask, seed_node: str,
+    inv_store: _NeighborhoodReadStore, config: Any, task: EvaluationQueryRequest, seed_node: str,
     q_text: str, limit: int, selected_b_ids: tuple[str, ...], *,
     psql_command: str = "psql", expected_pin: ObservationPublicationPin | None = None,
+    neighborhood_pin: ExpectedPublicationPin | None = None,
     page_evidence: GraphPageEvidence | None = None,
 ) -> tuple[list[qc.QueryHit], int]:
     evidence = GraphPageEvidence() if page_evidence is None else page_evidence
@@ -36,6 +39,7 @@ def _traverse_graph_neighborhood(
             ConfiguredNeighborhoodQuery(
                 graph_id=task.graph_id, node=node_key,
                 direction="both", depth=1, graph_key_version=1,
+                expected_publication=neighborhood_pin,
             )
         )
         expansions += 1

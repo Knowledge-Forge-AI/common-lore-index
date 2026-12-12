@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields, replace
-import hashlib
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path
 import time
@@ -18,31 +17,34 @@ from common_lore_index.retrieval.query_contracts import (
     OmissionRecord, QUERY_CONTRACT_VERSION, QueryEnvelope, QueryMode, QueryScope,
     refused_envelope,
 )
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     read_postgres_accepted_publication, read_sqlite_accepted_publication,
 )
 from retrieval_evaluation_accounting import (
-    ByteLayerAccounting, EvaluatorByteBreakdownV1, summarize_timing_samples,
+    ByteLayerAccounting, EvaluatorByteBreakdownV1, ExecutionState,
 )
 from retrieval_evaluation_attempts import AttemptJournal
 from retrieval_evaluation_fts import execute_postgres_native_fts_task
-from retrieval_evaluation_grading import ExecutionState, GradedSlotRecord, grade_task_execution
+from retrieval_evaluation_grading import GradedSlotRecord, grade_task_execution
 from retrieval_evaluation_graph import execute_graph_baseline_task
 from retrieval_evaluation_native import (
     DEFAULT_MAX_STDOUT_BYTES, execute_native_baseline_task,
     execute_native_baseline_task_with_breakdown,
 )
 from retrieval_evaluation_reference import execute_projection_reference_task
+from retrieval_evaluation_repetitions import (
+    TaskOutcome as TaskOutcome,
+    capture_task_repetitions,
+    failed_outcome as failed_outcome,
+    maximum_observed_bytes as maximum_observed_bytes,
+)
 from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_views import MaterializedNativeView
 from retrieval_evaluation_observation_contracts import ObservationPublicationPin
 from retrieval_evaluation_admission_w5 import (
     AdmissionState, AdmissionVerificationError, W5AdmissionDecision, W5AdmissionRuntime,
 )
-
-
-TaskOutcome = tuple[ExecutionState, QueryEnvelope, int, ByteLayerAccounting]
 
 
 @dataclass(frozen=True)
@@ -264,39 +266,6 @@ class ArmContext:
         )
 
 
-def failed_outcome(
-    task: EvaluationTask,
-    arm_id: str,
-    reason: str,
-    elapsed_ns: int,
-    *,
-    backend: str | None = None,
-) -> TaskOutcome:
-    mode = QueryMode(task.requested_mode)
-    backend = backend or (
-        "sqlite" if arm_id.endswith(":sqlite") else (
-            "postgresql" if arm_id.endswith(":postgresql") else "native_filesystem"
-        )
-    )
-    envelope = QueryEnvelope(
-        contract_version=QUERY_CONTRACT_VERSION, requested_mode=mode, effective_mode=mode,
-        match_surface=MatchSurface.NONE, scope=QueryScope(graph_id=task.graph_id, backend=backend),
-        ordering_policy_version=DEFAULT_ORDERING_POLICY_VERSION,
-        capability_state=CapabilityState.FAILED,
-        provenance={"adapter_id": arm_id, "failure_type": reason},
-    ).validate()
-    return ExecutionState.FAILED, envelope, elapsed_ns, ByteLayerAccounting()
-
-
-def maximum_observed_bytes(samples: list[ByteLayerAccounting]) -> ByteLayerAccounting:
-    """Per-query maximum across repetitions; any unknown sample leaves that layer unknown."""
-    maxima = {}
-    for field in fields(ByteLayerAccounting):
-        values = [getattr(sample, field.name) for sample in samples]
-        maxima[field.name] = max(values) if all(value is not None for value in values) else None
-    return ByteLayerAccounting(**maxima)
-
-
 def measure_task_repetitions(
     task: EvaluationTask,
     arm_id: str,
@@ -304,44 +273,12 @@ def measure_task_repetitions(
     execute: Callable[[], TaskOutcome],
     journal: AttemptJournal,
 ) -> tuple[GradedSlotRecord, list[dict[str, Any]], bool]:
-    """Retain every repetition before deciding whether its outcome is reproducible."""
-    observations: list[dict[str, Any]] = []
-    outcomes: list[TaskOutcome] = []
-    signatures: set[str] = set()
-    for repetition in range(1, repetitions + 1):
-        identity = {"task_id": task.task_id, "arm_id": arm_id, "repetition": repetition}
-        journal.append({"event": "query_started", **identity})
-        started = time.perf_counter_ns()
-        try:
-            outcome = execute()
-        except Exception as error:
-            outcome = failed_outcome(task, arm_id, type(error).__name__, time.perf_counter_ns() - started)
-        state, envelope, elapsed, byte_layers = outcome
-        public_envelope = envelope.to_dict()
-        assert_canary_free(public_envelope)
-        semantic_bytes = json.dumps(
-            {"execution_state": state.value, "envelope": public_envelope},
-            sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")
-        signature = "sha256:" + hashlib.sha256(semantic_bytes).hexdigest()
-        signatures.add(signature)
-        observation = {
-            **identity, "execution_state": state.value, "elapsed_ns": max(0, elapsed),
-            "byte_accounting": byte_layers.to_dict(), "outcome_sha256": signature,
-        }
-        journal.append({"event": "query_observed", **observation, "envelope": public_envelope})
-        observations.append(observation)
-        outcomes.append(outcome)
-
-    divergent = len(signatures) != 1
-    state, envelope, _, _ = outcomes[0]
-    if divergent:
-        state, envelope, _, _ = failed_outcome(task, arm_id, "nondeterministic_repetitions", 0)
+    """Capture then grade the existing calibration slot."""
+    captured = capture_task_repetitions(task, arm_id, repetitions, execute, journal, validate_envelope=assert_canary_free)
     slot = grade_task_execution(
-        task, execution_state=state, envelope=envelope,
-        timing=summarize_timing_samples([item["elapsed_ns"] for item in observations]),
-        byte_accounting=maximum_observed_bytes([item[3] for item in outcomes]),
+        task, execution_state=captured.state, envelope=captured.envelope,
+        timing=captured.timing, byte_accounting=captured.byte_accounting,
     )
     assert_canary_free(slot.to_dict())
-    journal.append({"event": "task_graded", "arm_id": arm_id, "divergent": divergent, "slot": slot.to_dict()})
-    return slot, observations, divergent
+    journal.append({"event": "task_graded", "arm_id": arm_id, "divergent": captured.divergent, "slot": slot.to_dict()})
+    return slot, captured.observations, captured.divergent

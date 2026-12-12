@@ -17,32 +17,30 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from common_lore_index.entrypoints import LEGACY_COMMAND_NOTICE
 from common_lore_index.graph.multi_source import graph_source_binding_id
 from common_lore_index.retrieval.context_contracts import DEFAULT_BUDGET_BYTES
 from common_lore_index.server._mcp_dispatch import MCP_PROTOCOL_VERSION
 from installed_experience_pins import CODE_KIND, GRAPH_ID
-from repomap_kg.server.mcp import LEGACY_MCP_NOTICE
-from repomap_test_support.installed_candidate import ROOT, candidate_wheel
-from repomap_test_support.installed_environment import ChildResult, run_child
-from repomap_test_support.installed_experience_driver import (
+from common_lore_index_test_support.installed_candidate import ROOT, candidate_wheel
+from common_lore_index_test_support.installed_environment import ChildResult, run_child
+from common_lore_index_test_support.installed_experience_driver import (
     Observed, OwnerRun, blocker_probe, guard_events, guard_extra, guarded_argv, intent_for,
     json_object, observed_code, preparation, pure_environment,
 )
-from repomap_test_support.installed_experience_fixture import (
+from common_lore_index_test_support.installed_experience_fixture import (
     current_config_name, driverless_postgres_home, expectations, message_is_reviewed_public,
     tiny_home, write_tiny_material,
 )
-from repomap_test_support.installed_mcp_session import McpSession, stderr_class, structured, useful_question
-from repomap_test_support.installed_origin import observe_origin
-from repomap_test_support.installed_experience_witnesses import origin_source_values, pure_local_origin_witness
-from repomap_test_support.source_ingestion_integration import copy_warc_fixture_root, source_ingestion_fixture_root
+from common_lore_index_test_support.installed_mcp_session import McpSession, stderr_class, structured, useful_question
+from common_lore_index_test_support.installed_origin import observe_origin
+from common_lore_index_test_support.installed_experience_witnesses import origin_source_values, pure_local_origin_witness
+from common_lore_index_test_support.source_ingestion_integration import copy_warc_fixture_root, source_ingestion_fixture_root
 
 OUT, EXIT, FS, MCP, GUARD = "child-stdout", "child-exit", "filesystem", "mcp-reply", "guard-log"
 
 
 def _stderr(result: ChildResult) -> str:
-    return stderr_class(result.stderr, module_notice=LEGACY_MCP_NOTICE, command_notice=LEGACY_COMMAND_NOTICE)
+    return stderr_class(result.stderr)
 
 
 def _absolute_strings(value: Any) -> list[str]:
@@ -115,7 +113,7 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
     scripts = project["scripts"]
     source = {"L00": origin_source_values(ROOT),
               "L01": {f"{key}_stdout": f"{name} {version}\n" for key, name in (
-                  ("cloe", "cloe"), ("long", "common-lore-index"), ("legacy", "repomap-kg"))},
+                  ("cloe", "cloe"), ("long", "common-lore-index"))},
               "L05": {"code_line": expect.code_line}}
     run = OwnerRun("local", intent_for("local", preparation(candidate), source))
     run.registry.own(owned)
@@ -130,7 +128,7 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
 
     def l01() -> Observed:
         facts: dict[str, tuple[Any, str]] = {}
-        for key, name in (("cloe", "cloe"), ("long", "common-lore-index"), ("legacy", "repomap-kg")):
+        for key, name in (("cloe", "cloe"), ("long", "common-lore-index")):
             result = run_child(env, (str(env.wrapper(name)), "--version"))
             if result.returncode != 0:
                 return Observed(exit=result.exit, failure_code="child-exit-nonzero")
@@ -139,8 +137,8 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
         return Observed(facts)
 
     def l02() -> Observed:
-        checked = cli("ops", "config-check", "--repo-map-home", str(home), "--json")
-        graphs = cli("ops", "graphs", "--repo-map-home", str(home), "--json")
+        checked = cli("ops", "config-check", "--cloe-home", str(home), "--json")
+        graphs = cli("ops", "graphs", "--cloe-home", str(home), "--json")
         if checked.returncode != 0 or graphs.returncode != 0:
             return Observed(failure_code="child-exit-nonzero")
         config, listing = json_object(checked.stdout) or {}, json_object(graphs.stdout) or {}
@@ -154,8 +152,8 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
                          "public_paths_owned": (owned_paths, OUT)}, exit=checked.exit)
 
     def l03() -> Observed:
-        init = cli("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH_ID, "--json")
-        graphs = cli("ops", "graphs", "--repo-map-home", str(home), "--check-db", "--json")
+        init = cli("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH_ID, "--json")
+        graphs = cli("ops", "graphs", "--cloe-home", str(home), "--check-db", "--json")
         if graphs.returncode != 0:
             return Observed(exit=graphs.exit, failure_code="child-exit-nonzero")
         status = _status(_graph_row(json_object(graphs.stdout)))
@@ -163,9 +161,9 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
                          "published": (status.get("published"), OUT)}, exit=init.exit)
 
     def l04() -> Observed:
-        preflight = cli("ops", "refresh-preflight", "--repo-map-home", str(home), "--graph", GRAPH_ID, "--json")
+        preflight = cli("ops", "refresh-preflight", "--cloe-home", str(home), "--graph", GRAPH_ID, "--json")
         witness = observe_origin(env, ROOT, isolated=False, extra=guard_extra(log))
-        refresh = run_child(env, guarded_argv(env, "ops", "refresh-graph", "--repo-map-home", str(home),
+        refresh = run_child(env, guarded_argv(env, "ops", "refresh-graph", "--cloe-home", str(home),
                                               "--graph", GRAPH_ID, "--json"), extra=guard_extra(log))
         events = guard_events(log)
         if not log.is_file() or not any(event.get("kind") == "import-info" for event in events):
@@ -183,18 +181,18 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
         }, exit=refresh.exit)
 
     def ask(label: str) -> Observed:
-        answer = useful_question(env, (cloe, "mcp", "serve", "--repo-map-home", str(home)),
+        answer = useful_question(env, (cloe, "mcp", "serve", "--cloe-home", str(home)),
                                  graph_id=GRAPH_ID, code_query=expect.code_query, code_kind=CODE_KIND,
                                  docs_query=expect.docs_query, protocol=MCP_PROTOCOL_VERSION)
         if not answer.complete:
             return Observed(failure_code="protocol-violation")
         answers[label] = answer.digests
         facts = dict(answer.facts)
-        session = McpSession(env, (cloe, "mcp", "serve", "--repo-map-home", str(home)))
+        session = McpSession(env, (cloe, "mcp", "serve", "--cloe-home", str(home)))
         session.request("initialize", {"protocolVersion": MCP_PROTOCOL_VERSION, "capabilities": {},
                                        "clientInfo": {"name": "installed-experience", "version": "1"}})
         session.notify("notifications/initialized")
-        message = session.call("repomap_search_nodes", {"graph_id": GRAPH_ID,
+        message = session.call("cloe_search_nodes", {"graph_id": GRAPH_ID,
                                 "query": "email.message", "kind": "email.message"})
         transcript = session.close()
         rows = (structured(transcript, message) or {}).get("results") or []
@@ -207,12 +205,12 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
         selection = owned / "selection.json"
         bindings = [arg for alias in ("code", "docs")
                     for arg in ("--binding", graph_source_binding_id(GRAPH_ID, alias))]
-        selected = cli("ops", "context-select", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+        selected = cli("ops", "context-select", "--cloe-home", str(home), "--graph", GRAPH_ID,
                        *bindings, "--pin-publication", "--output", str(selection))
         pin = ((json_object(selected.stdout) or {}).get("expected_publication") or {}).get("generation")
         if selected.returncode != 0:
             return Observed(exit=selected.exit, failure_code="child-exit-nonzero")
-        pack = cli("ops", "context-pack", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+        pack = cli("ops", "context-pack", "--cloe-home", str(home), "--graph", GRAPH_ID,
                    "--mode", "ranked_discovery", "--query", expect.code_query, "--intent", "implementation",
                    "--selection", str(selection))
         packet = json_object(pack.stdout) or {}
@@ -225,7 +223,7 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
 
     def l07() -> Observed:
         target = backups / "b1"
-        created = cli("ops", "sqlite-backup", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+        created = cli("ops", "sqlite-backup", "--cloe-home", str(home), "--graph", GRAPH_ID,
                       "--output", str(target), "--json")
         manifest = json.loads((target / "manifest.json").read_text(encoding="utf-8")) if (
             target / "manifest.json").is_file() else {}
@@ -248,11 +246,11 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
     def l09() -> Observed:
         for suffix in ("", "-wal", "-shm"):
             database.with_name(database.name + suffix).unlink(missing_ok=True)
-        restored = cli("ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+        restored = cli("ops", "sqlite-restore", "--cloe-home", str(home), "--graph", GRAPH_ID,
                        "--backup", str(backups / "b1"), "--json")
         if restored.returncode != 0:
             return Observed(exit=restored.exit, failure_code="child-exit-nonzero")
-        graphs = cli("ops", "graphs", "--repo-map-home", str(home), "--check-db", "--json")
+        graphs = cli("ops", "graphs", "--cloe-home", str(home), "--check-db", "--json")
         if graphs.returncode != 0:
             return Observed(exit=graphs.exit, failure_code="child-exit-nonzero")
         payload = json_object(restored.stdout) or {}
@@ -265,7 +263,7 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
 
     def l10() -> Observed:
         before = _sha(database)
-        again = cli("ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", GRAPH_ID,
+        again = cli("ops", "sqlite-restore", "--cloe-home", str(home), "--graph", GRAPH_ID,
                     "--backup", str(backups / "b1"), "--json")
         return Observed({"exit": (again.exit, EXIT),
                          "refusal": (observed_code(again.stdout, again.stderr, ("sqlite-restore-target-exists",)), OUT),
@@ -273,7 +271,7 @@ def test_installed_local_workflow(tmp_path_factory, tmp_path: Path) -> None:
 
     def l11() -> Observed:
         postgres_home = driverless_postgres_home(owned / "owned homes" / "postgres home", material)
-        checked = cli("ops", "config-check", "--repo-map-home", str(postgres_home), "--check-db", "--json")
+        checked = cli("ops", "config-check", "--cloe-home", str(postgres_home), "--check-db", "--json")
         probe = run_child(env, (str(env.python), "-I", "-c",
                                 "import importlib.util; print(importlib.util.find_spec('psycopg') is None)"))
         if probe.returncode != 0:

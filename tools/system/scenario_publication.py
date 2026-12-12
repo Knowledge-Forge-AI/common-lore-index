@@ -79,7 +79,7 @@ def step_2_durable_coordinator_execution(
     run_env.update(env)
     submit_cmd = [
         "docker", "compose", *_ops(
-            "refresh-graph", "--repo-map-home", "/repo-map-home", "--graph", "fixture",
+            "refresh-graph", "--cloe-home", "/repo-map-home", "--graph", "fixture",
             "--mode", "coordinator", "--idempotency-key", idempotency_key,
             "--coordinator-wait-seconds", "120", "--json",
         )
@@ -117,7 +117,7 @@ def step_2_durable_coordinator_execution(
         status_res = _compose(
             run_compose,
             compose_dir,
-            _ops("coordinator-job-status", "--repo-map-home", "/repo-map-home", "--job-id", job_id, "--json"),
+            _ops("coordinator-job-status", "--cloe-home", "/repo-map-home", "--job-id", job_id, "--json"),
             env,
             timer,
             timeout=SYSTEM_TEST_STATUS_TIMEOUT_SECONDS,
@@ -229,7 +229,7 @@ def step_3_controlled_coordinator_interruption_recovery(
         clock=clock, sleep=sleep, coordinator_evidence=coordinator_evidence,
     )
     coordinator_evidence.update(observed_recovery_states=recovery_states)
-    status_res = _compose(run_compose, compose_dir, _ops("refresh-status", "--repo-map-home", "/repo-map-home", "--json"), env, timer, timeout=30.0)
+    status_res = _compose(run_compose, compose_dir, _ops("refresh-status", "--cloe-home", "/repo-map-home", "--json"), env, timer, timeout=30.0)
     status = _fixture_status(_parse_json(status_res.stdout, "invalid JSON from refresh-status", include_output=True), "refresh-status output does not contain fixture graph")
     if status.get("latest_run_status") != "complete":
         raise SystemTestError(f"fixture latest_run_status is {status.get('latest_run_status')!r}, expected 'complete': {status}")
@@ -312,7 +312,7 @@ def step_4_idempotency_and_fencing(
         raise SystemTestError("replay verification lacks publication authority")
     replay = _compose(
         run_compose, compose_dir,
-        _ops("refresh-graph", "--repo-map-home", "/repo-map-home", "--graph", "fixture", "--mode", "coordinator",
+        _ops("refresh-graph", "--cloe-home", "/repo-map-home", "--graph", "fixture", "--mode", "coordinator",
              "--idempotency-key", idempotency_key, "--coordinator-wait-seconds", "60", "--json"),
         env, timer, timeout=60.0,
     )
@@ -326,7 +326,7 @@ def step_4_idempotency_and_fencing(
     if not replayed_id or replayed_id != job_id:
         raise SystemTestError(f"duplicate refresh returned mismatched or empty job ID: {replayed_id!r} != {job_id!r}")
     coordinator_evidence.update(duplicate_disposition="coalesced_and_replayed", replayed=True)
-    status_res = _compose(run_compose, compose_dir, _ops("refresh-status", "--repo-map-home", "/repo-map-home", "--json"), env, timer, timeout=30.0)
+    status_res = _compose(run_compose, compose_dir, _ops("refresh-status", "--cloe-home", "/repo-map-home", "--json"), env, timer, timeout=30.0)
     status = _fixture_status(_parse_json(status_res.stdout, "invalid JSON from refresh-status recheck", include_output=True), "refresh-status recheck missing fixture graph row")
     if status.get("latest_run_status") != "complete":
         raise SystemTestError(f"duplicate refresh recheck returned non-successful status: {status.get('latest_run_status')!r}")

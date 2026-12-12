@@ -5,6 +5,7 @@ from __future__ import annotations
 from common_lore_index.storage.context_postgres_identity import (
     postgres_accepted_json_sql,
     postgres_accepted_run_cte_sql,
+    postgres_expected_publication_sql,
     postgres_repo_predicate_sql,
 )
 from common_lore_index.storage.graph_readback_sql import escape_readback_like_pattern
@@ -20,6 +21,7 @@ from common_lore_index.storage.sqlite_local.node_location_queries import _EVIDEN
 
 PG_SCOPED_TRANSPORT_ROW_CAP = 100_000
 PG_SCOPED_TRANSPORT_BYTE_CAP = 33_554_432
+_TRANSPORT_ENVELOPE_BYTES = 1024
 
 
 def transport_budget_sql(*relations: str) -> str:
@@ -39,9 +41,19 @@ def transport_budget_sql(*relations: str) -> str:
         for relation in relations
     )
     return (
-        "transport_budget AS MATERIALIZED (SELECT (" + counts + " OR (1024 + "
+        f"transport_budget AS MATERIALIZED (SELECT ({counts} OR ({_TRANSPORT_ENVELOPE_BYTES} + "
         + " + ".join(terms) + f") > {PG_SCOPED_TRANSPORT_BYTE_CAP}) AS exceeded)"
     )
+
+
+def accepted_publication_transport_sql(*, context_identity: bool) -> str:
+    """Return context identity on overflow only if its own wire payload fits."""
+    value = postgres_accepted_json_sql(context_identity=context_identity)
+    fits = "NOT (SELECT exceeded FROM transport_budget)"
+    if context_identity:
+        limit = PG_SCOPED_TRANSPORT_BYTE_CAP - _TRANSPORT_ENVELOPE_BYTES
+        fits += f" OR octet_length(convert_to(({value})::text, 'UTF8')) <= {limit}"
+    return f"(SELECT {value} FROM accepted_run acc WHERE {fits})"
 
 
 def build_postgres_candidate_predicate_sql(query: NavigationSearchQuery) -> str:
@@ -80,11 +92,27 @@ def build_postgres_navigation_sql(
 ) -> str:
     """Build single-statement request-pinned SQL for PostgreSQL navigation_search."""
     query.validate()
+    pin = query.expected_publication
+    strict_identity = context_identity or pin is not None
     repo_pred = postgres_repo_predicate_sql(
-        repository_identity, root_path, context_identity=context_identity
+        repository_identity, root_path, context_identity=strict_identity
+    )
+    publication_matches = postgres_expected_publication_sql(pin)
+    pin_status = (
+        f"'expected_publication_matches', EXISTS (SELECT 1 FROM accepted_run acc WHERE {publication_matches}),"
+        if pin is not None else ""
     )
     cand_pred = build_postgres_candidate_predicate_sql(query)
-    has_scope = query.source_binding_id is not None
+    has_scope = query.source_binding_id is not None or query.current_direct_only
+    run_filter = ""
+    if query.current_direct_only:
+        run_filter = " AND e.run_id = acc.run_id"
+        cand_pred += f""" AND EXISTS (
+            SELECT 1 FROM public.canonical_node_evidence link
+            JOIN public.canonical_evidence e ON e.id = link.canonical_evidence_id
+            WHERE link.canonical_node_id = subject.id AND e.repository_id = subject.repository_id
+              AND e.graph_key_version = 1 AND ({role_sql}) = 'direct'{run_filter}
+        )"""
     node_fetch_limit = (
         PG_SCOPED_TRANSPORT_ROW_CAP + 1
         if has_scope
@@ -103,7 +131,7 @@ def build_postgres_navigation_sql(
     ORDER BY repo.id DESC
     LIMIT 1
 ),
-{postgres_accepted_run_cte_sql(context_identity=context_identity)},
+{postgres_accepted_run_cte_sql(context_identity=strict_identity)},
 candidate_nodes AS MATERIALIZED (
     SELECT
         subject.id,
@@ -115,7 +143,7 @@ candidate_nodes AS MATERIALIZED (
         subject.last_seen_run_id
     FROM public.canonical_nodes subject
     JOIN matched_repo mr ON mr.repository_id = subject.repository_id
-    JOIN accepted_run acc ON TRUE
+    JOIN accepted_run acc ON {publication_matches}
     WHERE {cand_pred}
     ORDER BY subject.canonical_key COLLATE "C" ASC
     LIMIT {node_fetch_limit}
@@ -135,7 +163,7 @@ selected_node_runs AS MATERIALIZED (
     JOIN public.canonical_evidence e
       ON e.id = link.canonical_evidence_id
      AND e.repository_id = subject.repository_id
-     AND e.graph_key_version = 1
+     AND e.graph_key_version = 1{run_filter}
     WHERE (
         {'TRUE' if has_scope else 'FALSE'}
         OR (
@@ -192,12 +220,9 @@ direct_evidence AS MATERIALIZED (
 {transport_budget_sql('candidate_nodes', 'direct_evidence', 'accepted_run')}
 SELECT json_build_object(
     'has_accepted', EXISTS (SELECT 1 FROM accepted_run),
+    {pin_status}
     'transport_overflow', (SELECT exceeded FROM transport_budget),
-    'accepted', (
-        SELECT {postgres_accepted_json_sql(context_identity=context_identity)}
-        FROM accepted_run acc
-        WHERE NOT (SELECT exceeded FROM transport_budget)
-    ),
+    'accepted', {accepted_publication_transport_sql(context_identity=context_identity)},
     'candidate_nodes', COALESCE(
         (
             SELECT json_agg(

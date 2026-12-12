@@ -6,13 +6,12 @@ from collections.abc import Sequence
 
 from common_lore_index.retrieval.intent_policy import CONTEXT_DIRECT_EVIDENCE_ROLE_V1
 from common_lore_index.storage.context_postgres_identity import (
-    postgres_accepted_json_sql,
     postgres_accepted_run_cte_sql,
     postgres_repo_predicate_sql,
 )
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.navigation_search import EVIDENCE_SCAN_LIMIT
-from common_lore_index.storage.postgres_navigation_sql import transport_budget_sql
+from common_lore_index.storage.postgres_navigation_sql import accepted_publication_transport_sql, transport_budget_sql
 from common_lore_index.storage.sql_core import sql_literal
 
 
@@ -306,11 +305,7 @@ neighbor_evidence AS MATERIALIZED (
 SELECT json_build_object(
     'has_accepted', EXISTS (SELECT 1 FROM accepted_run),
     'transport_overflow', (SELECT exceeded FROM transport_budget),
-    'accepted', (
-        SELECT {postgres_accepted_json_sql(context_identity=True)}
-        FROM accepted_run acc
-        WHERE NOT (SELECT exceeded FROM transport_budget)
-    ),
+    'accepted', {accepted_publication_transport_sql(context_identity=True)},
     'truncated_seeds', coalesce((
         SELECT count(DISTINCT seed_ord)::int FROM seed_ranked
         WHERE seed_edge_count > {edge_limit}

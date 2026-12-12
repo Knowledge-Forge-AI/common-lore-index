@@ -45,8 +45,8 @@ Create a disposable working copy and SQLite Local home, then run the existing
 Local setup commands:
 
 ```sh
-cloe ops sqlite-init --repo-map-home <sqlite-home> --graph mixed-v1 --json
-cloe ops refresh-graph --repo-map-home <sqlite-home> --graph mixed-v1 --json
+cloe ops sqlite-init --cloe-home <sqlite-home> --graph mixed-v1 --json
+cloe ops refresh-graph --cloe-home <sqlite-home> --graph mixed-v1 --json
 ```
 
 The Local path is independent of Psycopg, PostgreSQL, Docker, parsers and
@@ -57,7 +57,7 @@ Create a reusable, pinned source selection for the four configured binding
 IDs:
 
 ```sh
-cloe ops context-select --repo-map-home <sqlite-home> \
+cloe ops context-select --cloe-home <sqlite-home> \
   --graph mixed-v1 \
   --binding <core-binding-id> \
   --binding <companion-binding-id> \
@@ -69,7 +69,7 @@ cloe ops context-select --repo-map-home <sqlite-home> \
 Pack bounded metadata context without a freshness source root:
 
 ```sh
-cloe ops context-pack --repo-map-home <sqlite-home> \
+cloe ops context-pack --cloe-home <sqlite-home> \
   --graph mixed-v1 --mode ranked_discovery \
   --query "RetrievalExecutionPipeline" --intent implementation \
   --selection <selection-v1.json>
@@ -102,12 +102,12 @@ the accepted publication as the source for the lexical build.
 The context commands have the same shape as Local, with a PostgreSQL home:
 
 ```sh
-cloe ops context-select --repo-map-home <postgres-home> \
+cloe ops context-select --cloe-home <postgres-home> \
   --graph mixed-v1 --binding <core-binding-id> \
   --binding <companion-binding-id> --pin-publication \
   --output <selection-v1.json>
 
-cloe ops context-pack --repo-map-home <postgres-home> \
+cloe ops context-pack --cloe-home <postgres-home> \
   --graph mixed-v1 --mode ranked_discovery \
   --query "RetrievalExecutionPipeline" --intent implementation \
   --selection <selection-v1.json>
@@ -124,16 +124,16 @@ Native PostgreSQL FTS uses the existing explicit body authorization and
 binding selection:
 
 ```sh
-cloe ops lexical-build --repo-map-home <postgres-home> \
+cloe ops lexical-build --cloe-home <postgres-home> \
   --graph mixed-v1 --authorize-body \
   --binding <core-binding-id> --binding <companion-binding-id> --json
 
-cloe ops lexical-query --repo-map-home <postgres-home> \
+cloe ops lexical-query --cloe-home <postgres-home> \
   --graph mixed-v1 --authorize-body \
   --query "RetrievalExecutionPipeline" --query-style ranked_terms \
   --binding-id <core-binding-id> --json
 
-cloe ops lexical-revoke --repo-map-home <postgres-home> \
+cloe ops lexical-revoke --cloe-home <postgres-home> \
   --graph mixed-v1 --yes --reason first_use_review --json
 ```
 

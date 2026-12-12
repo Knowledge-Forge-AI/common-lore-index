@@ -3,10 +3,22 @@
 The distribution is `common-lore-index`, its canonical import namespace is
 `common_lore_index`, and installed resources live at `share/common-lore-index`.
 The preferred command is `cloe`; `common-lore-index` names the same implementation.
-The transitional `repomap-kg` command remains through v0.1.x and prints a bounded
-notice on stderr. Version and help use the explicitly selected command name;
-identity keeps six keys, with the current distribution/package/CLI values.
-MCP wire names and schemas remain unchanged.
+The v0.0.5 preview also shipped the transitional `repomap-kg` command.
+That compatibility applies to the published preview. The approved
+[v0.1.0 source cutover](../adr/2026/11/0222-v010-canonical-only-cutover.md)
+replaces the promise for later versions. During the cutover, the implicit
+default is `~/.cloe`; automatic selection no longer searches `~/.repo-map`.
+Select the predecessor home explicitly when preparing a conversion. An
+ordinary setup with no explicit selector can initialize a separate canonical
+home. Confirm the expected graph and recovery point before changing either
+home.
+
+Version and help identify the command selected by the executable.
+Identity keeps its six-key record. MCP tools use `cloe_*` wire names. Existing
+read-only result schemas and graph identities carry forward.
+
+Update callers of `repomap_kg.ops.config_migration` to import
+`common_lore_index.ops.config_migration`.
 
 ## Distribution metadata ownership
 
@@ -33,24 +45,24 @@ exception messages and environment values are omitted. A source checkout without
 metadata is unverified. Exit 0 confirms metadata consistency only: it does not
 qualify installed files, wrappers, resources, importability or runtime health.
 
-Old and new distributions sharing one environment remain unsupported. A fresh
-isolated environment, or removal of the old distribution before replacement,
-is the supported route. This diagnostic cannot prevent installer overwrites or
-uninstall side effects. The disposable offline installed matrix covers both install orders and removing
-either owner. Both metadata owners are diagnosed as conflicting; uninstalling
-either can remove the shared `repomap-kg` wrapper and all six shared legacy
-package files. The matrix verifies their presence before and absence after each
-removal. This observed behavior confirms
-that overlap is unsupported; it does not certify arbitrary installer versions.
+Install the canonical distribution in a fresh, isolated environment, or
+remove predecessor distribution metadata before replacement. The ownership
+check reports both distributions as conflicting. The offline wheel matrix
+exercises both installer orders and each uninstall and checks the surviving
+wrapper and import namespace. Use an exact archived release to restore its
+own launchers and package surface for rollback.
 
 ## Persisted native service definitions
 
 Service generation derives its module from the current import owner. Strict
 recognition retains the complete v1 definition: exact argv/fields, private owned
 file, approved executable hashes, restricted environment, labels and filenames.
-The module may be current or the exact legacy `repomap_kg` token when the current
-owner changes. Prefixes, arbitrary aliases, extra fields and malformed content
-are refused. Existing v1 identifiers and closed fields remain stable during the
+A current definition uses `common_lore_index` with `--cloe-home`.
+The formerly generated `--repo-map-home` definition can contain
+`common_lore_index` or `repomap_kg`. Inspection recognizes either exact
+predecessor shape for the legacy handling below. The current CLI refuses
+the former option. Prefixes, mixed legacy-module and current-option
+forms, arbitrary aliases, extra fields and malformed content are refused. Existing v1 identifiers and closed fields remain stable during the
 package move; do not mechanically replace them as branding text.
 
 A legacy definition's status reports
@@ -72,32 +84,86 @@ definitions before checking status and uninstall with disposable files and
 recording manager doubles on Linux/macOS formats. They do not establish
 native installed lifecycle qualification after a real package replacement.
 
-## Finite Python compatibility
+## Upgrade from v0.0.5
 
-| Legacy surface | Supported behavior through v0.1.x |
+The [v0.0.5 source preview](https://github.com/Knowledge-Forge-AI/common-lore-index/releases/tag/v0.0.5)
+identifies the release by tag. Its distribution metadata and
+`cloe --version` report 0.0.4. Use the tag and the exact predecessor
+artifact for recovery because the version string is shared by both previews.
+
+1. Keep the predecessor environment available and install Common Lore Index
+   into a fresh environment. Check installation ownership before changing
+   launchers or services.
+2. Record the selected home, graph identities, and service or MCP launch
+   configuration. Quiesce any writers and verify a backend-appropriate
+   backup. Use [SQLite Local backup and restore](sqlite-local.md) for Local
+   or the [database lifecycle guide](../../README.md#database-lifecycle)
+   for a managed PostgreSQL runtime.
+3. Plan against the exact existing home. Apply a filename conversion only
+   for a legacy filename layout. Review the plan and dry-run output first.
+
+   ```sh
+   cloe ops config-migration-plan --cloe-home "$cloe_home" --json
+   cloe ops config-migration-apply --cloe-home "$cloe_home" --dry-run --json
+   ```
+
+   Here `cloe_home` is the path to the explicitly selected existing home.
+   The [migration guide](cloe-config-compatibility.md#apply-rollback-and-finalize)
+   covers confirmation, interrupted operations, rollback and finalization.
+4. Update clients and site-managed launchers to the canonical interfaces.
+   Check the migrated home and existing graphs before the first refresh.
+
+   ```sh
+   cloe identity --installation-check --json
+   cloe ops config-check --cloe-home "$cloe_home" --check-db --json
+   cloe ops graphs --cloe-home "$cloe_home" --check-db --json
+   ```
+
+   Restart each configured service and MCP client you changed. Verify a known
+   code or document location through read-only MCP with the expected graph. Keep the backup and
+   predecessor installation together. If the candidate has accepted writes,
+   account for them before restoring the predecessor state.
+
+### Recover a managed PostgreSQL preview backup
+
+For a backup from the v0.0.5 preview whose graph schema is behind the
+current ledger, restore with the exact predecessor environment against
+the owned recovery target. The 0.1.0 restore requires a current schema
+and refuses this archive. Keep the original archive and verify its
+checksums and graph readback with the predecessor before upgrading.
+
+To move the recovered database forward, use the 0.1.0 environment and
+select the exact owned home and database. Quiesce writers before
+running the backup-first schema upgrade. Check that the backup was
+verified and the schema is current, then verify the same graph through
+the canonical read-only interface before resuming writes.
+
+```sh
+cloe local db upgrade-schema --cloe-home "$cloe_home" --database "$database" --backup-first --yes
+```
+
+The [database lifecycle guide](../../README.md#database-lifecycle)
+describes the managed restore commands. For SQLite Local, follow the
+[SQLite Local guide](sqlite-local.md).
+
+### Canonical caller and client settings
+
+| Predecessor setting | v0.1.0 setting |
 |---|---|
-| `python -m repomap_kg` | Delegates the canonical CLI, with explicit legacy branding and a stderr notice. |
-| `python -m repomap_kg.server.mcp` | Delegates the canonical read-only stdio server; the notice stays on stderr. |
-| `repomap_kg.ops.config_migration` | Reexports `apply_cloe_config_migration`, `rollback_cloe_config_migration` and `finalize_cloe_config_migration` as the identical canonical objects. |
-| Root constants/version | Direct canonical reexports, without optional-driver loading. |
+| `repomap-kg` or `python -m repomap_kg` | `cloe`, `common-lore-index`, or `python -m common_lore_index` |
+| `repomap_kg.server.mcp` | `common_lore_index.server.mcp` |
+| `repomap_kg.ops.config_migration` | `common_lore_index.ops.config_migration` |
+| `--repo-map-home <dir>` | `--cloe-home <dir>` |
+| Legacy home or MCP environment settings | `CLOE_HOME`, `CLOE_OPS_CONFIG`, `CLOE_MCP_CONFIG`, as applicable |
+| `repomap_*` MCP tool names | `cloe_*` MCP tool names |
 
-Other internal old imports, including `repomap_kg.cli`, `repomap_kg.storage` and
-implementation functions under the MCP shim, are unsupported. Use the canonical
-namespace. No generic import hook or duplicate canonical implementation is installed.
-Generated absolute MCP launches should use the selected environment's Python and
-`-m common_lore_index.server.mcp`; no live client configuration is changed here.
-
-SQL catalogs, relative migration paths, changeset IDs/checksums, wire names,
-service labels/filenames and recovery journal identities retain their contracts.
-Current runner and retention owners follow a complete source map; historical
-authority bytes and every numerical ceiling remain intact. Test-directory names
-remain unchanged. Private W2/W5 experiments retain their owners and the explicit
-module path map; the protected private checkout has not been mirrored or reset.
-
-Fresh isolated installation, or removing the legacy distribution before installing
-the replacement, is the supported route. Keep the original explicit home for
-rollback to the qualified incumbent in a fresh environment. No data migration or
-automatic rollback after subsequent live writes is implied.
+Use the absolute Python executable from the new environment for an MCP
+module launch, followed by `-m common_lore_index.server.mcp`. Configure
+selectors using the [MCP setup guide](skills/repomap-mcp-configuration/SKILL.md).
+The legacy executable and import facades are available only with the
+predecessor. The canonical operation still recognizes eligible historical
+configuration as input to the explicit conversion. Existing SQL changesets,
+graph identities and recovery journals continue to identify the same data.
 
 ## Installed experience proof
 
@@ -111,7 +177,7 @@ What it covers: the candidate wheel is built offline once per test process and
 checked against an inventory derived from source. Installed wrappers and modules
 then run the Local workflow (configure, initialize, check, guarded refresh, a
 predeclared navigation question, context selection and packing, backup, restore
-and source-blind readback), canonical and finite legacy stdio MCP, and
+and source-blind readback), canonical stdio MCP, legacy-launch absence, and
 configuration migration apply, rollback and finalize over owned homes whose
 paths contain spaces. The incumbent `repomap-kg` command checks the legacy home
 where it supports it. Each owner writes one bounded bundle under
@@ -137,9 +203,9 @@ SDK's installed distribution and compares them with reviewed frozen digests.
 It is test preprovisioning, not public package resolution: it proves nothing
 about installing from an index, and no wheel is fabricated or downloaded.
 
-### Released-source upgrade diagnostic
+### Earlier v0.0.4 upgrade diagnostic
 
-The disposable upgrade qualification rebuilds wheels offline from the exact
+The disposable upgrade qualification rebuilt wheels offline from the exact
 v0.0.4 release commit and the candidate source. Each environment's installed
 metadata matches its wheel. A package member that changed between the
 inputs distinguishes the two installs even while both versions are 0.0.4.

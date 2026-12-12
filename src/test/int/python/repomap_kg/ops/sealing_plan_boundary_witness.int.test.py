@@ -16,9 +16,9 @@ import psycopg
 import pytest
 
 from common_lore_index.cli.main import main
-from repomap_test_support.retrieval_evaluation_fixture import write_mixed_v1_postgres_home
-from repomap_test_support.sealing_governance_fixtures import write_tree
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_sqlite_home
+from common_lore_index_test_support.retrieval_evaluation_fixture import write_mixed_v1_postgres_home
+from common_lore_index_test_support.sealing_governance_fixtures import write_tree
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_sqlite_home
 
 GRAPH = "plan-boundary-proof"
 CORE = {"a.py": b"a=1\n", "deep/b.txt": b"metadata only\n"}
@@ -120,7 +120,7 @@ def test_plan_cli_never_opens_source_bodies_or_operational_boundaries(
         patch.setattr(psycopg.Connection, "connect", no_database)
         patch.setattr(fcntl, "flock", no_lock)
         code = main([
-            "ops", "sealing-plan", "--repo-map-home", str(home), "--graph", GRAPH, "--json",
+            "ops", "sealing-plan", "--cloe-home", str(home), "--graph", GRAPH, "--json",
         ], prog="cloe")
     captured = capsys.readouterr()
     assert code == 0 and captured.err == "" and forbidden == []

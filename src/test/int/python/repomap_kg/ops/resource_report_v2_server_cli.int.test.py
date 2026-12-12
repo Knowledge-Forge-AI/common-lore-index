@@ -22,12 +22,12 @@ from common_lore_index.storage import apply_migrations, default_rdbms_root
 from common_lore_index.storage import staged_ingestion
 from common_lore_index.storage.staging_observability import StagingMeasurementCategory, StagingMeasurements
 from common_lore_index.storage.staging_resource_observability import StagingResourceSnapshot
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.resource_report_cli_files import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.resource_report_cli_files import (
     limit, metric, private_directory, report_leftovers, report_payload, run_cloe,
 )
-from repomap_test_support.retrieval_evaluation_publication import read_postgres_accepted_publication
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_publication import read_postgres_accepted_publication
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     materialize_mixed_v1_working_copy,
     write_mixed_v1_postgres_home,
@@ -53,7 +53,7 @@ def _home(tmp_path: Path, postgres: Any) -> tuple[Path, Path]:
 
 def _refresh(home: Path, postgres: Any, tmp_path: Path, *extra: str, codes=frozenset({0})) -> dict[str, Any]:
     completed = run_cloe(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--psql-command", postgres.psql_command, "--json", *extra, cwd=tmp_path,
     )
     assert completed.returncode in codes, completed.stderr
@@ -161,7 +161,7 @@ def test_server_v3_sampling_failure_preserves_publication(
         config = load_graph_registry_config_home(home)
         assert isinstance(config, OpsConfig)
         result_code = main([
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--psql-command", postgres.psql_command, "--resource-report", str(target),
             "--resource-report-schema", "3", "--json",
         ])
@@ -232,7 +232,7 @@ def test_server_v3_reports_shared_samples_and_preserves_actual_commit(
         if sample == "reset":
             monkeypatch.setattr(staged_ingestion, "_run_system_test_publication_pause", reset)
         assert main([
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--psql-command", postgres.psql_command, "--resource-report", str(target),
             "--resource-report-schema", "3", "--json",
         ]) == 0

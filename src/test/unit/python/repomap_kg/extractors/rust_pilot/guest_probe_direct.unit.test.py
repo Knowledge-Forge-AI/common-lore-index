@@ -201,3 +201,28 @@ def test_runtime_abi_range_rejects_non_integer_observations(
     facts["min_compatible_language_version"] = lower
     with pytest.raises(ConstructionRefused, match="runtime_mismatch"):
         check_runtime_facts(facts, facts["machine"])
+
+
+def test_guest_runtime_checks_keep_the_two_python_versions_distinct(monkeypatch: pytest.MonkeyPatch) -> None:
+    from common_lore_index.extractors.rust_pilot.server_guest import (
+        SERVER_GUEST_PYTHON_VERSION,
+        rust_server_guest,
+    )
+
+    binding, grammar = _fake_pair()
+    _, probe = _run_probe(monkeypatch, binding, grammar)
+    qualification = _contract_facts(probe)
+    production = qualification | {"version": SERVER_GUEST_PYTHON_VERSION}
+
+    for platform in ("linux/arm64", "linux/amd64"):
+        guest = rust_server_guest(platform)
+        assert guest.platform == platform
+        assert guest.image_reference == f"docker.io/library/python@{guest.manifest_digest}"
+        assert guest.manifest_digest != guest.config_digest
+    check_runtime_facts(production, "aarch64", python_version=SERVER_GUEST_PYTHON_VERSION)
+    with pytest.raises(ConstructionRefused, match="runtime_mismatch"):
+        check_runtime_facts(qualification, "aarch64", python_version=SERVER_GUEST_PYTHON_VERSION)
+    with pytest.raises(ConstructionRefused, match="runtime_mismatch"):
+        check_runtime_facts(production, "aarch64")
+    with pytest.raises(ValueError, match="unsupported"):
+        rust_server_guest("linux/s390x")

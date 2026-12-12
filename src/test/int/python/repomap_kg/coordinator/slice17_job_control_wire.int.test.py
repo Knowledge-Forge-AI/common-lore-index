@@ -9,8 +9,8 @@ import pytest
 
 from common_lore_index.coordinator.job_listing import JobListCursor, encode_job_cursor
 from common_lore_index.coordinator.local_mode import coordinator_runtime_paths
-from repomap_test_support.cli_in_process import run_repo_map_in_process
-from repomap_test_support.test_scratch import short_test_directory
+from common_lore_index_test_support.cli_in_process import run_repo_map_in_process
+from common_lore_index_test_support.test_scratch import short_test_directory
 
 
 def _job(state="cancelled"):
@@ -54,7 +54,7 @@ def _cli_peer(command, payload, *, options=(), as_json=True):
             thread = threading.Thread(target=respond)
             thread.start()
             try:
-                args = ["ops", command, "--repo-map-home", str(home), *options]
+                args = ["ops", command, "--cloe-home", str(home), *options]
                 if command.startswith("coordinator-job-"):
                     args += ["--job-id", "wire-job"]
                 if as_json:

@@ -1,5 +1,5 @@
 """Common Lore Index knowledge graph engine."""
-__version__ = "0.0.4"
+__version__ = "0.1.0"
 
 # One current installed owner; ADR0118 changes these only at the atomic cutover.
 DISTRIBUTION_NAME = "common-lore-index"

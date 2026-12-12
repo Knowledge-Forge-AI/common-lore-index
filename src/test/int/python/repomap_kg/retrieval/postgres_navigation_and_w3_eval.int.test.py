@@ -10,9 +10,9 @@ from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.server.ops import investigation_stores
 from common_lore_index.storage.navigation_search import NavigationSearchQuery
 from common_lore_index.storage.node_locations import NodeLocationsQuery
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_FIXTURE_ROOT,
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
@@ -20,7 +20,7 @@ from repomap_test_support.retrieval_evaluation_fixture import (
     write_mixed_v1_postgres_home,
     write_mixed_v1_sqlite_home,
 )
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus,
     publish_and_load_sqlite_corpus,
 )
@@ -217,6 +217,17 @@ def test_w3_six_arm_functional_evaluation_and_v2_criteria_derivation(
     assert pg_graph_arm["unavailable_count"] == sq_graph_arm["unavailable_count"]
     assert pg_graph_arm["graded_denominator"] == sq_graph_arm["graded_denominator"]
     assert pg_graph_arm["strata"]["metadata"]["mean_recall_at_5"] == sq_graph_arm["strata"]["metadata"]["mean_recall_at_5"]
+
+    # An empty result establishes absence only when the requested scope was searched.
+    for arm_id, arm in report["arms"].items():
+        slot, = (row for row in arm["slots"] if row["grading_rule"] == "absent_answer")
+        assert slot["returned_hit_count"] == 0, arm_id
+        if arm_id == "native_tools_baseline" or arm_id.startswith("current_graph_baseline:"):
+            assert slot["capability_state"] == "available" and slot["scope_complete"], arm_id
+        complete = slot["capability_state"] == "available" and slot["scope_complete"]
+        assert slot["absent_answer_correct"] is complete, arm_id
+        if not complete:
+            assert slot["omission_count"] > 0, arm_id
 
     # Verify postgres_native_fts:postgresql arm completed body and safety refusal tasks cleanly
     fts_arm = report["arms"]["postgres_native_fts:postgresql"]

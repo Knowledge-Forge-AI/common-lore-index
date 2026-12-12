@@ -17,15 +17,15 @@ from common_lore_index.ops.resource_view import ResourceObserver
 from common_lore_index.ops.resource_view._projections import project_compact_context
 from common_lore_index.retrieval.context_contracts import CONTEXT_LOCATION_KEYS
 from common_lore_index.retrieval.projection_policy import ExclusionReason
-from repomap_test_support.context_assertions import assert_valid_context_packet
-from repomap_test_support.governance3_first_use_sealing import assert_mixed_snapshot_equivalence
-from repomap_test_support.first_use_workflow import (
+from common_lore_index_test_support.context_assertions import assert_valid_context_packet
+from common_lore_index_test_support.governance3_first_use_sealing import assert_mixed_snapshot_equivalence
+from common_lore_index_test_support.first_use_workflow import (
     first_use_expectations,
     guard_first_use_root,
 )
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_BINDINGS,
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
@@ -33,10 +33,10 @@ from repomap_test_support.retrieval_evaluation_fixture import (
     write_mixed_v1_postgres_home,
     write_mixed_v1_sqlite_home,
 )
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus,
 )
-from repomap_test_support.sqlite_local_harness import LocalHarness
+from common_lore_index_test_support.sqlite_local_harness import LocalHarness
 
 
 def _invoke(argv: list[str], capsys: Any) -> tuple[int, dict[str, Any]]:
@@ -58,7 +58,7 @@ def _select_local(
     expected_generation: int | None = None,
 ) -> dict[str, Any]:
     args = [
-        "ops", "context-select", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-select", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
     ]
     for alias in aliases:
         args.extend(["--binding", binding_id_for_alias(alias)])
@@ -91,7 +91,7 @@ def _pack_local(
     intent: str,
 ) -> dict[str, Any]:
     completed = harness.run(
-        "ops", "context-pack", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "context-pack", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--mode", "ranked_discovery", "--query", query, "--intent", intent,
         "--selection", str(selection),
     )
@@ -140,7 +140,7 @@ def test_first_use_mixed_context_is_alias_qualified_and_body_blind(
     harness = LocalHarness(work_root / "guarded", block_psycopg=True)
     for command in ("sqlite-init", "refresh-graph"):
         completed = harness.run(
-            "ops", command, "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", command, "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--json",
         )
         assert completed.returncode == 0, completed.stderr
@@ -261,12 +261,12 @@ def test_first_use_mixed_declared_alias_sets_publish_read_and_refuse_empty(
     assert tuple(binding.alias for binding in graph.effective_source_bindings) == one
 
     initialized = harness.run(
-        "ops", "sqlite-init", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "sqlite-init", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert initialized.returncode == 0, initialized.stderr
     first_refresh = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert first_refresh.returncode == 0, first_refresh.stderr
@@ -300,7 +300,7 @@ def test_first_use_mixed_declared_alias_sets_publish_read_and_refuse_empty(
         sorted(several, key=binding_id_for_alias)
     )
     second_refresh = harness.run(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
         "--json",
     )
     assert second_refresh.returncode == 0, second_refresh.stderr

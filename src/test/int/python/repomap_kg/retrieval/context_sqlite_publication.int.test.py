@@ -20,8 +20,8 @@ from common_lore_index.storage.node_locations import NodeLocationsQuery
 from common_lore_index.storage.sqlite_local.context_expansion_queries import expand_seed_incident_edges
 from common_lore_index.storage.sqlite_local.navigation_queries import navigation_candidates
 from common_lore_index.storage.sqlite_local.node_location_queries import node_locations
-from repomap_test_support.context_assertions import assert_valid_context_packet
-from repomap_test_support.context_fixture import (
+from common_lore_index_test_support.context_assertions import assert_valid_context_packet
+from common_lore_index_test_support.context_fixture import (
     BINDING_CORE,
     BINDING_DOCS,
     CTX_GRAPH_ID,
@@ -186,62 +186,44 @@ def test_sqlite_owned_adapter_escapes_paths_and_refuses_untrusted_stores(tmp_pat
 
 
 def test_sqlite_pinned_vs_unpinned_selection_after_publication_advances(tmp_path: Path) -> None:
-    """Verify pinned selection turns stale after publication advances while unpinned follows new state."""
-    sqlite_path, _cfg, _graph, _binding, adapter = build_sqlite_context_fixture(tmp_path)
-    pinned_path = tmp_path / "pinned.json"
-    unpinned_path = tmp_path / "unpinned.json"
+    """Check stale pins, current-only paging, and retained exact identity."""
+    sqlite_path, _, _, binding, adapter = build_sqlite_context_fixture(tmp_path)
+    pinned = tmp_path / "pinned.json"
+    unpinned = tmp_path / "unpinned.json"
     with adapter:
-        select_context_sources(
-            port=adapter,
-            bindings=(BINDING_CORE,),
-            path_prefixes={BINDING_CORE: ("src",)},
-            pin_publication=True,
-            output_path=pinned_path,
-        )
-        select_context_sources(
-            port=adapter,
-            bindings=(BINDING_CORE,),
-            path_prefixes={BINDING_CORE: ("src",)},
-            pin_publication=False,
-            output_path=unpinned_path,
-        )
-
+        for path, pin in ((pinned, True), (unpinned, False)):
+            select_context_sources(port=adapter, bindings=(BINDING_CORE,), path_prefixes={BINDING_CORE: ("src",)},
+                                   pin_publication=pin, output_path=path)
     _advance_sqlite_publication(sqlite_path)
-    adapter_v2 = SqliteContextReadAdapter(
-        graph_id=CTX_GRAPH_ID,
-        db_path=sqlite_path,
-        binding=_binding,
-        configured_bindings=adapter.configured_bindings_by_id(),
-    )
-    with adapter_v2:
-        stale_pkt = build_compact_context(
-            ContextRequest(
-                graph_id=CTX_GRAPH_ID,
-                mode="ranked_discovery",
-                query="InvoiceService",
-                intent="definition",
-                selection_path=pinned_path,
-            ),
-            adapter_v2,
-        )
-        assert_valid_context_packet(stale_pkt)
-        assert stale_pkt["status"] == "stale"
-        assert stale_pkt["reason"] == "selection_publication_advanced"
-        assert stale_pkt["items"] == []
+    adapter_v2 = SqliteContextReadAdapter(graph_id=CTX_GRAPH_ID, db_path=sqlite_path, binding=binding,
+                                         configured_bindings=adapter.configured_bindings_by_id())
 
-        fresh_pkt = build_compact_context(
-            ContextRequest(
-                graph_id=CTX_GRAPH_ID,
-                mode="ranked_discovery",
-                query="InvoiceService",
-                intent="definition",
-                selection_path=unpinned_path,
-            ),
-            adapter_v2,
-        )
-        assert_valid_context_packet(fresh_pkt)
-        assert fresh_pkt["publication"]["generation"] == 2
-        assert fresh_pkt["publication"]["accepted_run_id"] == 2
+    def packet(mode: str, **options: Any) -> dict[str, Any]:
+        result = build_compact_context(ContextRequest(graph_id=CTX_GRAPH_ID, mode=mode, **options), adapter_v2)
+        assert_valid_context_packet(result)
+        return result
+
+    discovery = {"query": "InvoiceService", "intent": "definition"}
+    literal_request = {"query": "InvoiceService", "kinds": ("python.class",)}
+    with adapter_v2:
+        stale = packet("ranked_discovery", selection_path=pinned, **discovery)
+        assert (stale["status"], stale["reason"]) == ("stale", "selection_publication_advanced")
+        assert stale["items"] == []
+        fresh = packet("ranked_discovery", selection_path=unpinned, **discovery)
+        assert (fresh["publication"]["generation"], fresh["publication"]["accepted_run_id"]) == (2, 2)
+        literal = packet("current_literal_enumeration", max_items=1, **literal_request)
+        assert literal["status"] == "complete"
+        assert literal["publication"]["generation"] == 2
+        current, = literal["items"]
+        assert current["canonical_key"] == "py:pkg.billing.InvoiceServiceV2"
+        assert {location["run_id"] for location in current["locations"]} == {2}
+        core = packet("current_literal_enumeration", bindings=(BINDING_CORE,), **literal_request)
+        assert core["status"] == "complete"
+        assert core["items"] == []
+        assert core["absence_basis"] == "stored_direct_locatable_metadata_fields_in_selected_scope"
+        retained = packet("exact_identity", canonical_key="py:pkg.billing.InvoiceService")
+        assert any(location["publication_relation"] == "historical_run"
+                   for item in retained["items"] for location in item["locations"])
 
 
 def test_sqlite_expansion_progress_limit_and_statement_37_interception(tmp_path: Path) -> None:

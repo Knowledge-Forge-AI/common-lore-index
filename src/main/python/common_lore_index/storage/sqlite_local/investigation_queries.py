@@ -13,19 +13,106 @@ functions are needed.
 from __future__ import annotations
 
 from contextlib import closing
+from dataclasses import dataclass
 from itertools import islice
 import json
 import sqlite3
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from common_lore_index.retrieval.context_identity import ContextIdentityError, normalize_accepted_publication
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.graph_readback_sql import escape_readback_like_pattern
 from common_lore_index.storage.sqlite_local import raw_payload
 from common_lore_index.storage.sqlite_local.queries import node_payload, require_accepted_publication
+from common_lore_index.storage.sqlite_local.schema import SqliteReadConnection
 from common_lore_index.storage.summary_rows_storage import (
     CanonicalStorageSummaryRecord,
     canonical_storage_summary_from_payload,
 )
+
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
+
+
+@dataclass(frozen=True, slots=True)
+class SqliteContextPublicationIdentity:
+    graph_id: str
+    repository_id: str
+    generation: int
+    run_id: int
+    publication_bundle_id: str
+    snapshot_manifest_id: str
+    extraction_receipt_id: str
+    publication_job_id: str | None
+    publication_attempt: int | None
+    snapshot_vector: tuple[tuple[str, int, str], ...]
+
+    def pin_fields(self) -> dict[str, int | str | None]:
+        """Return the accepted marker fields consumed by the shared pin validator."""
+        return {
+            "accepted_run_id": self.run_id,
+            "generation": self.generation,
+            "publication_bundle_id": self.publication_bundle_id,
+            "snapshot_manifest_id": self.snapshot_manifest_id,
+            "extraction_receipt_id": self.extraction_receipt_id,
+            "job_id": self.publication_job_id,
+            "attempt": self.publication_attempt,
+        }
+
+
+def read_sqlite_context_publication(
+    connection: SqliteReadConnection,
+) -> SqliteContextPublicationIdentity | None:
+    """Read full context publication + graph binding identity in 1 SQL statement."""
+    row = connection.execute(
+        "SELECT g.graph_id, g.repository_identity, a.generation, a.run_id, "
+        "r.publication_bundle_id, r.snapshot_manifest_id, r.extraction_receipt_id, "
+        "r.publication_job_id, r.publication_attempt, r.snapshot_vector_json "
+        "FROM accepted_publication a "
+        "JOIN runs r ON r.id = a.run_id "
+        "JOIN graph_binding g ON g.singleton = 1"
+    ).fetchone()
+    if row is None:
+        return None
+    try:
+        raw_vec = json.loads(row[9]) if isinstance(row[9], str) else row[9]
+        normalized = normalize_accepted_publication(
+            {
+                "generation": row[2],
+                "run_id": row[3],
+                "publication_bundle_id": row[4],
+                "snapshot_manifest_id": row[5],
+                "extraction_receipt_id": row[6],
+                "publication_job_id": row[7],
+                "publication_attempt": row[8],
+                "snapshot_vector": raw_vec,
+            }
+        )
+    except (ContextIdentityError, TypeError, ValueError) as exc:
+        raise StorageSchemaError("malformed accepted context publication") from exc
+    if not isinstance(row[0], str) or not row[0].strip():
+        raise StorageSchemaError("invalid graph_id in accepted context publication")
+    if not isinstance(row[1], str) or not row[1].strip():
+        raise StorageSchemaError("invalid repository_id in accepted context publication")
+    return SqliteContextPublicationIdentity(
+        graph_id=row[0],
+        repository_id=row[1],
+        generation=normalized["generation"],
+        run_id=normalized["run_id"],
+        publication_bundle_id=normalized["publication_bundle_id"],
+        snapshot_manifest_id=normalized["snapshot_manifest_id"],
+        extraction_receipt_id=normalized["extraction_receipt_id"],
+        publication_job_id=normalized["publication_job_id"],
+        publication_attempt=normalized["publication_attempt"],
+        snapshot_vector=normalized["snapshot_vector"],
+    )
+
+
+def sqlite_publication_matches(connection: SqliteReadConnection, pin: ExpectedPublicationPin) -> bool:
+    """Compare accepted identity inside the caller's candidate-read transaction."""
+    ident = read_sqlite_context_publication(connection)
+    return ident is not None and pin.matches_accepted(ident.pin_fields())
 
 
 def storage_summary(

@@ -198,6 +198,7 @@ def reconcile_commit_unknown(
     repository_id: int,
     *,
     backend_telemetry: BackendTelemetry | None = None,
+    reconcile_guard: Callable[[Any, PublicationHandoff], bool] | None = None,
 ) -> bool:
     """Reconcile a final commit through the graph-local receipt marker."""
 
@@ -217,6 +218,8 @@ def reconcile_commit_unknown(
         )
         outcome = classify_publication_marker(handoff, marker)
         if outcome is PublicationReconciliationOutcome.MATCHING_COMMITTED:
+            if reconcile_guard is not None and not reconcile_guard(connection, handoff):
+                return False
             _execute(
                 connection,
                 build_publication_reconciliation_statements(handoff, outcome),

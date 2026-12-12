@@ -32,6 +32,7 @@ REQUIRED_RELEASE_JOBS = (
     "pre-review-static",
     "unit-tests",
     "d12-native-amd64",
+    "w8-native-amd64",
     "staging-integration-gate",
     "main-system-gate",
     "codeql",

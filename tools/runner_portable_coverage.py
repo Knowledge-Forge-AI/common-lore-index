@@ -376,7 +376,7 @@ def validate_shard_directory_integrity(
                 launch_role=child_info.get("role") if child_info else None,
                 test_owner=child_info.get("owner") if child_info else None,
             )
-            from runner_coverage_diagnostics import merge_diagnostic_snapshot
+            from runner_coverage_diagnostics import merge_diagnostic_snapshot, unregistered_shard_message
             f_dict = forensics_data or {
                 "observed_total": measured_files_count,
                 "classification": measured_classification,
@@ -386,7 +386,7 @@ def validate_shard_directory_integrity(
                 sqlite_valid=sqlite_valid, forensic_verdict=forensic_failure_verdict,
             )
             record_fn(snap)
-            raise RuntimeError(f"unregistered coverage shard rejected: {child.name}")
+            raise RuntimeError(unregistered_shard_message(snap, child.name))
 
 
 __all__ = (

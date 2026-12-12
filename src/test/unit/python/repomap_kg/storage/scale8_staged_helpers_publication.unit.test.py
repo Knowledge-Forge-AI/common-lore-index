@@ -163,7 +163,8 @@ def test_publication_reconciliation_handles_absent_and_conflicting_markers() -> 
     assert f"singleton_fencing_epoch = {conflicting_handoff.merge.owner.singleton_fencing_epoch}" in quarantine_stmts[0][0]
 
 
-def test_reconcile_commit_unknown_matching_committed_marker() -> None:
+@pytest.mark.parametrize("confirm", [None, False, True])
+def test_reconcile_commit_unknown_matching_committed_marker(confirm: bool | None) -> None:
     conn = StrictFakeConnection(runs_row=_valid_runs_row())
     handoff = PublicationHandoff(
         _handoff().merge,
@@ -173,8 +174,14 @@ def test_reconcile_commit_unknown_matching_committed_marker() -> None:
             _portable_binding(),
         ),
     )
-    assert reconcile_commit_unknown(lambda **_: conn, {}, handoff, 7) is True
-    assert conn.committed == 1
+    def verify(connection, actual_handoff):
+        assert connection is conn and actual_handoff is handoff
+        return confirm is True
+
+    assert reconcile_commit_unknown(
+        lambda **_: conn, {}, handoff, 7, reconcile_guard=None if confirm is None else verify,
+    ) is (confirm is not False)
+    assert conn.committed == int(confirm is not False)
     assert conn.rolled_back == 0
     assert conn.closed == 1
 

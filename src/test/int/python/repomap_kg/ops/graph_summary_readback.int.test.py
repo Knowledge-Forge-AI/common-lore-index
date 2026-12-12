@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 import pytest
 
-from repomap_test_support.cli_in_process import run_repo_map_in_process
-from repomap_test_support.postgres_harness import (
+from common_lore_index_test_support.cli_in_process import run_repo_map_in_process
+from common_lore_index_test_support.postgres_harness import (
     require_postgres_binaries,
     temporary_postgres,
 )
@@ -316,7 +316,7 @@ FROM repositories WHERE name = 'public-repository';
 
 
 def _write_config(home: Path, *, postgres) -> Path:
-    (home / "repomap.rpl.toml").write_text(
+    (home / "repomap.local.cloe.toml").write_text(
         f'''schema_version = 1
 [service]
 mode = "local"
@@ -389,7 +389,7 @@ def _select(connector: str | None, driver: str | None, *, postgres) -> None:
 
 
 def _run_cli(home: Path, command: str, *, psql_command: str | None = None):
-    args = ["ops", command, "--repo-map-home", str(home), "--graph", "public", "--json"]
+    args = ["ops", command, "--cloe-home", str(home), "--graph", "public", "--json"]
     if psql_command is not None:
         args.extend(("--psql-command", psql_command))
     exit_code, stdout, stderr = run_repo_map_in_process(*args)

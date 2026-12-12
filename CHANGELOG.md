@@ -15,6 +15,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Complete the canonical-only CLI, Python and MCP cutover under [ADR 0222](docs/adr/2026/11/0222-v010-canonical-only-cutover.md).
+  Use `cloe`, `common_lore_index`, the `CLOE_` selectors and `cloe_*` MCP tools.
+  Explicit predecessor homes remain available for the tested migration and recovery paths.
+- Scope current literal graph enumeration to the accepted publication.
+  Exact-identity lookup can still retrieve historical evidence.
+  [ADR 0234](docs/adr/2026/11/0234-current-literal-publication-scope.md)
+- See the [v0.1.0 release notes draft](docs/releases/v0.1.0.md) for upgrade
+  steps and candidate qualification status.
+
+## [0.0.5] — Public source preview
+
+- Improved static extraction for configurations and documents, including
+  handling of invalid references and ignored paths.
+- Improved source lookup, lexical search, and staged PostgreSQL validation,
+  with additional readback and cleanup checks.
+- Published the exact CI171-qualified source tree as the v0.0.5 preview.
+  The package metadata and CLI still reported 0.0.4.
+  [GitHub release](https://github.com/Knowledge-Forge-AI/common-lore-index/releases/tag/v0.0.5)
+
 ## [0.0.4] — First Common Lore Index source preview
 
 - Complete current repository, package, contributor and operator branding as

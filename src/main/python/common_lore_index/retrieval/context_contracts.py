@@ -14,7 +14,6 @@ from common_lore_index.retrieval.context_identity import (
 )
 from common_lore_index.retrieval.intent_policy import INTENT_DEFAULT_EDGE_KINDS, NAVIGATION_INTENTS
 from common_lore_index.retrieval.query_contracts import MatchSurface, QueryMode
-from common_lore_index.storage.navigation_search import NavigationSearchQuery
 
 COMPACT_CONTEXT_SCHEMA_VERSION = "cloe-compact-context-v1"
 SOURCE_SELECTION_SCHEMA_VERSION = "cloe-source-selection-v1"
@@ -89,6 +88,13 @@ class ContextRequestError(ValueError):
         super().__init__(message)
         self.refusal_reason = refusal_reason
         self.diagnostic = message
+
+
+def context_absence_basis(effective_mode: object, *, scoped: bool) -> str:
+    """Use the same absence basis for delivery and byte reservation."""
+    if scoped or effective_mode == "current_literal_enumeration":
+        return "stored_direct_locatable_metadata_fields_in_selected_scope"
+    return "stored_metadata_fields_in_selected_scope"
 
 
 def valid_source_path_prefix(value: Any) -> bool:
@@ -295,10 +301,11 @@ class ContextRequest:
         if type(self.offset) is not int or not (0 <= self.offset <= 1000):
             raise ContextRequestError("offset must be in 0..1000")
         if self.query is not None:
+            # These bounds subsume NavigationSearchQuery's query and offset rules, so the
+            # retrieval contract needs no runtime import of the storage query type.
             stripped = self.query.strip()
             if not (1 <= len(stripped) <= 200) or len(stripped.encode("utf-8")) > 800:
                 raise ContextRequestError("query must be 1..200 stripped chars and <=800 UTF-8 bytes")
-            NavigationSearchQuery(query=stripped, offset=self.offset).validate()
         for val, lo, hi, label in (
             (self.max_items, 1, 50, "max_items"),
             (self.locations_per_item, 1, 5, "locations_per_item"),

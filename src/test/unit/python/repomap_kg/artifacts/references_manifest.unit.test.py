@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import replace
 import json
 from collections.abc import Mapping
+import subprocess
+import sys
 from typing import cast
 
 import pytest
@@ -17,10 +19,31 @@ from common_lore_index.artifacts import (
 )
 from common_lore_index.artifacts._manifest_records import _artifacts_in_source_order
 from common_lore_index.storage.staging_family_contracts import PrivacyClassification
+from common_lore_index_test_support.cli_in_process import REPO_ROOT
 
 
 DIGEST_A = "sha256:" + "a" * 64
 DIGEST_B = "sha256:" + "b" * 64
+
+
+def test_artifact_manifest_imports_first_in_a_fresh_process() -> None:
+    code = (
+        "import sys\nsys.path.insert(0, 'src/main/python')\n"
+        "from common_lore_index.artifacts import PortableSnapshotManifest\n"
+        "from common_lore_index.storage.context_postgres_identity import "
+        "format_postgres_accepted_publication, parse_snapshot_vector\n"
+        "vector = [['bind:fixture', 1, 'snap:fixture']]\n"
+        "assert parse_snapshot_vector(vector) == vector\n"
+        "identity = {'generation': 1, 'run_id': 2, 'publication_bundle_id': 'bundle:fixture', "
+        "'snapshot_manifest_id': 'manifest:fixture', 'extraction_receipt_id': 'receipt:fixture', "
+        "'snapshot_vector_json': vector}\n"
+        "formatted = format_postgres_accepted_publication(identity, context_identity=True)\n"
+        "assert formatted['run_id'] == 2 and formatted['snapshot_vector'] == vector\n"
+    )
+    imported = subprocess.run(
+        [sys.executable, "-B", "-c", code], cwd=REPO_ROOT, capture_output=True, text=True, check=False,
+    )
+    assert imported.returncode == 0, imported.stderr
 
 
 def reference(

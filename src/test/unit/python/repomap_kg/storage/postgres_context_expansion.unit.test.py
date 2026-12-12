@@ -157,8 +157,9 @@ def test_sql_gates_all_payload_aggregates_on_transport_overflow() -> None:
     )
 
     assert "count(DISTINCT seed_ord)" in sql
+    identity = sql.split("'accepted', (", 1)[1].split("'truncated_seeds'", 1)[0]
+    assert "NOT (SELECT exceeded FROM transport_budget) OR octet_length(convert_to" in identity
     sections = (
-        sql.split("'accepted', (", 1)[1].split("'truncated_seeds'", 1)[0],
         sql.split("'edges', coalesce((", 1)[1].split("'evidence'", 1)[0],
         sql.split("'evidence', coalesce((", 1)[1],
     )

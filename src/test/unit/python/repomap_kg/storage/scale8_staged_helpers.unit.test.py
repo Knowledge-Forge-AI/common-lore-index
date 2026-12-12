@@ -128,17 +128,13 @@ def test_staged_ingestion_rejects_invalid_expiry_and_connection_failure() -> Non
 
     with (
         patch(
-            "common_lore_index.storage.staged_ingestion._psycopg_connection_params_from_psql_args",
-            return_value={},
-        ),
-        patch(
-            "common_lore_index.storage.staged_ingestion.maintenance_activity",
+            "common_lore_index.storage.staged_connection_telemetry.maintenance_activity",
             return_value=nullcontext(),
         ),
         pytest.raises(StorageSchemaError, match="connection failed"),
     ):
         run_staged_full_refresh(
-            ("psql",),
+            ("-d", "fixture"),
             (),
             repository_name="fixture",
             root_path="fixture-root",
@@ -174,11 +170,7 @@ def test_staged_ingestion_refreshes_node_evidence_statistics_before_prepare() ->
             return_value=prepared,
         ),
         patch(
-            "common_lore_index.storage.staged_ingestion._psycopg_connection_params_from_psql_args",
-            return_value={},
-        ),
-        patch(
-            "common_lore_index.storage.staged_ingestion.maintenance_activity",
+            "common_lore_index.storage.staged_connection_telemetry.maintenance_activity",
             return_value=nullcontext(),
         ),
         patch(
@@ -230,7 +222,7 @@ def test_staged_ingestion_refreshes_node_evidence_statistics_before_prepare() ->
         ),
     ):
         run_staged_full_refresh(
-            ("psql",),
+            ("-d", "fixture"),
             (),
             repository_name="fixture",
             root_path="fixture-root",

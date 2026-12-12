@@ -13,9 +13,9 @@ from retrieval_semantic_representation import RepresentationValidationError
 from retrieval_supplement_primitives import check_keys
 from retrieval_w5_matched_archive import read_matched_archive
 from retrieval_w5_matched_attempt import ClosedRanking, RankCoverage, RankingEvent
-from retrieval_w5_matched_design import Absence, Assessment, FileMetrics, Observation, ObservationState, Outcome, Postflight, Preflight, Slot, Stratum, assess
+from retrieval_w5_matched_design import DRY_COHORT, Absence, Assessment, FileMetrics, Observation, ObservationState, Outcome, Postflight, Preflight, Slot, Stratum, assess
 from retrieval_w5_matched_inputs import exact_rows, read_json, require_match
-from retrieval_w5_matched_publications import MatchedPublications, refusal_for
+from retrieval_w5_matched_publications import GradeConfigurationBinding, MatchedPublications, refusal_for
 
 _MEMBERS = {"cohort.json", "golds.json", "literal-expectations.json"}
 
@@ -130,12 +130,16 @@ def _grade(
 
 def grade_closed_ranking(
     journal: ClosedRanking, publications: MatchedPublications, *, grade_root: Path, archive_name: str,
+    grade_binding: GradeConfigurationBinding | None = None,
 ) -> Assessment:
     """Read grading bytes only after the fixed, admissible ranked ledger closes."""
     require_match(type(journal) is ClosedRanking, "unclosed_grade_request")
+    require_match(publications.inputs.commitment.cohort == DRY_COHORT
+                  or (grade_binding is not None and grade_binding.split_runtime is not None),
+                  "grade_split_authority_required")
     cases = tuple(task.case for task in publications.inputs.tasks)
     try:
-        journal.revalidate(publications)
+        journal.revalidate(publications, grade_binding=grade_binding)
         require_match(tuple(event.slot for event in journal.events) == publications.inputs.slots, "grade_slot_census")
         ungraded = assess(cases, journal.preflight, {row.slot: _ungraded(row) for row in journal.events},
                           postflight=journal.postflight)
@@ -154,7 +158,7 @@ def grade_closed_ranking(
     try:
         for event in journal.events:
             observations[event.slot] = _grade(event, envelope, publications)
-        journal.revalidate(publications)
+        journal.revalidate(publications, grade_binding=grade_binding)
         publications.revalidate()
     except (JournalRefusal, RepresentationValidationError, ValueError):
         return Assessment(Outcome.INADMISSIBLE)

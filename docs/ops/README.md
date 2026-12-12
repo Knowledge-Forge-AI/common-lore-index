@@ -6,6 +6,8 @@ maintaining Common Lore Index: operator/runtime AI-agent skills under
 skills link to for detail.
 
 Durable references include [SQLite Local](sqlite-local.md) (the first SQLite
-Local slice: home selection, commands, MCP matrix and refusals).
+Local slice: home selection, commands, MCP matrix and refusals) and the
+[W5 native qualification host](w5-native-qualification-host.md) (in-tree host
+runner, attempt binding and role-source map).
 
 Contributor standards and contributor skills live under `docs/contrib/`.

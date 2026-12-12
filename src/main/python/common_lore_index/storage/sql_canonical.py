@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+from common_lore_index.storage.context_postgres_identity import (
+    postgres_accepted_run_cte_sql,
+    postgres_expected_publication_sql,
+)
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.graph_readback_sql import build_repository_filter_sql
 from common_lore_index.storage.sql_core import (
@@ -11,6 +17,9 @@ from common_lore_index.storage.sql_core import (
     sql_like_prefix_literal,
     sql_literal,
 )
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 __all__ = (
     "build_canonical_node_query_sql",
@@ -160,6 +169,7 @@ def build_canonical_neighborhood_query_sql(
     edge_limit: int | None = None,
     edge_offset: int = 0,
     repository_identity: str | None = None,
+    expected_publication: ExpectedPublicationPin | None = None,
 ) -> str:
     require_supported_graph_key_version(graph_key_version)
     if direction not in {"both", "in", "out"}:
@@ -174,14 +184,28 @@ def build_canonical_neighborhood_query_sql(
     node_pagination_sql = _canonical_pagination_sql(limit=node_limit, offset=node_offset)
     edge_pagination_sql = _canonical_pagination_sql(limit=edge_limit, offset=edge_offset)
     repo_filter = build_repository_filter_sql(root_path, repository_identity)
+    publication_ctes = publication_filter = publication_field = ""
+    if expected_publication is not None:
+        repo_filter = (
+            f"repositories.repository_identity = {sql_literal(repository_identity)}"
+            if repository_identity else "FALSE"
+        )
+        match = f"EXISTS (SELECT 1 FROM accepted_run acc WHERE {postgres_expected_publication_sql(expected_publication)})"
+        publication_ctes = (
+            "matched_repo AS (SELECT id AS repository_id FROM repo), "
+            f"{postgres_accepted_run_cte_sql(context_identity=True)}, "
+            f"publication_match AS (SELECT {match} AS matches), "
+        )
+        publication_filter = " AND (SELECT matches FROM publication_match)"
+        publication_field = "'expected_publication_matches', (SELECT matches FROM publication_match), "
     return (
         f"WITH repo AS (SELECT id FROM repositories WHERE {repo_filter} ORDER BY id DESC LIMIT 1), "
+        f"{publication_ctes}"
         "center AS ("
         "SELECT canonical_nodes.* FROM canonical_nodes "
         "JOIN repo ON repo.id = canonical_nodes.repository_id "
         f"WHERE canonical_nodes.graph_key_version = {graph_key_version} "
-        f"AND canonical_nodes.canonical_key = {quoted_node}"
-        "), "
+        f"AND canonical_nodes.canonical_key = {quoted_node}{publication_filter}), "
         "all_neighborhood_edges AS ("
         "SELECT canonical_edges.* FROM canonical_edges "
         "JOIN repo ON repo.id = canonical_edges.repository_id "
@@ -202,8 +226,7 @@ def build_canonical_neighborhood_query_sql(
         f"WHERE canonical_nodes.graph_key_version = {graph_key_version} "
         f"AND canonical_nodes.canonical_key <> {quoted_node}"
         " ORDER BY canonical_nodes.canonical_key"
-        f"{node_pagination_sql}"
-        "), "
+        f"{node_pagination_sql}), "
         "edge_rows AS ("
         "SELECT canonical_edges.* FROM all_neighborhood_edges canonical_edges "
         "ORDER BY canonical_edges.source_canonical_key, "
@@ -211,8 +234,7 @@ def build_canonical_neighborhood_query_sql(
         "canonical_edges.identity_metadata_hash"
         f"{edge_pagination_sql}"
         ") "
-        "SELECT json_build_object("
-        "'center', ("
+        f"SELECT json_build_object({publication_field}'center', ("
         "SELECT json_build_object("
         "'canonical_key', canonical_nodes.canonical_key, "
         "'graph_key_version', canonical_nodes.graph_key_version, "

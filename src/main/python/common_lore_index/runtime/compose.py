@@ -71,7 +71,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      REPOMAP_HOME: /repo-map-home
+      CLOE_HOME: /repo-map-home
       REPOMAP_ADMIN_ROOT: /repo-map-admin
       REPOMAP_CONTAINER_INTERNAL: "1"
       REPOMAP_RUNTIME_HOME_HASH: {plan.identity.home_hash}
@@ -93,7 +93,7 @@ services:
       - admin-state:/repo-map-admin
     networks:
       - repomap-local
-    command: ["ops", "release-cluster-init", "--repo-map-home", "/repo-map-home", "--json"]
+    command: ["ops", "release-cluster-init", "--cloe-home", "/repo-map-home", "--json"]
     restart: "no"
     labels:
 {_labels(plan, "init-upgrade")}
@@ -105,8 +105,8 @@ services:
       init-upgrade:
         condition: service_completed_successfully
     environment:
-      REPOMAP_HOME: /repo-map-home
-      REPOMAP_PG_USER: repomap_read_status
+      CLOE_HOME: /repo-map-home
+      CLOE_PG_USER: repomap_read_status
       REPOMAP_READ_STATUS_PASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
       REPOMAP_PG_PASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
       PGPASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
@@ -124,7 +124,7 @@ services:
     networks:
       - repomap-local
       - repomap-http
-    command: ["server", "serve", "--repo-map-home", "/repo-map-home", "--host", "0.0.0.0", "--port", "{plan.server_host_port}", "--container-internal-bind"]
+    command: ["server", "serve", "--cloe-home", "/repo-map-home", "--host", "0.0.0.0", "--port", "{plan.server_host_port}", "--container-internal-bind"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:{plan.server_host_port}/readyz', timeout=2).read()"]
       interval: 5s
@@ -141,8 +141,8 @@ services:
       init-upgrade:
         condition: service_completed_successfully
     environment:
-      REPOMAP_HOME: /repo-map-home
-      REPOMAP_PG_USER: repomap_read_status
+      CLOE_HOME: /repo-map-home
+      CLOE_PG_USER: repomap_read_status
       REPOMAP_READ_STATUS_PASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
       REPOMAP_PG_PASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
       PGPASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
@@ -157,7 +157,7 @@ services:
 {config_mounts}\
     networks:
       - repomap-local
-    command: ["mcp", "serve", "--repo-map-home", "/repo-map-home"]
+    command: ["mcp", "serve", "--cloe-home", "/repo-map-home"]
     stdin_open: true
     restart: "no"
     profiles: ["integration"]
@@ -170,7 +170,7 @@ services:
       init-upgrade:
         condition: service_completed_successfully
     environment:
-      REPOMAP_HOME: /repo-map-home
+      CLOE_HOME: /repo-map-home
       REPOMAP_ADMIN_ROOT: /repo-map-admin
       REPOMAP_CONTAINER_INTERNAL: "1"
       REPOMAP_RUNTIME_HOME_HASH: {plan.identity.home_hash}
@@ -193,7 +193,7 @@ services:
 {execution_mounts}\
     networks:
       - repomap-local
-    command: ["ops", "release-cluster-status", "--repo-map-home", "/repo-map-home", "--json"]
+    command: ["ops", "release-cluster-status", "--cloe-home", "/repo-map-home", "--json"]
     restart: "no"
     profiles: ["admin"]
     labels:
@@ -280,7 +280,7 @@ def _coordinator_service(plan: LocalRuntimePlan, config_mounts: str, execution_m
       init-upgrade:
         condition: service_completed_successfully
     environment:
-      REPOMAP_HOME: /repo-map-home
+      CLOE_HOME: /repo-map-home
       REPOMAP_READ_STATUS_PASSWORD: ${{REPOMAP_READ_STATUS_PASSWORD}}
       REPOMAP_REFRESH_PUBLICATION_PASSWORD: ${{REPOMAP_REFRESH_PUBLICATION_PASSWORD}}
       REPOMAP_COORDINATOR_CONTROL_PASSWORD: ${{REPOMAP_COORDINATOR_CONTROL_PASSWORD}}
@@ -298,9 +298,9 @@ def _coordinator_service(plan: LocalRuntimePlan, config_mounts: str, execution_m
 {execution_mounts}\
     networks:
       - repomap-local
-    command: ["ops", "coordinator-serve", "--repo-map-home", "/repo-map-home", "--service-package-psql", "{PACKAGED_PSQL}", "--startup-wait-seconds", "{DEFAULT_COORDINATOR_STARTUP_WAIT_SECONDS}", "--json"]
+    command: ["ops", "coordinator-serve", "--cloe-home", "/repo-map-home", "--service-package-psql", "{PACKAGED_PSQL}", "--startup-wait-seconds", "{DEFAULT_COORDINATOR_STARTUP_WAIT_SECONDS}", "--json"]
     healthcheck:
-      test: ["CMD", "python", "-m", "common_lore_index", "ops", "coordinator-health", "--repo-map-home", "/repo-map-home", "--json"]
+      test: ["CMD", "python", "-m", "common_lore_index", "ops", "coordinator-health", "--cloe-home", "/repo-map-home", "--json"]
       interval: 5s
       timeout: 3s
       retries: 12

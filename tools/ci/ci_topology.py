@@ -83,6 +83,7 @@ from ci.qualification_native_contracts import (
     validate_d12_system_hold_step as _validate_d12_system_hold_step,
 )
 from ci.qualification_rust_contracts import validate_rust_qualification_job
+from ci.w8_native_contracts import validate_w8_native_amd64_job
 
 
 # The reviewed Pages deployment runs only on main for the site's own paths.
@@ -268,6 +269,7 @@ def check_topology(repo_root: Path) -> tuple[str, ...]:
     violations.extend(_pr_check_unit_tests(release_wf, contracts))
     violations.extend(_validate_d12_native_amd64_job(release_wf))
     violations.extend(validate_rust_qualification_job(release_wf))
+    violations.extend(validate_w8_native_amd64_job(release_wf))
     violations.extend(_validate_d12_native_amd64_runner(release_wf))
     violations.extend(_validate_downstream_dependencies(release_wf))
     violations.extend(_validate_staging_runner_tokens(release_wf, "staging-integration-gate"))

@@ -18,17 +18,17 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
 
         cases = (
             (
-                ("local", "setup", "--repo-map-home", "/tmp/repo-map-home", "--json"),
+                ("local", "setup", "--cloe-home", "/tmp/repo-map-home", "--json"),
                 "setup_local_runtime",
                 {"command": "setup"},
             ),
             (
-                ("local", "up", "--repo-map-home", "/tmp/repo-map-home", "--dry-run", "--json"),
+                ("local", "up", "--cloe-home", "/tmp/repo-map-home", "--dry-run", "--json"),
                 "up_local_runtime",
                 {"command": "up"},
             ),
             (
-                ("local", "down", "--repo-map-home", "/tmp/repo-map-home", "--dry-run", "--json"),
+                ("local", "down", "--cloe-home", "/tmp/repo-map-home", "--dry-run", "--json"),
                 "down_local_runtime",
                 {"command": "down"},
             ),
@@ -36,7 +36,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                 (
                     "local",
                     "status",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--check-containers",
                     "--json",
@@ -49,7 +49,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "dump",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap",
@@ -66,7 +66,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "dump-all",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--reason",
                     "unit-test",
@@ -81,7 +81,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "backups",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--json",
                 ),
@@ -93,7 +93,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "backup-info",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "backup-id",
                     "--json",
@@ -106,7 +106,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -122,7 +122,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -139,7 +139,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "upgrade-schema",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -158,7 +158,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -213,7 +213,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
         ):
             exit_code = main(
                 [
-                    "local", "db", "upgrade-schema", "--repo-map-home", "/tmp/repo-map-home",
+                    "local", "db", "upgrade-schema", "--cloe-home", "/tmp/repo-map-home",
                     "--database", "repomap_test", "--backup-first", "--yes", "--json",
                 ]
             )
@@ -244,7 +244,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()),
             ):
                 dump_code = main(
-                    ["local", "db", "dump", "--repo-map-home", dump_home, "--database", "repomap", "--json"]
+                    ["local", "db", "dump", "--cloe-home", dump_home, "--database", "repomap", "--json"]
                 )
         self.assertEqual((dump_code, dump_events), (0, ["enter", "exit"]))
 
@@ -254,25 +254,25 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
 
         cases = (
             (
-                ("local", "setup", "--repo-map-home", "/tmp/repo-map-home"),
+                ("local", "setup", "--cloe-home", "/tmp/repo-map-home"),
                 "setup_local_runtime",
                 "format_local_runtime_table",
                 "local setup ok",
             ),
             (
-                ("local", "up", "--repo-map-home", "/tmp/repo-map-home", "--dry-run"),
+                ("local", "up", "--cloe-home", "/tmp/repo-map-home", "--dry-run"),
                 "up_local_runtime",
                 "format_local_runtime_table",
                 "local up ok",
             ),
             (
-                ("local", "down", "--repo-map-home", "/tmp/repo-map-home", "--dry-run"),
+                ("local", "down", "--cloe-home", "/tmp/repo-map-home", "--dry-run"),
                 "down_local_runtime",
                 "format_local_runtime_table",
                 "local down ok",
             ),
             (
-                ("local", "status", "--repo-map-home", "/tmp/repo-map-home"),
+                ("local", "status", "--cloe-home", "/tmp/repo-map-home"),
                 "query_local_runtime_status",
                 "format_local_runtime_table",
                 "local status ok",
@@ -282,7 +282,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "dump",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap",
@@ -297,7 +297,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "dump-all",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--dry-run",
                 ),
@@ -306,7 +306,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                 "db dump-all ok",
             ),
             (
-                ("local", "db", "backups", "--repo-map-home", "/tmp/repo-map-home"),
+                ("local", "db", "backups", "--cloe-home", "/tmp/repo-map-home"),
                 "list_backups",
                 "format_backup_listing_table",
                 "db backups ok",
@@ -316,7 +316,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "backup-info",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "backup-id",
                 ),
@@ -329,7 +329,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "init",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -345,7 +345,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "upgrade-schema",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",
@@ -362,7 +362,7 @@ class CliLocalOpsRuntimeDbUnitTests(unittest.TestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     "/tmp/repo-map-home",
                     "--database",
                     "repomap_test",

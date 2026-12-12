@@ -171,49 +171,33 @@ def test_projected_public_wheel_contains_complete_graph_and_control_migration_ca
 ) -> None:
     if importlib.util.find_spec("setuptools") is None:
         pytest.skip("setuptools build backend is unavailable")
+    from ci.public_export_policy import DEFAULT_TARGET_VERSION, check_version_consistency
     from runner_coverage_bootstrap import resolve_bootstrap_capability
     from runner_coverage_execution import prepare_child_coverage_environment
     from runner_coverage_observer import launch_observed_process
 
-    cap = resolve_bootstrap_capability(env=os.environ)
-    current_version = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]["version"]
-    if current_version == "0.0.4":
-        test_wheel_contains_complete_graph_and_control_migration_catalogs(tmp_path)
-        return
-
     projected_src = tmp_path / "projected_source"
     projected_src.mkdir()
-    raw_pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'version = "0.1.0"' in raw_pyproject
-    (projected_src / "pyproject.toml").write_text(
-        raw_pyproject.replace('version = "0.1.0"', 'version = "0.0.4"', 1),
-        encoding="utf-8",
-    )
-    shutil.copyfile(REPO_ROOT / "README.md", projected_src / "README.md")
-    shutil.copytree(REPO_ROOT / "src", projected_src / "src")
+    for name in ("pyproject.toml", "README.md", "LICENSE", "NOTICE"):
+        shutil.copyfile(REPO_ROOT / name, projected_src / name)
+    shutil.copytree(REPO_ROOT / "src/main", projected_src / "src/main")
+    assert check_version_consistency(projected_src) == []
 
+    cap = resolve_bootstrap_capability(env=os.environ)
     wheel_directory = tmp_path / "wheel_public"
     wheel_directory.mkdir()
     pip_env = prepare_child_coverage_environment(os.environ, family="arch7f_pip", capability=cap)
     wheel_build = launch_observed_process(
-        (
-            sys.executable,
-            "-m",
-            "pip",
-            "wheel",
-            "--no-deps",
-            "--no-build-isolation",
-            "--wheel-dir",
-            str(wheel_directory),
-            str(projected_src),
-        ),
+        (sys.executable, "-m", "pip", "wheel", "--no-index", "--no-deps",
+         "--no-build-isolation", "--wheel-dir", str(wheel_directory), str(projected_src)),
         family="arch7f_pip",
         env=pip_env,
         capability=cap,
     )
     assert wheel_build.returncode == 0, wheel_build.stderr[-2_000:]
-    wheel = next(wheel_directory.glob("common_lore_index-0.0.4-*.whl"))
-    _verify_wheel_contents(wheel, "0.0.4", tmp_path, cap, "public")
+    wheel, = wheel_directory.glob(f"common_lore_index-{DEFAULT_TARGET_VERSION}-*.whl")
+    _verify_wheel_contents(wheel, DEFAULT_TARGET_VERSION, tmp_path, cap, "public")
+
 
 def test_source_distribution_rebuilds_an_equivalent_installed_wheel(
     tmp_path_factory: pytest.TempPathFactory, tmp_path: Path,
@@ -221,12 +205,12 @@ def test_source_distribution_rebuilds_an_equivalent_installed_wheel(
     from hashlib import sha256
 
     from installed_experience_pins import CANDIDATE_VERSION
-    from repomap_test_support.installed_candidate import (
+    from common_lore_index_test_support.installed_candidate import (
         DIST_INFO, candidate_sdist_wheel, candidate_wheel, expected_inventory, wheel_inventory,
     )
-    from repomap_test_support.installed_environment import run_child
-    from repomap_test_support.installed_experience_driver import pure_environment
-    from repomap_test_support.installed_origin import closure, observe_origin
+    from common_lore_index_test_support.installed_environment import run_child
+    from common_lore_index_test_support.installed_experience_driver import pure_environment
+    from common_lore_index_test_support.installed_origin import closure, observe_origin
 
     direct = candidate_wheel(tmp_path_factory)
     archive, rebuilt = candidate_sdist_wheel(direct, tmp_path / "source archive proof")
@@ -256,3 +240,129 @@ def test_source_distribution_rebuilds_an_equivalent_installed_wheel(
                       "direct_wheel_sha256": direct.sha256,
                       "rebuilt_wheel_sha256": sha256(rebuilt.read_bytes()).hexdigest(),
                       "wheel_payload_equivalent": True, "fresh_local_install": True}, sort_keys=True))
+
+
+def test_temporary_index_resolves_exact_candidate_and_refuses_bad_artifacts(
+    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from hashlib import sha256
+    from html import escape
+    from urllib.parse import quote, unquote, urlparse
+
+    from common_lore_index.server._mcp_dispatch import MCP_PROTOCOL_VERSION
+    from installed_experience_pins import CANDIDATE_DISTRIBUTION, CANDIDATE_VERSION, CODE_KIND, GRAPH_ID
+    from common_lore_index_test_support.installed_candidate import (
+        DIST_INFO, candidate_wheel, wheel_inventory,
+    )
+    from common_lore_index_test_support.installed_environment import (
+        InstalledEnvironment, create_environment, pip_check, run_child,
+    )
+    from common_lore_index_test_support.installed_origin import closure, observe_origin
+    from common_lore_index_test_support.installed_projection import project_sdk_distribution, requirement_from_wheel
+
+    from common_lore_index_test_support.installed_experience_driver import publish_tiny
+    from common_lore_index_test_support.installed_experience_fixture import (
+        current_config_name, expectations, tiny_home, write_tiny_material,
+    )
+    from common_lore_index_test_support.installed_mcp_session import useful_question
+
+    candidate = candidate_wheel(tmp_path_factory)
+    assert wheel_inventory(candidate.wheel).record_valid
+    with zipfile.ZipFile(candidate.wheel) as archive:
+        metadata = archive.read(f"{DIST_INFO}/METADATA").decode()
+    python_requirement, = (
+        line.removeprefix("Requires-Python: ") for line in metadata.splitlines()
+        if line.startswith("Requires-Python: ")
+    )
+
+    def make_index(name: str, *, corrupt: bool = False) -> tuple[Path, Path]:
+        index = tmp_path / name
+        project = index / CANDIDATE_DISTRIBUTION
+        project.mkdir(parents=True)
+        artifact = project / candidate.wheel.name
+        body = candidate.wheel.read_bytes()
+        artifact.write_bytes(body + b"altered" if corrupt else body)
+        link = f"{quote(artifact.name)}#sha256={candidate.sha256}"
+        (project / "index.html").write_text(
+            f'<a href="{link}" data-requires-python="{escape(python_requirement)}">wheel</a>\n',
+            encoding="utf-8",
+        )
+        return index, artifact
+
+    def pip_args(env: InstalledEnvironment) -> tuple[str, ...]:
+        return (sys.executable, "-m", "pip", "--disable-pip-version-check",
+                "--no-input", "--python", str(env.python))
+
+    offline_index = {
+        "PIP_CONFIG_FILE": os.devnull, "PIP_NO_INDEX": "0", "PIP_FIND_LINKS": "",
+        "PIP_EXTRA_INDEX_URL": "", "PIP_TRUSTED_HOST": "",
+    }
+    requirement = f"{CANDIDATE_DISTRIBUTION}=={CANDIDATE_VERSION}"
+    lock = tmp_path / "candidate.txt"
+    lock.write_text(f"{requirement} --hash=sha256:{candidate.sha256}\n", encoding="utf-8")
+    local = create_environment(tmp_path / "temporary index Local", "pure-local")
+    index, artifact = make_index("verified")
+    report = tmp_path / "install-report.json"
+    result = run_child(local, (*pip_args(local), "install", "--index-url", index.as_uri(),
+        "--no-deps", "--no-cache-dir", "--require-hashes", "--report", str(report), "-r", str(lock)),
+        extra=offline_index, family="arch7f_pip")
+    assert result.exit == 0
+    installed, = json.loads(report.read_text())["install"]
+    assert installed["metadata"]["name"] == CANDIDATE_DISTRIBUTION
+    assert installed["metadata"]["version"] == CANDIDATE_VERSION
+    url = urlparse(installed["download_info"]["url"])
+    assert url.scheme == "file" and Path(unquote(url.path)) == artifact
+    assert installed["download_info"]["archive_info"]["hashes"]["sha256"] == candidate.sha256
+    assert sha256(artifact.read_bytes()).hexdigest() == candidate.sha256
+
+    dependency, version = requirement_from_wheel(candidate.wheel, DIST_INFO)
+    project_sdk_distribution(dependency, version, local.purelib)
+    assert pip_check(local).exit == 0
+    assert closure("pure-local", observe_origin(local, REPO_ROOT, isolated=False),
+                   observe_origin(local, REPO_ROOT, isolated=True))
+    cli = run_child(local, (str(local.wrapper("cloe")), "--version"))
+    assert cli.exit == 0 and cli.stdout == f"cloe {CANDIDATE_VERSION}\n"
+
+    material = write_tiny_material(tmp_path / "source material")
+    home = tiny_home(tmp_path / "index-installed home", material, config_name=current_config_name())
+    assert publish_tiny(local, home, tmp_path / "index-refresh guard.log", GRAPH_ID) == 1
+    material.rename(tmp_path / "hidden source material")
+    assert not material.exists()
+    database = home / "state" / "sqlite-local" / "graphs" / f"{GRAPH_ID}.sqlite3"
+    publication = sha256(database.read_bytes()).hexdigest()
+    expected = expectations()
+    answer = useful_question(
+        local, (str(local.wrapper("cloe")), "mcp", "serve", "--cloe-home", str(home)),
+        graph_id=GRAPH_ID, code_query=expected.code_query, code_kind=CODE_KIND,
+        docs_query=expected.docs_query, protocol=MCP_PROTOCOL_VERSION,
+    )
+    assert answer.complete and answer.protocol_version == MCP_PROTOCOL_VERSION
+    assert answer.facts["code_path"][0] == expected.code_path
+    assert answer.facts["code_line"][0] == expected.code_line
+    assert answer.facts["docs_path"][0] == expected.docs_path
+    assert sha256(database.read_bytes()).hexdigest() == publication
+
+    other = create_environment(tmp_path / "temporary index negatives", "pure-local")
+    bad, _ = make_index("wrong-bytes", corrupt=True)
+    failure = run_child(other, (*pip_args(other), "install", "--index-url", bad.as_uri(),
+        "--no-deps", "--no-cache-dir", "--require-hashes", "-r", str(lock)),
+        extra=offline_index, family="arch7f_pip")
+    assert failure.exit != 0 and "DO NOT MATCH THE HASHES" in failure.stderr
+    incompatible = run_child(other, (*pip_args(other), "download", "--index-url", index.as_uri(),
+        "--no-deps", "--no-cache-dir", "--only-binary", ":all:", "--python-version", "3.11",
+        "--dest", str(tmp_path / "incompatible"), requirement), extra=offline_index, family="arch7f_pip")
+    assert incompatible.exit != 0 and "Requires-Python" in incompatible.stderr
+    assert not other.wrapper("cloe").exists()
+    with capsys.disabled():
+        print(json.dumps({
+            "event": "cloe-temporary-file-index-rehearsal",
+            "version": CANDIDATE_VERSION,
+            "wheel_sha256": candidate.sha256,
+            "input_sha256": candidate.input_sha256,
+            "wrong_bytes_refused": True,
+            "unsupported_python_refused": True,
+            "dependency_provisioning": "verified-sdk-projection",
+            "source_blind_mcp_readback": True,
+        }, sort_keys=True))

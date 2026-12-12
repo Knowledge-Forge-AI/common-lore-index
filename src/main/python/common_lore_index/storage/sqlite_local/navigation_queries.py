@@ -21,6 +21,7 @@ from common_lore_index.storage.sqlite_local.node_location_queries import (
     _location_from_vector,
     _parse_advisory_snapshot_vector,
 )
+from common_lore_index.storage.sqlite_local.investigation_queries import sqlite_publication_matches
 from common_lore_index.storage.sqlite_local.schema import SqliteFunctionReadConnection, accepted_identity
 
 
@@ -40,6 +41,7 @@ def candidate_predicate(query: NavigationSearchQuery) -> tuple[str, dict[str, An
 
 def evidence_sql(
     predicate: str, *, role_sql: str = _EVIDENCE_ROLE_SQL, refuse_overflow: bool = False,
+    current_direct_only: bool = False,
 ) -> str:
     # Run selection deliberately precedes role selection, just like the locator.
     # Materialize the bounded relational identity/sort window before joining wide
@@ -52,13 +54,14 @@ def evidence_sql(
         source = "window_state LEFT JOIN bounded ON NOT window_state.overflow"
         join = "LEFT JOIN"
         overflow = ", window_state.overflow"
+    run_filter = " AND e.run_id = :accepted" if current_direct_only else ""
     return f"""WITH selected AS (
         SELECT subject.id AS node_id,
                coalesce(max(CASE WHEN e.run_id = :accepted THEN e.run_id END), max(e.run_id)) AS run_id
         FROM canonical_nodes subject
         JOIN canonical_node_evidence link ON link.canonical_node_id = subject.id
         JOIN canonical_evidence e ON e.id = link.canonical_evidence_id AND e.graph_key_version = 1
-        WHERE {predicate} GROUP BY subject.id
+        WHERE {predicate}{run_filter} GROUP BY subject.id
     ),
     bounded AS MATERIALIZED (
         SELECT subject.id AS node_id,
@@ -155,20 +158,21 @@ class _Admission:
                 "byte_limit": ADMISSION_BYTE_LIMIT, "budget_exhausted": self.exhausted}
 
 
-def _scope_predicate(predicate: str, *, role_sql: str = _EVIDENCE_ROLE_SQL) -> str:
+def _scope_predicate(predicate: str, *, role_sql: str, current_direct_only: bool) -> str:
     # Correlated relational EXISTS, not a backend query per subject. Select the
     # run from ANY link before selecting direct roles and source facts.
-    return predicate + f""" AND EXISTS (
-        SELECT 1 FROM canonical_node_evidence link
-        JOIN canonical_evidence e ON e.id = link.canonical_evidence_id AND e.graph_key_version = 1
-        JOIN runs r ON r.id = e.run_id
-        WHERE link.canonical_node_id = subject.id AND e.run_id = (
+    run_id = ":accepted" if current_direct_only else """(
             SELECT coalesce(max(CASE WHEN chosen.run_id = :accepted THEN chosen.run_id END), max(chosen.run_id))
             FROM canonical_node_evidence chosen_link
             JOIN canonical_evidence chosen ON chosen.id = chosen_link.canonical_evidence_id
                                          AND chosen.graph_key_version = 1
             WHERE chosen_link.canonical_node_id = subject.id
-        ) AND ({role_sql}) = 'direct'
+        )"""
+    return predicate + f""" AND EXISTS (
+        SELECT 1 FROM canonical_node_evidence link
+        JOIN canonical_evidence e ON e.id = link.canonical_evidence_id AND e.graph_key_version = 1
+        JOIN runs r ON r.id = e.run_id
+        WHERE link.canonical_node_id = subject.id AND e.run_id = {run_id} AND ({role_sql}) = 'direct'
         AND repomap_navigation_admits(e.run_id, e.path, e.metadata_json, r.snapshot_vector_json)
     )"""
 
@@ -179,16 +183,20 @@ def navigation_candidates(connection: SqliteFunctionReadConnection, query: Navig
                           context_identity: bool = False) -> dict[str, Any]:
     query.validate()
     accepted = accepted_identity(connection)
+    if query.expected_publication is not None and (
+        accepted is None or not sqlite_publication_matches(connection, query.expected_publication)
+    ):
+        return unavailable("stale_expected_publication")
     if accepted is None:
         return unavailable("publication_absent")
     predicate, params = candidate_predicate(query)
     read_context_vector = _context_vector_reader() if context_identity else None
     admission = None
-    if query.source_binding_id is not None:
+    if query.source_binding_id is not None or query.current_direct_only:
         if admits_location is None:
             return unavailable("source_scope_predicate_unavailable")
         admission = _Admission(admits_location, read_context_vector=read_context_vector)
-        predicate = _scope_predicate(predicate, role_sql=role_sql)
+        predicate = _scope_predicate(predicate, role_sql=role_sql, current_direct_only=query.current_direct_only)
     nodes: dict[int, dict[str, Any]] = {}
     fetched = 0
     try:
@@ -233,7 +241,8 @@ def navigation_candidates(connection: SqliteFunctionReadConnection, query: Navig
     # SQLite's bound-variable ceiling. Admit subjects, never prune alternatives.
     evidence_predicate = "subject.id IN (" + ",".join(str(int(node_id)) for node_id in nodes) + ")" if nodes else "0"
     vectors = admission.vectors if admission is not None else {}
-    sql = evidence_sql(evidence_predicate, role_sql=role_sql, refuse_overflow=True)
+    sql = evidence_sql(evidence_predicate, role_sql=role_sql, refuse_overflow=True,
+                       current_direct_only=query.current_direct_only)
     with closing(connection.execute(sql, {
         **params, "accepted": accepted.run_id, "evidence_fetch": EVIDENCE_SCAN_LIMIT + 1,
     })) as evidence:
@@ -249,8 +258,9 @@ def navigation_candidates(connection: SqliteFunctionReadConnection, query: Navig
                 row[:20], accepted.run_id, snapshot_vector=vectors.get(row[2]),
                 read_context_vector=read_context_vector,
             )
-            nodes[row[20]]["locations"].append(location)
             result["scan"]["evidence"] += 1
+            if not query.current_direct_only or (admits_location is not None and admits_location(location)):
+                nodes[row[20]]["locations"].append(location)
     result["nodes"] = list(nodes.values())
     result["scan"]["complete"] = True
     return result

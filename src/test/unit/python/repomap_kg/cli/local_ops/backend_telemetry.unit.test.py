@@ -142,7 +142,7 @@ def test_coordinator_mode_rejects_private_backend_telemetry_fds() -> None:
                 "refresh-graph",
                 "--mode",
                 "coordinator",
-                "--repo-map-home",
+                "--cloe-home",
                 "/placeholder/home",
                 "--graph",
                 "fixture",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Sequence, Mapping
 from dataclasses import dataclass
 import hashlib
 import os
@@ -132,7 +132,8 @@ def run_bounded(argv: Sequence[str], *, stdin: bytes = b"", stdout_limit: int,
                 stderr_limit: int = 65_536, deadline: float,
                 on_deadline: Callable[[float], None] | None = None,
                 settle: float = DEFAULT_SETTLE, hard_end: float | None = None,
-                clock: Callable[[], float] = time.monotonic) -> ExecResult:
+                clock: Callable[[], float] = time.monotonic,
+                env: Mapping[str, str] | None = None) -> ExecResult:
     """Bound IO, then settle within one absolute end shared with container cleanup.
 
     A deadline hook receives that same end. Its own closed client calls must
@@ -153,7 +154,7 @@ def run_bounded(argv: Sequence[str], *, stdin: bytes = b"", stdout_limit: int,
         operation_end = min(operation_end, hard_end - reserve)
     try:
         process = subprocess.Popen(list(argv), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, close_fds=True, start_new_session=True)
+                                   stderr=subprocess.PIPE, close_fds=True, start_new_session=True, env=env)
     except OSError:
         raise ContractError("client_unavailable") from None
     assert process.stdin is not None and process.stdout is not None and process.stderr is not None

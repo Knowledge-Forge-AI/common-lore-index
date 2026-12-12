@@ -10,11 +10,12 @@ import platform
 import subprocess
 from typing import Any
 
-from repomap_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT
+from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT
 from retrieval_evaluation_attempts import AttemptJournal, admit_attempt
 from retrieval_evaluation_heldout import HeldOutAdmissionPrerequisite, validate_held_out_admission
 from retrieval_evaluation_native import probe_git_version, resolve_git_executable
-from retrieval_evaluation_schema import AttemptDeclaration, FreezeManifest, TaskCatalog
+from retrieval_evaluation_public_calibration_inputs import PublicCalibrationCatalog, verified_public_calibration_archive
+from retrieval_evaluation_schema import AttemptDeclaration, CalibrationCatalog, FreezeManifest, TaskCatalog
 
 
 def candidate_source_files(repo_root: Path) -> dict[str, bytes]:
@@ -39,7 +40,12 @@ def candidate_source_files(repo_root: Path) -> dict[str, bytes]:
         "src/main/python/common_lore_index/server/_mcp_locations.py",
         "src/main/python/common_lore_index/server/_mcp_navigation.py",
         "src/main/python/common_lore_index/server/_postgres_investigation_queries.py",
+        "src/main/python/common_lore_index/server/canonical_read_store.py",
+        "src/main/python/common_lore_index/server/graph_selection.py",
         "src/main/python/common_lore_index/server/investigation_read_store.py",
+        "src/main/python/common_lore_index/server/sqlite_read_binding.py",
+        "src/main/python/common_lore_index/storage/canonical.py",
+        "src/main/python/common_lore_index/storage/errors.py",
         "src/main/python/common_lore_index/storage/postgres_node_locations.py",
         "src/main/python/common_lore_index/ops/config_local.py",
         "src/main/python/common_lore_index/ops/config_records.py",
@@ -48,22 +54,34 @@ def candidate_source_files(repo_root: Path) -> dict[str, bytes]:
         "src/main/python/common_lore_index/storage/graph_readback_sql.py",
         "src/main/python/common_lore_index/storage/navigation_search.py",
         "src/main/python/common_lore_index/storage/node_locations.py",
+        "src/main/python/common_lore_index/storage/publication.py",
         "src/main/python/common_lore_index/storage/readback_driver.py",
         "src/main/python/common_lore_index/storage/sql_core.py",
+        "src/main/python/common_lore_index/storage/sql_canonical.py",
         "src/main/python/common_lore_index/storage/sqlite_local/__init__.py",
         "src/main/python/common_lore_index/storage/sqlite_local/raw_payload.py",
         "src/main/python/common_lore_index/storage/sqlite_local/connection.py",
         "src/main/python/common_lore_index/storage/sqlite_local/context_expansion_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/investigation_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/navigation_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/neighborhood_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/node_location_queries.py",
+        "src/main/python/common_lore_index/storage/sqlite_local/schema.py",
         "tools/retrieval_semantic_primitives.py",
         "tools/retrieval_semantic_provenance.py",
         "tools/retrieval_semantic_record_validation.py",
         "tools/retrieval_semantic_representation.py",
         "src/main/resources/rdbms/2026/10/31-001-cloe-lexical-create-derived-schema.sql",
         "tools/retrieval_evaluation_harness.py",
-        "src/test/support/python/repomap_test_support/retrieval_evaluation_canaries.py",
-        "src/test/support/python/repomap_test_support/retrieval_evaluation_fixture.py",
-        "src/test/support/python/repomap_test_support/retrieval_evaluation_publication.py",
-        "src/test/support/python/repomap_test_support/retrieval_evaluation_publication_readback.py",
+        "tools/retrieval_body_study_contracts.py",
+        "tools/retrieval_body_study_files.py",
+        "tools/retrieval_body_study_journal_io.py",
+        "tools/retrieval_supplement_primitives.py",
+        "tools/retrieval_w5_publication_readback.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_canaries.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_fixture.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_publication.py",
+        "src/test/support/python/common_lore_index_test_support/retrieval_evaluation_publication_readback.py",
     )
     for rel in required:
         if not (repo_root / rel).exists():
@@ -154,7 +172,7 @@ def runtime_profile(pg_port: int) -> dict[str, Any]:
 
 def admit_evaluation(
     declaration: AttemptDeclaration,
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     *,
     attempt_root: Path,
@@ -168,6 +186,8 @@ def admit_evaluation(
     source_files = candidate_source_files(MIXED_V1_FIXTURE_ROOT.parents[4])
     live_digests = source_digests(source_files)
     if declaration.split in {"held-out", "held_out"} or held_out_prerequisite is not None:
+        if not isinstance(catalog, TaskCatalog):
+            raise ValueError("held-out admission requires the full custodian catalog")
         validate_held_out_admission(
             held_out_prerequisite,
             accepted_criteria_v2,
@@ -203,9 +223,14 @@ def admit_evaluation(
         raise ValueError("retained calibration requires all five or six arms and three repetitions")
     if dict(declaration.candidate_closure_digests) != live_digests:
         raise ValueError("declaration candidate_closure_digests mismatch against live candidate source")
-    inputs = {
-        path.relative_to(MIXED_V1_FIXTURE_ROOT).as_posix(): path.read_bytes()
-        for path in sorted(MIXED_V1_FIXTURE_ROOT.rglob("*"))
-        if path.is_file() and "baseline" not in path.relative_to(MIXED_V1_FIXTURE_ROOT).parts
-    }
+    if isinstance(catalog, PublicCalibrationCatalog):
+        inputs = verified_public_calibration_archive(MIXED_V1_FIXTURE_ROOT, catalog, freeze)
+    elif isinstance(catalog, TaskCatalog):
+        inputs = {
+            path.relative_to(MIXED_V1_FIXTURE_ROOT).as_posix(): path.read_bytes()
+            for path in sorted(MIXED_V1_FIXTURE_ROOT.rglob("*"))
+            if path.is_file() and "baseline" not in path.relative_to(MIXED_V1_FIXTURE_ROOT).parts
+        }
+    else:
+        raise ValueError("calibration archive requires an admitted catalog type")
     return admit_attempt(attempt_root, declaration.to_dict(), source_files, input_files=inputs)

@@ -102,7 +102,7 @@ schemas and keeps every v1 bound. Older readers refuse v2 files.
 ## `ops sealing-plan`
 
 ```sh
-cloe ops sealing-plan --repo-map-home HOME --graph ID [--json] \
+cloe ops sealing-plan --cloe-home HOME --graph ID [--json] \
   [--sealing-max-entries N] [--sealing-max-opens N] [--sealing-max-elapsed-ms N]
 ```
 

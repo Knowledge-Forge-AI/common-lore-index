@@ -187,8 +187,9 @@ def _refresh(factory: _Factory, authority: IngestionAuthority | None = None) -> 
 
 
 def _binding(authority: IngestionAuthority, **changes: Any) -> PortablePublicationBinding:
-    fields = {"stage_id": stage_id_for_authority(authority), "singleton_fencing_epoch": 11,
-              "graph_lease_fencing_epoch": 11, **changes}
+    fields = {"stage_id": stage_id_for_authority(authority), "execution_mode": authority.execution_mode,
+              "singleton_fencing_epoch": authority.singleton_fencing_epoch,
+              "graph_lease_fencing_epoch": authority.graph_lease_fencing_epoch, **changes}
     return replace(_portable_binding(), **fields)
 
 
@@ -349,6 +350,19 @@ def test_portable_refresh_publishes_prepared_rows_and_removes_every_spool(tmp_pa
     assert len(db.copied) == len(STAGING_FAMILY_DESCRIPTORS)
     assert len(db.copied[_TABLES.index(STAGING_FAMILY_DESCRIPTORS["files"].stage_table)]) == 1
     assert not any(spool.path.exists() for spool in spools) and list(tmp_path.iterdir()) == []
+
+
+def test_portable_direct_refresh_uses_configured_password_for_admission_and_writer(tmp_path: Path) -> None:
+    authority, writer = _direct(), _Database()
+    prepared, spools = _spooled(authority, tmp_path)
+    factory = _Factory(writer)
+    params = {"dbname": "fixture", "password": "fixture-credential"}
+    with _admission() as admit:
+        summary = _portable(factory, authority, prepared, password=params["password"])
+    assert summary.run_id == 41
+    admit.assert_called_once_with(**params)
+    assert factory.calls == [params]
+    assert not any(spool.path.exists() for spool in spools)
 
 
 def test_portable_refresh_failure_still_removes_caller_spools(tmp_path: Path) -> None:

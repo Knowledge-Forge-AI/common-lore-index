@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from repomap_test_support.cli import (
+from common_lore_index_test_support.cli import (
     REPO_ROOT,
     SOURCE_ROOT,
     module_environment,
@@ -14,7 +14,7 @@ from repomap_test_support.cli import (
 )
 
 from common_lore_index import __version__
-from repomap_test_support import cli, cli_in_process
+from common_lore_index_test_support import cli, cli_in_process
 
 
 class TestSupportCliHelpersUnitTests(unittest.TestCase):
@@ -28,18 +28,18 @@ class TestSupportCliHelpersUnitTests(unittest.TestCase):
             )
 
     def test_entrypoint_refusal_and_exception_restore_argv(self):
-        original = sys.argv[:]
+        original = sys.argv
         with mock.patch.object(cli.runpy, "run_module", return_value={}):
             with self.assertRaisesRegex(AssertionError, "did not exit"):
                 run_module_entrypoint("--version")
-        self.assertEqual(sys.argv, original)
+        self.assertIs(sys.argv, original)
         with mock.patch.object(cli.runpy, "run_module", side_effect=RuntimeError("probe")):
             with self.assertRaisesRegex(RuntimeError, "probe"):
                 run_module_entrypoint("--version")
-        self.assertEqual(sys.argv, original)
+        self.assertIs(sys.argv, original)
 
     def test_entrypoint_uses_preferred_command_without_changing_module_target(self):
-        original = sys.argv[:]
+        original = sys.argv
         received = []
 
         def capture_entrypoint(module_name, *, run_name):
@@ -51,7 +51,7 @@ class TestSupportCliHelpersUnitTests(unittest.TestCase):
         ):
             self.assertEqual(run_module_entrypoint("--version"), (7, "", ""))
         self.assertEqual(received, [("common_lore_index", "__main__", ["cloe", "--version"])])
-        self.assertEqual(sys.argv, original)
+        self.assertIs(sys.argv, original)
 
     def test_static_cli_capture_matches_the_compatibility_facade(self):
         self.assertEqual(
@@ -90,16 +90,16 @@ class TestSupportCliHelpersUnitTests(unittest.TestCase):
         self.assertEqual(stderr, "")
 
     def test_run_module_entrypoint_captures_output_and_restores_argv(self):
-        original_argv = sys.argv[:]
+        original_argv = sys.argv
 
         exit_code, stdout, stderr = run_module_entrypoint("--version")
 
-        self.assertEqual(__version__, "0.0.4")
+        self.assertEqual(__version__, "0.1.0")
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(stdout.strip(), f"cloe {__version__}")
         self.assertEqual(stderr, "")
-        self.assertEqual(sys.argv, original_argv)
+        self.assertIs(sys.argv, original_argv)
 
     def test_write_text_fixture_creates_parent_directories(self):
         with tempfile.TemporaryDirectory() as tmpdir:

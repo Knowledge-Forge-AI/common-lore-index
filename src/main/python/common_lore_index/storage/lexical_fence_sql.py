@@ -178,6 +178,15 @@ fence_state AS MATERIALIZED (
                      unnest(%(admitted_binding_ids)s::text[]) AS req(b_id)
                 WHERE NOT ((aa.admitted_binding_ids_json::jsonb) ? req.b_id)
             ) THEN 'unavailable_requested_binding_not_projected'
+            WHEN %(expected_run_id)s::text IS NOT NULL AND EXISTS (
+                SELECT 1 FROM latest_complete_run lcr
+                WHERE lcr.run_id::text IS DISTINCT FROM %(expected_run_id)s::text
+                   OR lcr.publication_bundle_id IS DISTINCT FROM %(expected_bundle_id)s::text
+                   OR lcr.snapshot_manifest_id IS DISTINCT FROM %(expected_manifest_id)s::text
+                   OR lcr.extraction_receipt_id IS DISTINCT FROM %(expected_receipt_id)s::text
+                   OR lcr.publication_receipt_jsonb ->> 'publication_job_id' IS DISTINCT FROM %(expected_job_id)s::text
+                   OR lcr.publication_receipt_jsonb ->> 'publication_attempt' IS DISTINCT FROM %(expected_attempt)s::text
+            ) THEN 'stale_expected_publication_mismatch'
             ELSE 'ok'
         END AS status,
         (SELECT lexical_generation_id FROM active_authority LIMIT 1) AS active_generation_id,

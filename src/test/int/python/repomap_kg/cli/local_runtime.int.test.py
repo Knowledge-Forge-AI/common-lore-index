@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from repomap_test_support.cli_integration import (
+from common_lore_index_test_support.cli_integration import (
     CliIntegrationTestCase,
     OPS_CONFIG_TEMPLATE,
 )
@@ -18,7 +18,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -40,7 +40,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--dry-run", "--json",
             )
 
             self.assertFalse(home.exists())
@@ -60,14 +60,14 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             runtime.mkdir(parents=True)
             home.chmod(0o700)
             runtime.chmod(0o700)
-            config_file = home / "repomap.rpl.toml"
+            config_file = home / "repomap.local.cloe.toml"
             config_file.write_text(OPS_CONFIG_TEMPLATE, encoding="utf-8")
             config_file.chmod(0o600)
             env_file = runtime / ".env"
             env_file.write_text("POSTGRES_PASSWORD=fake-existing-secret\nREPOMAP_PG_PASSWORD=fake-existing-secret\n", encoding="utf-8")
             env_file.chmod(0o600)
 
-            exit_code, stdout, stderr = self.run_module_entrypoint("local", "setup", "--repo-map-home", str(home), "--json")
+            exit_code, stdout, stderr = self.run_module_entrypoint("local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json")
 
         self.assertEqual(exit_code, 0, stderr)
         payload = json.loads(stdout)
@@ -83,7 +83,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home),
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home),
             )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -102,16 +102,16 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             self.write_runtime_server_port(home, self.local_runtime_test_port(1))
 
             up_exit, up_stdout, up_stderr = self.run_module_entrypoint(
-                "local", "up", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "up", "--cloe-home", str(home), "--dry-run", "--json",
             )
             down_exit, down_stdout, down_stderr = self.run_module_entrypoint(
-                "local", "down", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "down", "--cloe-home", str(home), "--dry-run", "--json",
             )
 
         self.assertEqual(up_exit, 0, up_stderr)
@@ -135,8 +135,8 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
                 "local",
-                "setup",
-                "--repo-map-home",
+                "setup", "--config-format", "cloe",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -149,7 +149,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.local.inspect_container", return_value=LocalContainerStatus("postgres", "postgres", postgres_host_binding_valid=True)),
             ):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "up", "--repo-map-home", str(home), "--json",
+                    "local", "up", "--cloe-home", str(home), "--json",
                 )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -170,7 +170,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
 
@@ -179,7 +179,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
                 patch("common_lore_index.runtime.local.subprocess.run") as run_mock,
             ):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "down", "--repo-map-home", str(home), "--json",
+                    "local", "down", "--cloe-home", str(home), "--json",
                 )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -196,12 +196,12 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "status", "--repo-map-home", str(home), "--json",
+                "local", "status", "--cloe-home", str(home), "--json",
             )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -220,7 +220,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             home_hash = LocalRuntimeIdentity.from_home(home).home_hash
@@ -262,11 +262,11 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             self.write_runtime_server_port(home, self.local_runtime_test_port(3))
-            config_path = home / "repomap.rpl.toml"
+            config_path = home / "repomap.local.cloe.toml"
             config_path.write_text(
                 config_path.read_text(encoding="utf-8").replace(
                     "direct_host_port_enabled = false",
@@ -280,7 +280,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
                 return_value=False,
             ):
                 up_exit, up_stdout, up_stderr = self.run_repo_map_in_process(
-                    "local", "up", "--repo-map-home", str(home), "--dry-run", "--json",
+                    "local", "up", "--cloe-home", str(home), "--dry-run", "--json",
                 )
 
             self.assertEqual(up_exit, 0, up_stderr)
@@ -299,13 +299,13 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
 
             with patch("common_lore_index.runtime.local.shutil.which", return_value=None):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "status", "--repo-map-home", str(home), "--check-containers", "--json",
+                    "local", "status", "--cloe-home", str(home), "--check-containers", "--json",
                 )
 
         self.assertEqual(exit_code, 0, stderr)
@@ -324,7 +324,7 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "status", "--repo-map-home", str(home), "--json",
+                "local", "status", "--cloe-home", str(home), "--json",
             )
 
             self.assertFalse(home.exists())
@@ -344,13 +344,13 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             (home / "runtime" / "compose.yaml").unlink()
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "up", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "up", "--cloe-home", str(home), "--dry-run", "--json",
             )
 
         self.assertEqual(exit_code, 1)
@@ -362,13 +362,13 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
 
             with patch("common_lore_index.runtime.local.is_local_port_open", return_value=True):
                 exit_code, stdout, stderr = self.run_repo_map_in_process(
-                    "local", "up", "--repo-map-home", str(home), "--dry-run", "--json",
+                    "local", "up", "--cloe-home", str(home), "--dry-run", "--json",
                 )
 
         self.assertEqual(exit_code, 1)
@@ -381,14 +381,14 @@ class CliLocalRuntimeIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--config-format", "cloe", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
-            config_path = home / "repomap.rpl.toml"
+            config_path = home / "repomap.local.cloe.toml"
             config_path.write_text(config_path.read_text(encoding="utf-8").replace('bind_host = "127.0.0.1"', 'bind_host = "0.0.0.0"'), encoding="utf-8")
 
             exit_code, stdout, stderr = self.run_module_entrypoint(
-                "local", "up", "--repo-map-home", str(home), "--dry-run", "--json",
+                "local", "up", "--cloe-home", str(home), "--dry-run", "--json",
             )
 
         self.assertEqual(exit_code, 1)

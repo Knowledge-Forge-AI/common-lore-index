@@ -10,8 +10,29 @@ rules:
           - pattern: subprocess.call(..., shell=True, ...)
           - pattern: subprocess.check_call(..., shell=True, ...)
           - pattern: subprocess.check_output(..., shell=True, ...)
+  # CLOE-RC010-CI175-FIXES1: the two W5 guest bootstraps below exec digest-verified
+  # program bytes on purpose (runpy would re-read the path and lose custody). Their
+  # bytes are pinned by the executed NATIVE7/NATIVE8 capsules, so an inline comment
+  # would change custody. The general rule excludes exactly those two files, and the
+  # companion rule still flags any other exec form added to them.
   - id: repomap-python-dynamic-exec
     languages: [python]
     message: Dynamic exec is outside RepoMap's static-extraction boundary.
     severity: ERROR
     pattern: exec(...)
+    paths:
+      exclude:
+        - /tools/w5_model_worker_preimport.py
+        - /tools/w5_role_source_bootstrap.py
+  - id: repomap-python-dynamic-exec-verified-guest
+    languages: [python]
+    message: Only the reviewed digest-verified guest exec is admitted in this file.
+    severity: ERROR
+    patterns:
+      - pattern: exec(...)
+      - pattern-not: exec(compile(worker, program, "exec"), namespace)
+      - pattern-not: 'exec(compile(program, filename, "exec"), {"__name__": "__main__", "__file__": filename})'
+    paths:
+      include:
+        - /tools/w5_model_worker_preimport.py
+        - /tools/w5_role_source_bootstrap.py

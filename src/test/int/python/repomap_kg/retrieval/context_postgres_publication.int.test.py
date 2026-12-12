@@ -25,18 +25,18 @@ from common_lore_index.storage.postgres_node_locations import (
     read_postgres_node_locations_with_executor,
 )
 from common_lore_index.storage.readback_driver import execute_json_readback
-from repomap_test_support.context_assertions import (
+from common_lore_index_test_support.context_assertions import (
     assert_valid_context_packet,
     build_postgres_context_fixture,
 )
-from repomap_test_support.context_fixture import (
+from common_lore_index_test_support.context_fixture import (
     BINDING_CORE,
     BINDING_DOCS,
     CTX_GRAPH_ID,
     SNAP_DOCS,
     build_sqlite_context_fixture,
 )
-from repomap_test_support.postgres_harness import (
+from common_lore_index_test_support.postgres_harness import (
     require_postgres_binaries,
     temporary_postgres,
 )
@@ -294,6 +294,24 @@ def test_postgres_mid_assembly_drift_and_same_db_second_repository_isolation(
         assert drift_pkt["status"] == "stale"
         assert drift_pkt["reason"] == "publication_advanced_during_assembly"
         assert drift_pkt["items"] == []
+
+        literal = build_compact_context(
+            ContextRequest(graph_id=CTX_GRAPH_ID, mode="current_literal_enumeration",
+                           query="InvoiceService", kinds=("python.class",)),
+            pg_adapter,
+        )
+        assert literal["status"] == "complete"
+        assert literal["publication"]["generation"] == 2
+        assert literal["items"] == []
+        assert literal["absence_basis"] == "stored_direct_locatable_metadata_fields_in_selected_scope"
+
+        retained = build_compact_context(
+            ContextRequest(graph_id=CTX_GRAPH_ID, mode="exact_identity",
+                           canonical_key="py:pkg.billing.InvoiceService"),
+            pg_adapter,
+        )
+        assert any(location["publication_relation"] == "historical_run"
+                   for item in retained["items"] for location in item["locations"])
 
 
 def test_postgres_fallbacks_expansion_policy_and_missing_job_provenance(

@@ -11,9 +11,9 @@ from common_lore_index.coordinator.contracts import normalize_request
 from common_lore_index.coordinator.core import SyntheticCoordinator
 from common_lore_index.coordinator.service import CoordinatorService
 from common_lore_index.coordinator.storage import ControlStore
-from repomap_test_support.cli_in_process import run_repo_map_in_process
-from repomap_test_support.postgres_harness import require_postgres_binaries, temporary_postgres
-from repomap_test_support.test_scratch import short_test_directory
+from common_lore_index_test_support.cli_in_process import run_repo_map_in_process
+from common_lore_index_test_support.postgres_harness import require_postgres_binaries, temporary_postgres
+from common_lore_index_test_support.test_scratch import short_test_directory
 
 
 class ReadbackCoordinator:
@@ -99,7 +99,7 @@ def test_persisted_current_attempt_diagnostic_reaches_supported_cli_and_wait():
                         assert status.get("diagnostic_summary") == expected
                         assert ("diagnostic_summary" in status) == (expected is not None)
                     code, stdout, stderr = run_repo_map_in_process(
-                        "ops", "coordinator-job-status", "--repo-map-home", str(home),
+                        "ops", "coordinator-job-status", "--cloe-home", str(home),
                         "--job-id", job_id, "--json")
                     assert code == 0 and not stderr
                     assert json.loads(stdout)["job"].get("diagnostic_summary") == expected
@@ -184,7 +184,7 @@ def test_real_catch_all_persists_provenance_and_supported_readback(message, priv
                 assert status["state"] == "reconciliation_required"
                 assert status["error_category"] == "worker_crash"
                 code, stdout, stderr = run_repo_map_in_process(
-                    "ops", "coordinator-job-status", "--repo-map-home", str(home),
+                    "ops", "coordinator-job-status", "--cloe-home", str(home),
                     "--job-id", job_id, "--json")
                 assert code == 0 and not stderr
                 assert json.loads(stdout)["job"] == status

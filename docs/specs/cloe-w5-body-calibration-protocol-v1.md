@@ -225,6 +225,19 @@ or widen a limit. Refuse a nonfitting plan and return a concrete correction or
 reserved boundary. A separate body-study closure may include new owners while
 the original 325-member foundation stays unchanged and verifiable.
 
+Closure drift (recorded by CLOE-RC010-CI175-FIXES1): the body exchange pins
+the same frozen worker closure 3ef59123 as the supplement study. W2 commit
+`05be8dd7` changed `retrieval_evaluation_attempts.py`, one of its 17 files, so
+the body exchange refuses the live tree with `worker_closure_identity`. As for
+the supplement study (supplement spec §3a), the refusal is accepted, not
+repaired. No hosted CI or campaign-B path executes the body study. The
+registered-inner integration owner loads the frozen digests from
+`cloe-w5-body1-source-freeze-v1.json` and proves that they reproduce 3ef59123,
+that only this file drifted and that the live closure is refused. It then
+admits the live closure for the handshake under test. Another body-study run
+needs a fresh closure and review. Changing any other closure file also breaks
+that owner by design.
+
 ## Proposed conditional native envelope
 
 Reuse the exact retained model/provider/runtime identities in sections 3 and

@@ -161,7 +161,7 @@ def _health_args() -> list[str]:
         "common_lore_index",
         "ops",
         "coordinator-health",
-        "--repo-map-home",
+        "--cloe-home",
         "/repo-map-home",
         "--json",
     ]

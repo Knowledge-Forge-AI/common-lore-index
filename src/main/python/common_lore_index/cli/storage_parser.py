@@ -49,10 +49,10 @@ def add_storage_commands(
     explain_root_or_graph.add_argument("--root-path")
     explain_root_or_graph.add_argument(
         "--graph",
-        help="configured graph id when using --repo-map-home",
+        help="configured graph id when using --cloe-home",
     )
     storage_explain_canonical_edge.add_argument(
-        "--repo-map-home",
+        "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
         help="setup-owned Common Lore Index home for local read/status authority",
     )
     storage_explain_canonical_edge.add_argument("--source-key", required=True)
@@ -209,10 +209,10 @@ def add_storage_commands(
     edges_root_or_graph.add_argument("--root-path")
     edges_root_or_graph.add_argument(
         "--graph",
-        help="configured graph id when using --repo-map-home",
+        help="configured graph id when using --cloe-home",
     )
     storage_edges.add_argument(
-        "--repo-map-home",
+        "--cloe-home", dest="repo_map_home", metavar="CLOE_HOME",
         help="setup-owned Common Lore Index home for local read/status authority",
     )
     storage_edges.add_argument("--kind", help="include only edges with this kind")

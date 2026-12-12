@@ -13,7 +13,7 @@ from common_lore_index.cli.main import main
 from common_lore_index.cli.parser import build_parser
 from common_lore_index.cli import ops_retained_attempt_commands as commands
 from common_lore_index.ops import retained_attempt_recovery as recovery
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_sqlite_home
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_sqlite_home
 
 _KEYS = {
     "operation", "result", "reason", "retention_state", "artifact_proof",
@@ -23,7 +23,7 @@ _KEYS = {
 
 def _args(action: str = "inspect"):
     return build_parser().parse_args([
-        "ops", "retained-attempt", action, "--repo-map-home", "/synthetic/owned-home",
+        "ops", "retained-attempt", action, "--cloe-home", "/synthetic/owned-home",
         "--graph", "owned-graph", "--operation-id", "owned-operation", "--attempt", "2", "--json",
     ])
 
@@ -90,7 +90,7 @@ def test_local_refuses_before_any_postgresql_import_or_state_creation(tmp_path: 
 
     monkeypatch.setattr(builtins, "__import__", guarded)
     assert main([
-        "ops", "retained-attempt", "settle", "--repo-map-home", str(home),
+        "ops", "retained-attempt", "settle", "--cloe-home", str(home),
         "--graph", "local-test", "--operation-id", "local-op", "--attempt", "1", "--json",
     ]) == 1
     payload = json.loads(capsys.readouterr().out)

@@ -30,7 +30,7 @@ from common_lore_index.retrieval.query_contracts import (
 from common_lore_index.storage.lexical_driver import LexicalStorageError
 from common_lore_index.storage.lexical_lifecycle import PublishedLexicalGeneration
 from common_lore_index.storage.lexical_revoke import LexicalRevocationOutcome
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
@@ -242,7 +242,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-build",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -269,7 +269,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-revoke",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,
@@ -294,7 +294,7 @@ def test_cli_partial_outputs_exit_one_and_query_overflow_is_bounded(
         [
             "ops",
             "lexical-query",
-            "--repo-map-home",
+            "--cloe-home",
             str(home),
             "--graph",
             MIXED_V1_GRAPH_ID,

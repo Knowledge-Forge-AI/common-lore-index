@@ -19,9 +19,10 @@ from common_lore_index.retrieval.context_work import (
     MAX_SQL_STATEMENTS_SQLITE, SQLITE_CONTEXT_PROGRESS_CALLBACK_LIMIT,
 )
 from common_lore_index.storage.readback_driver import _psycopg_connection_params_from_psql_args
-from repomap_test_support.context_assertions import assert_valid_context_packet, build_postgres_context_fixture
-from repomap_test_support.context_fixture import BINDING_CORE, CTX_GRAPH_ID, SNAP_CORE, build_sqlite_context_fixture
-from repomap_test_support.postgres_harness import require_postgres_binaries, temporary_postgres
+from common_lore_index_test_support.context_assertions import assert_valid_context_packet, build_postgres_context_fixture
+from common_lore_index_test_support.context_fixture import BINDING_CORE, CTX_GRAPH_ID, SNAP_CORE, build_sqlite_context_fixture
+from common_lore_index_test_support.postgres_harness import require_postgres_binaries, temporary_postgres
+from retrieval_evaluation_context_assessment import classify_graph_packet_scope
 
 SEED = "py:pkg.billing.InvoiceService"
 NEIGHBOR = "py:scanbound.Neighbor"
@@ -139,6 +140,8 @@ def test_postgres_evidence_limit_and_sqlite_vm_guard_preserve_bounds(tmp_path: P
             assert packet["neighbors"] == [] and packet["relations"] == []
             continue
         assert packet["omission_counts"]["candidate_scan_incomplete"] == 1
+        assert classify_graph_packet_scope(packet, None) == "scan_incomplete"
+        assert classify_graph_packet_scope(packet, 1) == "credited_locator"
         assert [item["canonical_key"] for item in packet["neighbors"]] == [NEIGHBOR]
         assert len(packet["relations"]) == 1
         assert ledger["evidence_rows_scanned"] == 10001
@@ -201,3 +204,58 @@ def test_context_budget_keeps_seed_relation_after_neighbor_refusal(tmp_path: Pat
         assert packet["omission_counts"]["output_budget"] == 1
         assert packet["request"]["target_echo"] == "BudgetSeed"
         assert packet["scope"]["scope_echo_complete"] is True
+
+
+def test_scoped_go_function_location_requires_matching_observed_evidence(tmp_path: Path) -> None:
+    direct_key = "go:context:GoScopeDirect"
+    direct = dict(SUBJECT, canonical_key=direct_key, display_name="GoScopeDirect",
+                  kind="go.source_function", raw_kind="go.function", path="src/context/direct.go")
+    reference = dict(direct, canonical_key="go:context:GoScopeReference", display_name="GoScopeReference",
+                     link_kind="inferred_from_edge", path="src/context/reference.go")
+    mismatch = dict(direct, canonical_key="go:context:GoScopeMismatch", display_name="GoScopeMismatch",
+                    raw_kind="go.method", path="src/context/mismatch.go")
+    subjects = (direct, reference, mismatch)
+    request = ContextRequest(
+        graph_id=CTX_GRAPH_ID, mode="ranked_discovery", query="GoScope",
+        intent="definition", kinds=("go.source_function",), bindings=(BINDING_CORE,),
+        path_prefixes={BINDING_CORE: ("src/context",)}, budget_bytes=16384,
+    )
+    requests = (
+        request,
+        replace(request, kinds=()),
+        replace(request, kinds=("go.source_method",)),
+        ContextRequest(
+            graph_id=CTX_GRAPH_ID, mode="exact_identity", canonical_key=direct_key,
+            bindings=(BINDING_CORE,), path_prefixes={BINDING_CORE: ("outside",)}, budget_bytes=16384,
+        ),
+    )
+    _, _, _, _, sqlite = build_sqlite_context_fixture(tmp_path / "sqlite", extra_subjects=subjects)
+    with sqlite:
+        local_packets = tuple(build_compact_context(query, sqlite) for query in requests)
+    require_postgres_binaries()
+    with temporary_postgres() as postgres:
+        _, server = build_postgres_context_fixture(tmp_path / "postgres", postgres, extra_subjects=subjects)
+        with server:
+            server_packets = tuple(build_compact_context(query, server) for query in requests)
+
+    for packets in (local_packets, server_packets):
+        explicit, wildcard, unavailable, outside = packets
+        for packet in packets:
+            assert_valid_context_packet(packet)
+            assert packet["work_ledger"]["actual_bytes"] <= request.budget_bytes
+        assert explicit["status"] == "complete"
+        assert explicit["scope"]["scope_complete"] is True
+        assert explicit["scope"]["unlocatable_kind_patterns_excluded"] == []
+        assert wildcard["status"] == "partial"
+        assert "go.*" in wildcard["scope"]["unlocatable_kind_patterns_excluded"]
+        assert unavailable["status"] == "unavailable"
+        assert unavailable["unavailable_reason"] == "unlocatable_kind_in_scoped_selection"
+        assert unavailable["items"] == outside["items"] == []
+        for packet in (explicit, wildcard):
+            item, = packet["items"]
+            assert item["canonical_key"] == direct["canonical_key"]
+            locator, = item["locations"]
+            assert locator["source_binding_id"] == BINDING_CORE
+            assert locator["source_relative_path"] == direct["path"]
+            assert locator["evidence_link_kind"] == "observed"
+            assert locator["evidence_raw_kind"] == "go.function"

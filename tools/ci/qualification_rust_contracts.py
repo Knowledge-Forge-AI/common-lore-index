@@ -1,8 +1,9 @@
-"""Static workflow contract for the exact two-step AMD projection."""
+"""Static workflow contract for the component and installed AMD projections."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 from ci.qualification_native_contracts import (
     D12_NATIVE_AMD64_JOB_ID, D12_NATIVE_AMD64_MAX_TIMEOUT_MINUTES,
@@ -19,13 +20,51 @@ RUST_ARGS = (
     '--repo-root "' + "$" + '{GITHUB_WORKSPACE}"',
     '--d12-state-dir "' + "$" + '{RUNNER_TEMP}/d12-native-amd64-evidence"',
     '--d12-sealed-json "' + "$" + '{RUNNER_TEMP}/d12-native-amd64-evidence/d12-native-amd64-sealed-evidence.json"',
-    '--manifest "' + "$" + '{GITHUB_WORKSPACE}/tools/ci/rust_pilot_qualification_manifest.json"',
+    '--manifest "' + "$" + '{GITHUB_WORKSPACE}/tools/ci/rust_pilot_qualification_manifest_cloe_namespace_v1.json"',
     '--work-dir "' + "$" + '{RUNNER_TEMP}/rust-pilot-amd64-work"',
     '--report-dir "' + "$" + '{RUNNER_TEMP}/rust-pilot-amd64-report"',
 )
 RUST_UPLOAD_NAME_PREFIX = ("repomap-rust-pilot-amd64-" + "$" + "{{ github.run_id }}-a" +
                             "$" + "{{ github.run_attempt }}-" + "$" + "{{ github.sha }}")
 RUST_UPLOAD_PATH = "$" + "{{ runner.temp }}/rust-pilot-amd64-report"
+INSTALLED_REQUESTED = "(vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '')"
+PROFILE_EXPORT = "$" + "{{ " + INSTALLED_REQUESTED + " && format('{0}/cloe-rust-installed-profile', runner.temp) || '' }}"
+INSTALLED_RUN = {
+    "name": "Run installed Rust AMD64 qualification",
+    "id": "w6-installed",
+    "if": "$" + "{{ success() && " + INSTALLED_REQUESTED + " }}",
+    "env": {
+        "CLOE_W6_INSTALLED_GRANT": "$" + "{{ vars.CLOE_W6_INSTALLED_GRANT }}",
+        "CLOE_W6_INSTALLED_GRANT_SHA256": "$" + "{{ vars.CLOE_W6_INSTALLED_GRANT_SHA256 }}",
+        "W6_SUPPLY_ROOT": "$" + "{{ steps.w6-supply.outputs.root }}",
+    },
+    "run": "python3 -B tools/rc010_w6_hosted_activation.py",
+}
+INSTALLED_UPLOAD = {
+    "name": "Upload installed Rust AMD64 evidence",
+    "if": "$" + "{{ steps.w6-installed.outcome == 'success' }}",
+    "uses": PINNED_PUBLIC_ACTIONS["upload_artifact"],
+    "with": {
+        "name": ("cloe-rust-installed-amd64-" + "$" + "{{ github.run_id }}-a" +
+                 "$" + "{{ github.run_attempt }}-" + "$" + "{{ github.sha }}"),
+        "path": "$" + "{{ runner.temp }}/cloe-rust-installed-amd64-report/rust-installed-guest-receipt.json",
+        "if-no-files-found": "error",
+        "retention-days": 14,
+    },
+}
+# NATIVEPREP per-pull receipts: uploaded whenever preparation ran (success, failure or cancellation).
+NATIVE_PREPARATION_UPLOAD: dict[str, Any] = {
+    "name": "Upload native image preparation evidence",
+    "if": "$" + "{{ always() && steps.native-preparation.outcome != 'skipped' }}",
+    "uses": PINNED_PUBLIC_ACTIONS["upload_artifact"],
+    "with": {
+        "name": ("cloe-native-image-preparation-" + "$" + "{{ github.run_id }}-a" +
+                 "$" + "{{ github.run_attempt }}-" + "$" + "{{ github.sha }}"),
+        "path": "$" + "{{ runner.temp }}/cloe-native-image-preparation/*.json",
+        "if-no-files-found": "error",
+        "retention-days": 14,
+    },
+}
 
 
 def _always(step: Mapping[str, object]) -> bool:
@@ -38,7 +77,9 @@ def _validate_run(step: Mapping[str, object]) -> list[str]:
     expected = " \\\n  ".join((RUST_COMMAND, *RUST_ARGS))
     if text.strip() != expected:
         errors.append("Rust command differs from the single frozen command")
-    if set(step) != {"name", "if", "run"}:
+    if set(step) != {"name", "if", "run", "env"} or step.get("env") != {
+        "CLOE_W6_INSTALLED_PROFILE_EXPORT": PROFILE_EXPORT,
+    }:
         errors.append("Rust run fields differ from the closed projection")
     if text.count(RUST_COMMAND) != 1:
         errors.append("Rust command must occur exactly once")
@@ -96,6 +137,12 @@ def validate_rust_qualification_job(workflow: Workflow) -> list[str]:
         errors.append(prefix + "Rust upload name/path changed")
     if config.get("if-no-files-found") != "error" or config.get("retention-days") != 14:
         errors.append(prefix + "Rust upload retention/error policy changed")
-    if sum(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps) != 2:
-        errors.append(prefix + "AMD job must retain exactly two uploads")
+    installed = [step for step in steps if step.get("name") in
+                 (INSTALLED_RUN["name"], INSTALLED_UPLOAD["name"]) or step.get("id") == "w6-installed"]
+    if installed != [INSTALLED_RUN, INSTALLED_UPLOAD] or list(steps[uploads[0] + 1:uploads[0] + 3]) != installed:
+        errors.append(prefix + "installed Rust run and receipt upload differ from the ordered projection")
+    if list(steps[uploads[0] + 3:]) != [NATIVE_PREPARATION_UPLOAD]:
+        errors.append(prefix + "native image preparation upload must be the exact final step")
+    if sum(str(step.get("uses", "")).startswith("actions/upload-artifact@") for step in steps) != 4:
+        errors.append(prefix + "AMD job must retain exactly four uploads")
     return errors

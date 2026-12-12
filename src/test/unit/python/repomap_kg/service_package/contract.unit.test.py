@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from repomap_test_support.executable_authority import (
+from common_lore_index_test_support.executable_authority import (
     PSQL_NAME,
     approved_psql,
     private_bin_directory,
@@ -43,7 +43,7 @@ def test_service_spec_normalizes_one_portable_foreground_contract(
         "common_lore_index",
         "ops",
         "coordinator-serve",
-        "--repo-map-home",
+        "--cloe-home",
         str(repo_map_home.resolve()),
         "--service-package-environment",
         "--service-package-psql",

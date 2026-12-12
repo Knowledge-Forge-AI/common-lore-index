@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import ast
 from importlib import resources
+from typing import cast
+
+import pytest
 
 from common_lore_index.ops.rust_pilot_publication import rust_publication_generations
 
@@ -33,3 +36,51 @@ def test_module_import_closure_has_no_database_import_at_module_scope() -> None:
         for alias in node.names
     }
     assert "psycopg" not in imported and "sqlite3" not in imported
+
+
+@pytest.mark.parametrize("graph_id,binding_id", (("not a graph", "bind1:" + "a" * 64), ("rust", "unbound")))
+def test_prepared_rust_target_requires_a_valid_graph_and_binding(graph_id: str, binding_id: str) -> None:
+    from common_lore_index.storage.rust_direct_authority import RustDirectAuthorityError
+    from common_lore_index.storage.staged_prepared_refresh import RustPreparedTarget
+
+    with pytest.raises(RustDirectAuthorityError, match="invalid_eligibility_query"):
+        RustPreparedTarget(graph_id, binding_id, "repo1:synthetic").validate()
+
+
+@pytest.mark.parametrize("raw_row,error", (
+    (("off", "eligible", 1, [], None, None), "read-only transaction"),
+    (("on", "eligible", 1, [["src/other.rs", 1, 2]], None, None), "invalid Rust location row"),
+    (("on", "eligible", 1, [["src/../src/lib.rs", 1, 2]], None, None), "invalid Rust location row"),
+    (("on", "stale_authority_run", None, [["src/lib.rs", 1, 2]], None, None), "invalid Rust location authority"),
+))
+def test_rust_locator_rejects_unbound_rows(monkeypatch, raw_row, error):
+    from common_lore_index.graph.rust_keys import rust_item_key
+    from common_lore_index.storage import postgres_rust_locations
+    from common_lore_index.storage.errors import StorageSchemaError
+    from common_lore_index.storage.rust_direct_authority import RustDirectEligibilityQuery
+
+    monkeypatch.setattr(postgres_rust_locations, "_execute_read_only_fetchone", lambda *args: raw_row)
+    query = RustDirectEligibilityQuery("synthetic", "bind1:" + "a" * 64, repository_identity="repo1:synthetic")
+    key = rust_item_key("rust.function", "src/lib.rs", "/fn:run")
+    with pytest.raises(StorageSchemaError, match=error):
+        postgres_rust_locations._read_rust_node_locations(object(), query, key)
+
+
+def test_rust_locations_refuse_ambient_connection() -> None:
+    from common_lore_index.server.canonical_read_store import ConfiguredPostgresConnection
+    from common_lore_index.server.postgres_rust_read_store import read_configured_rust_locations
+
+    with pytest.raises(ValueError, match="configured PostgreSQL graph"):
+        read_configured_rust_locations(cast(ConfiguredPostgresConnection, object()), "rust.function:invalid")
+
+
+def test_rust_configuration_pin_cannot_override_the_full_generation_pin() -> None:
+    from common_lore_index.storage.authority import PublicationGenerations
+    from common_lore_index.storage.rust_direct_authority import RustDirectAuthorityError, RustDirectEligibilityQuery
+
+    pin = PublicationGenerations("sg1:" + "1" * 64, "cg1:" + "2" * 64, "eg1:" + "3" * 64, "kg1:" + "4" * 64)
+    with pytest.raises(RustDirectAuthorityError, match="configuration generation does not match"):
+        RustDirectEligibilityQuery(
+            "rust", "bind1:" + "a" * 64, repository_id=1, expected_generations=pin,
+            expected_config_generation="cg1:" + "9" * 64,
+        ).validate()

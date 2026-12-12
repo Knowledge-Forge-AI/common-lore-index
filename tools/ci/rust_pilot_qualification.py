@@ -6,6 +6,7 @@ import argparse
 from contextlib import ExitStack
 import hashlib
 import json
+from os import environ
 from pathlib import Path
 import shutil
 import subprocess
@@ -230,7 +231,30 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("architecture", choices=("amd64",))
     for name in ("repo-root", "d12-state-dir", "d12-sealed-json", "manifest", "work-dir", "report-dir"):
         parser.add_argument("--" + name, dest=name.replace("-", "_"), type=Path, required=True)
+    parser.add_argument(
+        "--installed-profile-export", type=Path,
+        default=environ.get("CLOE_W6_INSTALLED_PROFILE_EXPORT") or None,
+    )
     return parser
+
+
+def _profile_export_path(destination: Path, protected: tuple[Path, ...]) -> None:
+    if (not destination.is_absolute() or destination != destination.resolve() or destination.exists()
+            or not destination.parent.is_dir() or any(destination.is_relative_to(root.resolve())
+                                                       or root.resolve().is_relative_to(destination)
+                                                       for root in protected)):
+        raise PrerequisiteRefused("installed_profile_export_path")
+
+
+def _export_profile(source: Path, destination: Path, expected: str) -> None:
+    from common_lore_index.extractors.rust_pilot.prepared_profile import load_profile, prepare_profile
+
+    if load_profile(source, server_cpu="x86_64").profile_sha256 != expected:
+        raise PrerequisiteRefused("installed_profile_source_digest")
+    if prepare_profile(source, destination, "x86_64") != expected:
+        raise PrerequisiteRefused("installed_profile_export_digest")
+    if load_profile(destination, server_cpu="x86_64").profile_sha256 != expected:
+        raise PrerequisiteRefused("installed_profile_export_digest")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -239,6 +263,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report, phase, work_created = _initial(), "before-work", False
     intent_created = False
     native: dict[str, Any] | None = None
+    profile_export: tuple[Path, Path, str] | None = None
     guard = ExitStack()
     try:
         _intent(args.report_dir)
@@ -247,6 +272,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         guard.enter_context(host_import_guard())
         from ci.qualification_rust_shape import check_work_report_paths
         check_work_report_paths(args.work_dir, args.report_dir)
+        if args.installed_profile_export is not None:
+            _profile_export_path(args.installed_profile_export, (
+                args.repo_root, args.work_dir, args.report_dir, args.d12_state_dir,
+            ))
         require_work_deadline(work_deadline)
         sealed_sha, sealed_tree, image_id, recipe = _positive_d12(args.d12_sealed_json, args.d12_state_dir)
         report["candidate_sha"] = sealed_sha
@@ -281,6 +310,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         require_work_deadline(work_deadline)
         accounting = require_component_accounting(native)
         require_work_deadline(work_deadline)
+        if args.installed_profile_export is not None:
+            profile_export = profile_dir, args.installed_profile_export, manifest["sdk"]["profile_sha256"]
         report.update({"result": "passed", "qualified": True, "reason": "native_gold_and_containment_passed",
                        "files": native["audit"]["files"], "costs": native["costs"],
                        "counters": {"downloads": _counter(2, "exact-transfer", True), **accounting["totals"]},
@@ -329,13 +360,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             _null_after(report, "bounded_operation_failed")
         return 1
     finally:
-        guard.close()
         try:
             if intent_created:
                 _write_report(args.report_dir, report)
+            if report["qualified"] is True and profile_export is not None:
+                require_work_deadline(work_deadline)
+                _export_profile(*profile_export)
+                require_work_deadline(work_deadline)
         finally:
-            if work_created:
-                shutil.rmtree(args.work_dir)
+            try:
+                guard.close()
+            finally:
+                if work_created:
+                    shutil.rmtree(args.work_dir)
 
 
 if __name__ == "__main__":

@@ -14,10 +14,12 @@ from common_lore_index.ops.config_local import (
     sqlite_graph_database_path,
 )
 from common_lore_index.ops.config_records import OpsConfig
+from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 from common_lore_index.storage.context_postgres_identity import (
     format_postgres_accepted_publication,
     postgres_accepted_json_sql,
     postgres_accepted_run_cte_sql,
+    postgres_expected_publication_sql,
     postgres_repo_predicate_sql,
 )
 from common_lore_index.storage.graph_readback_sql import (
@@ -27,13 +29,13 @@ from common_lore_index.storage.readback_driver import execute_json_readback
 from common_lore_index.storage.sql_core import sql_literal
 from common_lore_index.storage.sqlite_local import raw_payload
 from common_lore_index.storage.sqlite_local.connection import read_transaction
-from common_lore_index.storage.sqlite_local.context_expansion_queries import (
-    read_sqlite_context_publication,
+from common_lore_index.storage.sqlite_local.investigation_queries import (
+    SqliteContextPublicationIdentity, read_sqlite_context_publication,
 )
 from retrieval_evaluation_matching import postgres_literal_observation_match
 from retrieval_evaluation_scope import evaluation_path_prefix, source_path_matches_prefix
 from retrieval_evaluation_observation_contracts import (
-    CurrentObservationReadError, ObservationPublicationPin,
+    CurrentObservationReadError, ObservationPublicationPin, expected_publication_pin,
 )
 from retrieval_evaluation_correspondence_observation_records import (
     CurrentObservationQuery,
@@ -46,24 +48,32 @@ from retrieval_evaluation_correspondence_observation_records import (
     _validate_selected_bindings,
 )
 
-def _verify_pin(
+def _verify_pin_scope(
     expected: ObservationPublicationPin | None,
     *, backend: str, graph_id: str, repository_identity: str,
-    run_id: int, generation: int, bundle: str, manifest: str,
 ) -> None:
-    if expected is None:
-        return
-    if (expected.backend, expected.graph_id, expected.repository_identity) != (backend, graph_id, repository_identity):
+    if expected is not None and (expected.backend, expected.graph_id, expected.repository_identity) != (
+        backend, graph_id, repository_identity,
+    ):
         raise CurrentObservationReadError("fenced_observation_pin_mismatch", "publication pin scope differs from store readback")
-    if (expected.run_id, expected.generation, expected.publication_bundle_id, expected.snapshot_manifest_id) != (run_id, generation, bundle, manifest):
+
+
+def _verify_pin(
+    expected: ObservationPublicationPin | None, actual: Mapping[str, Any],
+) -> ExpectedPublicationPin | None:
+    if expected is None:
+        return None
+    pin = expected_publication_pin(expected)
+    if not pin.matches_accepted(actual):
         raise CurrentObservationReadError("fenced_observation_pin_mismatch", "publication pin is stale")
     try:
         expected.revalidate_current()
     except Exception as error:
         raise CurrentObservationReadError("fenced_observation_pin_mismatch", "bound publication failed live revalidation") from error
+    return pin
 
 
-def _sqlite_identity(connection: Any, expected_binding: Any, graph_id: str) -> Any:
+def _sqlite_identity(connection: Any, expected_binding: Any, graph_id: str) -> SqliteContextPublicationIdentity:
     identity = read_sqlite_context_publication(connection)
     if identity is None:
         raise CurrentObservationReadError("missing_accepted_publication", "SQLite has no accepted publication")
@@ -135,6 +145,7 @@ def _sqlite_query(
     if graph is None:
         raise CurrentObservationReadError("graph_id_mismatch", "unknown SQLite graph")
     binding = local_graph_binding(graph)
+    _verify_pin_scope(expected_pin, backend="sqlite", graph_id=graph_id, repository_identity=binding.repository_identity)
     path = sqlite_graph_database_path(config, graph)
     fence_elapsed_ns = 0
     query_statement_ns: int | None = None
@@ -142,7 +153,7 @@ def _sqlite_query(
     with read_transaction(path, binding) as connection:
         identity = _sqlite_identity(connection, binding, graph_id)
         fence_started = perf_counter_ns()
-        _verify_pin(expected_pin, backend="sqlite", graph_id=graph_id, repository_identity=identity.repository_id, run_id=identity.run_id, generation=identity.generation, bundle=identity.publication_bundle_id, manifest=identity.snapshot_manifest_id)
+        _verify_pin(expected_pin, identity.pin_fields())
         fence_elapsed_ns += perf_counter_ns() - fence_started
         snapshots = _snapshot_map(identity.snapshot_vector)
         _validate_selected_bindings(request, snapshots)
@@ -159,10 +170,12 @@ def _sqlite_query(
         request, candidates, snapshots, has_more=has_more,
     )
     post_fence_started = perf_counter_ns()
-    marker = _read_sqlite_marker(config, graph_id)
-    if marker != (identity.run_id, identity.generation, identity.publication_bundle_id, identity.snapshot_manifest_id):
+    after = _read_sqlite_marker(config, graph_id)
+    if (after.run_id, after.generation, after.publication_bundle_id, after.snapshot_manifest_id) != (
+        identity.run_id, identity.generation, identity.publication_bundle_id, identity.snapshot_manifest_id,
+    ):
         raise CurrentObservationReadError("stale_publication_receipt", "SQLite publication advanced during observation query")
-    _verify_pin(expected_pin, backend="sqlite", graph_id=graph_id, repository_identity=identity.repository_id, run_id=identity.run_id, generation=identity.generation, bundle=identity.publication_bundle_id, manifest=identity.snapshot_manifest_id)
+    _verify_pin(expected_pin, after.pin_fields())
     fence_elapsed_ns += perf_counter_ns() - post_fence_started
     return FencedObservationResult(
         "sqlite", graph_id, identity.repository_id, identity.run_id, identity.generation,
@@ -171,12 +184,11 @@ def _sqlite_query(
     )
 
 
-def _read_sqlite_marker(config: LocalSqliteConfig, graph_id: str) -> tuple[int, int, str, str]:
+def _read_sqlite_marker(config: LocalSqliteConfig, graph_id: str) -> SqliteContextPublicationIdentity:
     graph = next(item for item in config.graphs if item.id == graph_id)
     binding = local_graph_binding(graph)
     with read_transaction(sqlite_graph_database_path(config, graph), binding) as connection:
-        identity = _sqlite_identity(connection, binding, graph_id)
-        return identity.run_id, identity.generation, identity.publication_bundle_id, identity.snapshot_manifest_id
+        return _sqlite_identity(connection, binding, graph_id)
 
 
 def _postgres_marker(config: OpsConfig, graph_id: str, psql_command: str) -> tuple[dict[str, Any], dict[str, str]]:
@@ -228,11 +240,14 @@ def _postgres_observation_sql(
     before_snapshots: Mapping[str, tuple[int, str]],
     predicate: str,
     fetch_limit: int,
+    expected: ExpectedPublicationPin | None = None,
 ) -> str:
     filters = [
         f"ro.run_id = {int(before['run_id'])}",
         postgres_literal_observation_match(request.query),
     ]
+    if expected is not None:
+        filters.append(postgres_expected_publication_sql(expected))
     if request.kind is not None:
         filters.append(f'ro.kind COLLATE "C" = {sql_literal(request.kind)}')
     if request.path is not None:
@@ -267,6 +282,7 @@ def _postgres_readback_candidates(
     value: Any,
     before: Mapping[str, Any],
     request: CurrentObservationQuery,
+    expected: ExpectedPublicationPin | None = None,
 ) -> tuple[
     Mapping[str, Any],
     Mapping[str, tuple[int, str]],
@@ -275,6 +291,13 @@ def _postgres_readback_candidates(
 ]:
     accepted = value.get("accepted") if isinstance(value, Mapping) else None
     raw_rows = value.get("rows") if isinstance(value, Mapping) else None
+    if expected is not None and isinstance(value, Mapping) and (
+        accepted is None or (isinstance(accepted, Mapping) and not expected.matches_accepted(accepted))
+    ):
+        raise CurrentObservationReadError(
+            "fenced_observation_pin_mismatch",
+            "PostgreSQL publication differs in the observation statement",
+        )
     if not isinstance(accepted, Mapping) or not isinstance(raw_rows, list):
         raise CurrentObservationReadError(
             "malformed_observation_readback",
@@ -312,6 +335,7 @@ def _postgres_query(config: OpsConfig, request: CurrentObservationQuery, graph_i
     if graph is None:
         raise CurrentObservationReadError("graph_id_mismatch", "unknown PostgreSQL graph")
     binding = local_graph_binding(graph)
+    _verify_pin_scope(expected_pin, backend="postgresql", graph_id=graph_id, repository_identity=binding.repository_identity)
     database = graph.database or config.postgres.database
     args = config.postgres.psql_args_for_database(database)
     predicate = postgres_repo_predicate_sql(binding.repository_identity, str(binding.root_path), context_identity=True)
@@ -319,19 +343,19 @@ def _postgres_query(config: OpsConfig, request: CurrentObservationQuery, graph_i
     query_statement_ns: int | None = None
     fence_started = perf_counter_ns()
     before, _ = _postgres_marker(config, graph_id, psql_command)
-    _verify_pin(expected_pin, backend="postgresql", graph_id=graph_id, repository_identity=binding.repository_identity, run_id=int(before["run_id"]), generation=int(before["generation"]), bundle=str(before["publication_bundle_id"]), manifest=str(before["snapshot_manifest_id"]))
+    expected = _verify_pin(expected_pin, before)
     fence_elapsed_ns += perf_counter_ns() - fence_started
     before_snapshots = _snapshot_map(before["snapshot_vector"])
     _validate_selected_bindings(request, before_snapshots)
     fetch_limit = request.offset + request.limit + 1
     sql = _postgres_observation_sql(
-        request, before, before_snapshots, predicate, fetch_limit
+        request, before, before_snapshots, predicate, fetch_limit, expected
     )
     statement_started = perf_counter_ns()
     value = execute_json_readback(sql, psql_args=args, psql_command=psql_command, label="w5_current_observations", expected_shape="object", password=config.postgres.password)
     query_statement_ns = perf_counter_ns() - statement_started
     formatted, vector, raw_rows, candidates = _postgres_readback_candidates(
-        value, before, request
+        value, before, request, expected
     )
     rows, omissions, complete, has_more = _page_rows(
         request, candidates, vector, has_more=len(raw_rows) > request.offset + request.limit,
@@ -340,7 +364,7 @@ def _postgres_query(config: OpsConfig, request: CurrentObservationQuery, graph_i
     after, _ = _postgres_marker(config, graph_id, psql_command)
     if (int(after["run_id"]), int(after["generation"]), str(after["publication_bundle_id"]), str(after["snapshot_manifest_id"])) != (int(before["run_id"]), int(before["generation"]), str(before["publication_bundle_id"]), str(before["snapshot_manifest_id"])):
         raise CurrentObservationReadError("stale_publication_receipt", "PostgreSQL publication advanced after observation query")
-    _verify_pin(expected_pin, backend="postgresql", graph_id=graph_id, repository_identity=binding.repository_identity, run_id=int(after["run_id"]), generation=int(after["generation"]), bundle=str(after["publication_bundle_id"]), manifest=str(after["snapshot_manifest_id"]))
+    _verify_pin(expected_pin, after)
     fence_elapsed_ns += perf_counter_ns() - fence_started
     return FencedObservationResult(
         "postgresql", graph_id, binding.repository_identity, int(formatted["run_id"]),
