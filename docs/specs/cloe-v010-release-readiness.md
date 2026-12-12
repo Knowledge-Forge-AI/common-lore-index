@@ -2031,6 +2031,18 @@ test-scope advisory preceded receipt verification for the
 exact-commit Rust integration. The CI175 binding binds the resulting
 tree before the authorized hosted execution.
 
+CI175 (run `48911759356`, attempt 1, head `6d964b5e`) failed. The
+main-system gate passed and consumed one application start. The W6
+hosted artifact admission refused after a metadata fetch, so native D12
+sealing failed before any SDK build. Rust then refused at its D12
+prerequisite after writing its entry intent, with no downloads and no
+component runtime. The ledger therefore stands at 79/48/53/98, and CI176
+reserves 80/49/54/100. The CI176 binding moves the grant to ordinal 176
+with before `6d964b5e` and maximums 80/80. The D12 context stays the
+one recomputed for this tree, and the namespace_v1 closure digests are
+refreshed in place. The W6 package payload and server kit bind the
+candidate commit and tree, so they must be rebound before CI176.
+
 The deliverable is a source- and artifact-bound release decision packet.
 Release promotion, tag, GitHub release and registry publication require a
 separate final instruction. No release-ready claim follows from this ledger
