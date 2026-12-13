@@ -2,7 +2,9 @@
 
 ## Status
 
-Proposed. Implements the binding requirement of
+Accepted by the CLOE v0.1.0 prompter on 2026-12-13 under the maintainer's
+delegated authority, after the design dispatch's plan and final reviews.
+Implements the binding requirement of
 [ADR 0238](0238-w2-scoped-successor-overlap-review.md) decision 5 and the
 exposure record of [ADR 0239](0239-w2-council-overlap-review.md). The quality
 gate, criteria, allocation, schedule and scorecard rules of

@@ -20130,6 +20130,27 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build1.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_closure.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build1.tools",
+      "members": [
+        "tools/retrieval_evaluation_source_closure.py",
+        "tools/retrieval_evaluation_w2_closure.py"
+      ],
+      "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_acceptance.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_matched_acceptance.unit.test.py"
@@ -76053,6 +76074,33 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_guest_execution_witness.unit.test.py",
       "rationale": "ADR0066 CI175-FIXES3 witness that W5 guest dynamic sites run only after their digest guards.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_source_closure.py",
+      "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_closure.py",
+      "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_closure.unit.test.py",
+      "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

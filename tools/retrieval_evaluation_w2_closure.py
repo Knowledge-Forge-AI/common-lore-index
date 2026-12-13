@@ -1,0 +1,41 @@
+"""W2 held-out entry registry and matched candidate closure (ADR 0240 decision 2).
+
+The W2 matched candidate closure is ``candidate_source_files`` together with every repository module the registered
+W2 held-out entry points reach through static imports, resolved in the runtime ``sys.path`` order: ``tools/`` (the
+script directory) first, then ``src/main/python`` and ``src/test/support/python`` as ``PYTHONPATH`` gives them. The
+walk is the unmodified W5 walker in ``w5_static_import_closure``, so the closure contains W5-owned modules (ADR 0240,
+Consequences). No W2 held-out entry may reach ``common_lore_index_test_support``; a walk that does is refused rather
+than recorded. Both functions read the registry at call time and take no entry override.
+
+W2-BUILD-1 registers no held-out entry module yet. Until a later phase registers one, ``W2_ENTRIES`` holds this
+closure module itself as a placeholder, because ``static_closure`` refuses an empty entry tuple; each phase that adds
+a held-out entry point registers it here and updates the pinned registry test.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from retrieval_evaluation_source_closure import candidate_source_files
+from w5_static_import_closure import static_closure
+
+W2_ROOTS: tuple[str, ...] = ("tools", "src/main/python", "src/test/support/python")
+W2_ENTRIES: tuple[str, ...] = ("retrieval_evaluation_w2_closure",)
+_TEST_SUPPORT_PREFIX = "src/test/support/python/"
+
+
+def entry_closure(repo: Path) -> dict[str, bytes]:
+    """Repository-relative path to working-tree bytes for every module ``W2_ENTRIES`` reach statically."""
+    files = static_closure(repo, W2_ROOTS, W2_ENTRIES)
+    if any(name.startswith(_TEST_SUPPORT_PREFIX) for name in files):
+        raise ValueError("w2_closure_test_support")
+    return files
+
+
+def matched_closure(repo: Path) -> dict[str, bytes]:
+    """The W2 matched candidate closure: ``candidate_source_files`` united with the entry closure, path-sorted."""
+    files = dict(candidate_source_files(repo))
+    for name, raw in entry_closure(repo).items():
+        if files.setdefault(name, raw) != raw:
+            raise ValueError("w2_closure_member_conflict")
+    return dict(sorted(files.items()))
