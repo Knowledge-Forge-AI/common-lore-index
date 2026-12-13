@@ -11,6 +11,11 @@ intake, which rebuilds it byte for byte before it trusts it. All inputs are expl
   inventory row yields under the prior screen's rule (eligible ``core`` or ``companion`` records in its selected
   bindings).
 
+A commitment is bare lowercase 64-hex or ``sha256:`` plus lowercase 64-hex (W2-BUILD-2B): the real ledger spells the
+36 historical cases with the prefix and the 24 candidates bare. Commitments are carried verbatim through every reader
+and into every pair identifier and output; two commitments with the same hex are refused as aliases. Pair
+identifiers are always bare hex.
+
 The ``body_screen`` census must be exactly 825. The attestation records the screen parameters and ``tool_sha256``,
 the digest of the module set the rules live in. The CLI writes it exclusively (mode 0600) and prints one canonical
 JSON line of commitments and counts. A refusal prints a bounded code to standard error and exits 2.
@@ -70,7 +75,9 @@ PAIRS = HISTORICAL_PAIRS + INTERNAL_PAIRS
 BODY_SCREEN_PAIRS = 825
 KINDS: tuple[str, ...] = ("historical", "internal")
 
-_HEX = re.compile(r"\A[0-9a-f]{64}\Z")
+COMMITMENT_PREFIX = "sha256:"
+_PAIR_ID = re.compile(r"\A[0-9a-f]{64}\Z")
+_COMMITMENT = re.compile(r"\A(?:sha256:)?[0-9a-f]{64}\Z")
 
 
 def tool_sha256() -> str:
@@ -79,8 +86,21 @@ def tool_sha256() -> str:
 
 
 def is_commitment(value: object) -> bool:
-    """True for a lowercase 64-hex descriptor commitment or pair identifier."""
-    return type(value) is str and _HEX.match(value) is not None
+    """True for a case commitment: bare lowercase 64-hex, or ``sha256:`` and lowercase 64-hex (W2-BUILD-2B).
+
+    A commitment is an opaque string carried verbatim: it is never stripped, prefixed or otherwise normalized.
+    """
+    return type(value) is str and _COMMITMENT.match(value) is not None
+
+
+def is_pair_id(value: object) -> bool:
+    """True for a pair identifier, which is always bare lowercase 64-hex."""
+    return type(value) is str and _PAIR_ID.match(value) is not None
+
+
+def _commitment_hex(commitment: str) -> str:
+    """The hex part of a commitment, used only to refuse aliases; never an identity."""
+    return commitment.removeprefix(COMMITMENT_PREFIX)
 
 
 def descriptor_commitment(row: object) -> str:
@@ -90,7 +110,10 @@ def descriptor_commitment(row: object) -> str:
 
 
 def pair_id(ledger_sha256: str, kind: str, left: str, right: str) -> str:
-    """ADR 0240 decision 5: lowercase hex SHA-256 of ``{"ledger": <digest>, "pair": [kind, left, right]}``."""
+    """ADR 0240 decision 5: lowercase hex SHA-256 of ``{"ledger": <digest>, "pair": [kind, left, right]}``.
+
+    ``left`` and ``right`` are hashed exactly as the pending ledger spells them, prefixed or bare.
+    """
     require(is_digest(ledger_sha256) and kind in KINDS and is_commitment(left) and is_commitment(right),
             "w2_attestation:pair_id_input")
     return hashlib.sha256(canonical_bytes({"ledger": ledger_sha256, "pair": [kind, left, right]})).hexdigest()
@@ -138,6 +161,8 @@ def read_pending_ledger(raw: bytes, *, expected_sha256: str, expected_protocol_s
             and all(set(row) == set(historical) for row in rows)
             and set(internal) == {"/".join(pair) for pair in combinations(candidates, 2)},
             "w2_attestation:pending_ledger_census")
+    require(len({_commitment_hex(value) for value in candidates + historical}) == CANDIDATES + HISTORICAL,
+            "w2_attestation:commitment_alias")
     return PendingLedger(digest, expected_protocol_sha256, ledger["inventory_sha256"], ledger["history_sha256"],
                          candidates, historical)
 

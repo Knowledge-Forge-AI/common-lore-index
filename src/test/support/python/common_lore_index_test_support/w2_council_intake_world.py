@@ -5,12 +5,15 @@ files under a temporary root, a label map (``N01``..``N24`` and ``H01``..``H36``
 independent of ledger order) and a council disposition in the real v1 layout (W2-BUILD-2A2). The census mirrors the real shape: 22 candidates
 and 27 historical cases have screened bodies (22 x 27 + C(22, 2) = 825 measured pairs), 4 historical cases have
 eligible records without a screenable body (88 identity-screen pairs), and the rest have no eligible records (227
-no-source pairs). Nothing here is custody data.
+no-source pairs). As in the real ledger, historical commitments are spelled ``sha256:<hex>`` by default (``spell``)
+and candidates bare (W2-BUILD-2B). Record and gold paths live under ``fixture/``, so no record is a generated record
+unless a test makes one. Nothing here is custody data.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from itertools import combinations
 import json
 from pathlib import Path
@@ -44,6 +47,11 @@ def words(tag: str, count: int = 12) -> str:
     return " ".join(f"{tag}w{index}" for index in range(count)) + "\n"
 
 
+def prefixed(hexdigest: str) -> str:
+    """The real ledger's historical spelling: ``sha256:`` and lowercase 64-hex (W2-BUILD-2B)."""
+    return "sha256:" + hexdigest
+
+
 def module_set_sha256(*modules: Any) -> str:
     """Independent recomputation of a tool digest: SHA-256 of the canonical ``{file name: sha256}`` map."""
     files = {Path(module.__file__).name: sha(Path(module.__file__).read_bytes()) for module in modules}
@@ -63,7 +71,8 @@ def expected_pair_id(ledger: str, kind: str, left: str, right: str) -> str:
 class World:
     """A generated custody world; edit its documents or bodies, then build or take intake."""
 
-    def __init__(self, root: Path, *, history_extra: str | None = None) -> None:
+    def __init__(self, root: Path, *, history_extra: str | None = None,
+                 spell: Callable[[str], str] = prefixed) -> None:
         self.bodies = root / "bodies"
         self.bodies.mkdir()
         rows: list[dict[str, Any]] = []
@@ -75,7 +84,8 @@ class World:
                          "selected_bindings": ["companion", "core"], "source_records": records})
         self.inventory_raw = canon({"candidates": rows})
         self.cands = [descriptor(row) for row in rows]
-        hist = [hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest() for index in range(36)]
+        hist = [spell(hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest())
+                for index in range(36)]
         self.hists = hist
         history = {"calibration": hist[:24], "exposed_heldout": hist[24:]}
         if history_extra is not None:
@@ -98,7 +108,7 @@ class World:
                 "records": [self._record(f"c{index:02d}", number, record["binding"], record["content"].encode(),
                                          record["role"] == "eligible")
                             for number, record in enumerate(row["source_records"])],
-                "gold_locators": [{"binding": "core", "path": f"generated/c{index:02d}/gold.txt"}],
+                "gold_locators": [{"binding": "core", "path": f"fixture/c{index:02d}/gold.txt"}],
             }
         for index, commitment in enumerate(hist):
             tag = f"h{index:02d}"
@@ -108,7 +118,7 @@ class World:
             elif index in IDENTITY_HISTORICAL:
                 records.insert(0, self._record(tag, 0, "companion", b"", True))
             cases[commitment] = {"records": records,
-                                 "gold_locators": [{"binding": "companion", "path": f"generated/{tag}/gold.txt"}]}
+                                 "gold_locators": [{"binding": "companion", "path": f"fixture/{tag}/gold.txt"}]}
         self.screen: dict[str, Any] = {"schema": source_screen.SCREEN_INPUTS_SCHEMA,
                                        "pending_ledger_sha256": self.ledger, "cases": cases}
         order = sorted(self.cands + hist, key=lambda value: hashlib.sha256(value.encode()).hexdigest())
@@ -153,7 +163,7 @@ class World:
     def _record(self, tag: str, number: int, binding: str, data: bytes, eligible: bool) -> dict[str, Any]:
         name = f"{tag}-{number}.txt"
         (self.bodies / name).write_bytes(data)
-        return {"binding": binding, "path": f"generated/{tag}/{number}.txt", "eligible": eligible, "body": name}
+        return {"binding": binding, "path": f"fixture/{tag}/{number}.txt", "eligible": eligible, "body": name}
 
     def pairs(self) -> list[tuple[str, str, str]]:
         historic = [("historical", left, right) for left in self.candidates for right in self.historical]

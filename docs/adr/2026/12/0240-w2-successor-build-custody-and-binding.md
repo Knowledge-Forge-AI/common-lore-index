@@ -11,6 +11,8 @@ gate, criteria, allocation, schedule and scorecard rules of
 [ADR 0237](0237-w2-matched-successor-study-binding.md) are unchanged, as are
 the eligibility rules of ADRs 0238 and 0239. The build is specified in
 [the W2 successor build spec](../../../specs/cloe-w2-successor-build-v1.md).
+Decision 4 is amended by the
+[2026-12-13 amendment on generated source records](#amendment-2026-12-13-generated-source-records).
 
 ## Context
 
@@ -250,3 +252,63 @@ inspection of `0b500b00` found these gaps:
 - the no-source rule turns most pairs `unresolved`, which leaves fewer than 12
   eligible candidates. The feasibility gate must find that before later
   phases are built.
+
+## Amendment 2026-12-13: generated source records
+
+Made on 2026-12-13 by the CLOE v0.1.0 prompter under the maintainer's
+delegated authority (phase W2-BUILD-2B). It amends decision 4 only.
+
+**Context.** While preparing the real step F inputs as custodian, the
+prompter found three historical gold files under a path component named
+exactly `generated`. They are build outputs that are not in the pinned
+fixture tree, and the earlier v3 body screen skipped them. Under decision 4
+as written, these records cannot be read, so 50 pairs were `unresolved` and
+no candidate was eligible.
+
+**Ruling.**
+
+- **What counts as generated.** A source record is generated when its
+  canonical relative path has a `/`-separated component exactly equal to
+  `generated`. Case matters, and a component that only contains the word
+  (`generatedx`, `generated.txt`) does not count.
+- **Declaration.** A generated record must be declared `eligible: false`
+  with `body: null`. Any other declaration is refused
+  (`w2_attestation:generated_record`).
+- **Excluded.** A generated record is excluded from the readability
+  requirement, from body screening, and from content comparison (exact,
+  normalized and trigram).
+- **Kept.** It still takes part in the `(binding, path)` identity check, and
+  its gold locators still count.
+- **Unchanged.** Every other record keeps the decision 4 rules. The 825
+  body-screen census rule is unchanged. The attestation records the rule as
+  the screen parameter `generated_component`.
+
+**Consequences.**
+
+- **Basis can move.** A generated record is never eligible. A case whose
+  only eligible records were generated therefore has no eligible record, and
+  its pairs move from `identity_screen` to `no_source_records`. The 825
+  census cannot change, because a generated record never had a screenable
+  body, but the 88/227 split of the other 315 pairs can.
+- **Candidates fail closed.** If a candidate's inventory lists a generated
+  record as an eligible `core` or `companion` body with screenable content,
+  that body's digest is part of the candidate's expected screened bodies. The
+  custodian must declare the generated record with `body: null`, so the
+  attestation refuses with `w2_attestation:candidate_bodies` before this
+  ruling can apply.
+- **Body-screen pairs.** Decision 4 does not check `(binding, path)`
+  identity on `body_screen` pairs. A generated record shared by two
+  body-screened cases therefore does not make their pair `overlap`.
+
+**This amendment would be wrong if:**
+
+- a candidate's source is a non-generated copy of the same generated
+  content, which path identity would not catch;
+- a generated file is the only source of an answer region that a candidate
+  also targets by a different path;
+- a hand-authored source sits under a `generated` directory, so its content
+  is wrongly left out of comparison;
+- a generated record is shared on a `body_screen` pair, where path identity
+  is not checked;
+- the real inputs hold generated records other than the three historical
+  gold files, or any on a candidate.

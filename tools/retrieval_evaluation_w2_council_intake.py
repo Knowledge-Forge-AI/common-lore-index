@@ -14,7 +14,8 @@ The intake joins three things, and trusts none of them on its own:
   only its form is checked, and it is carried into pair ledger v2 as ``council_pairs_sha256``;
 - the custodian's label map ``cloe-w2-council-label-map-v1``: ``{"schema", "pending_ledger_sha256",
   "council_cases_sha256", "entries": [{"label", "commitment"}, ...]}``. It must declare the pinned council case-file
-  digest and be injective in both directions over exactly the ledger's 60 commitments;
+  digest and be injective in both directions over exactly the ledger's 60 commitments, spelled exactly as the ledger
+  spells them (prefixed or bare; never respelled);
 - the source attestation v2, which is rebuilt from its inputs and must match byte for byte.
 
 **Pair identities.** A label's class is its first character: ``N`` for a candidate, ``H`` for a historical case. A
@@ -60,6 +61,7 @@ from retrieval_evaluation_w2_source_attestation import (
     PendingLedger,
     inputs_from,
     is_commitment,
+    is_pair_id,
     pair_id,
     tool_sha256 as attestation_tool_sha256,
     verify_attestation,
@@ -146,7 +148,7 @@ class Disposition:
 
 def _row(value: object, label: str) -> dict[str, Any]:
     row = check_keys(value, ROW_FIELDS, label)
-    require(is_commitment(row["pair_id"]) and row["kind"] in KINDS and type(row["a"]) is str
+    require(is_pair_id(row["pair_id"]) and row["kind"] in KINDS and type(row["a"]) is str
             and type(row["b"]) is str, "w2_intake:disposition_row_shape")
     require(row["final"] in COUNCIL_FINALS, "w2_intake:disposition_final")
     require(row["basis"] in COUNCIL_BASES, "w2_intake:disposition_basis")

@@ -19,6 +19,7 @@ from common_lore_index_test_support.w2_council_intake_world import (
     canon,
     module_set_sha256,
     refused,
+    sha,
     tampered,
     words,
 )
@@ -45,6 +46,53 @@ def test_pair_id_and_descriptor_known_answers_follow_the_literal_encoding() -> N
     raw = b'{"a":"\\u00e9","b":1}'
     assert attestation.descriptor_commitment(row) == hashlib.sha256(len(raw).to_bytes(8, "big") + raw).hexdigest()
     refused("w2_attestation:pair_id_input", lambda: attestation.pair_id(ledger, "other", "1" * 64, "2" * 64))
+
+
+def test_pair_ids_hash_prefixed_commitments_verbatim_and_stay_bare_hex() -> None:
+    ledger = "sha256:" + "ab" * 32
+    candidate, historical = "1" * 64, "sha256:" + "2" * 64
+    literal = (b'{"ledger":"' + ledger.encode() + b'","pair":["historical","' + candidate.encode() + b'","'
+               + historical.encode() + b'"]}')
+    identifier = attestation.pair_id(ledger, "historical", candidate, historical)
+    assert identifier == hashlib.sha256(literal).hexdigest() and attestation.is_pair_id(identifier)
+    assert identifier != attestation.pair_id(ledger, "historical", candidate, "2" * 64)
+    assert identifier != attestation.pair_id(ledger, "historical", "sha256:" + candidate, historical)
+    assert attestation.is_commitment(historical) and not attestation.is_pair_id(historical)
+
+
+@pytest.mark.parametrize("spelling", [
+    "SHA256:" + "2" * 64, "sha512:" + "2" * 64, "sha256:sha256:" + "2" * 64, "sha256:" + "2" * 63,
+    "sha256:" + "A" * 64, "A" * 64, "2" * 64 + "\n", "sha256:" + "2" * 64 + "\n", "sha256: " + "2" * 64, 7,
+])
+def test_other_commitment_spellings_are_refused(spelling: object) -> None:
+    assert not attestation.is_commitment(spelling) and not attestation.is_pair_id(spelling)
+    refused("w2_attestation:pair_id_input",
+             lambda: attestation.pair_id("sha256:" + "ab" * 32, "historical", "1" * 64, spelling))  # type: ignore[arg-type]
+
+
+def _respell_ledger(world: World, old: str, new: str) -> None:
+    pending = json.loads(world.pending_raw)
+    pending["historic_pairs"] = {left: {new if key == old else key: value for key, value in row.items()}
+                                 for left, row in pending["historic_pairs"].items()}
+    world.pending_raw = canon(pending)
+    world.ledger = sha(world.pending_raw)
+
+
+@pytest.mark.parametrize(("respell", "code"), [
+    (lambda world: (world.hists[0], world.hists[0].upper()), "w2_attestation:pending_ledger_census"),
+    (lambda world: (world.hists[0], "sha512:" + world.hists[0][7:]), "w2_attestation:pending_ledger_census"),
+    (lambda world: (world.hists[0], "sha256:" + world.cands[0]), "w2_attestation:commitment_alias"),
+    (lambda world: (world.hists[1], world.hists[0].removeprefix("sha256:")), "w2_attestation:commitment_alias"),
+])
+def test_a_ledger_with_a_bad_or_aliased_spelling_is_refused(world: World, respell: object, code: str) -> None:
+    _respell_ledger(world, *respell(world))  # type: ignore[operator]
+    refused(code, world.attest)
+
+
+def test_a_bare_historical_spelling_still_attests(tmp_path: Path) -> None:
+    bare = World(tmp_path, spell=lambda hexdigest: hexdigest)
+    assert all(attestation.is_pair_id(value) for value in bare.historical)
+    assert bare.attest().census["body_screen"] == 825 and bare.intake().eligible == 24
 
 
 def _mixed_policy_tuples() -> dict[str, tuple[str, ...]]:
@@ -86,6 +134,8 @@ def test_the_generated_census_attests_all_1140_pairs(world: World) -> None:
     assert document["screen"]["threshold"] == {"numerator": 4, "denominator": 5}
     assert document["census"] == {"pairs": 1140, "historical_pairs": 864, "internal_pairs": 276,
                                   "body_screen": 825, "identity_screen": 88, "no_source_records": 227}
+    assert all(value.startswith("sha256:") for value in world.historical)
+    assert all(attestation.is_pair_id(value) for value in world.candidates)
     assert set(document["pairs"]) == {world.pid(*pair) for pair in world.pairs()}
     assert all(set(row) == {"basis", "exact", "near_source"} for row in document["pairs"].values())
     assert {(row["exact"], row["near_source"]) for row in document["pairs"].values()} == {("distinct", "distinct")}
@@ -137,7 +187,7 @@ def test_a_no_source_pair_with_a_match_is_never_distinct(world: World, check: st
     elif check == "binding_path":
         candidate["records"][0]["path"] = historical["records"][1]["path"]
     else:
-        candidate["gold_locators"] = [{"binding": "core", "path": "generated/c00/gold.txt"},
+        candidate["gold_locators"] = [{"binding": "core", "path": "fixture/c00/gold.txt"},
                                       dict(historical["gold_locators"][0])]
     field = "exact" if check.endswith("digest") else "near_source"
     pair = world.hpid(22, 0)
@@ -148,13 +198,15 @@ def test_a_no_source_pair_with_a_match_is_never_distinct(world: World, check: st
              lambda: attestation.verify_attestation(tampered(built.raw, pair, field, "distinct"), world.inputs()))
 
 
-@pytest.mark.parametrize("fault", ["missing_file", "null_body", "linked_file"])
+@pytest.mark.parametrize("fault", ["missing_file", "null_body", "linked_file", "near_generated_name"])
 def test_an_unreadable_record_makes_every_applicable_pair_unresolved(world: World, fault: str) -> None:
     record = world.case(world.cands[22])["records"][0]
     if fault == "missing_file":
         record["body"] = "absent.txt"
-    elif fault == "null_body":
+    elif fault in ("null_body", "near_generated_name"):
         record["body"] = None
+        if fault == "near_generated_name":
+            record["path"] = "generatedx/c22/0.txt"
     else:
         (world.bodies / "linked.txt").symlink_to(world.bodies / "c22-0.txt")
         record["body"] = "linked.txt"
@@ -240,3 +292,63 @@ def test_ineligible_bindings_and_escaping_paths_are_refused(world: World) -> Non
     record["eligible"] = False
     record["body"] = "../outside.txt"
     refused("path:traversal", world.attest)
+
+
+# --- generated source records (ADR 0240 amendment of 2026-12-13) -------------------------------------------------
+
+
+@pytest.mark.parametrize(("path", "generated"), [
+    ("generated/a.txt", True), ("src/generated/a.txt", True), ("a/generated", True), ("generatedx/a.txt", False),
+    ("src/generated.txt", False), ("Generated/a.txt", False), ("src/xgenerated/a.txt", False),
+])
+def test_only_an_exact_generated_component_marks_a_generated_record(path: str, generated: bool) -> None:
+    assert source_screen.is_generated_path(path) is generated
+
+
+@pytest.mark.parametrize(("index", "path", "eligible", "body"), [
+    (0, "generated/h00/0.txt", True, "h00-0.txt"),
+    (0, "generated/h00/0.txt", True, None),
+    (0, "generated/h00/0.txt", False, "h00-0.txt"),
+    (1, "src/generated/h00/1.txt", False, "h00-1.txt"),
+])
+def test_a_generated_record_with_a_body_or_eligible_is_refused(world: World, index: int, path: str, eligible: bool,
+                                                                body: str | None) -> None:
+    record = world.case(world.hists[0])["records"][index]
+    assert record["binding"] in (("core",) if index == 0 else ("feeds",))
+    record.update(path=path, eligible=eligible, body=body)
+    refused("w2_attestation:generated_record", world.attest)
+
+
+def _generated(world: World, commitment: str, path: str, binding: str = "companion") -> None:
+    world.case(commitment)["records"].append({"binding": binding, "path": path, "eligible": False, "body": None})
+
+
+def test_a_generated_record_is_neither_unreadable_nor_compared(world: World) -> None:
+    for index in (0, 27, 31):
+        _generated(world, world.hists[index], f"build/generated/h{index:02d}/gold.json")
+    built = world.attest()
+    assert built.census == {"pairs": 1140, "historical_pairs": 864, "internal_pairs": 276,
+                            "body_screen": 825, "identity_screen": 88, "no_source_records": 227}
+    assert {(row["exact"], row["near_source"]) for row in json.loads(built.raw)["pairs"].values()} == {
+        ("distinct", "distinct")}
+    assert json.loads(built.raw)["screen"]["generated_component"] == "generated"
+    assert world.intake(attestation_raw=built.raw).eligible == 24
+
+
+@pytest.mark.parametrize(("candidate", "historical", "basis"), [
+    (22, 31, "no_source_records"), (0, 27, "identity_screen"), (0, 0, "body_screen"),
+])
+def test_a_shared_generated_binding_path_is_a_near_source_overlap(world: World, candidate: int, historical: int,
+                                                                  basis: str) -> None:
+    _generated(world, world.cands[candidate], "generated/shared/out.json", "core")
+    _generated(world, world.hists[historical], "generated/shared/out.json", "core")
+    row = world.statuses()[world.hpid(candidate, historical)]
+    # Path identity applies only off the body screen (ADR 0240 decision 4), so a body-screen pair stays distinct.
+    near = "distinct" if basis == "body_screen" else "overlap"
+    assert row == {"basis": basis, "exact": "distinct", "near_source": near}
+
+
+def test_a_shared_generated_gold_locator_is_a_near_source_overlap(world: World) -> None:
+    for commitment in (world.cands[22], world.hists[31]):
+        world.case(commitment)["gold_locators"] = [{"binding": "core", "path": "generated/shared/gold.json"}]
+    assert world.statuses()[world.hpid(22, 31)]["near_source"] == "overlap"

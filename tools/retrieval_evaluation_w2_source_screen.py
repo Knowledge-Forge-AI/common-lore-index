@@ -24,7 +24,14 @@ exactly ``{"binding", "path"}``; a ``null`` list or a ``null`` entry is a missin
 Empty bodies are not compared by digest. Trigram similarity is the Jaccard index of word-token trigrams (NFKC,
 case-folded) at the prior screen's 0.8 threshold. A status is ``overlap`` when one of its checks matches. When any
 check that applies to the pair's basis cannot be computed (an unreadable record or a missing gold locator), every
-status that is not ``overlap`` is ``unresolved``. Otherwise it is ``distinct``.
+status that is not ``overlap`` is ``unresolved``. Otherwise it is ``distinct``. ``(binding, path)`` and gold-locator
+identity apply only to ``identity_screen`` and ``no_source_records`` pairs.
+
+**Generated records (ADR 0240 amendment of 2026-12-13).** A record whose path has a component exactly equal to
+``generated`` is a build output outside the pinned fixture tree. It must be declared ``eligible: false`` with
+``body: null`` (otherwise ``w2_attestation:generated_record``). It is excluded from the readability requirement, from
+body screening and from content (exact, normalized and trigram) comparison, but it still takes part in
+``(binding, path)`` identity, and gold locators are unaffected. Every other record keeps the rules above.
 """
 
 from __future__ import annotations
@@ -54,9 +61,11 @@ MAX_RECORDS_PER_CASE = 4096
 SHINGLE_TOKENS = 3
 THRESHOLD_NUMERATOR = 4
 THRESHOLD_DENOMINATOR = 5
+GENERATED_COMPONENT = "generated"
 SCREEN_PARAMETERS: dict[str, Any] = {
     "bindings": list(BINDINGS),
     "body_bindings": list(BODY_BINDINGS),
+    "generated_component": GENERATED_COMPONENT,
     "max_record_bytes": MAX_RECORD_BYTES,
     "max_screen_body_bytes": MAX_SCREEN_BODY_BYTES,
     "normalization": "utf8_nfkc_casefold_collapsed_whitespace",
@@ -112,6 +121,12 @@ class SourceRecord:
     exact: str | None
     normalized: str | None
     grams: frozenset[str] | None
+    generated: bool = False
+
+
+def is_generated_path(path: str) -> bool:
+    """True when a canonical relative path has a ``/``-separated component exactly equal to ``generated``."""
+    return GENERATED_COMPONENT in path.split("/")
 
 
 @dataclass(frozen=True)
@@ -126,7 +141,7 @@ class SourceCase:
 
     @property
     def readable(self) -> bool:
-        return all(record.raw_digest is not None for record in self.records)
+        return all(record.raw_digest is not None for record in self.records if not record.generated)
 
     @property
     def screened(self) -> tuple[SourceRecord, ...]:
@@ -175,6 +190,9 @@ def _read_record(value: object, load: Callable[[str], bytes | None]) -> SourceRe
     require(binding in BINDINGS and type(eligible) is bool and (not eligible or binding in BODY_BINDINGS),
             "w2_attestation:record_shape")
     path = safe_relative_path(record["path"])
+    if is_generated_path(path):
+        require(eligible is False and body is None, "w2_attestation:generated_record")
+        return SourceRecord(binding, path, False, None, None, None, None, generated=True)
     raw = load(safe_relative_path(body)) if body is not None else None
     if raw is None:
         return SourceRecord(binding, path, eligible, None, None, None, None)

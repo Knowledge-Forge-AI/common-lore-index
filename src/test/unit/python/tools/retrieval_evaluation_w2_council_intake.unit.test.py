@@ -118,6 +118,32 @@ def test_a_missing_extra_duplicate_or_substituted_pair_id_is_refused(world: Worl
     rows[:] = [dict(row) for row in original]
     rows[0]["pair_id"] = ["not", "a", "pair_id"]
     refused("w2_intake:disposition_row_shape", world.intake)
+    rows[0]["pair_id"] = "sha256:" + original[0]["pair_id"]
+    refused("w2_intake:disposition_row_shape", world.intake)
+
+
+@pytest.mark.parametrize("respell", [
+    lambda left, right: (left, right.removeprefix("sha256:")),
+    lambda left, right: ("sha256:" + left, right),
+])
+def test_a_pair_id_over_a_respelled_commitment_is_refused(world: World, respell: Any) -> None:
+    kind, left, right = world.pairs()[0]
+    first = world.disposition["dispositions"][0]
+    assert kind == "historical" and right.startswith("sha256:") and first["pair_id"] == world.pid(kind, left, right)
+    first["pair_id"] = world.pid(kind, *respell(left, right))
+    assert first["pair_id"] != world.pid(kind, left, right)
+    refused("w2_intake:pair_id_census", world.intake)
+
+
+def test_the_label_map_and_screen_inputs_must_spell_commitments_as_the_ledger_does(world: World) -> None:
+    historical = world.historical[0]
+    bare = historical.removeprefix("sha256:")
+    entry = next(entry for entry in world.label_map["entries"] if entry["commitment"] == historical)
+    entry["commitment"] = bare
+    refused("w2_intake:label_map_census", world.intake)
+    entry["commitment"] = historical
+    world.screen["cases"][bare] = world.screen["cases"].pop(historical)
+    refused("w2_attestation:screen_inputs_census", world.intake)
 
 
 def test_a_wrong_ledger_or_disposition_digest_is_refused(world: World) -> None:
@@ -177,6 +203,7 @@ def _overlap(world: World, mutate: Any) -> None:
     (lambda rows, world: rows[0].update(basis="round1_unanimous_ge_0.95"), "w2_intake:overlap_pairs_mismatch"),
     (lambda rows, world: rows.append(dict(rows[0])), "w2_intake:overlap_pairs_duplicate"),
     (lambda rows, world: rows[0].update(pair_id=7), "w2_intake:disposition_row_shape"),
+    (lambda rows, world: rows[0].update(pair_id="sha256:" + rows[0]["pair_id"]), "w2_intake:disposition_row_shape"),
     (lambda rows, world: rows[0].pop("basis"), "w2_intake:overlap_row:missing_fields"),
 ])
 def test_overlap_pairs_must_equal_the_overlap_dispositions(world: World, mutate: Any, code: str) -> None:
@@ -316,8 +343,8 @@ def test_the_clis_print_only_commitments_and_counts(world: World, tmp_path: Path
     assert third.out == "" and third.err == "retrieval_evaluation_w2_council_intake refused: held:FileExistsError\n"
     assert ledger_path.read_bytes() == before
     emitted = first.out + first.err + second.out + second.err + third.err
-    for secret in (*world.labels.values(), *COUNCIL, "generated/", "generated-", str(tmp_path), "ce0w", "he0w",
-                   "private"):
+    for secret in (*world.labels.values(), *COUNCIL, "generated/", "generated-", "fixture/", str(tmp_path), "ce0w",
+                   "he0w", "private"):
         assert secret not in emitted
 
 

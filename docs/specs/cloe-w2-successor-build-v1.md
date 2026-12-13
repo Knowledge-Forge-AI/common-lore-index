@@ -62,6 +62,10 @@ enter the custody record.
 - `historic_pairs`, keyed by candidate commitment, then historical commitment;
 - `internal_pairs`, keyed by `left/right` in ledger order.
 
+Every commitment key is spelled exactly as the pending ledger spells it:
+`sha256:<hex>` for the 36 historical cases and bare hex for the 24
+candidates (W2-BUILD-2B).
+
 Each pair has three statuses: `semantic` (the council's `final`), `exact`
 and `near_source`. Each status is one of `distinct`, `overlap` or
 `unresolved`, except that the council disposition only allows `distinct` or
@@ -75,7 +79,9 @@ statuses (ADR 0240 decisions 4 to 6).
 status, a `near_source` status and a `basis`. The basis is one of
 `body_screen`, `identity_screen` or `no_source_records`. Its census must show
 exactly 825 `body_screen` pairs, the count the prior screen measured. The
-record also carries the screen tool's source digest and threshold.
+record also carries the screen tool's source digest and threshold. Its screen
+parameters include `generated_component: "generated"`, the path component
+that marks a generated source record (ADR 0240, amendment of 2026-12-13).
 
 ### Custody record v1
 
@@ -219,7 +225,15 @@ must meet these checks:
     basis cannot be computed (an unreadable record or a missing gold
     locator);
   - a `no_source_records` pair marked `distinct` despite a content-digest,
-    `(binding, path)` or gold-locator match, with one test for each check.
+    `(binding, path)` or gold-locator match, with one test for each check;
+  - a commitment spelled other than bare lowercase 64-hex or `sha256:` plus
+    lowercase 64-hex (W2-BUILD-2B);
+  - a `pair_id` computed over a commitment whose `sha256:` prefix was
+    stripped or added, or a `pair_id` that is not bare hex (W2-BUILD-2B);
+  - two ledger commitments with the same hex, such as `X` and `sha256:X`
+    (W2-BUILD-2B);
+  - a generated source record declared with a body or as eligible
+    (W2-BUILD-2B).
 - **Feasibility gate.** After review and commit, the prompter runs both tools
   once on the real inputs, as run-order step F. Only aggregates are reported
   (pairs, basis census, eligible count), together with the tools' source
@@ -232,8 +246,11 @@ must meet these checks:
   `retrieval_evaluation_w2_source_screen.py` and
   `retrieval_evaluation_w2_council_intake.py`. The intake prints
   `label_map_sha256` and `screen_inputs_sha256`, so the step F output carries
-  the digests the custody record needs. The open points of this phase are
-  listed under "Discrepancies recorded".
+  the digests the custody record needs. W2-BUILD-2B amended both formats:
+  commitments keep the pending ledger's spelling, and a record under a
+  `generated` path component is declared `eligible: false` with
+  `body: null`. The open points of this phase are listed under
+  "Discrepancies recorded".
 
 ### W2-BUILD-3 Reduce, select and project
 
@@ -515,6 +532,41 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   that the map declares that digest; it does not read the council case file.
   The labels are still protected, because every `pair_id` is recomputed from
   the mapped commitments.
+- **Commitment spelling (W2-BUILD-2B).** The pinned pending ledger
+  (`sha256:dcf19d0e…`) and its history spell the 36 historical commitments
+  as `sha256:<64 lowercase hex>` and the 24 candidate commitments as bare
+  64-hex. W2-BUILD-2 accepted only bare hex, so it refused the real ledger
+  (`w2_attestation:pending_ledger_census`). ADR 0240 decision 5 speaks of
+  "descriptor commitments", but the historical commitments are the ledger's
+  own strings, not recomputed descriptors. The council's pair IDs were
+  computed over the exact ledger spellings; the prompter recomputed all 1,140
+  IDs under the decision 5 rule with the prefixed historical strings, and
+  every one matched. W2-BUILD-2B therefore accepts either spelling and
+  carries every commitment verbatim through the ledger, history, label map,
+  screen inputs, `pair_id` and the outputs. It never strips, adds or
+  normalizes a prefix. Pair identifiers stay bare hex. To keep the rule that
+  no case is both a candidate and a historical case, two commitments with the
+  same hex are refused (`w2_attestation:commitment_alias`). Candidates are
+  still matched to the inventory's bare descriptor commitments.
+- **Generated source records (W2-BUILD-2B).** Three historical gold files
+  live under a path component named `generated`. They are build outputs that
+  are not in the pinned fixture tree, and the v3 body screen skipped them.
+  Because they had no body, 50 pairs were `unresolved` and no candidate was
+  eligible. The prompter's ruling, recorded as the
+  [ADR 0240 amendment of 2026-12-13](../adr/2026/12/0240-w2-successor-build-custody-and-binding.md#amendment-2026-12-13-generated-source-records),
+  requires such a record to be declared `eligible: false` with `body: null`.
+  It leaves the record out of the readability requirement, body screening
+  and content comparison, but keeps it in `(binding, path)` identity and
+  keeps its gold locators. A case whose only eligible records were generated
+  moves from `identity_screen` to `no_source_records`; the 825 census is
+  unchanged. Two limits follow from decision 4 and need the prompter's
+  confirmation before step F. First, decision 4 checks `(binding, path)`
+  identity only on `identity_screen` and `no_source_records` pairs, so a
+  generated record shared on a `body_screen` pair does not make that pair
+  `overlap`. Second, a candidate whose inventory lists a generated record as
+  an eligible `core` or `companion` body fails closed with
+  `w2_attestation:candidate_bodies`, because that body stays in the
+  candidate's expected screened bodies.
 
 ## This spec would be wrong if
 
