@@ -1,7 +1,8 @@
 """Generated W2 council-intake world for W2-BUILD-2 unit tests (ADR 0240 decisions 4 and 5).
 
 Every input is generated: a 24-candidate inventory, a 36-case history, a pending ledger over all 1,140 pairs, body
-files under a temporary root, a label map and a council disposition. The census mirrors the real shape: 22 candidates
+files under a temporary root, a label map (``N01``..``N24`` and ``H01``..``H36``, numbered in a hash-shuffled order
+independent of ledger order) and a council disposition in the real v1 layout (W2-BUILD-2A2). The census mirrors the real shape: 22 candidates
 and 27 historical cases have screened bodies (22 x 27 + C(22, 2) = 825 measured pairs), 4 historical cases have
 eligible records without a screenable body (88 identity-screen pairs), and the rest have no eligible records (227
 no-source pairs). Nothing here is custody data.
@@ -24,6 +25,8 @@ from retrieval_supplement_primitives import SupplementError
 
 PROTOCOL = attestation.APPROVED_PROTOCOL_SHA256
 COUNCIL_CASES = "sha256:" + hashlib.sha256(b"generated council case file").hexdigest()
+COUNCIL_PAIRS = "sha256:" + hashlib.sha256(b"generated council pairs file").hexdigest()
+COUNCIL = ("generated-member-1", "generated-member-2", "generated-member-3")
 BODY_HISTORICAL = range(0, 27)
 IDENTITY_HISTORICAL = range(27, 31)
 NO_SOURCE_HISTORICAL = range(31, 36)
@@ -109,18 +112,43 @@ class World:
         self.screen: dict[str, Any] = {"schema": source_screen.SCREEN_INPUTS_SCHEMA,
                                        "pending_ledger_sha256": self.ledger, "cases": cases}
         order = sorted(self.cands + hist, key=lambda value: hashlib.sha256(value.encode()).hexdigest())
-        self.labels = {commitment: f"label-{number:03d}" for number, commitment in enumerate(order)}
+        numbers = {"N": 0, "H": 0}
+        self.labels: dict[str, str] = {}
+        for commitment in order:
+            prefix = "N" if commitment in self.cands else "H"
+            numbers[prefix] += 1
+            self.labels[commitment] = f"{prefix}{numbers[prefix]:02d}"
         self.label_map: dict[str, Any] = {
             "schema": intake_module.LABEL_MAP_SCHEMA, "pending_ledger_sha256": self.ledger,
             "council_cases_sha256": COUNCIL_CASES,
             "entries": [{"label": label, "commitment": commitment} for commitment, label in self.labels.items()],
         }
         self.disposition: dict[str, Any] = {
-            "schema": intake_module.DISPOSITION_SCHEMA, "ledger": self.ledger,
-            "pairs": [{"pair_id": self.pid(kind, left, right), "kind": kind, "left": self.labels[left],
-                       "right": self.labels[right], "final": "distinct", "basis": "round1"}
-                      for kind, left, right in self.pairs()],
+            "schema": intake_module.DISPOSITION_SCHEMA, "ledger": self.ledger, "council": list(COUNCIL),
+            "pairs": 1140, "pairs_sha256": COUNCIL_PAIRS, "cases_sha256": COUNCIL_CASES,
+            "dispositions": [{"pair_id": self.pid(kind, left, right), "a": self.labels[left],
+                              "b": self.labels[right], "kind": kind, "final": "distinct",
+                              "basis": "round1_unanimous_ge_0.95"}
+                             for kind, left, right in self.pairs()],
         }
+        self.derive()
+
+    def derive(self) -> None:
+        """Recompute ``overlap_pairs`` and the semantic eligibility fields from ``dispositions`` (``a`` is the N label)."""
+        overlap = [dict(row) for row in self.disposition["dispositions"] if row["final"] == "overlap"]
+        blocked = {row["a"] for row in overlap} | {row["b"] for row in overlap if row["kind"] == "internal"}
+        candidates = {self.labels[commitment] for commitment in self.candidates}
+        self.disposition["overlap_pairs"] = sorted(overlap, key=lambda row: row["pair_id"])
+        self.disposition["eligible"] = sorted(candidates - blocked)
+        self.disposition["ineligible"] = sorted(candidates & blocked)
+        self.disposition["eligible_count"] = len(candidates - blocked)
+
+    def row(self, pair: str) -> dict[str, Any]:
+        return next(row for row in self.disposition["dispositions"] if row["pair_id"] == pair)
+
+    def mark(self, pair: str, final: str, basis: str = "round2+prompter") -> None:
+        self.row(pair).update(final=final, basis=basis)
+        self.derive()
 
     def _record(self, tag: str, number: int, binding: str, data: bytes, eligible: bool) -> dict[str, Any]:
         name = f"{tag}-{number}.txt"

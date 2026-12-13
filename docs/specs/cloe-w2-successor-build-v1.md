@@ -57,13 +57,17 @@ enter the custody record.
 - `inventory_sha256`, `history_sha256`, `pending_ledger_sha256`,
   `protocol_sha256`, `council_disposition_sha256` and
   `source_attestation_sha256`;
+- `council_pairs_sha256`, the disposition's `pairs_sha256` carried through
+  unchanged (W2-BUILD-2A2);
 - `historic_pairs`, keyed by candidate commitment, then historical commitment;
 - `internal_pairs`, keyed by `left/right` in ledger order.
 
 Each pair has three statuses: `semantic` (the council's `final`), `exact`
 and `near_source`. Each status is one of `distinct`, `overlap` or
-`unresolved`. A candidate is eligible only if every pair that involves it is
-`distinct` on all three statuses (ADR 0240 decisions 4 to 6).
+`unresolved`, except that the council disposition only allows `distinct` or
+`overlap` as `final`, so `semantic` is never `unresolved`. A candidate is
+eligible only if every pair that involves it is `distinct` on all three
+statuses (ADR 0240 decisions 4 to 6).
 
 ### Source attestation v2
 
@@ -444,17 +448,55 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   `tools/retrieval_evaluation*.py` modules still import test support,
   including the module that holds `candidate_source_files`.
 - **Disposition v1 field names (W2-BUILD-2).** ADR 0240 names the contents of
-  a disposition row but not its keys. The reader assumes the top-level keys
+  a disposition row but not its keys. W2-BUILD-2 assumed the top-level keys
   `schema`, `ledger` and `pairs`, and the row keys `pair_id`, `kind`, `left`,
-  `right`, `final` and `basis`. If the real file differs, step F refuses with
-  a `w2_intake:disposition_*` code, and the reader needs a reviewed amendment.
+  `right`, `final` and `basis`. The real pinned disposition differs, so
+  W2-BUILD-2A2 amended the reader, which now reads the real layout exactly:
+  - The top-level keys are exactly `schema`, `ledger` (the pending-ledger
+    digest), `council` (three distinct member names, not printed or
+    carried), `pairs` (an integer), `overlap_pairs`, `ineligible`,
+    `eligible`, `eligible_count`, `pairs_sha256`, `cases_sha256` and
+    `dispositions`. A missing or extra key is refused.
+  - Every row of `dispositions` and `overlap_pairs` has exactly the keys
+    `pair_id` (64 lowercase hex), `a`, `b`, `kind` (`internal` or
+    `historical`), `final` (`distinct` or `overlap`) and `basis`
+    (`round1_unanimous_ge_0.95` or `round2+prompter`). Any other key,
+    `final` or `basis` is refused.
+  - `pairs == len(dispositions) == 1140`. `cases_sha256` must equal the
+    pinned council case-file digest, and `ledger` must equal the pending
+    ledger digest.
+  - `pairs_sha256` digests the council's pairs file, which the intake does
+    not read. Only its `sha256:<64 hex>` form is checked; it is not
+    recomputed, and it is carried into pair ledger v2 as
+    `council_pairs_sha256`. The intake does not compare it with the council
+    pair file digest in "Inputs pinned by digest". On the real path its value
+    is fixed only indirectly, because the disposition bytes must match
+    `APPROVED_DISPOSITION_SHA256`.
+  - Row order is not trusted. `a` and `b` are mapped through the label map
+    and put into ledger order, and `pair_id` is recomputed and must match.
+    A label's class is its first character (`N` candidate, `H` historical).
+    A `historical` row must carry one `N` and one `H` label and an
+    `internal` row two `N` labels. After mapping, the ledger-order candidate
+    must carry an `N` label and the other commitment an `H` label
+    (historical) or an `N` label (internal).
+  - `overlap_pairs` is compared as a set keyed by `pair_id`, without regard
+    to order. Each of its rows must equal the `dispositions` row with the
+    same `pair_id`, and the set must equal the `dispositions` rows whose
+    `final` is `overlap`.
+  - Two eligibility derivations are kept apart. The council-agreement check
+    on `eligible`, `ineligible` and `eligible_count` uses `semantic` alone:
+    a candidate is eligible when no `overlap` row involves it. The intake's
+    own eligible set, which is the step F gate of at least 12, also requires
+    `exact` and `near_source` to be `distinct` on every pair. The CLI prints
+    both counts, as `semantic_eligible` and `eligible`.
 - **Trigram measure (W2-BUILD-2).** The screen drafts call a helper that the
   implementation dispatch was not authorized to read. The in-tree measure is
   therefore new rather than ported: word trigrams after NFKC case folding,
   compared by Jaccard index at the drafts' 0.8 threshold. The 825 census does
   not depend on the measure, but `near_source` on body-screen pairs may
-  differ from the prior screen. Before step F, the prompter either authorizes
-  the helper by digest for a port or accepts this rule.
+  differ from the prior screen. On 2026-12-13 the prompter accepted the
+  in-tree measure (word trigrams after NFKC case folding, Jaccard at 0.8)
+  instead of porting the draft helper.
 - **Body gate on internal pairs (W2-BUILD-2).** The internal-pair draft
   (`308ee664…`) counted every eligible body. The in-tree screen applies the
   historical draft's body gate (non-empty, at most 256 KiB, NUL-free UTF-8)

@@ -2,24 +2,38 @@
 
 The intake joins three things, and trusts none of them on its own:
 
-- the council disposition ``cloe-w2-council-overlap-disposition-v1``, authenticated by its pinned digest and by the
-  pending-ledger digest it binds. It is read as ``{"schema", "ledger", "pairs": [row, ...]}``, where each row is
-  exactly ``{"pair_id", "kind", "left", "right", "final", "basis"}``; other top-level fields of the pinned document are
-  not read. ``basis`` is carried by the council and is not interpreted here;
+- the council disposition ``cloe-w2-council-overlap-disposition-v1``, authenticated by its pinned digest, the
+  pending-ledger digest it binds (``ledger``) and the pinned council case-file digest (``cases_sha256``). Its top-level
+  keys are exactly ``schema``, ``ledger``, ``council`` (three distinct member names, never printed or carried),
+  ``pairs`` (the integer 1140, equal to the length of ``dispositions``), ``dispositions``, ``overlap_pairs``,
+  ``eligible``, ``ineligible``, ``eligible_count``, ``pairs_sha256`` and ``cases_sha256``. Every row of
+  ``dispositions`` and ``overlap_pairs`` is exactly ``{"pair_id", "a", "b", "kind", "final", "basis"}``, with
+  ``final`` in ``distinct``/``overlap`` and ``basis`` in ``round1_unanimous_ge_0.95``/``round2+prompter``.
+  ``overlap_pairs``, keyed by ``pair_id`` and compared without regard to order, must equal the ``dispositions`` rows
+  whose ``final`` is ``overlap``. ``pairs_sha256`` digests the council's pairs file, which the intake does not read:
+  only its form is checked, and it is carried into pair ledger v2 as ``council_pairs_sha256``;
 - the custodian's label map ``cloe-w2-council-label-map-v1``: ``{"schema", "pending_ledger_sha256",
   "council_cases_sha256", "entries": [{"label", "commitment"}, ...]}``. It must declare the pinned council case-file
   digest and be injective in both directions over exactly the ledger's 60 commitments;
 - the source attestation v2, which is rebuilt from its inputs and must match byte for byte.
 
-**Pair identities.** Each row's labels are mapped to commitments, put into ledger order (the candidate before the
-historical case; two candidates in sorted order), and the ``pair_id`` is recomputed under the ADR 0240 decision 5
-rule. The disposition's identifier set must equal the ledger's, and every row's identifier must equal its recomputed
-one, so a missing, extra, duplicate or substituted identifier is refused.
+**Pair identities.** A label's class is its first character: ``N`` for a candidate, ``H`` for a historical case. A
+``historical`` row must carry one ``N`` and one ``H`` label and an ``internal`` row two ``N`` labels. Row order is
+not trusted: the labels ``a`` and ``b`` are mapped to commitments and put into ledger order (the candidate before the
+historical case; two candidates in sorted order), the ledger-order candidate must carry an ``N`` label and the other
+commitment an ``H`` label (historical) or an ``N`` label (internal), and the ``pair_id`` is recomputed under the ADR
+0240 decision 5 rule. The disposition's identifier set must equal the ledger's, and every row's identifier must equal
+its recomputed one, so a missing, extra, duplicate or substituted identifier is refused.
 
-**Output.** Pair ledger v2 ``cloe-w2-matched-pair-ledger-v2`` carries the six input digests and, per pair,
-``semantic`` (the council's single ``final`` verdict), ``exact`` and ``near_source``. A candidate is eligible only
-when every pair involving it is ``distinct`` on all three. The CLI writes the ledger exclusively (mode 0600) and
-prints commitments and aggregate counts only.
+**Eligibility.** Two derivations are kept apart. The council-agreement check uses ``semantic`` alone: a candidate is
+semantically eligible when no ``overlap`` row involves it, and the disposition's ``eligible``, ``ineligible`` and
+``eligible_count`` must agree with that set. The intake's own eligible set, which feeds the step F gate, also requires
+``exact`` and ``near_source`` to be ``distinct`` on every pair involving the candidate. The CLI prints both counts.
+
+**Output.** Pair ledger v2 ``cloe-w2-matched-pair-ledger-v2`` carries the six input digests, the council's
+``council_pairs_sha256`` and, per pair, ``semantic`` (the council's single ``final`` verdict, so only ``distinct`` or
+``overlap``), ``exact`` and ``near_source``. The CLI writes the ledger exclusively (mode 0600) and prints commitments
+and aggregate counts only.
 """
 
 from __future__ import annotations
@@ -50,12 +64,13 @@ from retrieval_evaluation_w2_source_attestation import (
     tool_sha256 as attestation_tool_sha256,
     verify_attestation,
 )
-from retrieval_evaluation_w2_source_screen import BASES, STATUSES
+from retrieval_evaluation_w2_source_screen import BASES
 from retrieval_supplement_primitives import (
     canonical_bytes,
     check_keys,
     digest_bytes,
     fail,
+    is_digest,
     require,
     strict_json,
 )
@@ -65,7 +80,14 @@ DISPOSITION_SCHEMA = "cloe-w2-council-overlap-disposition-v1"
 LABEL_MAP_SCHEMA = "cloe-w2-council-label-map-v1"
 APPROVED_DISPOSITION_SHA256 = "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1"
 APPROVED_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
-ROW_FIELDS: tuple[str, ...] = ("pair_id", "kind", "left", "right", "final", "basis")
+DISPOSITION_FIELDS: tuple[str, ...] = ("schema", "ledger", "council", "pairs", "overlap_pairs", "ineligible",
+                                       "eligible", "eligible_count", "pairs_sha256", "cases_sha256", "dispositions")
+ROW_FIELDS: tuple[str, ...] = ("pair_id", "a", "b", "kind", "final", "basis")
+COUNCIL_FINALS: tuple[str, ...] = ("distinct", "overlap")
+COUNCIL_BASES: tuple[str, ...] = ("round1_unanimous_ge_0.95", "round2+prompter")
+COUNCIL_MEMBERS = 3
+CANDIDATE_LABEL_PREFIX = "N"
+HISTORICAL_LABEL_PREFIX = "H"
 MAX_LABEL_BYTES = 256
 PAIR_STATUS_FIELDS: tuple[str, ...] = ("semantic", "exact", "near_source")
 
@@ -113,37 +135,93 @@ def _ledger_order(kind: str, first: str, second: str, ledger: PendingLedger) -> 
     return second, first
 
 
-def read_disposition(raw: bytes, ledger: PendingLedger, labels: dict[str, str], *,
-                     expected_sha256: str) -> dict[tuple[str, str, str], str]:
-    """The council's ``final`` verdict per ledger pair, after recomputing every pair identity."""
+@dataclass(frozen=True)
+class Disposition:
+    """The council's ``final`` verdict per ledger pair, its pairs-file digest and its semantic-only eligible set."""
+
+    verdicts: dict[tuple[str, str, str], str]
+    pairs_sha256: str
+    semantic_eligible: tuple[str, ...]
+
+
+def _row(value: object, label: str) -> dict[str, Any]:
+    row = check_keys(value, ROW_FIELDS, label)
+    require(is_commitment(row["pair_id"]) and row["kind"] in KINDS and type(row["a"]) is str
+            and type(row["b"]) is str, "w2_intake:disposition_row_shape")
+    require(row["final"] in COUNCIL_FINALS, "w2_intake:disposition_final")
+    require(row["basis"] in COUNCIL_BASES, "w2_intake:disposition_basis")
+    return row
+
+
+def _label_set(value: object, code: str) -> set[str]:
+    if not isinstance(value, list):
+        fail(code)
+    require(all(type(item) is str for item in value) and len(set(value)) == len(value), code)
+    return set(value)
+
+
+def _pair(row: dict[str, Any], ledger: PendingLedger, labels: dict[str, str],
+          names: dict[str, str]) -> tuple[str, str, str]:
+    """Map a row's labels to its ledger pair, checking label classes before and after ledger ordering."""
+    kind, a, b = row["kind"], row["a"], row["b"]
+    require(a in labels and b in labels, "w2_intake:unknown_label")
+    other = HISTORICAL_LABEL_PREFIX if kind == "historical" else CANDIDATE_LABEL_PREFIX
+    require(sorted((a[:1], b[:1])) == sorted((CANDIDATE_LABEL_PREFIX, other)), "w2_intake:pair_kind_label")
+    first, second = _ledger_order(kind, labels[a], labels[b], ledger)
+    require(names[first].startswith(CANDIDATE_LABEL_PREFIX) and names[second].startswith(other),
+            "w2_intake:pair_kind_label")
+    require(pair_id(ledger.sha256, kind, first, second) == row["pair_id"], "w2_intake:pair_id_mismatch")
+    return kind, first, second
+
+
+def read_disposition(raw: bytes, ledger: PendingLedger, labels: dict[str, str], *, expected_sha256: str,
+                     expected_council_cases_sha256: str) -> Disposition:
+    """Read the council disposition exactly, recomputing every pair identity and the semantic eligible set."""
     require(digest_bytes(raw) == expected_sha256, "w2_intake:disposition_digest")
-    document = strict_json(raw, maximum_bytes=MAX_JSON_BYTES)
-    if not isinstance(document, dict) or not {"schema", "ledger", "pairs"} <= set(document):
-        fail("w2_intake:disposition_shape")
+    document = check_keys(strict_json(raw, maximum_bytes=MAX_JSON_BYTES), DISPOSITION_FIELDS, "w2_intake:disposition")
     require(document["schema"] == DISPOSITION_SCHEMA, "w2_intake:disposition_schema")
     require(document["ledger"] == ledger.sha256, "w2_intake:disposition_ledger")
-    rows = document["pairs"]
+    require(document["cases_sha256"] == expected_council_cases_sha256, "w2_intake:disposition_council_cases")
+    council = document["council"]
+    require(isinstance(council, list) and len(council) == COUNCIL_MEMBERS
+            and all(type(member) is str and member for member in council) and len(set(council)) == COUNCIL_MEMBERS,
+            "w2_intake:disposition_council")
+    require(is_digest(document["pairs_sha256"]), "w2_intake:disposition_pairs_sha256")
+    rows = document["dispositions"]
     if not isinstance(rows, list):
         fail("w2_intake:disposition_shape")
-    expected = {pair_id(ledger.sha256, *pair): pair for pair in ledger.pairs()}
-    require(all(isinstance(row, dict) and type(row.get("pair_id")) is str for row in rows),
-            "w2_intake:disposition_row_shape")
-    claimed = [row["pair_id"] for row in rows]
+    count = document["pairs"]
+    require(type(count) is int and count == len(rows) == PAIRS, "w2_intake:disposition_pairs_count")
+    checked = [_row(value, "w2_intake:disposition_row") for value in rows]
+    claimed = [row["pair_id"] for row in checked]
     require(len(set(claimed)) == len(claimed), "w2_intake:duplicate_pair_id")
-    require(set(claimed) == set(expected), "w2_intake:pair_id_census")
-    verdicts: dict[tuple[str, str, str], str] = {}
-    for value in rows:
-        row = check_keys(value, ROW_FIELDS, "w2_intake:disposition_row")
-        require(row["kind"] in KINDS and row["final"] in STATUSES, "w2_intake:disposition_row_shape")
-        left, right = row["left"], row["right"]
-        require(type(left) is str and type(right) is str, "w2_intake:disposition_row_shape")
-        require(left in labels and right in labels, "w2_intake:unknown_label")
-        first, second = _ledger_order(row["kind"], labels[left], labels[right], ledger)
-        recomputed = pair_id(ledger.sha256, row["kind"], first, second)
-        require(recomputed == row["pair_id"], "w2_intake:pair_id_mismatch")
-        verdicts[expected[recomputed]] = row["final"]
+    require(set(claimed) == {pair_id(ledger.sha256, *pair) for pair in ledger.pairs()}, "w2_intake:pair_id_census")
+    names = {commitment: label for label, commitment in labels.items()}
+    verdicts = {_pair(row, ledger, labels, names): row["final"] for row in checked}
     require(len(verdicts) == PAIRS, "w2_intake:pair_id_census")
-    return verdicts
+    overlaps = document["overlap_pairs"]
+    if not isinstance(overlaps, list):
+        fail("w2_intake:overlap_pairs_shape")
+    keyed: dict[str, dict[str, Any]] = {}
+    for value in overlaps:
+        row = _row(value, "w2_intake:overlap_row")
+        require(row["pair_id"] not in keyed, "w2_intake:overlap_pairs_duplicate")
+        keyed[row["pair_id"]] = row
+    require(keyed == {row["pair_id"]: row for row in checked if row["final"] == "overlap"},
+            "w2_intake:overlap_pairs_mismatch")
+    blocked: set[str] = set()
+    for (kind, first, second), final in verdicts.items():
+        if final == "overlap":
+            blocked.update((first,) if kind == "historical" else (first, second))
+    semantic = tuple(sorted(set(ledger.candidates) - blocked))
+    eligible = {names[commitment] for commitment in semantic}
+    require(_label_set(document["eligible"], "w2_intake:disposition_eligible") == eligible,
+            "w2_intake:disposition_eligible")
+    require(_label_set(document["ineligible"], "w2_intake:disposition_ineligible")
+            == {names[commitment] for commitment in ledger.candidates} - eligible, "w2_intake:disposition_ineligible")
+    eligible_count = document["eligible_count"]
+    require(type(eligible_count) is int and eligible_count == len(semantic), "w2_intake:disposition_eligible_count")
+    return Disposition(verdicts, document["pairs_sha256"], semantic)
 
 
 @dataclass(frozen=True)
@@ -154,6 +232,7 @@ class Intake:
     source_attestation_sha256: str
     basis: dict[str, int]
     eligible: int
+    semantic_eligible: int
 
 
 def eligible_candidates(ledger_v2: dict[str, Any]) -> tuple[str, ...]:
@@ -179,7 +258,9 @@ def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes,
     attested = verify_attestation(attestation, inputs)
     ledger = attested.ledger
     labels = read_label_map(label_map, ledger, expected_council_cases_sha256=expected_council_cases_sha256)
-    verdicts = read_disposition(disposition, ledger, labels, expected_sha256=expected_disposition_sha256)
+    council = read_disposition(disposition, ledger, labels, expected_sha256=expected_disposition_sha256,
+                               expected_council_cases_sha256=expected_council_cases_sha256)
+    verdicts = council.verdicts
     require(set(verdicts) == set(attested.pairs), "w2_intake:attestation_census")
 
     def row(pair: tuple[str, str, str]) -> dict[str, str]:
@@ -201,12 +282,14 @@ def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes,
         "pending_ledger_sha256": ledger.sha256,
         "protocol_sha256": ledger.protocol_sha256,
         "council_disposition_sha256": digest_bytes(disposition),
+        "council_pairs_sha256": council.pairs_sha256,
         "source_attestation_sha256": attestation_sha256,
         "historic_pairs": historic,
         "internal_pairs": internal,
     }
     return Intake(canonical_bytes(document, ascii_only=True), attestation_sha256,
-                  {basis: attested.census[basis] for basis in BASES}, len(eligible_candidates(document)))
+                  {basis: attested.census[basis] for basis in BASES}, len(eligible_candidates(document)),
+                  len(council.semantic_eligible))
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -231,6 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "pair_ledger_sha256": digest_bytes(result.raw),
             "pairs": PAIRS,
             "screen_inputs_sha256": digest_bytes(inputs.screen_inputs),
+            "semantic_eligible": result.semantic_eligible,
             "source_attestation_sha256": result.source_attestation_sha256,
             "tool_sha256": tool_sha256(),
         }
