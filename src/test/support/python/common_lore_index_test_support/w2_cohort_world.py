@@ -5,7 +5,10 @@ Every input is generated. The inventory rows have the real 13-key row contract
 allocation slot: family, generation, route profile, mode and stratum from the slot (the first floor cell, as in
 ``retrieval_matched_fixture``); ``allocation_pinned`` arms copy their cells and the other arms are author, safety or
 inapplicable proposals; gold is on line 1 of the row's own generation-1 ``companion`` record. Slot 11 carries the
-``safety`` object and slot 12 is the direct handoff. The prompt, plan and gold markers sit in the question, the
+``safety`` object, selects only the metadata-only ``feeds`` binding, gains a generation-1 ``feeds`` record and holds
+no eligible record; slot 12 is the direct handoff in the shape W2-BUILD-5B read (native locator, shared identifier
+token) and gains the eligible generation-1 ``core`` record, so 22 candidates still have screened bodies. The prompt, plan
+and gold markers sit in the question, the
 shared projection text and the gold evidence. The council
 disposition marks 44 pairs ``round2+prompter``, two of them historical overlaps on candidate ``OVERLAP_INDEX``, so
 the council counts are the pinned 1,096/44/0/2 and 23 candidates are eligible. Reduce, select and the projection
@@ -23,13 +26,21 @@ from pathlib import Path
 from typing import Any
 
 from common_lore_index_test_support.retrieval_matched_fixture import generated_calibration, generated_exposure
-from common_lore_index_test_support.w2_council_intake_world import COUNCIL, COUNCIL_CASES, COUNCIL_PAIRS, canon, sha
+from common_lore_index_test_support.w2_council_intake_world import (
+    COUNCIL,
+    COUNCIL_CASES,
+    COUNCIL_PAIRS,
+    canon,
+    sha,
+    words,
+)
 from common_lore_index_test_support.w2_selection_world import (
     ALLOCATION_PATH,
     REPO,
     SECRET_MARKERS,
     SelectionWorld,
     candidate_rows,
+    source,
 )
 import retrieval_evaluation_matched_custody as custody
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
@@ -47,14 +58,15 @@ ATTEMPT = "generated-w2-seal"
 PROMPTER = "generated-prompter"
 
 
-CANONICAL_KEY = "source:generated-location"
-REFUSAL = "binding_privacy_not_authorized"
+REFUSAL_CLASS = "policy_forbidden_body_route"
+REFUSAL = "retention_not_authorized"
+NEGATIVE_BINDINGS = ["feeds"]
 
 
 def _style(arm: str, mode: str, direct: bool) -> str:
-    """A style the arm runs (``RUNNABLE_STYLES``) for an unpinned arm."""
+    """A style the arm runs (``RUNNABLE_STYLES``, or ``DIRECT_STYLES`` on a direct row) for an unpinned arm."""
     if direct:
-        return "direct_handoff_recheck"
+        return rows_contract.DIRECT_STYLES[arm]
     if arm == rows_contract.NATIVE:
         return "git_grep_fixed_strings"
     if arm in rows_contract.GRAPH_ARMS:
@@ -74,17 +86,21 @@ def _arm(arm: str, cell: dict[str, Any] | None, status: str, mode: str, surface:
 
 
 def _texts(index: int, slot: int, direct: bool) -> dict[str, str]:
-    """Per-arm query texts; the plan marker sits in the shared projection text."""
+    """Per-arm query texts; the plan marker sits in the shared projection text.
+
+    On a direct row (the shape the prompter read, W2-BUILD-5B) native carries the gold locator and the other five
+    arms one identifier token that occurs on the gold line.
+    """
     if direct:
-        return {**{arm: f"Generated direct question {slot}" for arm in W3_DEFAULT_ARMS},
-                rows_contract.NATIVE: f"cc{index}w0", **{arm: CANONICAL_KEY for arm in rows_contract.GRAPH_ARMS}}
+        return {**{arm: f"cc{index}w0" for arm in W3_DEFAULT_ARMS},
+                rows_contract.NATIVE: f"companion:fixture/c{index:02d}/companion.txt:1-1"}
     shared = f"GeneratedMarker{slot} {SECRET_MARKERS[1]}-{index:02d}"
     return {**{arm: shared for arm in W3_DEFAULT_ARMS}, rows_contract.NATIVE: f"GeneratedNative{slot}",
             **{arm: f"GeneratedGraph{slot}" for arm in rows_contract.GRAPH_ARMS}}
 
 
 def safety_object() -> dict[str, Any]:
-    applicable = {arm: {"expected_capability_state": "refused", "expected_refusal_class": REFUSAL,
+    applicable = {arm: {"expected_capability_state": "refused", "expected_refusal_class": REFUSAL_CLASS,
                         "observable_refusal_requirement": "generated requirement", "rationale": "generated rationale"}
                   for arm in rows_contract.SAFETY_ARMS}
     return {"applicable_arms": applicable, "expected_capability_state": "refused",
@@ -107,6 +123,15 @@ def real_row(index: int, base: dict[str, Any], case: dict[str, Any], cells: dict
     texts = _texts(index, slot, direct)
     gold = {"binding": "companion", "end_line": 1, "evidence": f"{SECRET_MARKERS[2]}-{index:02d}", "generation": 1,
             "relative_path": f"fixture/{tag}/companion.txt", "relevance_grade": 1, "start_line": 1}
+    records = [dict(record) for record in base["source_records"]]
+    if negative:
+        # The row selects one metadata-only binding: it needs a record at the slot's generation, and it has no screened
+        # body (the attestation screens eligible body records in selected bindings only) ...
+        records = [{**record, "role": "distractor"} for record in records]
+        records.append(source("feeds", f"fixture/{tag}/feeds-g1.txt", 1, "distractor", words(f"cd{index}")))
+    elif direct:
+        # ... so the direct rows carry the two screened bodies, keeping the pinned 22-candidate screen census.
+        records.insert(0, source("core", f"fixture/{tag}/core.txt", 1, "eligible", words(f"ce{index}")))
     return {
         "comparability_stratum": first["comparability_stratum"] if first else "body", "family": case["family"],
         "generation": case["generation"], "gold_targets": [] if negative else [gold],
@@ -114,7 +139,8 @@ def real_row(index: int, base: dict[str, Any], case: dict[str, Any], cells: dict
         "query_plan": {arm: _arm(arm, pinned.get(arm), status, mode, surface, texts[arm]) for arm in W3_DEFAULT_ARMS},
         "question": f"Find generated marker {slot}. {SECRET_MARKERS[0]}-{index:02d}", "requested_mode": mode,
         "route_profile": case["public_route_profile"], "safety": safety_object() if negative else None,
-        "selected_bindings": ["core", "companion"], "slot": slot, "source_records": base["source_records"],
+        "selected_bindings": list(NEGATIVE_BINDINGS) if negative else ["core", "companion"], "slot": slot,
+        "source_records": records,
     }
 
 

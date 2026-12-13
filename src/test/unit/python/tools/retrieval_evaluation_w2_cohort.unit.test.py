@@ -142,10 +142,10 @@ def test_a_wrong_generation_census_is_refused(tmp_path: Path, monkeypatch: Any) 
     refused("w2_catalog:generation_census", lambda: cohort.build_catalog(world.catalog_documents()))
 
     def sources(row: dict[str, Any]) -> None:
-        row["selected_bindings"] = ["core"]
+        row["selected_bindings"] = ["mailbox"]
 
-    world = _edited(tmp_path / "sources", monkeypatch, sources, slot=12)
-    assert not any(record["binding"] == "core" for row in world.rows[22:] for record in row["source_records"])
+    world = _edited(tmp_path / "sources", monkeypatch, sources, slot=11)
+    assert not any(record["binding"] == "mailbox" for row in world.rows[20:22] for record in row["source_records"])
     refused("w2_catalog:generation_census", lambda: cohort.build_catalog(world.catalog_documents()))
 
 

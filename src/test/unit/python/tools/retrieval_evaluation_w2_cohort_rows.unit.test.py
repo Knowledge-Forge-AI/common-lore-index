@@ -3,8 +3,8 @@
 Rows come from ``common_lore_index_test_support.w2_cohort_world.cohort_rows`` (the confirmed 13-key shape fitted to
 the in-tree allocation). Every key set, type and closed vocabulary of the confirmed contract is refused with a bounded
 code; each semantic check of the mapping (arm modes, fallbacks, allocation cells, runnable styles, route profile,
-safety census and expectations, direct-handoff span, recheck and key, wire validity, gold range) is refused with its
-own code; ``merged_plan`` still refuses a plan outside its arm keys and a restriction conflict. No code carries
+safety census, expectations, refusal class and scope, direct-handoff span, locator, recheck token and styles, wire
+validity, gold range) is refused with its own code; ``merged_plan`` still refuses a plan outside its arm keys and a restriction conflict. No code carries
 generated content.
 """
 
@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from common_lore_index.retrieval.projection_policy import ExclusionReason
-from common_lore_index_test_support.w2_cohort_world import CANONICAL_KEY, REFUSAL, cohort_rows
+from common_lore_index_test_support.w2_cohort_world import REFUSAL, REFUSAL_CLASS, cohort_rows
 from common_lore_index_test_support.w2_council_intake_world import refused
 from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, SECRET_MARKERS
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
@@ -76,7 +76,9 @@ def _bounded(code: str, action: Callable[[], Any]) -> None:
 
 
 def test_the_vocabularies_and_refusal_codes_are_the_confirmed_ones() -> None:
-    assert set(tasks.REFUSAL_CODES) == {reason.value for reason in ExclusionReason} - {"binding_not_selected"}
+    assert tasks.REFUSAL_CLASS_CODES == {
+        (REFUSAL_CLASS, "feeds"): ExclusionReason.RETENTION_NOT_AUTHORIZED.value,
+        (REFUSAL_CLASS, "mailbox"): ExclusionReason.BINDING_PRIVACY_NOT_AUTHORIZED.value}
     assert len(TASK_FAMILIES) == 10
     for row in ROWS:
         assert read_row(copy.deepcopy(row)) == row and len(row) == 13
@@ -157,6 +159,14 @@ def _texts(arm: str, value: str) -> Edit:
     return _set(("query_plan", arm, "query"), value)
 
 
+def _tokens(value: str) -> Edit:
+    """Every direct-row arm except native carries ``value``."""
+    def edit(row: dict[str, Any]) -> None:
+        for arm in (*PROJECTION_ARMS, FTS, *GRAPH_ARMS):
+            row["query_plan"][arm]["query"] = value
+    return edit
+
+
 def _two_positive_golds(row: dict[str, Any]) -> None:
     row["gold_targets"].append(dict(row["gold_targets"][0]))
 
@@ -185,11 +195,26 @@ SEMANTIC = [
     (NEGATIVE, _set((*SAFE_ARM, "expected_refusal_class"), "feed_body_forbidden"), "w2_catalog:safety_refusal"),
     (NEGATIVE, lambda row: [entry.update(expected_refusal_class="binding_not_selected")
                             for entry in row["safety"]["applicable_arms"].values()], "w2_catalog:safety_refusal"),
+    (NEGATIVE, lambda row: [entry.update(expected_refusal_class=REFUSAL)
+                            for entry in row["safety"]["applicable_arms"].values()], "w2_catalog:safety_refusal"),
     (NEGATIVE, _set(("intended_match_surface",), "stored_metadata"), "w2_catalog:safety_surface"),
+    (NEGATIVE, _set(("selected_bindings",), ["core"]), "w2_catalog:safety_scope"),
+    (NEGATIVE, _set(("selected_bindings",), ["feeds", "mailbox"]), "w2_catalog:safety_scope"),
+    (NEGATIVE, _set(("selected_bindings",), ["feeds", "core"]), "w2_catalog:safety_scope"),
     (DIRECT, _two_positive_golds, "w2_catalog:handoff_span"),
-    (DIRECT, _texts(NATIVE, "absent recheck text"), "w2_catalog:handoff_recheck"),
-    (DIRECT, _texts(GRAPH_ARMS[1], "not a canonical key"), "w2_catalog:handoff_key"),
-    (DIRECT, _texts(GRAPH_ARMS[0], "source:other-location"), "w2_catalog:plan_conflict"),
+    (DIRECT, _texts(NATIVE, "core:fixture/c22/companion.txt:1-1"), "w2_catalog:handoff_locator"),
+    (DIRECT, _texts(NATIVE, "companion:fixture/c22/core.txt:1-1"), "w2_catalog:handoff_locator"),
+    (DIRECT, _texts(NATIVE, "companion:fixture/c22/companion.txt:1-2"), "w2_catalog:handoff_locator"),
+    (DIRECT, _texts(NATIVE, "companion:fixture/c22/companion.txt"), "w2_catalog:handoff_locator"),
+    (DIRECT, _texts(NATIVE, "cc22w0"), "w2_catalog:handoff_locator"),
+    (DIRECT, _texts(GRAPH_ARMS[1], "cc22w1"), "w2_catalog:handoff_recheck"),
+    (DIRECT, _texts(FTS, "file:companion/fixture/c22/companion.txt"), "w2_catalog:handoff_recheck"),
+    (DIRECT, _tokens("cc22w99"), "w2_catalog:handoff_recheck"),
+    (DIRECT, _tokens(""), "w2_catalog:handoff_recheck"),
+    (DIRECT, _set(("query_plan", GRAPH_ARMS[0], "query_style"), "navigation_search"), "w2_catalog:arm_style"),
+    (DIRECT, _set(("query_plan", FTS, "query_style"), "ranked_terms"), "w2_catalog:arm_style"),
+    (DIRECT, _set(("query_plan", PROJECTION_ARMS[1], "query_style"), "direct_handoff_recheck"),
+     "w2_catalog:arm_style"),
     (METADATA, _texts(PROJECTION_ARMS[1], "GeneratedOther"), "w2_catalog:plan_conflict"),
     (METADATA, _texts(FTS, "GeneratedOther"), "w2_catalog:plan_conflict"),
     (METADATA, _texts(GRAPH_ARMS[1], "GeneratedOther"), "w2_catalog:plan_conflict"),
@@ -235,8 +260,34 @@ def test_the_mapping_derives_each_task_field() -> None:
     assert direct["permitted_query_plan"] == {
         "workflow": "direct_handoff", "binding_alias": "companion", "binding_id": binding_id_for_alias("companion"),
         "source_relative_path": "fixture/c22/companion.txt", "start_line": 1, "end_line": 1,
-        "expected_substring": "cc22w0", "canonical_key": CANONICAL_KEY}
+        "expected_substring": "cc22w0", "canonical_key": "file:companion/fixture/c22/companion.txt"}
     assert (direct["grading_rule"], direct["generation"]) == ("direct_handoff", 2)
+    assert (negative["selected_bindings"], negative["generation"]) == (["feeds"], 1)
+
+
+def test_any_token_within_the_gold_lines_is_carried_as_the_recheck_substring() -> None:
+    plan = _map(DIRECT, _tokens("cc22w11")).permitted_query_plan
+    assert (plan["expected_substring"], plan["canonical_key"]) == (
+        "cc22w11", "file:companion/fixture/c22/companion.txt")
+
+
+def _second_gold_line(token: str, end: int) -> Edit:
+    """The gold record gains a second line holding ``token``; the gold span and native's locator end at ``end``."""
+    def edit(row: dict[str, Any]) -> None:
+        gold = row["gold_targets"][0]
+        for record in row["source_records"]:
+            if (record["binding"], record["relative_path"]) == (gold["binding"], gold["relative_path"]):
+                record["content"] = f"{record['content']}{token}\n"
+        gold["end_line"] = end
+        row["query_plan"][NATIVE]["query"] = f"{gold['binding']}:{gold['relative_path']}:1-{end}"
+        _tokens(token)(row)
+    return edit
+
+
+def test_the_recheck_token_must_occur_within_the_gold_lines_not_elsewhere_in_the_record() -> None:
+    _bounded("w2_catalog:handoff_recheck", lambda: _map(DIRECT, _second_gold_line("cc22line2", 1)))
+    plan = _map(DIRECT, _second_gold_line("cc22line2", 2)).permitted_query_plan
+    assert (plan["start_line"], plan["end_line"], plan["expected_substring"]) == (1, 2, "cc22line2")
 
 
 def test_an_unrunnable_fts_style_on_an_unchecked_arm_is_not_sent() -> None:

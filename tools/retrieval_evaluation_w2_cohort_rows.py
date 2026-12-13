@@ -6,7 +6,8 @@ and its applicable arms), every confirmed type (``int`` excludes ``bool``) and e
 ``check_arms`` then checks the per-arm plans against the row and the allocation slot: each arm's requested mode is
 the row's, a fallback is a caller-selected disclosure from the requested to the effective mode, the
 ``allocation_pinned`` arms are exactly the arms of the slot's required floors and each equals its allocation cell,
-and every pinned or author-proposed arm on a non-direct row names a query style its adapter can run.
+every pinned or author-proposed arm on a non-direct row names a query style its adapter can run, and every arm on a
+direct row names its ``DIRECT_STYLES`` style (W2-BUILD-5B).
 
 Refusal codes are bounded: ``w2_catalog:<section>:{object_required,unknown_fields,missing_fields}`` for a key set,
 ``w2_catalog:row_type`` for a type, ``w2_catalog:vocabulary`` for a value and one fixed code per semantic check. No
@@ -76,6 +77,13 @@ RUNNABLE_STYLES: dict[str, frozenset[str]] = {
     **{arm: frozenset({"observation_substring_search", "navigation_search"}) for arm in GRAPH_ARMS},
 }
 _STYLE_CHECKED = frozenset({"allocation_pinned", "author_proposal"})
+# The query style of every arm on a direct row, as the prompter read the real inventory (W2-BUILD-5B spec): native
+# carries the locator, the graph arms an observation-substring token and the captured/FTS arms the same token.
+DIRECT_STYLES: dict[str, str] = {
+    **{arm: "literal_captured_text" for arm in (*PROJECTION_ARMS, FTS)},
+    NATIVE: "direct_handoff_recheck",
+    **{arm: "observation_substring_search" for arm in GRAPH_ARMS},
+}
 
 
 def _typed(value: object, kind: type) -> Any:
@@ -195,5 +203,7 @@ def check_arms(row: Mapping[str, Any], case: Mapping[str, Any], cells: Mapping[s
                 "requested_mode", "effective_mode", "match_surface", "query_style"))
                 and _disclosure(fallback) == cell["fallback"]
                 and (fallback is None or fallback["allocation_defined"] is True), "w2_catalog:allocation_cell")
-        if plan["contract_status"] in _STYLE_CHECKED and not direct:
+        if direct:
+            require(plan["query_style"] == DIRECT_STYLES[arm], "w2_catalog:arm_style")
+        elif plan["contract_status"] in _STYLE_CHECKED:
             require(plan["query_style"] in RUNNABLE_STYLES[arm], "w2_catalog:arm_style")

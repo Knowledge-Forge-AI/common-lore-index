@@ -337,6 +337,45 @@ must meet these checks:
   The generated end-to-end seal still authenticates.
 - **Pins.** The row contract and the field disposition.
 
+### W2-BUILD-5B Direct-row locator, graph file key and safety refusal codes
+
+- **Scope.** A corrective follow-up to W2-BUILD-5A. It replaces the "Not
+  fail-closed" entry, after the prompter read the real inventory as custodian
+  (2026-12-13). The phase changes only the direct-row plans and the safety
+  expectation in `retrieval_evaluation_w2_cohort_tasks.py`, adds the
+  direct-row style pin to `retrieval_evaluation_w2_cohort_rows.py`, and updates
+  the generated fixtures. The catalog's task form, grading, `src/main` and
+  every W5-pinned file are unchanged. See "Direct-row and safety-code readings
+  (W2-BUILD-5B)".
+- **Tests.**
+  - The pinned `graph_file_key` is checked against literal keys, including
+    percent-encoding, and against the product's own path:
+    `FileInfo.to_observation`, then `_namespaced_observation`, then
+    `_canonicalize_file_observation`.
+  - A path that `file_key` would normalize is refused.
+  - On the direct row, these are each refused:
+    - a native locator with the wrong binding, path or lines, or a malformed
+      locator (`w2_catalog:handoff_locator`);
+    - a token that differs between arms, is empty, or is absent from the gold
+      lines (`w2_catalog:handoff_recheck`). This includes a token that occurs
+      in the gold record but on a line outside the gold span; the same token
+      is accepted once the span is widened to cover its line;
+    - a style other than the pinned one (`w2_catalog:arm_style`).
+  - On the negative row, these are each refused:
+    - an unknown refusal class (`w2_catalog:safety_refusal`);
+    - a selection other than exactly one mapped binding
+      (`w2_catalog:safety_scope`).
+  - A generated test runs the real adapters' refusal paths for both `feeds`
+    and `mailbox`, and requires each of the four applicable arms to refuse
+    with the task's `expected_refusal_code`. These adapters are the captured
+    projection (one adapter for both backends), native over a view
+    materialized with all four aliases, and FTS against a PostgreSQL home it
+    never connects to.
+  - The same test shows two negatives: a selection that includes a body
+    binding does not refuse, and a native view built without the alias does
+    not refuse.
+- **Pins.** `graph_file_key`, `REFUSAL_CLASS_CODES` and `DIRECT_STYLES`.
+
 ### W2-BUILD-6 Setup and store roles
 
 - **Scope.** Add `retrieval_evaluation_w2_setup.py` and
@@ -816,7 +855,9 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `metadata_navigation`, `metadata_substring`, `native_direct_handoff` or
     `negative_control`. `selected_bindings` is a non-empty list of distinct
     mixed-v1 aliases (the prompter saw `["core"]`, `["companion"]` and
-    `["core","companion"]`).
+    `["core","companion"]`). W2-BUILD-5B requires the selected negative-control
+    row to select exactly one metadata-only binding (see "Direct-row and
+    safety-code readings").
   - **`query_plan`:** keyed by exactly the six W3 arms. Each value has exactly
     `contract_status` (`allocation_pinned`, `author_proposal`,
     `safety_control_proposal` or `inapplicable_arm_proposal`),
@@ -864,13 +905,13 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   | arm `effective_mode`, `fallback` | Checked for consistency on every arm (`w2_catalog:arm_fallback`). A null fallback means the effective mode is the requested mode. A fallback must have `caller_selected` true, `from_mode` equal to the requested mode, `to_mode` equal to the effective mode, and the two modes distinct, as `FallbackDisclosure` requires. For `allocation_pinned` arms they must also equal the allocation cell, including the cell's four disclosure keys and `allocation_defined` true (`w2_catalog:allocation_cell`). For other arms nothing ties them to what the adapter will derive: each adapter reports its own fallback in its envelope (FTS, for example, always falls back on `current_literal_enumeration`), and only pinned arms are graded against a floor. The fallback's own `contract_status` is vocabulary-checked only. Not carried. |
   | arm `match_surface` | Checked against the cell for pinned arms; type only otherwise. Not carried: the observed surface is the envelope's. |
   | arm `contract_status` | Checked: the `allocation_pinned` arms are exactly the arms of the slot's required floors (`w2_catalog:allocation_cell`). Not carried. |
-  | arm `query_style` | Pinned arms: equal to the cell. Pinned or author-proposed arms on a non-direct row must use a style the adapter runs (`w2_catalog:arm_style`): `literal_captured_text` for captured projection, `literal_captured_text` or `ranked_terms` for FTS, `git_grep_fixed_strings` for native, and `observation_substring_search` or `navigation_search` for graph. The FTS arm's style is carried as `lexical_query_style` whenever it is one FTS runs. The native style is carried as `fixed_strings: true`. No other style is carried, because the other adapters take no style key. Safety and inapplicable proposals are vocabulary-checked only. |
+  | arm `query_style` | Pinned arms: equal to the cell. Pinned or author-proposed arms on a non-direct row must use a style the adapter runs (`w2_catalog:arm_style`): `literal_captured_text` for captured projection, `literal_captured_text` or `ranked_terms` for FTS, `git_grep_fixed_strings` for native, and `observation_substring_search` or `navigation_search` for graph. The FTS arm's style is carried as `lexical_query_style` whenever it is one FTS runs. The native style is carried as `fixed_strings: true`. No other style is carried, because the other adapters take no style key. Safety and inapplicable proposals on a non-direct row are vocabulary-checked only. On a direct row every arm, whatever its status, must use its pinned `DIRECT_STYLES` style (W2-BUILD-5B, `w2_catalog:arm_style`): `direct_handoff_recheck` for native, `observation_substring_search` for graph, and `literal_captured_text` for captured projection and FTS. |
   | gold `binding`, `relative_path`, `start_line`, `end_line`, `relevance_grade` | Carried as the `GoldTarget` locator (`binding_id_for_alias(binding)`, `source_relative_path`, line range, null `canonical_key`, `evidence_key` and `link_kind`) and grade. |
   | gold `evidence` | Carried as `rationale`. Grading never reads `rationale`. |
   | gold `generation` | Checked: at most the task's. The row's own record at that generation must be the same bytes the task's generation sees (`w2_catalog:gold_range`). Not carried. |
   | `safety.grading_rule` | Checked: `safety_refusal` (`w2_catalog:safety_rule`). Carried as `grading_rule`. |
   | `safety.expected_capability_state` | Checked: `refused`, because the `safety_refusal` grading rule requires a refused envelope whatever the task says (`w2_catalog:safety_state`). Carried. |
-  | `applicable_arms` keys and values | Checked: the keys and the `inapplicable_arms` keys split the six arms (`w2_catalog:safety_arms`), and each arm's state equals the row's (`w2_catalog:safety_state`). The arms' single shared `expected_refusal_class` is carried as `expected_refusal_code` (`w2_catalog:safety_refusal`). The arm partition itself is not carried (see the W2-BUILD-7 constraint). `observable_refusal_requirement` and `rationale` are dropped. |
+  | `applicable_arms` keys and values | Checked: the keys and the `inapplicable_arms` keys split the six arms (`w2_catalog:safety_arms`), and each arm's state equals the row's (`w2_catalog:safety_state`). The arms must share a single `expected_refusal_class`, and it must be a class `REFUSAL_CLASS_CODES` knows (`w2_catalog:safety_refusal`). It is a label, not a code. `REFUSAL_CLASS_CODES` maps it, together with the row's one selected binding, to the code carried as `expected_refusal_code` (W2-BUILD-5B; `w2_catalog:safety_scope` otherwise). The arm partition itself is not carried (see the W2-BUILD-7 constraint). `observable_refusal_requirement` and `rationale` are dropped. |
   | `forbidden_route`, `view_policy`, `refusal_vs_absence_criterion`, `zero_disclosure_requirement`, `materialization_boundary`, `inapplicable_arms` values | Dropped. The `safety_refusal` rule already requires a refused envelope, zero hits and the expected code. The view boundary, denied routes and zero disclosure are enforced by W2-BUILD-6 (store roles) and W2-BUILD-7 (denied reads, canaries), not by the catalog. |
 
   The task form's defaults apply when `safety` is null:
@@ -898,17 +939,24 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     - The graph arms send `graph_query: <graph query>`.
     - Native and graph also carry the shared `query`, which their adapters
       read only when the pattern or graph query is missing.
-  - **Direct-row wire plans.**
+  - **Direct-row wire plans (W2-BUILD-5B).**
     - Every arm gets `workflow: direct_handoff`.
     - The row must have exactly one gold target with a grade above 0
       (`w2_catalog:handoff_span`). Native gets that target's `binding_alias`,
       `binding_id`, `source_relative_path`, `start_line` and `end_line`.
-    - The native arm's `query` becomes `expected_substring`. It must occur
-      within the span's lines (`w2_catalog:handoff_recheck`).
-    - Each graph arm's `query` becomes `canonical_key`. It must have
-      canonical-key form, `<kind>:<non-space>`
-      (`w2_catalog:handoff_key`).
-    - The captured-projection and FTS texts are dropped, because those
+    - **Locator.** The native arm's `query` is a locator. It must equal
+      `<binding alias>:<relative path>:<start_line>-<end_line>` of that gold
+      target exactly (`w2_catalog:handoff_locator`). It is not carried.
+    - **Token.** The two captured-projection arms, FTS and the two graph arms
+      must share one non-empty `query` text, the identifier token. The token
+      must occur within the gold lines of the gold record at the task's
+      generation (`w2_catalog:handoff_recheck`). It becomes native's
+      `expected_substring`. It is never a `canonical_key`.
+    - **Graph key.** Each graph arm gets `canonical_key` =
+      `graph_file_key(gold binding alias, gold relative path)`, the file-node
+      key the graph assigns that record. `graph_file_key` refuses a path that
+      `file_key` would normalize (`w2_catalog:handoff_key`).
+    - The captured-projection and FTS arms carry only `workflow`, because those
       adapters return unavailable on a direct handoff before they read the
       plan.
   - **Merge.** The six plans merge into one `permitted_query_plan`. The step
@@ -930,31 +978,141 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     merges them.
   - **Binding checks.** The catalog must then pass the binding's task and
     allocation checks.
-- **Not fail-closed (W2-BUILD-5A; prompter confirmation wanted).** Two
-  readings cannot be checked from the tree:
-  - A well-formed graph `canonical_key` that names no node is a silent miss on
-    the graph arms of the direct case. The graph adapter looks it up
-    (`retrieval_evaluation_graph.py`, `_execute_direct_handoff`). Those arms
-    carry no floor.
-  - `evidence` as `rationale` is descriptive only.
+- **Direct-row and safety-code readings (W2-BUILD-5B; replaces the
+  W2-BUILD-5A "Not fail-closed" entry).** On 2026-12-13 the prompter read the
+  real inventory as custodian, by meaning and shape only.
+  - **Confirmed (A).** Every W2-BUILD-5A assumption that fails closed holds:
+    - arm modes and fallbacks;
+    - at least one gold target on every non-negative-control row;
+    - on each direct row, exactly one gold target, of grade 3;
+    - on each negative-control row:
+      - four applicable arms sharing one `expected_refusal_class`;
+      - `grading_rule` `safety_refusal`;
+      - row and arm state `refused`;
+      - no gold.
+  - **Direct rows (B).** There are two, both in slot 12.
+    - The native query (`direct_handoff_recheck`) is a locator.
+    - The other five arms carry one short identifier token from the row's
+      eligible source:
+      - the graph arms with style `observation_substring_search`;
+      - the captured-projection and FTS arms with `literal_captured_text`.
+    - No row carries a graph canonical key. The authoring rules left the
+      expected graph identity to the view witness.
+  - **Negative control (C).** The class is the label
+    `policy_forbidden_body_route`, which no product or tools code emits.
+    Grading compares `envelope.refusal_code` with `expected_refusal_code`
+    exactly (`tools/retrieval_evaluation_grading.py`).
+    - The selectable negative control is a body search on the metadata-only
+      `feeds` binding (an RSS source).
+    - The other, a `mailbox` private-memory binding, is ineligible and will
+      not be selected.
 
-  The prompter is asked to confirm, by meaning only, that the direct row's
-  graph `query` is a canonical key, that its native `query` is the recheck
-  substring, and that `expected_refusal_class` values are adapter refusal
-  codes. The prompter is also asked to confirm these assumptions, each of
-  which fails closed with its code before anything is written:
-  - all four `applicable_arms` share one `expected_refusal_class`
-    (`w2_catalog:safety_refusal`);
-  - `safety.grading_rule` is exactly `safety_refusal`
-    (`w2_catalog:safety_rule`), and the row's and every applicable arm's
-    `expected_capability_state` are exactly `refused`
-    (`w2_catalog:safety_state`);
-  - every non-negative-control row has at least one gold target
-    (`w2_catalog:safety_census`), and the direct row has exactly one with a
-    grade above 0 (`w2_catalog:handoff_span`);
-  - each arm's `requested_mode` equals the row's (`w2_catalog:arm_mode`), and
-    each `effective_mode` and fallback `from_mode`/`to_mode` is a `QueryMode`
-    value (`w2_catalog:vocabulary`).
+  What the product code shows, and the pins:
+  - **Graph file key (pin, `graph_file_key`).** The key is
+    `file_key(f"{alias}/{relative_path}")`:
+    - Multi-source capture rewrites every extracted observation's path to
+      `f"{alias}/{path}"` (`graph/multi_source_routing.py`,
+      `_namespaced_observation`, called from `graph/_capture_candidate.py`).
+    - Discovery emits one `file` observation per discovered file
+      (`graph/discovery.py`, `FileInfo.to_observation`).
+    - The file family keys that observation with `file_key(observation.path)`
+      (`canonicalization/file_family.py`).
+    - `file_key` percent-encodes every byte outside `[A-Za-z0-9-._~]`
+      (`graph/keys.py`).
+
+    The derivation is deterministic, so the stop condition does not apply.
+    `graph_file_key` also refuses a path that `file_key` would normalize (`.`,
+    `..`, empty or backslash components), so two records never share one key.
+    The W2 closure already held `graph/keys.py`; its size is unchanged at 715
+    files.
+  - **The graph arms on the direct rows return unavailable at rank (prompter
+    confirmation wanted).** The right key still produces no hits:
+    - The graph adapter asks `node_locations` only for locations whose
+      evidence role is `direct` (`retrieval_evaluation_graph.py`,
+      `_execute_direct_handoff`).
+    - The evidence-role SQL classes evidence as `direct` only for
+      `python.*` subjects and for `markdown.*` evidence on `doc.*` nodes
+      (`storage/sqlite_local/node_location_queries.py`, `_EVIDENCE_ROLE_SQL`).
+      PostgreSQL reuses that SQL (`storage/postgres_node_locations.py`).
+    - A file node's evidence is `observed`, so it is classed `unknown`, and it
+      has null lines.
+
+    The adapter therefore returns unavailable, `no_direct_locations_in_scope`.
+    The only floor on slot 12 is the native one, so no floor is affected.
+  - **Refusal code (pin, `REFUSAL_CLASS_CODES`).** The four applicable arms
+    refuse only when every selected binding is excluded and, for native, the
+    surface is `captured_text`:
+    - the captured projection, which is one adapter for both backends
+      (`retrieval/projection_query.py`, over the build's
+      `evaluate_binding_exclusion`);
+    - native (`retrieval_evaluation_native.py`, over the view's
+      `excluded_bindings`, from `retrieval_evaluation_views.py`);
+    - FTS (`retrieval_evaluation_fts.py`, `_evaluate_resolved_binding`).
+
+    All of them check graph privacy, then binding privacy, then retention, and
+    only then the email and feed rules (`retrieval/projection_policy.py`). So,
+    under `build_mixed_v1_projection_policy`:
+
+    | Selected binding | Code on all four arms |
+    |---|---|
+    | `feeds` | `retention_not_authorized` (not `feed_body_forbidden`) |
+    | `mailbox` | `binding_privacy_not_authorized` |
+    | any selection that includes `core` or `companion` | no refusal on any arm |
+
+    The pin is keyed by (class, the row's one selected binding). The prompter
+    described a key on the class alone. A selection that is not exactly one
+    mapped binding refuses with `w2_catalog:safety_scope`, and an unknown
+    class with `w2_catalog:safety_refusal`. Grading is unchanged.
+  - **Most likely real-data outcome (prompter confirmation wanted).** The
+    prompter has seen only `["core"]`, `["companion"]` and
+    `["core","companion"]` as `selected_bindings`. If the selected negative row
+    does not select exactly `["feeds"]`, the catalog step refuses with
+    `w2_catalog:safety_scope`. That is the "stop and report" outcome,
+    enforced in code. Such a row would be answerable on all four arms, so
+    graded `safety_refusal` it would fail on every arm.
+  - **Direct styles (pin, `DIRECT_STYLES`; prompter confirmation wanted).**
+    `literal_captured_text` for the captured-projection and FTS arms comes
+    from the prompter's parenthetical, which may name a mode rather than a
+    `query_style`. The pin fails closed. A real-data `w2_catalog:arm_style` on
+    slot 12 traces back to this assumption.
+  - **Still descriptive.** `evidence` carried as `rationale` is descriptive
+    only.
+
+  This mapping would be wrong if:
+  - **File key:**
+    - capture stops prefixing observation paths with the binding alias;
+    - the file family or the `file_key` encoding changes;
+    - mixed-v1 is not built by multi-source capture;
+    - the gold file is not discovered (ignored or unselected), so it has no
+      file node;
+    - the graph's binding alias differs from the mixed-v1 alias the row
+      names.
+  - **Refusal code:**
+    - the selected negative row selects a body binding;
+    - the published manifest lacks the `feeds` binding, its privacy is not
+      `public-dev`, or any policy is `inherit`. Projection and native read the
+      manifest binding as well as the policy, but FTS reads the policy only,
+      so they would disagree;
+    - the projection or native policy is not
+      `build_mixed_v1_projection_policy`. The registered public-text fixture's
+      own policy, for example, gives `mailbox` private graph privacy and so
+      `graph_privacy_not_authorized`;
+    - the native view is built without the negative binding's alias;
+    - the order of the exclusion checks changes;
+    - the run attaches the W5 admission evaluator with a different policy or
+      publication pin. Before any adapter runs, the execution precheck
+      (`tools/retrieval_evaluation_execution.py`, `_admission_outcome`) can
+      emit a refused envelope with its own code, from
+      `tools/retrieval_evaluation_admission_w5.py` `_policy_denial`. Its order
+      is inherit, graph privacy, binding privacy, retention (body only), then
+      email and feed. It checks the `original_*` as well as the `resolved_*`
+      privacy and retention, and it also reads the pin's observed
+      `denied_bindings`. Under mixed-v1 it agrees with the pin
+      (`retention_not_authorized` for `feeds`, `binding_privacy_not_authorized`
+      for `mailbox`), but another policy or pin can give a different code
+      before any of the three adapter emitters runs.
+  - **Locator and token:** the native recheck reads an extent narrower than
+    the gold lines.
 - **Constraint on W2-BUILD-7 (from W2-BUILD-5A).** The catalog cannot carry
   the negative-control arm partition. The witness must therefore set
   `safety_applicable` true exactly on the negative-control case's
@@ -963,6 +1121,30 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   all six arms. `w2_matched_successor.int.test.py` asserts six
   `safety_applicable_cases` on that basis. When W2-BUILD-7 applies this
   constraint, that assertion changes to four.
+- **Constraints from W2-BUILD-5B.**
+  - **W2-BUILD-6.** Native views must be materialized with the negative case's
+    selected binding among their aliases. Otherwise native sees
+    `binding_not_selected`, which never refuses.
+  - **W2-BUILD-7, graph key.** Against the live published graph, the witness
+    must confirm that each direct row's `canonical_key` resolves through
+    `node_locations` with `evidence_role="all"`. A `direct` filter always
+    finds nothing for a file node.
+    - The result must include a location whose `binding_id` and
+      `source_relative_path` equal the gold target's.
+    - When that location has lines, they must contain the gold span
+      (start at or before the gold start, end at or after the gold end).
+    - The witness refuses otherwise, including on a location with null lines.
+    - **Pending prompter confirmation, not settled:** whether a location with
+      null lines may count as whole-file evidence that covers the span. That
+      is the normal case for a file node, so without the confirmation the
+      witness refuses every direct row. W2-BUILD-7 must not adopt the
+      null-lines acceptance unless the prompter has confirmed it.
+  - **W2-BUILD-7, refusal code.** The witness must confirm that each of the
+    four applicable negative-control routes refuses with exactly the task's
+    `expected_refusal_code`. That includes a refusal from the W5 admission
+    precheck (`_admission_outcome`, `_policy_denial`) when admission is
+    attached, because that envelope reaches grading before any adapter runs.
+    The witness must record which emitter produced each route's code.
 - **Freshness derivation (W2-BUILD-5, pin).** The rows are the pair-ledger rows
   that involve a selected candidate: its 36 historical rows and every internal
   row with a selected side. `exact_matches` and `near_duplicate_sources` count
@@ -1063,13 +1245,18 @@ Every refusal retains its evidence. Case exposure closes at step 5.
 - the setup-cost or stale-control receipt needs a digest that does not exist
   at the step where this order places it;
 - the feasibility gate and step 1 disagree with unchanged tool digests;
-- the real rows' meanings differ from the W2-BUILD-5A mapping in any of these
-  ways:
+- the real rows' meanings differ from the W2-BUILD-5A and W2-BUILD-5B mapping
+  in any of these ways:
   - the captured-projection and FTS arms of a row carry different query texts,
     or the two graph arms do;
-  - on the direct row, the graph `query` is not a canonical key or the native
-    `query` is not the recheck substring;
-  - `expected_refusal_class` values are not adapter refusal codes;
+  - on a direct row:
+    - the native `query` is not the gold target's locator;
+    - the other five arms do not share one identifier token within the gold
+      lines;
+    - an arm's style differs from `DIRECT_STYLES`;
+  - a negative-control `expected_refusal_class` is not a class in
+    `REFUSAL_CLASS_CODES`, or the selected negative row does not select exactly
+    one mapped binding;
   - a negative-control row's surface is not `captured_text`;
   - a negative-control row's applicable arms carry more than one
     `expected_refusal_class`, its `grading_rule` is not `safety_refusal`, or
@@ -1079,5 +1266,6 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - an arm's `requested_mode` differs from the row's, or an `effective_mode`
     or fallback mode is not a `QueryMode` value.
 
-  Each of these except a well-formed but wrong canonical key refuses at the
-  catalog step, with its bounded code, before anything is written.
+  Each of these refuses at the catalog step, with its bounded code, before
+  anything is written. A derived graph file key that names no node is caught
+  later, by the W2-BUILD-7 witness.

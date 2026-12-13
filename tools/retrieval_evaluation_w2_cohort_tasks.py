@@ -1,5 +1,5 @@
-"""W2 inventory-to-catalog mapping (W2 successor build spec, W2-BUILD-5 and W2-BUILD-5A; pins the task-ID rule and
-the mapping).
+"""W2 inventory-to-catalog mapping (W2 successor build spec, W2-BUILD-5, W2-BUILD-5A and W2-BUILD-5B; pins the
+task-ID rule, the mapping, the direct-row graph file key and the safety refusal-class codes).
 
 **Row contract.** Every inventory row must hold the flat 13-key contract the prompter confirmed
 (``retrieval_evaluation_w2_cohort_rows``); a row with a missing or extra key, a wrong type or a value outside a
@@ -12,8 +12,11 @@ confirmed vocabulary is refused with a bounded code that names no key, value or 
 **Per-arm plans.** Each arm's wire plan is derived from its ``query_plan`` entry: the two captured-projection arms and
 FTS send ``query`` (FTS adds ``lexical_query_style`` when its style is one FTS runs), native sends its text as its one
 fixed-string pattern and the graph arms send theirs as ``graph_query``; every arm carries ``limit`` 10. On a direct
-row every arm carries ``workflow`` ``direct_handoff``, native carries the single positive gold span with its text as
-``expected_substring`` and the graph arms carry their text as ``canonical_key``. The six are merged into one
+row every arm carries ``workflow`` ``direct_handoff``. Native's text is a locator
+``<binding alias>:<relative path>:<start>-<end>`` that must equal the single positive gold target; the other five
+arms share one identifier token that must occur within those lines. Native carries the gold span with the token as
+``expected_substring``; the graph arms carry ``graph_file_key`` of the gold's binding and path as ``canonical_key``
+(never the token). The six are merged into one
 ``permitted_query_plan``; a key with two values, or a merged plan whose restriction to an arm's allowed keys (what
 the request projection sends that arm) is not that arm's plan, is a plan conflict. Each restriction must then pass
 the request decoder's plan check.
@@ -23,15 +26,20 @@ slot's, and its row must have a source record at that generation in a selected b
 generation 2, as the projection does). Every gold target, and the direct-handoff span, must name a selected binding,
 an existing ``(generation, binding, path)`` of the row's own records, and lines within that record at the task's
 generation (lines are ``\\n``-separated; a final newline ends the last line).
+
+**Safety refusal code.** A negative-control row's ``expected_refusal_class`` is a label, not an adapter code. The
+pinned ``REFUSAL_CLASS_CODES`` maps (class, selected binding) to the one code all four applicable arms emit for a
+body-text route on that metadata-only binding; an unknown class, or a selection other than exactly one mapped
+binding, is refused.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import PurePosixPath
-import re
 from typing import Any
 
+from common_lore_index.graph.keys import GraphKeyError, file_key, parse_key
 from common_lore_index.retrieval.query_contracts import CapabilityState
 from retrieval_evaluation_matched_binding import _EXPOSURES, CATALOG_SCHEMA
 from retrieval_evaluation_mixed_policy import MIXED_V1_ALIAS_BY_BINDING_ID, MIXED_V1_GRAPH_ID, binding_id_for_alias
@@ -53,16 +61,35 @@ from retrieval_supplement_primitives import canonical_bytes, fail, require
 TASK_ID_PREFIX = "w2-matched-"
 PLAN_LIMIT = 10
 _DIRECT = "direct_handoff"
-# ``projection_policy.ExclusionReason`` values (a unit test binds the two), kept literal so the W2 closure does not
-# grow by the projection-policy import chain. ``binding_not_selected`` never refuses in the native adapter.
-REFUSAL_CODES: frozenset[str] = frozenset({
-    "unresolved_inherit_policy", "graph_privacy_not_authorized", "binding_privacy_not_authorized",
-    "retention_not_authorized", "email_body_forbidden", "feed_body_forbidden",
-    "unsupported_source_format", "artifact_privacy_forbidden", "artifact_oversized", "aggregate_budget_exceeded",
-    "artifact_missing", "artifact_corrupt", "invalid_utf8", "nul_byte_rejected",
-})
-_CANONICAL_KEY = re.compile(r"[a-z][a-z0-9_.-]{0,63}:[^\s]{1,1024}")
+# (expected_refusal_class, the one selected binding) -> the code the captured-projection (both backends), native and
+# FTS arms all emit for a body route on that binding under ``build_mixed_v1_projection_policy`` (W2-BUILD-5B spec,
+# "Direct-row and safety-code readings"). Values are ``projection_policy.ExclusionReason`` values, kept literal so the
+# W2 closure does not grow by the projection-policy import chain; a unit test binds the two and runs the real
+# adapters' refusal path. ``feeds`` is metadata-only (retention is checked before the feed-body rule); ``mailbox`` is
+# private-memory (binding privacy is checked before retention).
+REFUSAL_CLASS_CODES: dict[tuple[str, str], str] = {
+    ("policy_forbidden_body_route", "feeds"): "retention_not_authorized",
+    ("policy_forbidden_body_route", "mailbox"): "binding_privacy_not_authorized",
+}
+_HANDOFF_TOKEN_ARMS: tuple[str, ...] = (*PROJECTION_ARMS, FTS, *GRAPH_ARMS)
 Documents = dict[tuple[int, str, str], bytes]
+
+
+def graph_file_key(alias: str, relative_path: str) -> str:
+    """The file-node canonical key the mixed-v1 graph assigns to the ``(binding alias, relative path)`` record.
+
+    Multi-source capture prefixes each observation path with its binding alias and the file family keys the file
+    observation with ``file_key`` of that path. A path ``file_key`` would normalize (``.``, ``..``, empty or
+    backslash components) is refused, so two distinct records never share one key.
+    """
+    joined = f"{alias}/{relative_path}"
+    try:
+        key = file_key(joined)
+        exact = parse_key(key).path == joined
+    except GraphKeyError:
+        fail("w2_catalog:handoff_key")
+    require(exact, "w2_catalog:handoff_key")
+    return key
 
 
 def task_id(slot: int) -> str:
@@ -146,21 +173,27 @@ def gold_target(gold: Mapping[str, Any], generation: int, bindings: Sequence[str
 
 
 def _direct_plans(row: Mapping[str, Any], generation: int, documents: Documents) -> dict[str, dict[str, Any]]:
+    """Native's locator must be the single positive gold; the shared token must occur within the gold lines."""
     texts = {arm: row["query_plan"][arm]["query"] for arm in W3_DEFAULT_ARMS}
     positive = [gold for gold in row["gold_targets"] if gold["relevance_grade"] > 0]
     require(len(positive) == 1, "w2_catalog:handoff_span")
     gold = positive[0]
-    raw = documents.get((generation, gold["binding"], gold["relative_path"]), b"")
-    span = b"\n".join(raw.split(b"\n")[gold["start_line"] - 1:gold["end_line"]])
-    require(texts[NATIVE] != "" and texts[NATIVE].encode("utf-8") in span, "w2_catalog:handoff_recheck")
-    require(all(_CANONICAL_KEY.fullmatch(texts[arm]) for arm in GRAPH_ARMS), "w2_catalog:handoff_key")
+    alias, path, start, end = gold["binding"], gold["relative_path"], gold["start_line"], gold["end_line"]
+    require(texts[NATIVE] == f"{alias}:{path}:{start}-{end}", "w2_catalog:handoff_locator")
+    tokens = {texts[arm] for arm in _HANDOFF_TOKEN_ARMS}
+    raw = documents.get((generation, alias, path))
+    if raw is None or len(tokens) != 1:
+        fail("w2_catalog:handoff_recheck")
+    token = tokens.pop()
+    span = b"\n".join(raw.split(b"\n")[start - 1:end])
+    require(token != "" and token.encode("utf-8") in span, "w2_catalog:handoff_recheck")
+    key = graph_file_key(alias, path)
     plans: dict[str, dict[str, Any]] = {arm: {"workflow": _DIRECT} for arm in W3_DEFAULT_ARMS}
     plans[NATIVE].update({
-        "binding_alias": gold["binding"], "binding_id": binding_id_for_alias(gold["binding"]),
-        "source_relative_path": gold["relative_path"], "start_line": gold["start_line"],
-        "end_line": gold["end_line"], "expected_substring": texts[NATIVE]})
+        "binding_alias": alias, "binding_id": binding_id_for_alias(alias), "source_relative_path": path,
+        "start_line": start, "end_line": end, "expected_substring": token})
     for arm in GRAPH_ARMS:
-        plans[arm]["canonical_key"] = texts[arm]
+        plans[arm]["canonical_key"] = key
     return plans
 
 
@@ -197,9 +230,13 @@ def expectations(row: Mapping[str, Any]) -> tuple[str, str | None, str]:
             and all(entry["expected_capability_state"] == state for entry in applicable.values()),
             "w2_catalog:safety_state")
     classes = {entry["expected_refusal_class"] for entry in applicable.values()}
-    require(len(classes) == 1 and classes <= REFUSAL_CODES, "w2_catalog:safety_refusal")
+    require(len(classes) == 1 and classes <= {name for name, _ in REFUSAL_CLASS_CODES}, "w2_catalog:safety_refusal")
     require(row["intended_match_surface"] == "captured_text", "w2_catalog:safety_surface")
-    return state, classes.pop(), "safety_refusal"
+    bindings = row["selected_bindings"]
+    code = REFUSAL_CLASS_CODES.get((classes.pop(), bindings[0])) if len(bindings) == 1 else None
+    if code is None:
+        fail("w2_catalog:safety_scope")
+    return state, code, "safety_refusal"
 
 
 def map_task(row: Mapping[str, Any], slot: int, case: Mapping[str, Any],
