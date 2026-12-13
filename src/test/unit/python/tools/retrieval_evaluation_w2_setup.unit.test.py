@@ -181,9 +181,10 @@ def test_the_work_root_must_be_absolute_resolved_and_empty(tmp_path: Path) -> No
     (root / "link").symlink_to(occupied)
     refused("w2_setup:work_root", lambda: build(root / "link"))
     refused("w2_setup:work_root", lambda: build(root / "missing-parent" / "work"))
+    untyped_postgres: Any = DATABASES
     refused("w2_setup:postgres", lambda: setup.build_setup(
         source_root=sources, projection_receipt_raw=receipt, expected_projection_sha256=sha(receipt),
-        work_root=root / "work", postgres=DATABASES))  # type: ignore[arg-type]
+        work_root=root / "work", postgres=untyped_postgres))
     refused("w2_setup:work_root", lambda: setup.open_setup(
         work_root=root / "absent", psql_command="psql", destinations_raw=_result().destinations_document(),
         setup_record_raw=_result().setup_record()))

@@ -199,8 +199,9 @@ def test_the_witness_receipt_names_the_catalog_destinations_and_exposure() -> No
     assert seal_inputs.read_step_receipt(raw, "witness", commit="a" * 40, tree="b" * 40, closure=closure) == {
         "catalog_sha256": sha(b"catalog"), "destinations_sha256": sha(b"destinations"),
         "exposure_sha256": sha(b"generated exposure")}
+    not_a_result: Any = object()
     refused("w2_witness:result", lambda: view_witness.witness_receipt(
-        object(), commit="a" * 40, tree="b" * 40, closure=closure))  # type: ignore[arg-type]
+        not_a_result, commit="a" * 40, tree="b" * 40, closure=closure))
 
 
 def test_refusal_codes_name_no_path_or_content() -> None:

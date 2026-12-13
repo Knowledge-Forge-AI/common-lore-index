@@ -101,15 +101,16 @@ def generated_routes(raw: bytes) -> RankRoutes:
     config = json.loads(raw)
     destinations = {(arm, generation): value for arm, generation, value in config["destinations"]}
     modes = {task: (mode, graph) for task, (mode, graph) in config["modes"].items()}
-    stores = {(arm, generation): GeneratedStoreRoute(arm, SimpleNamespace(generation=generation),
-                                                     destinations[arm, generation])
-              for arm in W3_DEFAULT_ARMS if arm != NATIVE_ARM for generation in (1, 2)}
-    natives = {generation: GeneratedNativeRoute(
+    stores: dict[tuple[str, int], Any] = {
+        (arm, generation): GeneratedStoreRoute(
+            arm, SimpleNamespace(generation=generation), destinations[arm, generation])
+        for arm in W3_DEFAULT_ARMS if arm != NATIVE_ARM for generation in (1, 2)}
+    natives: dict[int, Any] = {generation: GeneratedNativeRoute(
         SimpleNamespace(generation=generation),
         GeneratedLaunch(config["python"], Path(config["cwd"]), Path(config["receipts"]),
                         destinations[NATIVE_ARM, generation], modes),
         destinations[NATIVE_ARM, generation]) for generation in (1, 2)}
-    return RankRoutes(stores, natives, lambda _: None)  # type: ignore[arg-type]
+    return RankRoutes(stores, natives, lambda _: None)
 
 
 def route_provider(path: Path) -> Any:

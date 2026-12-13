@@ -45,9 +45,9 @@ CONTROL_DATABASES = {key: f"generated_control_{key}" for key in setup.DATABASE_K
 
 def _result(root: Path = Path("/generated-setup"), **changes: Any) -> setup.SetupResult:
     measurements = {name: 100 + index for index, name in enumerate(setup.MEASUREMENTS)}
-    routes = {(arm, generation): SimpleNamespace(arm=arm, home=root / str(generation) / arm.partition(":")[2])
+    routes: dict[tuple[str, int], Any] = {(arm, generation): SimpleNamespace(arm=arm, home=root / str(generation) / arm.partition(":")[2])
               for arm, generation in stale.ROUTE_KEYS}
-    result = setup.SetupResult(sha(PROJECTION), DESTINATIONS, measurements, EPOCHS, routes, {})  # type: ignore[arg-type]
+    result = setup.SetupResult(sha(PROJECTION), DESTINATIONS, measurements, EPOCHS, routes, {})
     return replace(result, **changes)
 
 
@@ -173,12 +173,13 @@ def test_the_outcome_is_keyed_on_the_envelope_capability_state() -> None:
     mode = QueryMode.LITERAL_CAPTURED_TEXT
     assert stale.classify(stale_envelope(requested_mode=mode, scope=_scope(), detail="generated")) == ("refused", "stale")
     for state in (CapabilityState.AVAILABLE, CapabilityState.PARTIAL):
-        assert stale.classify(SimpleNamespace(capability_state=state)) == (  # type: ignore[arg-type]
-            "silent_acceptance", "available")
-    for envelope in (unavailable_envelope(requested_mode=mode, scope=_scope()),
-                     refused_envelope(requested_mode=mode, scope=_scope(), refusal_code="generated"),
-                     SimpleNamespace(capability_state=CapabilityState.FAILED), None):
-        assert stale.classify(envelope) == ("unmeasured", None)  # type: ignore[arg-type]
+        accepted: Any = SimpleNamespace(capability_state=state)
+        assert stale.classify(accepted) == ("silent_acceptance", "available")
+    unmeasured: tuple[Any, ...] = (unavailable_envelope(requested_mode=mode, scope=_scope()),
+                                   refused_envelope(requested_mode=mode, scope=_scope(), refusal_code="generated"),
+                                   SimpleNamespace(capability_state=CapabilityState.FAILED), None)
+    for envelope in unmeasured:
+        assert stale.classify(envelope) == ("unmeasured", None)
     first = stale.outcome_sha256("generated", 1, sha(b"pin"), "unavailable", {"error": "ValueError"})
     assert first == stale.outcome_sha256("generated", 1, sha(b"pin"), "unavailable", {"error": "ValueError"})
     assert first != stale.outcome_sha256("generated", 2, sha(b"pin"), "unavailable", {"error": "ValueError"})
@@ -194,9 +195,11 @@ def test_the_probe_request_is_generated_and_bound_to_the_stale_destination() -> 
 
 
 def test_an_adapter_value_error_is_unmeasured_and_other_errors_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
-    route = SimpleNamespace(arm="captured_projection_reference:sqlite", projection=object(), home=Path("/generated"))
-    destination = SimpleNamespace(sha256=sha(b"stale"), accepted_reference=None)
-    request = SimpleNamespace(generation=1)
+    route: Any = SimpleNamespace(arm="captured_projection_reference:sqlite", projection=object(),
+                                 home=Path("/generated"))
+    destination: Any = SimpleNamespace(sha256=sha(b"stale"), accepted_reference=None)
+    request: Any = SimpleNamespace(generation=1)
+    no_reference: Any = None
 
     def raising(error: Exception) -> Any:
         def adapter(*_args: object, **_kwargs: object) -> object:
@@ -204,15 +207,15 @@ def test_an_adapter_value_error_is_unmeasured_and_other_errors_propagate(monkeyp
         return adapter
 
     monkeypatch.setattr(stale, "execute_projection_reference_task", raising(ValueError("generated")))
-    envelope, digest = stale._probe(route, destination, request, None)  # type: ignore[arg-type]
+    envelope, digest = stale._probe(route, destination, request, no_reference)
     assert envelope is None and digest == stale.outcome_sha256(
         route.arm, 1, sha(b"stale"), None, {"error": "ValueError"})
     monkeypatch.setattr(stale, "execute_projection_reference_task", raising(RuntimeError("generated")))
     with pytest.raises(RuntimeError):
-        stale._probe(route, destination, request, None)  # type: ignore[arg-type]
-    bare = SimpleNamespace(**(vars(route) | {"projection": None}))
+        stale._probe(route, destination, request, no_reference)
+    bare: Any = SimpleNamespace(**(vars(route) | {"projection": None}))
     refused("w2_stale:projection_route",
-            lambda: stale._probe(bare, destination, request, None))  # type: ignore[arg-type]
+            lambda: stale._probe(bare, destination, request, no_reference))
 
 
 class _Built(Exception):

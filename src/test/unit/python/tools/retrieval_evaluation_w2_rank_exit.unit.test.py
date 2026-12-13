@@ -120,7 +120,8 @@ def test_a_non_canonical_exit_is_refused() -> None:
 def test_the_exit_reader_requires_the_expected_digest() -> None:
     raw = _exit()
     with pytest.raises(TypeError):
-        rank_exit.read_rank_exit(raw)  # type: ignore[call-arg]
+        reader: Any = rank_exit.read_rank_exit
+        reader(raw)
     _refused("w2_rank_exit_expected:invalid_sha256", lambda: rank_exit.read_rank_exit(raw, "not-a-digest"))
 
 

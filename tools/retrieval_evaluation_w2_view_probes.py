@@ -150,7 +150,7 @@ def _execute(setup: SetupResult, request: MixedExecutionRequest) -> tuple[Execut
 def run(setup: SetupResult, request: MixedExecutionRequest) -> tuple[ExecutionState, QueryEnvelope]:
     try:
         return _execute(setup, request)
-    except Exception:  # noqa: BLE001 - any adapter failure is a bounded witness refusal
+    except Exception:  # any adapter failure is a bounded witness refusal
         fail("w2_witness:probe")
 
 
@@ -316,7 +316,7 @@ def _node_locations(setup: SetupResult, arm: str, generation: int, key: str) -> 
         store = investigation_stores(config).investigation_store()
         return store.node_locations(MIXED_V1_GRAPH_ID, NodeLocationsQuery(
             canonical_key=key, evidence_role="all", limit=PROBE_LIMIT, expected_publication=pin).validate())
-    except Exception:  # noqa: BLE001 - any store failure is a bounded witness refusal
+    except Exception:  # any store failure is a bounded witness refusal
         fail("w2_witness:graph_key")
 
 
@@ -333,10 +333,12 @@ def location_identity(location: object) -> tuple[str, str] | None:
 def covering(result: Mapping[str, Any], binding_id: str, path: str, start: int | None, end: int | None) -> str:
     """How the locations cover the gold span (``null_lines`` or ``span``); anything else refuses (ruling a)."""
     locations = result.get("locations")
-    require(result.get("status") == "ok" and result.get("has_more") is False
-            and isinstance(locations, list) and bool(locations), "w2_witness:graph_key")
+    if not isinstance(locations, list):
+        fail("w2_witness:graph_key")
+    require(result.get("status") == "ok" and result.get("has_more") is False and bool(locations),
+            "w2_witness:graph_key")
     kinds: list[str] = []
-    for location in locations:  # type: ignore[union-attr]
+    for location in locations:
         require(location_identity(location) == (binding_id, path), "w2_witness:graph_key")
         low, high = location.get("start_line"), location.get("end_line")
         if low is None and high is None:

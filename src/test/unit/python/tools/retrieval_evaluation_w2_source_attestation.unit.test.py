@@ -8,9 +8,11 @@ the ported body screen, the identity and no-source checks, and the refusal of ev
 from __future__ import annotations
 
 import ast
+from collections.abc import Callable
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -64,10 +66,10 @@ def test_pair_ids_hash_prefixed_commitments_verbatim_and_stay_bare_hex() -> None
     "SHA256:" + "2" * 64, "sha512:" + "2" * 64, "sha256:sha256:" + "2" * 64, "sha256:" + "2" * 63,
     "sha256:" + "A" * 64, "A" * 64, "2" * 64 + "\n", "sha256:" + "2" * 64 + "\n", "sha256: " + "2" * 64, 7,
 ])
-def test_other_commitment_spellings_are_refused(spelling: object) -> None:
+def test_other_commitment_spellings_are_refused(spelling: Any) -> None:
     assert not attestation.is_commitment(spelling) and not attestation.is_pair_id(spelling)
     refused("w2_attestation:pair_id_input",
-             lambda: attestation.pair_id("sha256:" + "ab" * 32, "historical", "1" * 64, spelling))  # type: ignore[arg-type]
+             lambda: attestation.pair_id("sha256:" + "ab" * 32, "historical", "1" * 64, spelling))
 
 
 def _respell_ledger(world: World, old: str, new: str) -> None:
@@ -84,8 +86,9 @@ def _respell_ledger(world: World, old: str, new: str) -> None:
     (lambda world: (world.hists[0], "sha256:" + world.cands[0]), "w2_attestation:commitment_alias"),
     (lambda world: (world.hists[1], world.hists[0].removeprefix("sha256:")), "w2_attestation:commitment_alias"),
 ])
-def test_a_ledger_with_a_bad_or_aliased_spelling_is_refused(world: World, respell: object, code: str) -> None:
-    _respell_ledger(world, *respell(world))  # type: ignore[operator]
+def test_a_ledger_with_a_bad_or_aliased_spelling_is_refused(
+        world: World, respell: Callable[[World], tuple[str, str]], code: str) -> None:
+    _respell_ledger(world, *respell(world))
     refused(code, world.attest)
 
 

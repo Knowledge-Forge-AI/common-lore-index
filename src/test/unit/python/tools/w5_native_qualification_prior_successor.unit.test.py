@@ -69,7 +69,7 @@ def _payload(changes: dict[str, bytes | None] | None = None) -> dict[str, bytes]
 
 
 def _stub_profile(monkeypatch, identity: str = "sha256:" + PROFILE) -> None:
-    requirements = lambda profile=None: "requirements\n"  # noqa: E731
+    requirements = lambda profile=None: "requirements\n"
     monkeypatch.setattr(producer, "verify_artifact_directory", lambda root: SimpleNamespace(
         source_identity_sha256=identity))
     monkeypatch.setattr(producer, "derive_offline_requirements", requirements)

@@ -137,7 +137,7 @@ def test_the_role_writes_one_bounded_refusal_frame(world: RankWorld, case: str, 
     elif case == "unexpected":
         routes = _unexpected
     else:
-        routes = lambda _: "generated"  # noqa: E731
+        routes = lambda _: "generated"
     status, frame = _role_main(argv, routes)
     assert status == role.REFUSAL_EXIT and _refusal(frame) == code
     assert not list(world.roots["attempts"].iterdir())

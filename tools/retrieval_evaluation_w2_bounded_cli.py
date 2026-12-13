@@ -82,7 +82,7 @@ def run_bounded(program: str, action: Callable[[], dict[str, Any]]) -> int:
         summary = action()
     except SupplementError as error:
         code = str(error)
-    except Exception as error:  # noqa: BLE001 - every other failure becomes a bounded code with no message text
+    except Exception as error:  # every other failure becomes a bounded code with no message text
         code = f"held:{type(error).__name__}"
     else:
         sys.stdout.write(canonical_bytes(summary, ascii_only=True).decode("ascii") + "\n")

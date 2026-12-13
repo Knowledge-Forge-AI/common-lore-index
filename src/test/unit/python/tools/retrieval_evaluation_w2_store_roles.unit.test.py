@@ -121,7 +121,8 @@ def test_the_role_epoch_is_deterministic_and_binds_every_field_and_the_destinati
             seen.add(role_epoch(replace(role, **changes), DESTINATION))
     seen.add(role_epoch(role, sha(b"advanced destination")))
     assert len(seen) == 1 + sum(value is not None for value in variants.values()) + 1
-    refused("w2_store_roles:role", lambda: role_epoch(role.to_dict(), DESTINATION))  # type: ignore[arg-type]
+    role_document: Any = role.to_dict()
+    refused("w2_store_roles:role", lambda: role_epoch(role_document, DESTINATION))
     refused("w2_store_roles_destination:invalid_sha256", lambda: role_epoch(role, "generated destination"))
 
 
@@ -220,13 +221,13 @@ def test_the_lexical_build_must_publish_input_bytes_over_the_declared_body_alias
 
 def test_a_route_role_needs_a_real_role_route_and_the_live_epoch_follows_the_destination(
         monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = SimpleNamespace(arm="postgres_native_fts:postgresql")
-    refused("w2_store_roles:route", lambda: store_roles.route_role(fake, 1))  # type: ignore[arg-type]
-    refused("w2_store_roles:route", lambda: store_roles.live_role_epoch(fake, 1))  # type: ignore[arg-type]
+    fake: Any = SimpleNamespace(arm="postgres_native_fts:postgresql")
+    refused("w2_store_roles:route", lambda: store_roles.route_role(fake, 1))
+    refused("w2_store_roles:route", lambda: store_roles.live_role_epoch(fake, 1))
     current = {"sha256": DESTINATION}
-    route = SimpleNamespace(destination=lambda _generation: SimpleNamespace(sha256=current["sha256"]))
+    route: Any = SimpleNamespace(destination=lambda _generation: SimpleNamespace(sha256=current["sha256"]))
     monkeypatch.setattr(store_roles, "route_role", lambda _route, _generation: _role())
-    authorized = store_roles.live_role_epoch(route, 1)  # type: ignore[arg-type]
+    authorized = store_roles.live_role_epoch(route, 1)
     assert authorized == role_epoch(_role(), DESTINATION)
     current["sha256"] = sha(b"publication advanced")
-    assert store_roles.live_role_epoch(route, 1) != authorized  # type: ignore[arg-type]
+    assert store_roles.live_role_epoch(route, 1) != authorized

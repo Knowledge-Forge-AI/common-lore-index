@@ -137,7 +137,7 @@ def _live_destinations(setup: SetupResult) -> dict[tuple[str, int], str]:
         try:
             live[arm, generation] = (setup.native_stores[generation].destination(generation) if arm == NATIVE
                                      else setup.store_routes[arm, generation].destination(generation).sha256)
-        except Exception:  # noqa: BLE001 - any resolver failure means the live destination changed
+        except Exception:  # any resolver failure means the live destination changed
             fail("w2_witness:destination_changed")
     return live
 
