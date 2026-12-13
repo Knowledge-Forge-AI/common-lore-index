@@ -7,7 +7,15 @@ delegated gate authority, as the decision of approved phase
 CLOE-RC010-W2-RERUN-DESIGN1, subject to that phase's final review. The
 maintainer chose to fix W2 and rerun it. Amended by
 [ADR 0242](0242-w2-supplement-authoring-and-attempt-3.md) for attempt 3
-(custody record, prior attempts, outcome exposure and approvals).
+(custody record, prior attempts, outcome exposure and approvals). Amended by
+[ADR 0243](0243-w2-allocation-v2-slot-1-4-family-swap.md) for attempt 3.
+Allocation v2 changes seven targets' `planned_distinct_positives` and so
+their fixed denominators: the -01 targets on projection (both backends) and
+native rise from 5 to 6, `FTS-01` from 3 to 4, and graph-04 (both backends)
+and NATIVE-05 fall from 2 to 1. Each GRAPH-05 stays at 3. Decision 2's
+statement that the denominator never shrinks holds within an attempt only:
+across attempts 1 and 3 it does not, and attempt 3's scorecard discloses
+both allocation digests.
 
 This ADR amends [ADR 0240](0240-w2-successor-build-custody-and-binding.md) as
 follows:

@@ -1,0 +1,416 @@
+{
+  "criteria_sha256": "sha256:5611c07d946263f55fa017015bd47d41a473d76cbcd5874d077fa20c459e56e4",
+  "native_frame_count": 36,
+  "old_catalog_sha256": "sha256:8da52c1a477a78ba5f467892690e2f59045326d18ba371d693dda157736a80a1",
+  "old_freeze_sha256": "sha256:89e13a570419f17b31cd89169beae84ec2e7ea1c0d7b4bc3210664f42b0821d2",
+  "planned_cases": [
+    {
+      "family": "cross_source_shell_nix_investigation",
+      "generation": 1,
+      "public_route_profile": "body_literal",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+      ],
+      "slot": 1
+    },
+    {
+      "family": "punctuation_phrase_and_distractors",
+      "generation": 1,
+      "public_route_profile": "body_literal",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+      ],
+      "slot": 2
+    },
+    {
+      "family": "behavior_without_exact_symbol",
+      "generation": 1,
+      "public_route_profile": "body_prose_fts",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-03"
+      ],
+      "slot": 3
+    },
+    {
+      "family": "exact_symbol_and_partial_name",
+      "generation": 1,
+      "public_route_profile": "metadata_navigation",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-07",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-07",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-05",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-05",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-07",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-08"
+      ],
+      "slot": 4
+    },
+    {
+      "family": "relevant_tests_for_behavior",
+      "generation": 2,
+      "public_route_profile": "body_literal",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+      ],
+      "slot": 5
+    },
+    {
+      "family": "code_plus_design_or_message_context",
+      "generation": 2,
+      "public_route_profile": "metadata_navigation",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-07",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-07",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-05",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-05",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-07",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-08"
+      ],
+      "slot": 6
+    },
+    {
+      "family": "independent_document_email_feed_retrieval",
+      "generation": 2,
+      "public_route_profile": "metadata_navigation",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-07",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-07",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-05",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-05",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-07",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-08"
+      ],
+      "slot": 7
+    },
+    {
+      "family": "duplicate_paths_quotations_long_unicode",
+      "generation": 1,
+      "public_route_profile": "body_literal",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+      ],
+      "slot": 8
+    },
+    {
+      "family": "duplicate_paths_quotations_long_unicode",
+      "generation": 2,
+      "public_route_profile": "body_prose_fts",
+      "required_floors": [
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+        "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+        "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-03"
+      ],
+      "slot": 9
+    },
+    {
+      "family": "absent_ambiguous_changed_deleted_stale",
+      "generation": 2,
+      "public_route_profile": "metadata_substring",
+      "required_floors": [
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-04",
+        "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-04",
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-05"
+      ],
+      "slot": 10
+    },
+    {
+      "family": "absent_ambiguous_changed_deleted_stale",
+      "generation": 1,
+      "public_route_profile": "negative_control",
+      "required_floors": [],
+      "slot": 11
+    },
+    {
+      "family": "direct_location_zero_graph_calls",
+      "generation": 2,
+      "public_route_profile": "native_direct_handoff",
+      "required_floors": [
+        "QUAL-V2-NATIVE_TOOLS_BASELINE-03"
+      ],
+      "slot": 12
+    }
+  ],
+  "repetitions_per_case_and_arm": 3,
+  "runtime_started": false,
+  "schema": "cloe-w2-matched-cohort-design-v1",
+  "sealed_inputs_used": false,
+  "slot_count": 216,
+  "targets": [
+    {
+      "cell": {
+        "arm_id": "captured_projection_reference:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "body",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "literal_captured_text",
+        "fallback": null,
+        "match_surface": "captured_text",
+        "query_style": "literal_captured_text",
+        "requested_mode": "literal_captured_text"
+      },
+      "floor": 0.7727,
+      "id": "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01",
+      "planned_distinct_positives": 6
+    },
+    {
+      "cell": {
+        "arm_id": "captured_projection_reference:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "literal_captured_text",
+        "fallback": {
+          "caller_selected": true,
+          "from_mode": "ranked_discovery",
+          "reason_code": "projection_reference_literal_body_scan",
+          "to_mode": "literal_captured_text"
+        },
+        "match_surface": "captured_text",
+        "query_style": "literal_captured_text",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 0.75,
+      "id": "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-07",
+      "planned_distinct_positives": 3
+    },
+    {
+      "cell": {
+        "arm_id": "captured_projection_reference:sqlite",
+        "backend": "sqlite",
+        "comparability_stratum": "body",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "literal_captured_text",
+        "fallback": null,
+        "match_surface": "captured_text",
+        "query_style": "literal_captured_text",
+        "requested_mode": "literal_captured_text"
+      },
+      "floor": 0.7727,
+      "id": "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01",
+      "planned_distinct_positives": 6
+    },
+    {
+      "cell": {
+        "arm_id": "captured_projection_reference:sqlite",
+        "backend": "sqlite",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "literal_captured_text",
+        "fallback": {
+          "caller_selected": true,
+          "from_mode": "ranked_discovery",
+          "reason_code": "projection_reference_literal_body_scan",
+          "to_mode": "literal_captured_text"
+        },
+        "match_surface": "captured_text",
+        "query_style": "literal_captured_text",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 0.75,
+      "id": "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-07",
+      "planned_distinct_positives": 3
+    },
+    {
+      "cell": {
+        "arm_id": "current_graph_baseline:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "accepted_canonical_and_observation_metadata",
+        "effective_mode": "current_literal_enumeration",
+        "fallback": null,
+        "match_surface": "stored_metadata",
+        "query_style": "observation_substring_search",
+        "requested_mode": "current_literal_enumeration"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-04",
+      "planned_distinct_positives": 1
+    },
+    {
+      "cell": {
+        "arm_id": "current_graph_baseline:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "accepted_canonical_and_observation_metadata",
+        "effective_mode": "ranked_discovery",
+        "fallback": null,
+        "match_surface": "stored_metadata",
+        "query_style": "navigation_search",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-05",
+      "planned_distinct_positives": 3
+    },
+    {
+      "cell": {
+        "arm_id": "current_graph_baseline:sqlite",
+        "backend": "sqlite",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "accepted_canonical_and_observation_metadata",
+        "effective_mode": "current_literal_enumeration",
+        "fallback": null,
+        "match_surface": "stored_metadata",
+        "query_style": "observation_substring_search",
+        "requested_mode": "current_literal_enumeration"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-04",
+      "planned_distinct_positives": 1
+    },
+    {
+      "cell": {
+        "arm_id": "current_graph_baseline:sqlite",
+        "backend": "sqlite",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "accepted_canonical_and_observation_metadata",
+        "effective_mode": "ranked_discovery",
+        "fallback": null,
+        "match_surface": "stored_metadata",
+        "query_style": "navigation_search",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-05",
+      "planned_distinct_positives": 3
+    },
+    {
+      "cell": {
+        "arm_id": "native_tools_baseline",
+        "backend": "native_filesystem",
+        "comparability_stratum": "body",
+        "comparator_exposure": "authorized_bodies_and_approved_metadata",
+        "effective_mode": "literal_captured_text",
+        "fallback": null,
+        "match_surface": "captured_text",
+        "query_style": "git_grep_fixed_strings",
+        "requested_mode": "literal_captured_text"
+      },
+      "floor": 0.7727,
+      "id": "QUAL-V2-NATIVE_TOOLS_BASELINE-01",
+      "planned_distinct_positives": 6
+    },
+    {
+      "cell": {
+        "arm_id": "native_tools_baseline",
+        "backend": "native_filesystem",
+        "comparability_stratum": "direct_handoff",
+        "comparator_exposure": "authorized_bodies_and_approved_metadata",
+        "effective_mode": "exact_identity",
+        "fallback": null,
+        "match_surface": "direct_handoff",
+        "query_style": "direct_handoff_recheck",
+        "requested_mode": "exact_identity"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-NATIVE_TOOLS_BASELINE-03",
+      "planned_distinct_positives": 1
+    },
+    {
+      "cell": {
+        "arm_id": "native_tools_baseline",
+        "backend": "native_filesystem",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "authorized_bodies_and_approved_metadata",
+        "effective_mode": "current_literal_enumeration",
+        "fallback": null,
+        "match_surface": "stored_metadata",
+        "query_style": "git_grep_fixed_strings",
+        "requested_mode": "current_literal_enumeration"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-NATIVE_TOOLS_BASELINE-05",
+      "planned_distinct_positives": 1
+    },
+    {
+      "cell": {
+        "arm_id": "native_tools_baseline",
+        "backend": "native_filesystem",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "authorized_bodies_and_approved_metadata",
+        "effective_mode": "literal_captured_text",
+        "fallback": {
+          "caller_selected": true,
+          "from_mode": "ranked_discovery",
+          "reason_code": "native_git_grep_fixed_string_scan",
+          "to_mode": "literal_captured_text"
+        },
+        "match_surface": "captured_text",
+        "query_style": "git_grep_fixed_strings",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 0.75,
+      "id": "QUAL-V2-NATIVE_TOOLS_BASELINE-07",
+      "planned_distinct_positives": 3
+    },
+    {
+      "cell": {
+        "arm_id": "postgres_native_fts:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "body",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "literal_captured_text",
+        "fallback": null,
+        "match_surface": "captured_text",
+        "query_style": "literal_captured_text",
+        "requested_mode": "literal_captured_text"
+      },
+      "floor": 0.7778,
+      "id": "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01",
+      "planned_distinct_positives": 4
+    },
+    {
+      "cell": {
+        "arm_id": "postgres_native_fts:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "body",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "ranked_discovery",
+        "fallback": {
+          "caller_selected": true,
+          "from_mode": "literal_captured_text",
+          "reason_code": "lexical_fts_ranked_terms_for_prose",
+          "to_mode": "ranked_discovery"
+        },
+        "match_surface": "captured_text",
+        "query_style": "ranked_terms",
+        "requested_mode": "literal_captured_text"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-03",
+      "planned_distinct_positives": 2
+    },
+    {
+      "cell": {
+        "arm_id": "postgres_native_fts:postgresql",
+        "backend": "postgresql",
+        "comparability_stratum": "metadata",
+        "comparator_exposure": "projected_authorized_bodies",
+        "effective_mode": "ranked_discovery",
+        "fallback": null,
+        "match_surface": "captured_text",
+        "query_style": "ranked_terms",
+        "requested_mode": "ranked_discovery"
+      },
+      "floor": 1.0,
+      "id": "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-08",
+      "planned_distinct_positives": 3
+    }
+  ]
+}

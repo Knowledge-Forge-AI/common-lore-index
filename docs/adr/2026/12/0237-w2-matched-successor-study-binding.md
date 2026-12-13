@@ -16,6 +16,10 @@ Later decisions build on it:
   procedure.
 - [ADR 0240](0240-w2-successor-build-custody-and-binding.md), which is
   accepted, extends the binding with a custody record.
+- [ADR 0243](0243-w2-allocation-v2-slot-1-4-family-swap.md) replaces the
+  allocation with allocation v2 for attempt `rc010-w2-heldout-3`. In v2,
+  slots 1 and 4 swap families, and the criteria, cells and floors are
+  unchanged.
 
 ## Decision
 

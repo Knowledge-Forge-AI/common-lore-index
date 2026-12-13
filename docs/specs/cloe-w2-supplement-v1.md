@@ -1,7 +1,10 @@
 # W2 supplement: replacement candidates and attempt 3
 
 Status: accepted under
-[ADR 0242](../adr/2026/12/0242-w2-supplement-authoring-and-attempt-3.md).
+[ADR 0242](../adr/2026/12/0242-w2-supplement-authoring-and-attempt-3.md) and
+amended by
+[ADR 0243](../adr/2026/12/0243-w2-allocation-v2-slot-1-4-family-swap.md).
+ADR 0243 brings in allocation v2, in which slots 1 and 4 swap families.
 
 This spec extends two earlier specs, and everything in them still holds
 unless this spec says otherwise:
@@ -22,12 +25,14 @@ approval listed under "Run order (attempt 3)".
 - the supplement council and `compose`;
 - custody record v3;
 - the P1 and P2 pin commits;
-- the attempt-3 run order, stop rules and re-pins.
+- the attempt-3 run order, stop rules and re-pins;
+- allocation v2 and its consumers (W2-SUPP-0).
 
 **Out of scope:**
 
-- the criteria, allocation, floors, cells, required floors, schedule, cost
-  rules, invariants and fixed-denominator diagnostic;
+- the criteria, floors, cells, schedule, cost rules, invariants and the
+  definition of the fixed-denominator diagnostic;
+- any allocation change other than allocation v2;
 - `SLOTS`, selection v2, step 4b, `reach_route`, attribution and the
   four-iteration cap;
 - `CANDIDATES`, `CALIBRATION`, `EXPOSED_HELDOUT`, `HISTORICAL`, `PAIRS` and
@@ -81,6 +86,45 @@ The work review's five findings were all accepted at closeout:
 The task suggested a probe that uses generated data. "Probe" explains why
 real, unsealed custodian data is used instead. Nothing sealed is ever read.
 
+**W2-SUPP-DESIGN2.** The planner's proposal was **amended**.
+
+- **Kept:**
+  - its evidence on the census, the graph routes and cal-11;
+  - the allocation-document approach;
+  - the code and pin specification;
+  - the W4 and W5 analysis.
+- **Replaced: the decision.** The planner chose option (c): keep XS in slot 4
+  and re-plan slot 4 to `body_literal`. That choice is replaced by option
+  (a), realized as a swap of families between slots 1 and 4 (ADR 0243).
+  Under option (c), slot 1 stays ES on `feeds` and/or `mailbox` metadata,
+  which fails the same template standard that failed slot 4. Option (c)
+  also cuts six targets from 3 to 2.
+
+Each plan-review finding was dispositioned as follows.
+
+| Finding | Disposition |
+|---|---|
+| 1. Favorable direction (GRAPH-05) | Accepted. Option (a) keeps all three GRAPH-05 memberships, one of them a fresh slot-4 case. ADR 0243 records the option-(c) direction as a disclosure. The scorecard reprints `reranked_by_target`. |
+| 2. List every change | Accepted. ADR 0243 lists all seven changed targets and analyzes misses against trials. |
+| 3. Uneven template test | Accepted. G0 item 1 now applies one three-part test to every replacement slot. Slots 1 and 4 pass all three parts. Slot 10's family gold-kind gap is recorded as a pre-existing exception (open question 11). |
+| 4. `graph_topology` alternative | Accepted. It is rejected in ADR 0243 because its route has no floor. |
+| 5. E7 overstated | Accepted. The per-task evidence from the w3 calibration attempts is cited as secondary evidence (ADR 0243 E7). |
+| 6. Incomplete consumers | Accepted. See "Allocation v2". |
+| 7. Authority for the denominators | Accepted. Open question 10 asks for ratification of the change to slot 1 and the seven denominators, and G0 item 6 records it. |
+
+The work review's five findings were all accepted at closeout:
+
+1. Slot 10's template references for brief rules 2 and 5 are defined
+   (brief, slot 10) and included in open question 11.
+2. ADR 0241's status note lists all seven changed denominators and limits
+   "never shrinks" to within an attempt.
+3. "Allocation v2" names every pin reader, and says which acceptance tests
+   keep v1 under `LEGACY_ALLOCATION_SHA256`.
+4. ADR 0243's status and the run order hold W2-SUPP-0 until open question
+   10 is answered.
+5. Option (c) is described as `feeds` and/or `mailbox`, and the second
+   `shape` lint check is renamed `allocation_row`.
+
 ## Definitions
 
 - **Retained.** The 18 inventory rows of attempt 2 that are kept
@@ -99,37 +143,120 @@ real, unsealed custodian data is used instead. Nothing sealed is ever read.
 - **Clean binding.** `feeds` or `mailbox` in which no retained candidate
   supplies a body-materializable record, in either generation's merged
   tree.
+- **XS, ES, AB.** The families `cross_source_shell_nix_investigation`,
+  `exact_symbol_and_partial_name` and
+  `absent_ambiguous_changed_deleted_stale`.
+
+## Allocation v2
+
+[Allocation v2](cloe-v010-w2-matched-allocation-v2.json) has digest
+`sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff`.
+It replaces v1
+(`sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93`)
+for attempt 3 (ADR 0243).
+
+| Slot | Family | Generation | Route profile | Required floors |
+|---|---|---|---|---|
+| 1 | XS | 1 | `body_literal` | projection-01 (both backends), `NATIVE-01`, `FTS-01` |
+| 4 | ES | 1 | `metadata_navigation` | Unchanged: graph-05 (both backends), projection-07 (both backends), `NATIVE-07`, `FTS-08` |
+| 10 | AB | 2 | `metadata_substring` | Unchanged |
+
+Its census is 46 memberships. For attempt 3, this overrides the census of 45
+in the rerun spec ("Planned" and the `census` and `verdict` rows) and ADR
+0241 decision 2's denominators.
+
+**W2-SUPP-0 (build).** It changes no W5-pinned file. It makes these changes:
+
+- **`retrieval_evaluation_matched_binding.py`:**
+  - `APPROVED_ALLOCATION_SHA256` becomes the v2 digest.
+  - A new `LEGACY_ALLOCATION_SHA256` holds the v1 digest. It is accepted by
+    `matched_document_pins` only for a binding-v2 document (attempt 1). No
+    binding v3 has ever been sealed.
+  - `_allocation` requires the membership census to equal the sum of
+    `planned_distinct_positives` (45 under v1, 46 under v2), not the
+    literal 45.
+- **Hard-coded 45 becomes the bound allocation's census** in:
+  - `retrieval_evaluation_w2_cell_record.PLANNED`;
+  - `retrieval_evaluation_w2_cell_feasibility.py:259`;
+  - `retrieval_evaluation_w2_cell_probe.py:212`.
+
+  A cells record is read only with its own attempt's allocation. Attempt
+  2's record is hashed into `prior_attempts` and never parsed.
+- **`retrieval_evaluation_w2_selection.py`:** the copied pin, and its
+  equality unit test.
+- **Tests and test support:**
+  - the allocation path in `retrieval_matched_fixture.py:185` and
+    `w2_selection_world.py:29`;
+  - `retrieval_evaluation_matched_acceptance.unit.test.py:29`: the
+    binding-v3 cases use v2, and the binding-v2 (attempt 1) cases keep v1
+    and must pass only through `LEGACY_ALLOCATION_SHA256`. One new case
+    requires a binding-v3 document pinned to v1 to refuse;
+  - the 45 assertions in the matched-binding, cell-probe, cell-record and
+    view-witness unit tests, the cell-probe and view-witness integration
+    tests, and `w2_cell_record_fixture.py:81`;
+  - generated catalogs, which put an XS `body_literal` task in slot 1 and an
+    ES `metadata_navigation` task in slot 4.
+- **W2-SUPP-4 additions:**
+  - The runbook's attempt-3 section uses the v2 path.
+  - Custody record v3 adds `supplement.base_allocation_sha256` (the v1
+    digest) and `supplement.reranked_by_target`. For each floor id, that
+    field counts the planned memberships whose case attempt 1 ranked.
+  - `construction.allocation_sha256` must equal the v2 pin.
+  - The scorecard reprints both.
+
+These read the pin through `matched_binding` (`matched_document_pins` or
+`_allocation`) and need no other change: the cohort, custody build, custody
+cells, view witness, matched acceptance, matched grade, held-out grade and
+grade release. The grade paths also read attempt 1's binding v2, which
+`LEGACY_ALLOCATION_SHA256` keeps valid. `w2_reselect` reads the allocation
+through `selection.read_allocation` and follows the selection pin.
+
+The successor build spec's pin table, at line 37, records attempt 1 and stays
+unchanged.
 
 ## Preconditions (G0)
 
 The custodian answers each of the following yes or no, records the answer in
 the approval record, and stops W2 on any "no":
 
-1. **Slot templates.**
-   - The family calibration case of slots 1 and 10 reaches
-     `NATIVE_TOOLS_BASELINE-05` with only `feeds` and/or `mailbox` selected.
-     The criteria name `cal-16` and `cal-17`.
-   - The same family reaches `CURRENT_GRAPH_BASELINE-*-04`
-     (`observation_substring_search`, `stored_metadata`) with only `feeds`
-     and/or `mailbox` selected and its golds on metadata records.
-   - The family calibration case of slot 4 has every positive gold on a
-     direct-role Python or Markdown node. The criteria name `cal-01`,
-     `cal-02`, `cal-03` and `cal-13`.
+1. **Slot templates.** Each replacement slot is tested on three counts, all
+   against calibration-split cases only:
+   - **(a) Route.** A calibration case of the slot's family has the slot's
+     requested mode and stratum.
+   - **(b) Cells.** A calibration case with the slot's gold kind is in the
+     criteria `task_ids` of every required floor.
+   - **(c) Family.** That case belongs to the slot's own family.
+
+   | Slot | (a) Route | (b) Cells | (c) Family |
+   |---|---|---|---|
+   | 1, XS `body_literal` | cal-11 | cal-11, a single-line `.sh` gold, is in projection-01 (both backends), `NATIVE-01` and `FTS-01` | Yes |
+   | 4, ES `metadata_navigation` | cal-01/02/03 | cal-01/02/03, Python-definition golds, are in graph-05 (both backends), projection-07 (both backends), `NATIVE-07` and `FTS-08` | Yes |
+   | 10, AB `metadata_substring`, generation 2 | cal-23 (absent answer, in graph-04) | cal-16/17, `feeds` metadata golds, are in `NATIVE-05` and graph-04 (both backends) | **No.** cal-16/17 are `independent_document_email_feed_retrieval`, and AB has no positive-gold calibration case. |
+
+   Slots 1 and 4 must pass all three. Slot 10's "no" on (c) predates
+   allocation v1. It passes only if the prompter has ratified it under open
+   question 11. Slot 10 must also reach `CURRENT_GRAPH_BASELINE-*-04`
+   (`observation_substring_search`, `stored_metadata`) with only `feeds`
+   and/or `mailbox` selected and its golds on metadata records.
 2. **Clean binding.** At least one of `feeds` and `mailbox` is clean.
 3. **Kit.** The calibration-family kit holds no retained, withdrawn or
    attempt-1 case text.
 4. **Council.** All three ADR 0239 council models are available at the same
    effort.
 5. **One-use steps.** No W4 or W5 one-use step was spent on `cc81f406`.
+6. **Allocation v2.** The prompter's ratification under open question 10 is
+   recorded.
 
 ## Authoring brief
 
 **Inputs given to authors:**
 
 - this section;
-- allocation rows 1, 4 and 10;
+- allocation v2 rows 1, 4 and 10;
 - the criteria cells of their required floors;
-- the calibration-family kit;
+- the calibration-family kit, which holds each slot's G0 item 1 cases from
+  the calibration split only: cal-11 for slot 1, cal-01/02/03 for slot 4,
+  and cal-23 with cal-16/17 for slot 10;
 - the clean flag for `feeds` and for `mailbox`.
 
 Nothing else is given. In particular, authors never receive an attempt
@@ -159,7 +286,27 @@ number, an outcome, or a reason why these slots need new cases.
 5. **No echo.** The question names no gold identifier or literal more often
    than the family's calibration case does.
 
-**Slots 1 and 10 (`NATIVE_TOOLS_BASELINE-05` and
+**Slot 1: XS, `body_literal`, generation 1.** Its required floors are
+`CAPTURED_PROJECTION_REFERENCE-*-01`, `NATIVE_TOOLS_BASELINE-01` and
+`POSTGRES_NATIVE_FTS-POSTGRESQL-01`. Its template is cal-11.
+
+- **Route.**
+  - `requested_mode` is `literal_captured_text`, with stratum `body`,
+    surface `captured_text` and generation 1.
+  - The pinned arms equal their allocation cells, with no fallback.
+  - The graph arms are author proposals.
+- **Gold.** Every positive gold is a single-line span in a new `.sh`,
+  `.bash`, `.zsh` or `.nix` file in `core` or `companion`, and the file is
+  body-materializable.
+- **Query.** The literal query occurs on the gold line and names an artifact
+  that the draft defines in another file. That is cal-11's cross-source form,
+  with symbols disjoint from cal-11's.
+- **Scope.** `selected_bindings` includes the gold's binding. The template's
+  scope is `core` plus `companion`.
+- **No graph rule.** No direct-role, graph-returnability or single-binding
+  rule applies. The graph routes land on the unfloored graph-01 cell.
+
+**Slot 10 (`NATIVE_TOOLS_BASELINE-05` and
 `CURRENT_GRAPH_BASELINE-*-04`):**
 
 - `selected_bindings` is a non-empty subset of the clean bindings among
@@ -172,11 +319,17 @@ number, an outcome, or a reason why these slots need new cases.
   passes `_validate_metadata`, so it is returnable on `graph_observations`
   (rerun spec, "Returnable locations"). `lint` cannot check this, so the
   probe does: a failure is `gold_reachability:graph_observations`.
-- For slot 10, the gold exists in the generation-2 tree after the overlay.
+- The gold exists in the generation-2 tree after the overlay.
+- **Template references.** cal-23, slot 10's only same-family case on its
+  route, has no gold, so it governs the route and scope only. Brief rule 2
+  (positive-gold count and line granularity) follows cal-16/17. Brief rule 5
+  (`echo`) uses the lower of cal-23's and cal-16/17's counts. Open question
+  11 asks for ratification.
 
-**Slot 4 (`CURRENT_GRAPH_BASELINE-*-05`, `NATIVE_TOOLS_BASELINE-07`,
+**Slot 4: ES, `metadata_navigation`, generation 1.** Its required floors are
+`CURRENT_GRAPH_BASELINE-*-05`, `NATIVE_TOOLS_BASELINE-07`,
 `CAPTURED_PROJECTION_REFERENCE-*-07` and
-`POSTGRES_NATIVE_FTS-POSTGRESQL-08`):**
+`POSTGRES_NATIVE_FTS-POSTGRESQL-08`. Its template is cal-01/02/03.
 
 - Every positive gold lies in a body-materializable file in `core` or
   `companion`.
@@ -200,9 +353,11 @@ the history, the withdrawn rows and the other set. It refuses with
 | `shape` | Brief rule 1 |
 | `identity` | Exact and normalized content digest, `(binding, path)` and gold locator, compared against retained, historical, withdrawn and other drafts |
 | `metadata_binding` | Brief rule 4, using the views module's own `_can_materialize_raw_body` (imported, not copied) |
-| `clean_scope` | Slots 1 and 10: every selected binding is clean and every added record there is a metadata record |
+| `clean_scope` | Slot 10: every selected binding is clean and every added record there is a metadata record |
+| `shell_nix_gold` | Slot 1: each gold is a single-line span in a body-materializable file in `core` or `companion`, with a shell or nix suffix taken from the imported `SUPPORTED_TEXT_FORMATS`. The literal query occurs on the gold line, and the gold's binding is selected. |
 | `direct_role_gold` | Slot 4: the gold's file suffix and binding can carry a direct-role node. Returnability itself is the probe's check. |
-| `echo` | Brief rule 5, against the family's calibration case |
+| `allocation_row` | The draft's `route_profile`, family and generation equal its allocation v2 row, and `check_arms` passes against that row |
+| `echo` | Brief rule 5, against the family's calibration case (slot 10: the brief's template references) |
 
 ## Probe
 
@@ -211,6 +366,10 @@ the history, the withdrawn rows and the other set. It refuses with
 **Cohort.** It uses attempt 2's final selection for the nine other slots,
 compared by commitment. The A set (or, separately, the B set) fills slots 1,
 4 and 10.
+
+**Allocation.** The probe reads allocation v2 and requires `planned` = 46.
+Slot 1's four -01 routes must be `pinned_match`, and its graph routes must
+be `unplanned_clear`.
 
 **What it runs.** It runs the custody chain's own functions, in this order:
 
@@ -249,8 +408,9 @@ the same as the custody CLI's. Only the following are bypassed:
   line is retained.
 - A slot passes when both its A and B drafts pass both checks.
 
-**Why real data.** The slot 1 and 10 failure depends on files that other
-candidates contribute to the merged tree. Generated filler cannot reproduce
+**Why real data.** Attempt 2's slot 1 and slot 10 failure depends on files
+that other candidates contribute to the merged tree. Under allocation v2,
+that failure mode applies to slot 10. Generated filler cannot reproduce
 that. No product text is printed, no ranking query runs, and nothing sealed
 exists.
 
@@ -371,7 +531,7 @@ changes.
 |---|---|
 | `construction`, `screen` | Same fields. They bind the new inventory, ledger, composed disposition, label map and attestation, and the P1 census. |
 | `council` | The base council, unchanged: its members, journals, thresholds and counts, checked against `BASE_*` |
-| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256`, `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `brief_sha256`, `reranked_from_attempt_1` |
+| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256`, `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `brief_sha256`, `reranked_from_attempt_1`, `base_allocation_sha256` (allocation v1), `reranked_by_target` (per floor id) |
 | `case_exposure` | Adds the roles `supplement-author`, `supplement-author-review`, `supplement-direct-author` and `supplement-direct-author-review`, each required, with the two sides disjoint. Adds `maintainer` (kind `referee`), required exactly when `maintainer_review_sha256` is not null. |
 | `prior_attempts` | Two rows, in order. **`rc010-w2-heldout-1`:** `binding_sha256`, `scorecard_sha256` and `terminal_not_accepted_superseded`, as in v2. **`rc010-w2-heldout-2`:** `result_sha256`, `cells_record_sha256`, `exclusions_sha256`, `iterations: 2`, `binding_sha256: null`, `scorecard_sha256: null` and `terminal_stopped_pre_seal`. The sealer hashes these files but never parses them. |
 | `outcome_exposure` | Adds the roles `supplement-design-planner`, `-plan-reviewer`, `-producer`, `-work-reviewer` and `-closeout`, and `repository_public: true`. No identifier of a `case_exposure` author role may appear in it. |
@@ -393,13 +553,16 @@ refuse v2 (`w2_seal:custody_version`). The scorecard reprints
 Every phase meets the following:
 
 - it changes only `tools/*.py` modules that are not W5-pinned, unit tests,
-  test support and the runbook;
+  test support and the runbook (W2-SUPP-0 also changes the integration
+  tests named under "Allocation v2");
 - it uses generated fixtures only;
-- it has scoped unit selectors;
+- it has scoped unit selectors, plus scoped integration selectors for
+  W2-SUPP-0;
 - its common acceptance and retention are as in the rerun spec.
 
 | Phase | Content |
 |---|---|
+| W2-SUPP-0 | Allocation v2 pins, census taken from the allocation, and the test and fixture updates ("Allocation v2") |
 | W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint` |
 | W2-SUPP-2 | `probe`, with the call-identity test and teardown census |
 | W2-SUPP-3 | `compose`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition |
@@ -415,8 +578,8 @@ delegation (ADR 0242 decision 6). Every refusal keeps its evidence.
 
 | Step | Action | Commit |
 |---|---|---|
-| G0 | Preconditions | `cc81f406` |
-| S1 | W2-SUPP-1 to 4 are reviewed and committed | build |
+| G0 | Preconditions. No W2-SUPP build phase, W2-SUPP-0 included, starts before item 6 is "yes". | the W2-SUPP-DESIGN2 commit |
+| S1 | W2-SUPP-0 to 4 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. | build |
 | S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set) | W2-SUPP-4 |
 | S3 | `ledger`, `census` and `screen-inputs`, then P1 | W2-SUPP-4, then P1 |
 | S4 | Gate F (ADR 0240 decision 8): intake and attestation on the real inputs, with the carried-status precheck of `compose`. Aggregates only. | P1 |
@@ -468,6 +631,14 @@ under delegation:
   - Confirm with `git diff` that no `src/main`, `pyproject.toml` or
     W5-pinned path changed since `b267ceb2`.
 - **Hosted.** CI176 is not re-bound.
+- **Allocation v2 (ADR 0243).**
+  - W2-SUPP-0 joins the build phases that move the frozen candidate. It adds
+    no re-pin beyond those above.
+  - No W4 tool, W5 tool or W5-pinned file reads the allocation.
+    `TASK_FAMILIES` in `retrieval_evaluation_schema.py`, which is W5-pinned,
+    is unchanged.
+  - The W5 `git diff` check above also covers W2-SUPP-0.
+  - This phase and W2-SUPP-0 spend no one-use step.
 
 ## Discrepancies recorded
 
@@ -482,6 +653,19 @@ under delegation:
 - **Approvers.** ADR 0240 decision 3, ADR 0241 decision 5 and the rerun
   spec make the maintainer the approver of each custody step. For attempt 3,
   ADR 0242 decision 6 moves approval to the prompter under delegation.
+- **G0 citations (W2-SUPP-DESIGN1).** G0 item 1 cited cases from other
+  families as "family calibration":
+  - for slot 4, it cited cal-01, 02, 03 and 13, which are ES and
+    `relevant_tests_for_behavior`;
+  - for slots 1 and 10, it cited cal-16 and cal-17, which are
+    `independent_document_email_feed_retrieval`.
+
+  ADR 0242 fact 3 left the templates to the custodian, but the public
+  catalog already answers that question. G0 item 1 now separates family
+  cases from cell cases.
+- **Census 45.** The rerun spec and four modules fix the planned census at
+  45. Allocation v2 has 46, and W2-SUPP-0 derives the census from the
+  allocation.
 
 ## This spec would be wrong if
 
@@ -502,13 +686,24 @@ under delegation:
 - **Slot 4's constraint is too narrow.** A direct-role node exists that is
   neither a Python definition nor a Markdown document or heading, or
   single-binding admission rejects a gold that the brief allows.
+- **The family swap is wrong (ADR 0243).**
+  - A census-valid arrangement keeps slot 1's plan with an on-template
+    slot 4.
+  - A slot-1 shell or nix gold that passes `shell_nix_gold` misses a
+    pinned -01 cell, or slot 1's graph route lands on a floor cell.
+  - An ES slot-4 gold that passes the probe fails graph-05 at R4b.
+- **The template standard is uneven.** A slot other than slot 10 passes G0
+  item 1 without a "yes" on all three of (a), (b) and (c).
+- **The denominators are misread.** The scorecard omits
+  `base_allocation_sha256` or `reranked_by_target`, or a reader compares
+  attempt 3's floor counts with attempt 1's.
 - **Compose changes something it should not.** It changes a carried `final`
   or `basis`, or the re-derived `pair_id` set differs from the new ledger's.
 - **The council record misstates a route.**
   - A maintainer or referral decision is recorded under
     `round2+prompter`.
   - Custody `council` differs from the base council's pinned values.
-- **Graph-04 is not reached.** A slot 1 or 10 draft passes `lint` and the
+- **Graph-04 is not reached.** A slot 10 draft passes `lint` and the
   probe's native check but fails graph-04 at R4b.
 - **A W5 pin was touched.** A W2-SUPP phase must edit a W5-pinned file,
   `src/main` or `pyproject.toml`.
@@ -544,7 +739,22 @@ under delegation:
    allocation redesign in a new phase?
 9. **The overlap-ineligible candidate.** Keep the retained candidate that is
    overlap-ineligible? The recommendation is yes.
-10. **Slot 4 template.** Slot 4's family is
-    `cross_source_shell_nix_investigation`. If its calibration case's golds
-    are not direct-role Python or Markdown nodes, G0 stops W2, and slot 4
-    needs a maintainer decision.
+10. **Authority for allocation v2.** The maintainer's "Change slot 4's
+    plan" names slot 4 only. Under the census, option (a) also changes slot
+    1's family and plan, and seven `planned_distinct_positives`:
+    - `NATIVE-05` and graph-04 go from 2 to 1;
+    - the -01 targets go up by one.
+
+    Does the decision cover this? The recommendation is to confirm with the
+    maintainer in one question before G0. If the answer is no, W2 stops at
+    G0. The fallback is option (c) (ADR 0243 "Rejected alternatives"), which
+    would need its own design phase.
+11. **Slot 10 template exception.** AB has no positive-gold calibration
+    case, so slot 10 fails G0 item 1 (c). This has been so since allocation
+    v1. Should G0 accept slot 10 on (a) and (b) alone? The recommendation is
+    yes, and also to add to slot 10's brief that its gold record must be
+    added or changed by the generation-2 overlay, which is AB's own
+    property. That addition is a brief change, and it needs the same
+    ratification. Ratify also the brief's template references for slot 10:
+    cal-23 for route and scope, cal-16/17 for brief rule 2, and the lower of
+    the two for `echo`.

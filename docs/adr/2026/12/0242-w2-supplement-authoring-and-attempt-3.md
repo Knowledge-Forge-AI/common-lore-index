@@ -28,6 +28,26 @@ The following are unchanged:
 The build and run are specified in
 [the W2 supplement spec](../../../specs/cloe-w2-supplement-v1.md).
 
+**Amended by [ADR 0243](0243-w2-allocation-v2-slot-1-4-family-swap.md).**
+Attempt 3 uses allocation v2, in which slots 1 and 4 swap families:
+
+- **Slot 1** is now `cross_source_shell_nix_investigation` on
+  `body_literal`.
+- **Slot 4** is now `exact_symbol_and_partial_name` on
+  `metadata_navigation`.
+
+ADR 0243 therefore supersedes, for attempt 3, the following parts of this
+ADR:
+
+- the allocation entry in the "unchanged" list above;
+- Context fact 3's open point;
+- decision 2's slot 1 and slot 4 constraints, so that slot 1 has
+  shell or nix golds and slot 4's direct-role constraint now matches its
+  family;
+- the allocation reused in decision 5;
+- the rejected alternative on changing the allocation;
+- the "would be wrong if" item on slot templates.
+
 ## Context
 
 Attempt `rc010-w2-heldout-2` ran on frozen candidate `cc81f406`.
