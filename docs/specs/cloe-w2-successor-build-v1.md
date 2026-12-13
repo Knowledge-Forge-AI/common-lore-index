@@ -145,7 +145,7 @@ mapping](../ops/w5-native-qualification-host.md#draft-to-in-tree-mapping)).
 | `w2-custody-view-witness-draft.py` | `283a45a2…` | `retrieval_evaluation_w2_view_witness.py` | Non-mechanical. It observes live destinations and emits `cloe-w2-matched-exposure-v1`. |
 | None named | None named | `retrieval_evaluation_w2_setup.py` | Built from this spec (W2-BUILD-6), ADRs 0236, 0237 and 0240 and the in-tree matched and mixed modules. No draft was ported or read. |
 | None named | None named | `retrieval_evaluation_w2_store_roles.py` | Built from this spec (W2-BUILD-6), ADRs 0236, 0237 and 0240 and the in-tree matched and mixed modules. No draft was ported or read. |
-| Stale-control draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_stale_controls.py` | To be decided when the prompter names the draft. The module must emit `cloe-w2-matched-stale-controls-v1` after admission (W2-BUILD-8). |
+| None named | None named | `retrieval_evaluation_w2_stale_controls.py` | Built from this spec (W2-BUILD-8), ADRs 0236, 0237 and 0240 and the in-tree matched and mixed modules. No draft was ported or read. It emits `cloe-w2-matched-stale-controls-v1` after admission. |
 | `draft-w2-owned-study-engine.py`, `draft-w2-owned-live-study-adapters.py` and `draft-w2-owned-live-rank-operation.py` | `cfb1846d…`, `2c27d98c…`, `284e5deb…` | `retrieval_evaluation_w2_rank_engine.py` | Mechanical. |
 | `draft-w2-owned-rank-launch.py` and `supervise-rc010-w2-rank-pipe.py` | `3c458198…`, `fcbfe591…` | `retrieval_evaluation_w2_rank_launch.py` | Non-mechanical. It drops the context helpers and adds an in-tree supervisor. |
 | `draft-w2-owned-rank-teardown.py` | `bfea787d…` | `retrieval_evaluation_w2_heldout_grade.py` | Non-mechanical. It moves to the matched rank exit. |
@@ -506,6 +506,73 @@ must meet these checks:
   recorded as `silent_acceptance`. Reused stale pins are refused, as is a
   role epoch that differs from the setup's.
 - **Pins.** The stale-controls producer.
+- **Module.** `retrieval_evaluation_w2_stale_controls.py` is the new
+  `W2_ENTRIES` entry. It has no CLI. `run_stale_controls` takes:
+  - the `open_setup` result and the setup-cost inputs: the setup record,
+    destinations document, binding digest, admission digest, declaration,
+    schedule and members;
+  - the projected source root and its projection receipt;
+  - a `control_root` and a `SetupPostgres` naming four further empty
+    databases that the custodian created.
+
+  It returns the receipt bytes and names no path.
+- **Receipt scope.** It first calls `setup_cost_receipt` with the same inputs, so
+  every `w2_setup_cost:*` refusal passes through unchanged. The stale
+  receipt's `binding_sha256`, `admission_sha256`, `destinations_sha256` (the
+  216 slot destinations in schedule order) and `candidate_closure_digests`
+  are that receipt's values.
+- **Checks before anything is created.**
+  - The projection receipt's digest must be the setup record's
+    `source_projection_sha256` (`w2_stale:projection`).
+  - The control root must be absolute and resolved. It must not equal,
+    contain or lie inside the setup work root or the source root
+    (`w2_stale:control_root`).
+  - No control database may be a setup database (`w2_stale:databases`).
+  - Every live role epoch, recomputed with `live_role_epoch`, must equal the
+    setup-cost receipt's (`w2_stale:role_epoch`). A `ValueError` while
+    recomputing refuses with the same code.
+- **Own stores.** `build_setup` builds a mirror of the setup from the same
+  projected sources under `control_root`, in the control databases, so the
+  live setup stores are never advanced. A reused control root refuses with
+  `w2_setup:work_root`. Each mirror role route must match the live route's
+  arm, generation, store, backend, admitted and denied bindings, and its pin
+  the live pin's policy digest and snapshot vector
+  (`w2_stale:control_role`). The route's stale pin is the mirror's
+  destination at its generation, taken while that store is still current.
+- **Control.** For each generation, the control writes one fixed, generated marker
+  file into the mirror's working copy, under `core` (else `companion`). The
+  three mirror stores publish again and the lexical generation is rebuilt.
+  The live accepted publication must have moved past the stale pin's
+  (`w2_stale:not_advanced`). A fixed, generated `captured_text` request is
+  decoded through the mixed request wire contract and given to the product
+  adapter with the stale authority:
+  - a captured-projection arm gets the projection built for the stale pin,
+    checked against the live accepted reference;
+  - FTS gets the stale pin's accepted reference as its expected publication.
+- **Outcome.** The outcome is read from the envelope's `capability_state`:
+  - `stale` is `refused`;
+  - `available` or `partial` is `silent_acceptance`;
+  - anything else, including `refused`, or a `ValueError` from the adapter,
+    is `unmeasured`.
+
+  Any other exception propagates. `outcome_sha256` is the digest of the
+  canonical ASCII
+  `{schema: "cloe-w2-matched-stale-outcome-v1", arm, generation,
+  stale_pin_sha256, execution_state, envelope}`, where `envelope` is
+  `{error: <type name>}` after an exception. Only the digest is kept.
+- **Receipt.** `stale_controls_document` re-reads the setup-cost receipt and
+  checks its exact keys, schema and canonical ASCII
+  (`w2_stale:setup_cost`). It recomputes every live role epoch against that
+  receipt (`w2_stale:role_epoch`), so the setup cannot have moved during the
+  controls. It requires:
+  - exactly the six routes (`w2_stale:census`);
+  - the outcome-to-capability mapping (`w2_stale:outcome`);
+  - stale pins that are digests, pairwise distinct and none of the 12
+    accepted destinations (`w2_stale:stale_pin_reused`).
+
+  It writes `cloe-w2-matched-stale-controls-v1` in canonical ASCII, with
+  routes in `ROLE_ROUTES × GENERATIONS` order and exactly the keys that
+  acceptance's `_controls` reads.
 
 ### W2-BUILD-9 Rank engine and live adapters
 
@@ -2049,6 +2116,90 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `_load_and_validate_retained_attempt` dependency is unnecessary;
   - W2-BUILD-8 can make stale pins on the live setup stores without changing
     the destinations.
+
+- **Stale controls (W2-BUILD-8).** The prompter named no stale-control
+  draft, so the module was built from this spec, ADRs 0236, 0237 and 0240
+  and the in-tree matched and mixed modules. No draft was ported or read. The
+  prompter or maintainer must confirm these decisions:
+  - **Stores of its own.** The control builds a complete mirror of the setup
+    with `build_setup`: a second working copy of the case bytes, six stores,
+    two native views and four extra databases. The graph-baseline routes and
+    native views come with `build_setup` and are not used by the controls.
+    The custodian therefore keeps the projected sources until step 6.
+  - **Ownership (constrains W2-BUILD-12).** The W2-BUILD-12 runbook must:
+    - create the four control databases empty and pass a resolved control
+      root;
+    - retain the control root and databases after a refusal;
+    - tear both down at step 8 with the setup, since they hold case bytes
+      until then.
+  - **Why the stale pins differ.** A mirror pin differs from the live
+    destination only through publication identities. Each direct refresh,
+    SQLite Local and PostgreSQL alike, mints a random `direct-<hex>`
+    operation identifier (`capture_portable_candidate` with no authority), so
+    the pin's job differs. The content-derived fields (policy digest and
+    snapshot vector) must be equal, and the integration test shows they are.
+  - **Advancement.** The marker file is fixed and generated. It is written
+    under the lexical store's first declared body alias, so all three stores
+    see a source change, and the lexical generation is rebuilt over the new
+    publication.
+  - **Direct adapter calls.** `MixedStoreRoute.execute` cannot run a stale
+    request. It first resolves its destination, and
+    `resolve_mixed_store_destination` revalidates the pin and refuses before
+    any adapter runs. The control calls the adapters directly. FTS gets
+    `expected_lexical_generation_id=None`, because the harness's own lexical
+    identifier check raises, which would turn a real fence into `unmeasured`.
+  - **Weaker FTS fence.** So the FTS control measures only the publication
+    fence, not the lexical-generation pin that the routed product path also
+    checks. This fails safe for zero silent acceptance. An FTS
+    `silent_acceptance` may still be a false alarm relative to production.
+    The receipt cannot record this, because `_controls` fixes its keys. The
+    W2-BUILD-12 runbook must therefore read an FTS `silent_acceptance` against
+    this entry before it is treated as a product defect.
+  - **Pin provenance (confirm before W2-BUILD-12).** Each receipt route pairs
+    the live store's accepted destination with a stale pin taken from a
+    different store, its mirror. Acceptance checks only that the pin differs
+    from every accepted destination. That rests on refresh minting random
+    operation identifiers (see "Why the stale pins differ"). The prompter
+    must confirm this pairing before W2-BUILD-12 relies on the receipt.
+  - **Retention check (common acceptance not met).** The retention `--check`
+    fails across the repository on a file outside this phase:
+    `src/test/unit/python/tools/retrieval_evaluation_w2_refusal_codes.unit.test.py`
+    (committed by W2-BUILD-5B) has no inventory entry. This phase does not
+    add that entry. With the entry added temporarily, this phase's
+    `cloe_rc010_w2_build8` cohorts showed no direct findings and were blocked
+    only by the same `src/main` dependency as the W2-BUILD-6 cohorts. The
+    prompter must decide who adds the W2-BUILD-5B entry and how the
+    `src/main` blocker is resolved.
+  - **Classification.** Both adapters map `CapabilityState.STALE` to
+    `ExecutionState.UNAVAILABLE`, so the outcome is read from the envelope,
+    not the execution state.
+  - **No commit or tree.** Acceptance's `_controls` fixes the receipt's keys,
+    so it cannot carry a commit or tree, as the run order requires. As with
+    the setup-cost receipt, it is bound to the checkout through the
+    candidate closure, which `setup_cost_receipt` requires to equal the live
+    `closure_digests(REPO)`.
+  - **Generated silent acceptance.** In the integration test the real
+    product fences refuse all six routes. The silent acceptance is injected
+    on the SQLite generation-1 route by giving the projection adapter the
+    stale projection's own reference as the current one.
+  - **Closure registration.** `retrieval_evaluation_w2_stale_controls` is
+    appended to `W2_ENTRIES`, the exact-tuple pin and `NEW_MODULES`. The
+    closure docstring is unchanged. The setup unit test asserted that the
+    setup entry was the last one. This phase replaces that assertion with a
+    membership check, and parallel phases should make the same edit.
+
+  This entry would be wrong if any of these held:
+  - a product fence behaves differently on a mirror store than on the live
+    store of the same role;
+  - refresh becomes deterministic, so a mirror's stale pin equals the
+    accepted destination and acceptance refuses the receipt;
+  - publication advances without a source change, or a marker file is not
+    enough to advance it;
+  - FTS fences a stale publication only through the lexical generation
+    identifier;
+  - a mirror role differs from the live role beyond login, database and
+    configuration digest, or the snapshot vector depends on the working-copy
+    path.
 
 ## This spec would be wrong if
 

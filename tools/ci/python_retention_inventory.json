@@ -20316,6 +20316,27 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build8.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_stale_controls.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_stale_controls.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 stale controls: the six role routes probed on stores of the phase's own, advanced past their stale pins, classified from the product fence's capability state, and the admission-bound stale-control receipt with distinct stale pins and unchanged live role epochs, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build8.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_stale_controls.py"
+      ],
+      "rationale": "ADR 0240 W2 stale controls: the six role routes probed on stores of the phase's own, advanced past their stale pins, classified from the product fence's capability state, and the admission-bound stale-control receipt with distinct stale pins and unchanged live role epochs, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build9.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_rank_adapters.unit.test.py",
@@ -76685,6 +76706,33 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_store_roles.py",
       "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_stale_controls.int.test.py",
+      "rationale": "ADR 0240 W2 stale controls: the six role routes probed on stores of the phase's own, advanced past their stale pins, classified from the product fence's capability state, and the admission-bound stale-control receipt with distinct stale pins and unchanged live role epochs, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_stale_controls.unit.test.py",
+      "rationale": "ADR 0240 W2 stale controls: the six role routes probed on stores of the phase's own, advanced past their stale pins, classified from the product fence's capability state, and the admission-bound stale-control receipt with distinct stale pins and unchanged live role epochs, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_stale_controls.py",
+      "rationale": "ADR 0240 W2 stale controls: the six role routes probed on stores of the phase's own, advanced past their stale pins, classified from the product fence's capability state, and the admission-bound stale-control receipt with distinct stale pins and unchanged live role epochs, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

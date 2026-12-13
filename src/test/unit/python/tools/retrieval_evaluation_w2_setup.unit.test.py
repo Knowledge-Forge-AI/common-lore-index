@@ -389,7 +389,7 @@ def test_every_pin_reports_its_generation_and_the_twelve_destinations_are_distin
 
 
 def test_the_setup_entry_is_registered_and_reaches_the_store_roles_without_test_support() -> None:
-    assert w2_closure.W2_ENTRIES[-1] == "retrieval_evaluation_w2_setup"
+    assert "retrieval_evaluation_w2_setup" in w2_closure.W2_ENTRIES
     files = w2_closure.entry_closure(seal_inputs.REPO)
     assert {"tools/retrieval_evaluation_w2_setup.py", "tools/retrieval_evaluation_w2_store_roles.py",
             "tools/w5_study_publication_reader_core.py", "tools/retrieval_evaluation_mixed_homes.py"} <= set(files)
