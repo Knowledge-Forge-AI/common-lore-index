@@ -8,7 +8,9 @@ successor rank and grade
 ([ADR 0237](../adr/2026/12/0237-w2-matched-successor-study-binding.md)). The
 rank and grade run on the candidate frozen with W4 and W5. Building the tools
 authorizes no custody step. Each custody step needs the maintainer approval
-listed under "Run order".
+listed under "Run order". Extended for attempt 2 by
+[the W2 rerun spec](cloe-w2-rerun-v1.md) under
+[ADR 0241](../adr/2026/12/0241-w2-rerun-cell-feasibility-and-reachability.md).
 
 ## Scope
 

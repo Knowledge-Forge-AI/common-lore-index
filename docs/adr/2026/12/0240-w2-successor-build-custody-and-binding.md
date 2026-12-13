@@ -13,6 +13,8 @@ the eligibility rules of ADRs 0238 and 0239. The build is specified in
 [the W2 successor build spec](../../../specs/cloe-w2-successor-build-v1.md).
 Decision 4 is amended by the
 [2026-12-13 amendment on generated source records](#amendment-2026-12-13-generated-source-records).
+Amended by [ADR 0241](0241-w2-rerun-cell-feasibility-and-reachability.md)
+(step 4b cell feasibility, binding v3, custody record v2 and attempt 2).
 
 ## Context
 

@@ -1,0 +1,716 @@
+# W2 rerun: cell feasibility, gold reachability and attempt 2
+
+Status: accepted under
+[ADR 0241](../adr/2026/12/0241-w2-rerun-cell-feasibility-and-reachability.md),
+which amends [ADR 0240](../adr/2026/12/0240-w2-successor-build-custody-and-binding.md).
+This spec extends [the W2 successor build spec](cloe-w2-successor-build-v1.md).
+Everything there still holds unless this spec says otherwise. Building these
+tools authorizes no custody step. Each custody step needs the maintainer
+approval listed under "Run order (attempt 2)".
+
+## Scope
+
+**In scope:**
+
+- custody step 4b (`cells`): cell feasibility and gold reachability on the
+  live setup;
+- the exclusions document, attribution and selection v2;
+- binding v3, custody record v2 and the seal refusals;
+- the read-only `diagnose` subcommand;
+- the attempt-2 run order, iteration recovery and re-pins.
+
+**Out of scope:**
+
+- any change to the criteria, allocation, floors, cells, required floors,
+  schedule, cost rules, invariants or fixed-denominator diagnostic;
+- `src/main`, `pyproject.toml` and any file pinned by
+  `tools/w5_native_qualification_host_closure.json` or
+  `tools/w5_role_sources/source-map-v1.json`, including
+  `retrieval_evaluation_native.py`, `retrieval_evaluation_views.py`,
+  `retrieval_evaluation_grading.py`, `retrieval_evaluation_schema.py`,
+  `retrieval_evaluation_scope.py` and `retrieval_evaluation_mixed_policy.py`;
+- the view witness's behaviour (`retrieval_evaluation_w2_view_witness.py`
+  and `retrieval_evaluation_w2_view_probes.py` are not edited);
+- any attempt-1 case text, inventory, journal, custody root or scorecard
+  (implementation and review dispatches use generated fixtures only).
+
+## Plan disposition
+
+The design dispatch's plan was **amended**, not accepted as written. Its core
+choices are kept:
+
+- step 4b runs every route through the live adapters with a nonce query;
+- an infeasible membership is handled by ineligibility, not by re-derivation;
+- reachability is a locator-only witness;
+- attempt 2 uses fresh roots.
+
+Each plan-review finding was dispositioned as follows:
+
+| Finding | Disposition |
+|---|---|
+| 1. Feasibility depends on the cohort | Accepted. ADR 0241 decision 2 attributes each failure to its contributors: an intrinsic failure excludes the task's candidate, and an interaction failure records an incompatible set. W2-RERUN-1 and W2-RERUN-3 test a captured-text file contributed by a co-selected candidate. |
+| 2. Reachability must use the grader's semantics | Accepted. Reachability uses `_locator_matches_gold`. The witness's containment rule is unchanged. |
+| 3. Graph coverage is wider than the file node | Accepted. The graph read is a census of every node location at the gold path. The file-node lookup survives only as a field of `diagnose`. |
+| 4. R2 digest equality | Accepted. Empty exclusions emit byte-identical selection v1, and a test checks exact bytes. |
+| 5. Exposure and credibility | Accepted. ADR 0241 Consequences states it outright. |
+| 6. Direct-handoff routes before the seal | Accepted, with a justification. Only cell fields and execution state are kept, and hits are discarded before any other reading. |
+| 7. Hit-dependent native failure paths | Accepted. They are named in ADR 0241 and under "This spec would be wrong if". |
+| 8. Amendment scope | Accepted. ADR 0241 Status names the eligibility rules it amends, and the overlap receipt stays attestation-only. |
+| 9. Retention and `W2_ENTRIES` | Accepted. Every phase lists both. |
+| 10. Naming | Accepted. The step is `cells`, and its codes are `w2_cell_feasibility:*` and `w2_cell_exclusions:*`. |
+
+The plan's separate diagnosis root with `w2diag_*` databases is replaced.
+`diagnose` runs on iteration 1 of attempt 2, which rebuilds the attempt-1
+cohort anyway.
+
+The closeout amended the reviewed product. It dispositioned each work-review
+finding as follows:
+
+| Finding | Disposition |
+|---|---|
+| 1. No working path for selection v2 | Accepted. W2-RERUN-3 extends the projection reader to accept v2. W2-RERUN-4 makes `cohort.chain` and the seal take the consumed exclusions document. W2-RERUN-5 edits `custody_build.select`. Binding v3 pins `cell_exclusions`. |
+| 2. One-sided bias statement | Accepted, with the rule split. Unreachable planned gold excludes a case only on a baseline arm. On a non-baseline arm the case is kept and counted. ADR 0241 decision 3 states the bias in both directions. |
+| 3. Attribution not causal | Accepted. Native surface failures are attributed to the candidates that supply a non-metadata scoped file, with pairwise incompatibility. Other failures that cannot be isolated are `unattributed`. |
+| 4. Probe refusal code and slot dict | Accepted. Step 4b calls `view_probes._execute` in its own guard, and the slot dict is named. |
+| 5. Zero-hit equivalence and exclusions identity | Accepted. The equivalence test requires at least one real hit. `exclusions_sha256` means the consumed document, and a feasible step 4b writes none. |
+
+## Definitions
+
+- **Route.** One of the 72 pairs in `product(tasks, W3_DEFAULT_ARMS)`, in
+  catalog order.
+- **Planned membership.** A route whose arm appears in the task's allocation
+  `required_floors`. There are exactly 45. Its **pinned cell** is the
+  allocation target's `cell`.
+- **Route scope.** The projected source records visible to the route,
+  defined by these three filters:
+  - the task's generation tree, after generation 2 overlays generation 1
+    (`_documents`);
+  - restricted to the task's selected bindings;
+  - restricted to paths matching the task's `source_path_prefix`
+    (`source_path_matches_prefix`).
+- **Contributors.** The selected candidates with at least one source record
+  in the route scope. Only `_documents` merges candidates, so contributors are
+  computed from the inventory rows of the selected commitments.
+- **Own candidate.** The selected candidate whose catalog task the route
+  belongs to.
+- **Baseline arm.** `native_tools_baseline`, `current_graph_baseline:sqlite`
+  or `current_graph_baseline:postgresql`. The other three arms of
+  `W3_DEFAULT_ARMS` are **non-baseline arms**.
+- **Causal contributors (native surface).** The contributors that supply at
+  least one scoped file whose projected surface is not extracted metadata.
+- **Consumed exclusions.** The exclusions document that an iteration's
+  `select` took as input. At iteration 1 it is the canonical empty document.
+- **Nonce.** The string `w2cell` followed by the first 24 lowercase hex
+  characters of `SHA-256(catalog_sha256 + "\n" + destinations_sha256)`.
+
+## Schemas
+
+All documents are canonical ASCII JSON. None holds case text, a query, a
+question, a gold path or a filesystem path. Task IDs, arms, generations,
+candidate commitments, enumerations, counts and digests are allowed.
+
+### Cell feasibility record v1
+
+`cloe-w2-matched-cell-feasibility-v1`:
+
+| Field | Meaning |
+|---|---|
+| `iteration` | 1 to 4 |
+| `selection_sha256`, `catalog_sha256`, `destinations_sha256`, `exposure_sha256` | The approved inputs |
+| `prior_exclusions_sha256` | The consumed exclusions (always a digest; at iteration 1, the canonical empty document's) |
+| `nonce_sha256` | Digest of the nonce |
+| `routes` | 72 rows in route order, described below |
+| `census` | `routes` 72, `planned` 45, `planned_feasible`, `not_completed`, `unplanned_floor_hits`, `baseline_unreachable_gold`, `nonbaseline_unreachable_gold`, `unattributed`, `unplanned_unreachable` (a count only) |
+| `verdict` | `feasible` only when `planned_feasible` is 45 and `not_completed`, `unplanned_floor_hits` and `baseline_unreachable_gold` are 0; otherwise `infeasible`. `nonbaseline_unreachable_gold` never changes the verdict. |
+
+Each route row holds these fields:
+
+- the route's identity: `task_id`, `arm`, `generation`;
+- `planned_floor`: the floor ID, or `null`;
+- `probe`: `nonce`, or `direct_locator` on direct-handoff routes;
+- `execution_state`;
+- `observed_cell`: exactly the nine `CELL_FIELDS`;
+- `cell_status`: `pinned_match`, `pinned_mismatch`, `not_completed`,
+  `unplanned_clear` or `unplanned_floor_hit`;
+- `gold`: on planned memberships, one reachability class per positive gold
+  target in catalog order; otherwise `null`;
+- `contributors`: sorted candidate commitments;
+- `own`: the own candidate's commitment.
+
+### Cell exclusions v1
+
+`cloe-w2-matched-cell-exclusions-v1` holds the following:
+
+- **`previous_sha256`.** The previous exclusions document, or `null`.
+- **`excluded`.** Sorted rows of `commitment`, `reason` and `iteration`. The
+  `reason` is `pinned_mismatch`, `not_completed`, `unplanned_floor_hit` or
+  `gold_reachability`.
+- **`incompatible`.** Sorted rows of `members`, `reason` and `iteration`,
+  where `members` is a sorted list of two or more commitments. The `reason`
+  is `native_surface`, which always has exactly two members, or
+  `unattributed`.
+- **`iterations`.** The number of iterations so far.
+
+The canonical empty document has `previous_sha256` null, empty `excluded`
+and `incompatible`, and `iterations` 0. Its bytes are a module constant.
+
+Attribution follows ADR 0241 decision 2:
+
+- **Native surface.** If the own candidate is a causal contributor, it is
+  excluded. Otherwise there is one `native_surface` pair per causal
+  contributor.
+- **Baseline-unreachable gold.** The own candidate is excluded.
+- **Everything else.** The own candidate is excluded when it is the only
+  contributor. Otherwise the whole contributor set is recorded as one
+  `unattributed` set.
+
+It is cumulative: every row of the previous document appears unchanged
+(`w2_cell_exclusions:not_sticky`). An infeasible record whose attribution adds
+nothing new refuses with `w2_cell_exclusions:no_progress`. That cannot happen
+when the selection respected the previous document, so it indicates a defect.
+
+### Selection v2
+
+- **Empty exclusions.** `select` with an empty exclusions document, or with
+  none, returns exactly the bytes of `cloe-w2-matched-selection-v1`.
+- **Non-empty exclusions.** Selection emits `cloe-w2-matched-selection-v2`,
+  which is v1's fields plus `cell_exclusions_sha256`.
+- **Rule (ADR 0241 decision 2).**
+  - Eligibility is the overlap receipt's `eligible` set minus `excluded`. It
+    needs at least 12 candidates (`w2_selection:eligible_census`).
+  - Slots are filled in slot order. In each slot, the first candidate in
+    descriptor order is chosen that is eligible and that completes no
+    `incompatible` set with the candidates already chosen. An unfilled slot
+    refuses `w2_selection:unfilled_slot`.
+- **Readers.** Every reader of the selection must accept v2:
+  - **Projection.** The projection reader (`_selected_documents`, through
+    `projection_receipt` and `project`) accepts v2. v2 means exactly v1's
+    keys plus `cell_exclusions_sha256`, which must be a digest. v1 input
+    behaves byte-identically.
+  - **Chain.** `cohort.chain` takes the consumed exclusions document as
+    `cell_exclusions`. It checks that the document's digest equals the
+    selection's `cell_exclusions_sha256`, or that the document is the
+    canonical empty document when the selection is v1. It then recomputes
+    the selection with the v2 rule and requires byte equality.
+  - **Inputs.** `cell_exclusions` joins the chain inputs that `select` and
+    `seal` pass.
+
+### Reachability classes
+
+Each class is computed per (route, positive gold) by matching each exposure
+location against the gold with `_locator_matches_gold`. The classes are:
+
+- `match_null_lines`: a location at the gold's binding and path where either
+  side has null lines;
+- `match_overlap`: a location at the gold's binding and path whose span
+  overlaps the gold span;
+- `path_no_overlap`: locations at the gold's binding and path exist, but none
+  matches;
+- `path_absent`: no location at the gold's binding and path;
+- `lookup_refused`: the read failed, or the publication pin did not match.
+
+Only `match_*` is reachable. `lookup_refused` on a planned membership refuses
+the step (`w2_cell_feasibility:reachability`). It is never turned into an
+exclusion.
+
+What "exposure location" means differs by arm. Each read applies the arm
+adapter's own selected-binding and prefix filters.
+
+| Arm | Exposure read |
+|---|---|
+| Graph (both backends) | Every `(binding, path, start_line, end_line)` of every canonical node's evidence in the destination's accepted publication. It is pinned with the same accepted-run or expected-publication predicate that `node_locations` uses, and read-only. |
+| Captured projection (both backends) | The projection's file rows for the destination, with captured line ranges where the projection records them and null lines otherwise |
+| PostgreSQL FTS | The published lexical generation's `cloe_lexical.documents` and `cloe_lexical.chunks` rows for the destination's generation, with chunk line ranges |
+| Native | Membership of the gold's view path in the adapter's scoped set. Lines are null, because a native file is wholly visible. |
+
+### Reach diagnosis v1
+
+`cloe-w2-reach-diagnosis-v1` is private to the custodian. It holds a row for
+each named task, arm and positive gold, with these fields:
+
+- `class`;
+- `locations_at_path`, a count;
+- on graph arms only, `file_node`: one of `covering_span`, `null_lines`,
+  `other_lines`, `absent` or `refused`.
+
+It also holds the selection, catalog, projection-receipt and destinations
+digests.
+
+### Custody record v2
+
+`cloe-w2-matched-custody-record-v2` is custody record v1 plus three sections:
+
+| Section | Fields |
+|---|---|
+| `cell_feasibility` | `record_sha256`, `exclusions_sha256` (the final selection's consumed exclusions, equal to the record's `prior_exclusions_sha256` and the binding's `cell_exclusions`), `iterations`, `eligible_after_exclusions`, the census counts of the final record including `nonbaseline_unreachable_gold`, and `excluded_by_arm` (the per-arm count of exclusions and incompatible sets by reason, from every iteration) |
+| `prior_attempts` | A list with one row for `rc010-w2-heldout-1`: `binding_sha256`, `scorecard_sha256`, `disposition: "terminal_not_accepted_superseded"` |
+| `outcome_exposure` | `parties`, using the same row shape as `case_exposure`, with `tunes_retrieval: false`; `attested_by: "custodian"` |
+
+The authenticator checks these conditions:
+
+- `12 ≤ eligible_after_exclusions ≤ construction.census.eligible`;
+- the final record's census has verdict `feasible`;
+- `record_sha256` equals the binding's `cell_feasibility` document;
+- `exclusions_sha256` equals the binding's `cell_exclusions` document.
+
+### Binding v3
+
+`cloe-w2-matched-study-binding-v3` pins ten documents:
+
+- the eight v2 documents;
+- `cell_feasibility`, the final record;
+- `cell_exclusions`, the final selection's consumed exclusions.
+
+The custody document must be custody record v2. With both documents bound, a
+verifier can recompute the selection from the binding alone.
+
+New seals refuse binding v1 and v2 (`w2_seal:binding_version`). Readers keep
+accepting v2 only to reprint attempt 1's retained scorecard. `SOURCE_MEMBER`
+and the rank admission semantics are unchanged.
+
+## Step 4b (`cells`)
+
+**Inputs.** The approvals `select`, `setup` and `witness`, plus:
+
+- the destinations document, setup record, catalog, criteria, allocation,
+  projection receipt and source root;
+- the selection and inventory;
+- the iteration number;
+- the consumed exclusions, which are the canonical empty document at
+  iteration 1.
+
+**Order.** Each check refuses with the code shown:
+
+1. Parse the inputs and check their approvals and digests (as in W2-BUILD-12).
+2. `open_setup`. Recompute every destination. They must equal the approved
+   `destinations_sha256` (`w2_cell_feasibility:setup`).
+3. Derive the nonce. Refuse if it occurs in any projected byte, or in the
+   catalog (`w2_cell_feasibility:nonce`).
+4. For each route, build the request with the same request builder the rank
+   inputs use (`retrieval_evaluation_mixed_request`). Then:
+   - on a non-direct route, replace `query`, `graph_query` and every
+     `patterns` entry with the nonce;
+   - run the request through the witness's unwrapped live seam
+     (`retrieval_evaluation_w2_view_probes._execute`), inside step 4b's own
+     exception guard. Step 4b does not call `run`, which would refuse with
+     `w2_witness:probe`;
+   - an adapter exception, or a non-direct probe with any hit, refuses
+     (`w2_cell_feasibility:probe`);
+   - on a direct route, drop `envelope.hits` before computing anything else;
+   - compute the observed cell with `upgrade_slot_to_v2` and `cell_key`.
+     The slot dict is `{"comparability_stratum":
+     task.comparability_stratum}`. `backend` is derived as `matched_quality`
+     derives it. `comparator_exposure` is the route's label in the approved
+     exposure document. Then classify `cell_status`.
+5. Run reachability for each planned membership's positive golds, and count
+   reachability on unplanned routes. Unreachable gold counts as
+   `baseline_unreachable_gold` or `nonbaseline_unreachable_gold` by the
+   arm's class.
+6. Compute contributors and attribution, then write the record. If the
+   verdict is `infeasible`, also write the next exclusions document. If it is
+   `feasible`, write no exclusions document.
+7. Print one line: `cell_feasibility_sha256`, `cell_exclusions_sha256`,
+   `verdict` and the census counts. `cell_exclusions_sha256` names the next
+   document when the verdict is `infeasible`, and the consumed document when
+   it is `feasible`.
+
+**Approval.** `approvals/cells.json` names both digests. If the verdict is
+`feasible`, it is consumed by the `seal`, whose `cell_exclusions` input must
+match it. Otherwise it is consumed by the next iteration's `select`.
+
+## Refusal codes added
+
+| Code | Where |
+|---|---|
+| `w2_cell_feasibility:{setup,nonce,probe,reachability,iteration}` | Step 4b (`iteration`: a fifth iteration was requested, or the iteration number does not follow the exclusions document) |
+| `w2_cell_exclusions:{not_sticky,no_progress,shape}` | Exclusions reader and writer |
+| `w2_selection:exclusions` | Selection given an exclusions document whose digest is not approved, or that is malformed |
+| `w2_seal:{cell_feasibility,gold_reachability,binding_version}` | Seal |
+| `w2_diagnose:{cohort,task}` | `diagnose` (`task`: an unknown task ID) |
+| `w2_approval:*` | Unchanged; the step table gains `cells` |
+
+## Common acceptance for every phase
+
+Each phase is one implementation dispatch of at most four hours. Every phase
+meets the [common acceptance of the build
+spec](cloe-w2-successor-build-v1.md#common-acceptance-for-every-phase), and
+also these checks:
+
+- **Generated fixtures only.** No attempt-1 identifier other than the attempt
+  ID, and no custody path, label or case text, appears in code, tests or
+  output.
+- **Retention and closure.** Every new module and test has its owner and tool
+  entries in `tools/ci/python_retention_inventory.json`. Every new tools
+  module is registered in `W2_ENTRIES` in
+  `tools/retrieval_evaluation_w2_closure.py`. The closure guard test passes.
+- **Files that must not change.** `git diff --name-only` shows none of these:
+  - `src/main`, `pyproject.toml` or any W5-pinned path;
+  - `retrieval_evaluation_w2_view_witness.py` or
+    `retrieval_evaluation_w2_view_probes.py`;
+  - the allocation and criteria JSON.
+- **Module limits.** Modules stay under 400 lines, with no `assert` and no
+  test-support import from a held-out module.
+  `retrieval_evaluation_w2_setup.py` (400 lines) is not grown.
+  `retrieval_evaluation_w2_selection.py` (398 lines) changes only as
+  W2-RERUN-3 allows.
+- **Verification.** Exact scoped unit and integration selectors run with
+  `--no-coverage`, as `repo-map-testing-standards` requires, and so do ruff and
+  mypy on the changed files.
+
+## Phases
+
+### W2-RERUN-1 Cell probe and nonce equivalence
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_cell_probe.py` (new `W2_ENTRIES` entry):
+    the nonce, request substitution, probing all 72 routes, the observed cell
+    and `cell_status`.
+  - `src/test/unit/python/tools/retrieval_evaluation_w2_cell_probe.unit.test.py`.
+  - `src/test/int/python/repomap_kg/retrieval/w2_cell_probe.int.test.py`, on
+    generated destinations built like `w2_view_witness.int.test.py`.
+- **Tests.**
+  - **Native mechanism, generated.** A metadata-stratum native task's planned
+    cell is `pinned_match` when its scope holds only extracted-metadata
+    files. It is `pinned_mismatch` when a co-selected generated candidate
+    contributes one `captured_text` file under the same binding and prefix.
+  - **Floor hits and refusals.**
+    - An unplanned route landing in a floor cell is `unplanned_floor_hit`.
+    - A nonce present in a generated source refuses `nonce`.
+    - A stub adapter returning a hit refuses `probe`, and so does a stub that
+      raises.
+  - **Direct routes.** A direct route's hits are never read. A stub envelope
+    whose hits raise on access is accepted.
+  - **Probe refusal code.** A raising adapter refuses
+    `w2_cell_feasibility:probe`, never `w2_witness:probe`.
+  - **Equivalence.** For every arm and every distinct target-cell shape
+    present in the generated fixture, the nonce probe's cell equals the cell
+    of the task's real generated query.
+    - The fixture is built so that each compared real query returns at least
+      one hit, and the test asserts this. A zero-hit real query does not
+      count toward equivalence.
+    - The real query's cell is computed by `matched_quality`'s own path,
+      from a full generated grade row. The probe's cell is computed from the
+      one-field slot dict. The two must be equal.
+    - The real query runs only inside this test, on generated data.
+- **Acceptance.** If equivalence fails for any arm, the phase stops and
+  returns to design, and nothing later is built.
+
+### W2-RERUN-2 Locator-only reachability
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_reachability.py` (new `W2_ENTRIES`
+    entry), plus `tools/retrieval_evaluation_w2_reach_sql.py` if the two
+    backends' census SQL does not fit in one module. It holds:
+    - the type `GoldLocatorSet` (task ID, generation, bindings, prefix, gold
+      locators, and nothing else);
+    - the per-arm exposure reads;
+    - classification with `_locator_matches_gold`.
+
+    The graph census composes the accepted-publication helpers the product
+    readback already uses (`postgres_accepted_run_cte_sql`,
+    `postgres_expected_publication_sql` and the SQLite Local
+    `node_location_queries` pin) over `canonical_nodes`,
+    `canonical_node_evidence` and `canonical_evidence`. It reads only.
+  - Unit and integration tests:
+    `retrieval_evaluation_w2_reachability.unit.test.py` and
+    `src/test/int/python/repomap_kg/retrieval/w2_reachability.int.test.py`
+    (disposable PostgreSQL and SQLite Local).
+- **Tests.**
+  - **No search.** A spy store and adapter record every call. No
+    `navigation_search`, lexical search, `execute` or native `git grep` call
+    occurs.
+  - **Locator-only input.** The API rejects any input that is not a
+    `GoldLocatorSet`, and that type has no text field.
+  - **Generated stores, one case per class:**
+    - `path_absent`;
+    - `match_overlap` on a partial overlap that containment would reject;
+    - `match_null_lines`;
+    - `path_no_overlap`;
+    - a non-file node's location at the gold path, counted as `match_*`;
+    - FTS and projection, present and absent;
+    - a location outside the selected bindings or prefix, which is not
+      counted.
+  - **Publication pin.** A publication-pin mismatch gives `lookup_refused`.
+  - **Witness unchanged.** The existing `w2_view_witness` tests pass
+    unchanged.
+- **Acceptance.** If the graph or FTS census needs a `src/main` change, a
+  search API, or a table outside the named ones, the phase stops and returns
+  to design.
+
+### W2-RERUN-3 Feasibility record, attribution, exclusions and selection v2
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_cell_feasibility.py` (new `W2_ENTRIES`
+    entry): it assembles the record from steps 1 and 2, computes contributors
+    and attribution, and reads and writes the exclusions.
+  - `tools/retrieval_evaluation_w2_reselect.py` (new `W2_ENTRIES` entry): it
+    implements selection v2 by delegating to `select` when exclusions are
+    empty. It also holds the canonical empty exclusions constant.
+  - `tools/retrieval_evaluation_w2_selection.py`: the one permitted edit
+    makes the projection reader accept v2 (see "Selection v2"). If that would
+    take the module past 400 lines, the projection half (`_directories`,
+    `_selected_documents`, `_receipt`, `projection_receipt` and `project`)
+    moves to a new `tools/retrieval_evaluation_w2_projection.py` (new
+    `W2_ENTRIES` entry). Existing callers and the existing
+    `retrieval_evaluation_w2_selection*.unit.test.py` files must then pass
+    unchanged.
+  - Their unit tests.
+- **Tests.**
+  - **Attribution, native surface.**
+    - The own candidate supplies a `captured_text` file in a scope that
+      other candidates also fill, with metadata only. The own candidate is
+      excluded, and no set is recorded.
+    - Another candidate supplies the `captured_text` file. The pair
+      `{own, that candidate}` is recorded, and no one is excluded.
+    - Two other candidates each supply one. Two pairs are recorded.
+    - A metadata-only contributor is never in a pair.
+  - **Attribution, other failures.** A failure with the own candidate as
+    sole contributor excludes it. One with several contributors records one
+    `unattributed` set.
+  - **Gold.** Unreachable planned gold on a baseline arm excludes the own
+    candidate. On a non-baseline arm it excludes no one, leaves the verdict
+    unchanged and counts `nonbaseline_unreachable_gold`.
+  - **Projection v2.** `projection_receipt` and `project` accept a v2
+    selection. They refuse v2 with a missing or non-digest
+    `cell_exclusions_sha256`. Their v1 output is unchanged.
+  - **Stickiness.** An exclusions document is sticky, and its chain digest is
+    checked. `no_progress` refuses.
+  - **Selection v2.**
+    - It skips an excluded candidate and fills the slot with the next one in
+      descriptor order.
+    - It avoids completing an incompatible set.
+    - An unfilled slot refuses, and so does an eligible census below 12.
+  - **Byte identity.** Empty exclusions produce output byte-identical to
+    `select`, compared as exact bytes on a generated inventory.
+  - **Iteration cap.** A fifth iteration is refused.
+  - **No content.** The record and the exclusions contain none of the
+    generated sentinel strings planted in questions, queries, paths and
+    bodies.
+
+### W2-RERUN-4 Binding v3, custody record v2, seal refusals and scorecard
+
+- **Files.**
+  - **Tools.** `tools/retrieval_evaluation_matched_binding.py`,
+    `tools/retrieval_evaluation_w2_seal_records.py`,
+    `tools/retrieval_evaluation_w2_seal_inputs.py`,
+    `tools/retrieval_evaluation_w2_cohort.py`,
+    `tools/retrieval_evaluation_matched_acceptance.py` and
+    `tools/retrieval_evaluation_matched_grade.py`.
+  - **Test support.**
+    `src/test/support/python/common_lore_index_test_support/retrieval_matched_fixture.py`.
+  - **Tests.** Their unit tests, plus
+    `src/test/int/python/repomap_kg/retrieval/w2_matched_successor.int.test.py`.
+  - **Size.** Split a module rather than exceed 400 lines.
+- **Tests.**
+  - **Feasibility refusals.** `w2_seal:cell_feasibility` refuses each of
+    these:
+    - an `infeasible` verdict;
+    - a census short of 45;
+    - an unplanned floor hit;
+    - a record that binds another selection, catalog, destinations or
+      exposure digest.
+  - **Other seal refusals.**
+    - `w2_seal:gold_reachability` refuses unreachable planned gold on a
+      baseline arm. A record whose only unreachable gold is on a non-baseline
+      arm seals.
+    - `w2_seal:binding_version` refuses binding v2 at seal.
+  - **Chain.** `cohort.chain` takes `cell_exclusions`. It recomputes a v2
+    selection at k > 1 and the byte-identical v1 selection with the
+    canonical empty document. It refuses an exclusions document whose digest
+    the selection does not name.
+  - **Custody record v2.** Its sections' shapes and census arithmetic are
+    checked.
+  - **Scorecard.** It reprints `prior_attempts`, `outcome_exposure`,
+    `excluded_by_arm`, `nonbaseline_unreachable_gold` and `cell_drift`.
+  - **Golden equality.** On one generated rank and grade, every floor's
+    status and fixed-denominator diagnostic equals the binding v2 result.
+- **Acceptance.** The floor statuses and the diagnostic computation are
+  unchanged.
+
+### W2-RERUN-5 CLI step 4b, iteration and runbook
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_custody_main.py` and
+    `tools/retrieval_evaluation_w2_custody_approvals.py`.
+  - `tools/retrieval_evaluation_w2_custody_cells.py` (new; it keeps
+    `retrieval_evaluation_w2_custody_build.py` under 400 lines).
+  - `tools/retrieval_evaluation_w2_custody_build.py`: `select` takes the
+    consumed exclusions as an input. At k = 1 it uses the canonical empty
+    document. At k > 1 the input's digest must equal the previous `cells`
+    approval's `cell_exclusions_sha256`. `select` calls selection v2 and
+    passes `cell_exclusions` to the chain. `seal` passes the consumed
+    exclusions to the seal.
+  - `tools/retrieval_evaluation_w2_custody_io.py`, if its root and database
+    checks need iteration-suffixed names.
+  - `docs/ops/w2-successor-heldout.md`: an attempt-2 section, step 4b, the
+    iteration recovery and the `cells` approval row.
+  - The custody unit test and the rehearsal
+    `src/test/int/python/tools/retrieval_evaluation_w2_custody_main.int.test.py`.
+- **Tests.**
+  - **Approval table.** The `cells` step consumes `select`, `setup` and
+    `witness`. `select` at iteration k > 1 consumes `intake` and the previous
+    `cells`. `seal` consumes `cells`.
+  - **Rehearsal.** It is extended with these cases:
+    - a generated iteration 1 that is infeasible by a co-selected
+      captured-text file, followed by retirement, iteration 2, a feasible
+      verdict and steps 5 to 9;
+    - a generated unfilled-slot stop;
+    - the iteration cap.
+  - **Teardown census.** It still prints nothing after the retired
+    iterations' databases are dropped.
+
+### W2-RERUN-6 Diagnosis subcommand
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_reach_diagnosis.py` (new `W2_ENTRIES`
+    entry) and its CLI wiring.
+  - The runbook's RD section.
+  - `retrieval_evaluation_w2_reach_diagnosis.unit.test.py` and an
+    integration test on a generated rebuilt setup.
+- **Tests.**
+  - **Classes.** On a generated setup, a gold with no covering location
+    reports `path_absent` on both graph arms, and one with a covering
+    location reports `match_*`. The file-node field is reported separately.
+  - **Refusals.** A selection, projection-receipt or catalog digest unequal
+    to the expected attempt digests refuses `w2_diagnose:cohort`. An unknown
+    task refuses `w2_diagnose:task`.
+  - **Output.** The printed line holds no paths, tasks or texts, and the
+    report is written mode 0600.
+  - **No search.** The spy test from W2-RERUN-2 covers this subcommand too.
+
+**Order.** W2-RERUN-1 and W2-RERUN-2 can run in parallel. Then 3, 4, 5 and 6
+run in that order.
+
+## Run order (attempt 2)
+
+The custodian (the prompter) runs every step from a clean checkout of the new
+frozen candidate. The maintainer approves each step by digest (ADR 0240
+decision 3). Every refusal keeps its evidence.
+
+| Step | Action | Approver |
+|---|---|---|
+| R0 | W2-RERUN-1 to 6 reviewed and committed. W4 and W5 re-pinned. The new frozen candidate is named once for W2, W4 and W5. | Maintainer |
+| R0b | Generated rehearsal of steps 1 to 9, including step 4b, one exclusion iteration, an unfilled-slot stop and `diagnose` | Maintainer |
+| R1 | `intake` with the same inputs. Its aggregates, `pair_ledger_sha256` and `source_attestation_sha256` must equal attempt 1's, or W2 stops. | Maintainer approves the aggregate |
+| R2.k | `select`. At k = 1 it consumes the canonical empty exclusions, and `selection_sha256`, the projection receipt and `catalog_sha256` must equal attempt 1's, or W2 stops. At k > 1 it consumes the exclusions that the previous `cells` approval names. | Maintainer approves the selection digest |
+| R3.k | `setup` into iteration-k roots and databases | Maintainer |
+| R4.k | `witness` | Maintainer |
+| RD | k = 1 only: `diagnose --task …` for the attempt-1 held graph task or tasks, named by the custodian. The output stays with the custodian. | Maintainer approves the run by the R2.1 digests. The disposition category is reported, with no task ID. |
+| R4b.k | `cells`. If the verdict is `feasible`, go to R5. If it is `infeasible` and k < 4, the maintainer approves the exclusions, the custodian retires iteration k (see "Iteration recovery"), and the run continues at R2.k+1. If it is `infeasible` at k = 4, or R2 refuses, W2 stops before the seal. | Maintainer |
+| R5 | `seal --attempt-id rc010-w2-heldout-2`, binding v3, custody record v2. The custodian attests `outcome_exposure` first. | Maintainer pins the binding digest |
+| R6 | `admit`: admission, setup-cost receipt and stale controls | Maintainer |
+| R7 | The custodian states the anchor guard's digest. Then `grant` and `rank`, with the guard run before and after. | Maintainer issues the grant |
+| R8 | Teardown and `release`. Every retired iteration's databases are already gone, and the `w2\_%` census prints nothing. | Maintainer approves the release digest |
+| R9 | `grade`, with the guard run before and after | A separate docs phase records the result and RD's disposition. The maintainer accepts the outcome. |
+
+Case exposure closes at R5. After the seal, an exposure, or any change to a
+tool or document, stops W2 (ADR 0240).
+
+## Iteration recovery
+
+An infeasible iteration k is recovered in this order, after the maintainer has
+written `approvals/cells.json` for it:
+
+1. Record the printed line.
+2. Keep iteration k's output documents (they hold no stores) under
+   `$W/iter-k/out` as evidence.
+3. Remove iteration k's work root and source root, and drop its four setup
+   databases.
+4. Check the census for the removed names.
+5. Run R2.k+1 with new source, work and output paths and four new empty
+   databases.
+
+No iteration's stores may survive into step 8. The release takes exactly the
+final iteration's roots and databases, as before.
+
+## Re-pins after the build
+
+- **W2.** `matched_closure` is taken at the new frozen candidate. Attempt 1's
+  binding stays pinned to `b267ceb2` and is read only for `prior_attempts`.
+- **W4.** Setup rebind V5 on `b267ceb2` is stale, because W2-RERUN changes
+  `tools/*.py`, which `context_candidate_source_files` covers. Recompute it,
+  and every W4 admission, freeze, capsule and plan, at the new frozen
+  candidate.
+- **W5.** Re-render and review the exact review's `host_source_sha256s`, the
+  operational caller's reviewed envelope (commit and tree) and the activation
+  records at the new frozen candidate.
+  - **Expected to stay valid:** the host census, the source map, the CI176
+    wheel and the PRIOR-REFRESH1 set. No phase touches `src/main`,
+    `pyproject.toml` or a W5-pinned file.
+  - **Verify, don't assume.** Run the census and source-map checks without
+    `--write`. Regenerate only if a check fails, and record why.
+- **Rehearsal and guard.** Rerun the R0b rehearsal and the W2 closure guard
+  at the frozen candidate.
+- **Hosted.** CI176 is not rebound.
+- **Stop.** If any W4 or W5 one-use step was spent on `b267ceb2`, stop for a
+  maintainer decision. Do not split the candidate.
+
+## Discrepancies recorded
+
+- **Exposure statement versus prompt content.** The phase brief says attempt-1
+  results were seen only by the custodian. The same brief gave this design
+  dispatch the held rows' identifiers, statuses, counts, one mean and the
+  mechanisms. That is outcome material without case text. `outcome_exposure`
+  must list the custodian and every party of the design dispatch: its
+  planner, plan reviewer, producer, work reviewer and closeout.
+- **The witness's floor check is narrower than its name.** W2-BUILD-7
+  describes check 4 as "floor cells are checked". `floor_cells` compares five
+  of the nine cell fields. This spec leaves the witness unchanged and adds
+  step 4b.
+- **Two uses of "feasibility".** ADR 0240 decision 8's step F is a
+  "feasibility gate" over intake. Step 4b is named `cells`, and its codes are
+  `w2_cell_feasibility:*`, so the two do not collide.
+
+## This spec would be wrong if
+
+- **The nonce probe misses how a cell is set.** This fails if any of these
+  hold:
+  - an arm's cell (effective mode, surface, fallback, style or completion)
+    depends on query text or hit count in a way the nonce probe does not
+    reproduce;
+  - a path other than native `failed_stdout_overflow` or `failed_timeout`
+    sets the match surface to `none`, or the execution state to failed, only
+    for real queries;
+  - a zero-hit nonce result lands in a different state from a real query
+    that has hits.
+- **Destination digests do not pin the native cell.** For example, the
+  destinations digest does not bind native `path_to_surface` or the scoped
+  set, so the step 6 re-materialized view reports a different cell from step
+  4b.
+- **Cells are unstable.** Cells vary by repetition or by run order.
+- **Reachability needs more than a read.** For example:
+  - the graph or FTS census needs a search API, a `src/main` change, or
+    tables other than the named ones;
+  - the graph census misses a location that navigation search can return;
+  - the census counts a location that navigation search can never return.
+- **Representation is assumed to mean searchability.** If a reader takes
+  "represented" to mean "searchable", the spec is misread. A represented gold
+  that navigation search cannot match by any query is a genuine baseline
+  retrieval miss, and this spec does not exclude it.
+- **Attribution is wrong.** This fails if either holds:
+  - a route's cell or reachability depends on candidates outside its scope's
+    contributors, for example graph node merging across bindings;
+  - adding a candidate's sources removes a location covering another
+    candidate's gold;
+  - the native surface changes for a reason other than a scoped
+    non-metadata file, so the native surface attribution misses a culprit.
+- **The split reachability rule misleads.** A reader takes a passing baseline
+  floor as evidence about ranking over unconditioned cases, or takes the
+  product-versus-baseline gap as unbiased. Both are conditioned on baseline
+  representation, so the gap is understated.
+- **The selection readers diverge.** Any reader of a selection (projection,
+  chain, seal, catalog receipt) still accepts only v1, or recomputes the
+  selection without the consumed exclusions.
+- **Attempt 1 is not reproduced.** Iteration 1 does not reproduce attempt 1's
+  selection, projection receipt and catalog digests, or a rebuild of
+  identical sources does not give the graph the same locations.
+- **The iteration loop does not end.** The loop does not end within four
+  iterations on inputs where some feasible cohort exists. If this happens,
+  the cap is the stop rule; it is not a defect to engineer around.
+- **A phase touches pinned files.** A phase must touch `src/main`,
+  `pyproject.toml`, a W5-pinned file or the witness modules to fit in four
+  hours.
+- **A one-use step was spent.** A W4 or W5 one-use step was spent on
+  `b267ceb2`.
+- **The record leaks.** The feasibility record, the exclusions, or the
+  diagnosis line reveals anything about how the real queries rank.
