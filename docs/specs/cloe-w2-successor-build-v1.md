@@ -470,10 +470,21 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   `right`, `final` and `basis`. The real pinned disposition differs, so
   W2-BUILD-2A2 amended the reader, which now reads the real layout exactly:
   - The top-level keys are exactly `schema`, `ledger` (the pending-ledger
-    digest), `council` (three distinct member names, not printed or
-    carried), `pairs` (an integer), `overlap_pairs`, `ineligible`,
+    digest), `council`, `pairs` (an integer), `overlap_pairs`, `ineligible`,
     `eligible`, `eligible_count`, `pairs_sha256`, `cases_sha256` and
     `dispositions`. A missing or extra key is refused.
+  - `council` is an object with exactly three entries. Each key is a member
+    name (for example `fable`, `codex`, `gemini`) and each value names a
+    model and effort. Keys and values must be non-empty strings. The values
+    need not be distinct. Duplicate keys are already refused by the strict
+    JSON reader. Parsed JSON keys are always strings, so the only reachable
+    key refusal is an empty key, and the key type check is defensive. The
+    member map is not printed and is not carried into pair ledger v2, which
+    carries no council member identity. W2-BUILD-2A2 assumed `council` was a
+    list of three distinct names, but the real pinned disposition holds an
+    object. W2-BUILD-2C amended that one check, the only remaining layout
+    mismatch on the real inputs. `APPROVED_DISPOSITION_SHA256` and its
+    guard did not change.
   - Every row of `dispositions` and `overlap_pairs` has exactly the keys
     `pair_id` (64 lowercase hex), `a`, `b`, `kind` (`internal` or
     `historical`), `final` (`distinct` or `overlap`) and `basis`

@@ -2,7 +2,8 @@
 
 Every input is generated: a 24-candidate inventory, a 36-case history, a pending ledger over all 1,140 pairs, body
 files under a temporary root, a label map (``N01``..``N24`` and ``H01``..``H36``, numbered in a hash-shuffled order
-independent of ledger order) and a council disposition in the real v1 layout (W2-BUILD-2A2). The census mirrors the real shape: 22 candidates
+independent of ledger order) and a council disposition in the real v1 layout (W2-BUILD-2A2), whose ``council`` is a
+member map of three generated model-and-effort strings (W2-BUILD-2C). The census mirrors the real shape: 22 candidates
 and 27 historical cases have screened bodies (22 x 27 + C(22, 2) = 825 measured pairs), 4 historical cases have
 eligible records without a screenable body (88 identity-screen pairs), and the rest have no eligible records (227
 no-source pairs). As in the real ledger, historical commitments are spelled ``sha256:<hex>`` by default (``spell``)
@@ -29,7 +30,7 @@ from retrieval_supplement_primitives import SupplementError
 PROTOCOL = attestation.APPROVED_PROTOCOL_SHA256
 COUNCIL_CASES = "sha256:" + hashlib.sha256(b"generated council case file").hexdigest()
 COUNCIL_PAIRS = "sha256:" + hashlib.sha256(b"generated council pairs file").hexdigest()
-COUNCIL = ("generated-member-1", "generated-member-2", "generated-member-3")
+COUNCIL = {"fable": "generated-model-1 high", "codex": "generated-model-2 high", "gemini": "generated-model-3 high"}
 BODY_HISTORICAL = range(0, 27)
 IDENTITY_HISTORICAL = range(27, 31)
 NO_SOURCE_HISTORICAL = range(31, 36)
@@ -134,7 +135,7 @@ class World:
             "entries": [{"label": label, "commitment": commitment} for commitment, label in self.labels.items()],
         }
         self.disposition: dict[str, Any] = {
-            "schema": intake_module.DISPOSITION_SCHEMA, "ledger": self.ledger, "council": list(COUNCIL),
+            "schema": intake_module.DISPOSITION_SCHEMA, "ledger": self.ledger, "council": dict(COUNCIL),
             "pairs": 1140, "pairs_sha256": COUNCIL_PAIRS, "cases_sha256": COUNCIL_CASES,
             "dispositions": [{"pair_id": self.pid(kind, left, right), "a": self.labels[left],
                               "b": self.labels[right], "kind": kind, "final": "distinct",

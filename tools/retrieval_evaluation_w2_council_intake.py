@@ -4,7 +4,8 @@ The intake joins three things, and trusts none of them on its own:
 
 - the council disposition ``cloe-w2-council-overlap-disposition-v1``, authenticated by its pinned digest, the
   pending-ledger digest it binds (``ledger``) and the pinned council case-file digest (``cases_sha256``). Its top-level
-  keys are exactly ``schema``, ``ledger``, ``council`` (three distinct member names, never printed or carried),
+  keys are exactly ``schema``, ``ledger``, ``council`` (an object of exactly three entries, member name to model and
+  effort, both non-empty strings; values need not be distinct; never printed or carried; W2-BUILD-2C),
   ``pairs`` (the integer 1140, equal to the length of ``dispositions``), ``dispositions``, ``overlap_pairs``,
   ``eligible``, ``ineligible``, ``eligible_count``, ``pairs_sha256`` and ``cases_sha256``. Every row of
   ``dispositions`` and ``overlap_pairs`` is exactly ``{"pair_id", "a", "b", "kind", "final", "basis"}``, with
@@ -185,8 +186,9 @@ def read_disposition(raw: bytes, ledger: PendingLedger, labels: dict[str, str], 
     require(document["ledger"] == ledger.sha256, "w2_intake:disposition_ledger")
     require(document["cases_sha256"] == expected_council_cases_sha256, "w2_intake:disposition_council_cases")
     council = document["council"]
-    require(isinstance(council, list) and len(council) == COUNCIL_MEMBERS
-            and all(type(member) is str and member for member in council) and len(set(council)) == COUNCIL_MEMBERS,
+    require(isinstance(council, dict) and len(council) == COUNCIL_MEMBERS
+            and all(type(name) is str and name and type(member) is str and member
+                    for name, member in council.items()),
             "w2_intake:disposition_council")
     require(is_digest(document["pairs_sha256"]), "w2_intake:disposition_pairs_sha256")
     rows = document["dispositions"]

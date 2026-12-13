@@ -2,8 +2,8 @@
 
 The world is ``common_lore_index_test_support.w2_council_intake_world``. The tests pin the ledger v2 shape, the
 single ``semantic`` flag, both eligibility derivations, label-order independence, the real council disposition v1
-layout (W2-BUILD-2A2) with a refusal for each mismatch, every pair-ID, ledger-digest and label-map refusal, and CLI
-output that carries only commitments and counts.
+layout (W2-BUILD-2A2) and its council member map (W2-BUILD-2C) with a refusal for each mismatch, every pair-ID,
+ledger-digest and label-map refusal, and CLI output that carries only commitments and counts.
 """
 
 from __future__ import annotations
@@ -174,10 +174,18 @@ def _row_field(field: str, value: Any) -> Any:
     (_set("pairs", True), "w2_intake:disposition_pairs_count"),
     (_set("pairs_sha256", COUNCIL_PAIRS.removeprefix("sha256:")), "w2_intake:disposition_pairs_sha256"),
     (_set("pairs_sha256", COUNCIL_PAIRS.upper()), "w2_intake:disposition_pairs_sha256"),
-    (_set("council", ["generated-member-1", "generated-member-2"]), "w2_intake:disposition_council"),
-    (_set("council", ["generated-member-1"] * 3), "w2_intake:disposition_council"),
-    (_set("council", [["generated-member-1"], "generated-member-2", "generated-member-3"]),
+    # The council is a member map (W2-BUILD-2C). Parsed JSON keys are always strings, so a non-string key cannot be
+    # written as disposition bytes; the reachable key refusal is the empty key.
+    (_set("council", list(COUNCIL.values())), "w2_intake:disposition_council"),
+    (_set("council", dict(list(COUNCIL.items())[:2])), "w2_intake:disposition_council"),
+    (_set("council", {**COUNCIL, "extra": "generated-model-4 high"}), "w2_intake:disposition_council"),
+    (_set("council", {**dict(list(COUNCIL.items())[:2]), "": "generated-model-3 high"}),
      "w2_intake:disposition_council"),
+    (_set("council", {**COUNCIL, "gemini": ""}), "w2_intake:disposition_council"),
+    (_set("council", {**COUNCIL, "gemini": 1}), "w2_intake:disposition_council"),
+    (_set("council", {**COUNCIL, "gemini": None}), "w2_intake:disposition_council"),
+    (_set("council", {**COUNCIL, "gemini": ["generated-model-3 high"]}), "w2_intake:disposition_council"),
+    (_set("council", "generated-model-1 high"), "w2_intake:disposition_council"),
     (_set("dispositions", {}), "w2_intake:disposition_shape"),
     (_set("overlap_pairs", {}), "w2_intake:overlap_pairs_shape"),
     (_row_field("kind", "external"), "w2_intake:disposition_row_shape"),
@@ -189,6 +197,11 @@ def _row_field(field: str, value: Any) -> Any:
 def test_a_malformed_disposition_is_refused(world: World, edit: Any, code: str) -> None:
     edit(world)
     refused(code, world.intake)
+
+
+def test_council_member_values_need_not_be_distinct(world: World) -> None:
+    world.disposition["council"] = dict.fromkeys(COUNCIL, "generated-model-1 high")
+    assert json.loads(world.intake().raw)["schema"] == "cloe-w2-matched-pair-ledger-v2"
 
 
 def _overlap(world: World, mutate: Any) -> None:
@@ -343,8 +356,8 @@ def test_the_clis_print_only_commitments_and_counts(world: World, tmp_path: Path
     assert third.out == "" and third.err == "retrieval_evaluation_w2_council_intake refused: held:FileExistsError\n"
     assert ledger_path.read_bytes() == before
     emitted = first.out + first.err + second.out + second.err + third.err
-    for secret in (*world.labels.values(), *COUNCIL, "generated/", "generated-", "fixture/", str(tmp_path), "ce0w",
-                   "he0w", "private"):
+    for secret in (*world.labels.values(), *COUNCIL, *COUNCIL.values(), "generated/", "generated-", "fixture/",
+                   str(tmp_path), "ce0w", "he0w", "private"):
         assert secret not in emitted
 
 
