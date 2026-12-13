@@ -4,8 +4,9 @@ The golden digests are the executed NATIVE7 (v11) grade capsule: template ``9dbe
 runtime receipt ``97283454`` (public artifact digests only, null model profile and requirements), entry
 ``d0ee688c`` and executed manifest ``35d3109e``. Builder behavior is proved on a synthetic census over a temporary
 checkout. UNIT-REGRESSIONS1 and CI175-FIXES1 changed three installed release-wheel rows of the map, so the map's
-candidate manifest is now ``c35af327`` (``14da5f85`` before CI175-FIXES1); the entry render and tracked members are
-unchanged.
+candidate manifest became ``c35af327`` (``14da5f85`` before CI175-FIXES1). PRIOR-REFRESH1 then re-pinned the entry
+row to the render of the CI176 receipt ``de9069f1`` (the v11 receipt with only the release wheel replaced by
+``f378e4ce``): entry ``b9cba1fa``, candidate manifest ``d30123c1``. Tracked members are unchanged.
 """
 
 import ast
@@ -27,8 +28,11 @@ TEMPLATE_SHA256 = "9dbecc4c5b0efc8d75b596676ff14cc1a0c146f10bf27e1077a25a9c25e45
 BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903"
 GRADE_ENTRY = "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703"
 # Executed as 35d3109e; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
-# against the executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
-GRADE_MANIFEST = "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71"
+# against the executed manifest in w5_native_source_projection), and PRIOR-REFRESH1 only the entry row.
+GRADE_MANIFEST = "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb"
+CI176_ENTRY = "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff"
+CI176_RUNTIME_SHA256 = "de9069f15b1a61e80d1269b6ecb0915871d2733956417fc10ce19f3068eee5d6"
+CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"
 RUNTIME_RECEIPT = canonical_bytes({
     "artifact_profile_sha256": None,
     "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",
@@ -48,13 +52,16 @@ def rendered(template: bytes | None = None, **digests) -> bytes:
     return render.render_grade_entry(render.read_template(REPO) if template is None else template, **values)
 
 
-def test_the_render_from_candidate_inputs_is_the_executed_map_pin() -> None:
+def test_the_render_from_candidate_inputs_is_the_executed_render_and_the_ci176_render_the_map_pin() -> None:
     assert sha((REPO / render.TEMPLATE).read_bytes()) == TEMPLATE_SHA256
     assert sha((REPO / render.BOOTSTRAP).read_bytes()) == BOOTSTRAP_SHA256
     assert sha(RUNTIME_RECEIPT) == RUNTIME_SHA256 == render.runtime_receipt_sha256(RUNTIME_RECEIPT)
     assert sha(rendered()) == GRADE_ENTRY
+    ci176 = canonical_bytes(json.loads(RUNTIME_RECEIPT) | {"release_wheel_sha256": CI176_WHEEL})
+    assert sha(ci176) == CI176_RUNTIME_SHA256 == render.runtime_receipt_sha256(ci176)
+    assert sha(rendered(runtime_receipt_sha256=CI176_RUNTIME_SHA256)) == CI176_ENTRY
     assert json.loads((REPO / MAP).read_bytes())["roles"]["grade"][render.ENTRY] == {
-        "artifact_source": "rendered_entry", "sha256": GRADE_ENTRY}
+        "artifact_source": "rendered_entry", "sha256": CI176_ENTRY}
 
 
 def test_the_real_map_rebuilds_the_candidate_manifest_and_the_reader_accepts_it() -> None:

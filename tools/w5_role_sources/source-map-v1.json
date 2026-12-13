@@ -1,16 +1,16 @@
 {
   "base_head": "3f2761c678c26e8a90d583d872d3d7d5d0abf867",
   "manifest_sha256": {
-    "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
+    "grade": "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
     "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
-    "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205"
+    "rank": "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840"
   },
   "roles": {
     "grade": {
       "entry/grade.py": {
         "artifact_source": "rendered_entry",
-        "sha256": "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703"
+        "sha256": "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff"
       },
       "installed/common_lore_index-0.1.0.dist-info/METADATA": {
         "artifact_source": "release_wheel",
@@ -8692,7 +8692,7 @@
     "rank": {
       "entry/rank.py": {
         "artifact_source": "rendered_entry",
-        "sha256": "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
+        "sha256": "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"
       },
       "installed/common_lore_index-0.1.0.dist-info/METADATA": {
         "artifact_source": "release_wheel",

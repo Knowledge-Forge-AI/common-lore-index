@@ -438,7 +438,8 @@ once:
 - `@BOOTSTRAP_SHA256@`, the sha256 of `tools/w5_role_source_bootstrap.py`
   (`83e5bb56…`);
 - `@RUNTIME_RECEIPT_SHA256@`, the sha256 of the rank `role-runtime.json`
-  (`8bf1c6b0…`; public artifact digests only);
+  (public artifact digests only): the v11 receipt `8bf1c6b0…`, or since
+  PRIOR-REFRESH1 the CI176 receipt `466dcca4…` (see "Prior successor");
 - `@RANK_AUXILIARY_SHA256@`, the sha256 of the canonical rank auxiliary
   `{attempt_id: rc010-w5-native-qualification1, private_markers:
   [GENERATED_NATIVE_QUALIFICATION_PRIVATE_MARKER], worker_source_closure}`.
@@ -450,7 +451,7 @@ The mode set gives these renders:
 | Mode set | Render |
 |---|---|
 | `synthetic` only | `faf64d18…` (the v1 qualification render) |
-| `synthetic` and `held_out` | `844a5184…` (the v7 widening that NATIVE3–NATIVE7 ran, and the current map pin) |
+| `synthetic` and `held_out` | `844a5184…` with the v11 receipt (the v7 widening that NATIVE3–NATIVE8 ran); `0585d9c6…` with the CI176 receipt (the current map pin, PRIOR-REFRESH1) |
 
 The renderer refuses any other mode set, a digest that isn't 64 lowercase hex
 characters, a template without exactly one of each sentinel, and a render that
@@ -483,7 +484,8 @@ python "$REPO/tools/w5_rank_entry_render.py" --map-sha256 "$MAP_SHA" \
 Built from this candidate, with the v11 rank `source/installed` tree and the
 v11 `controls/role-runtime.json`, the output matches the executed v11 rank
 capsule byte for byte: 1019 files, entry `844a5184…`, auxiliary `e880c6af…`,
-manifest `6cbc2a43…`.
+manifest `6cbc2a43…`. That reproduction needs the NATIVE7 map rows; the
+current map pins the CI176 render instead.
 
 Every check that can fail before writing runs before `--output` is created. A
 failure while writing or in the final re-verification (`verify_source`,
@@ -551,10 +553,12 @@ the executed NATIVE7 (v11) entry with two sentinels, each present exactly once:
 
 - `@BOOTSTRAP_SHA256@`, the sha256 of `tools/w5_role_source_bootstrap.py`
   (`83e5bb56…`);
-- `@RUNTIME_RECEIPT_SHA256@`, the sha256 of the grade `role-runtime.json`
-  (`97283454…`).
+- `@RUNTIME_RECEIPT_SHA256@`, the sha256 of the grade `role-runtime.json`:
+  the v11 receipt `97283454…`, or since PRIOR-REFRESH1 the CI176 receipt
+  `de9069f1…`.
 
-The render is `d0ee688c…`, the map pin. The renderer refuses a digest that
+The v11 render is `d0ee688c…`, the entry NATIVE7 and NATIVE8 executed. The
+CI176 render `b9cba1fa…` is the current map pin. The renderer refuses a digest that
 isn't 64 lowercase hex characters, a template without exactly one of each
 sentinel, and a render that doesn't compile to exactly one
 `run_grade_guest(sys.argv[1:], …)` call with exactly those two keyword
@@ -661,6 +665,7 @@ exactly these keys:
 | `spent_projection_evidence` | older projection evidence whose bundle and grant must not be reused |
 | `outputs` | exactly `guest`, `owner`, `publisher`, `projection`, `evidence` |
 | `qualification_failure_point` | optional; `before_observer` or `after_observer` (see "Qualification owner") |
+| `prior_successor_sha256` | optional; the reviewed digest of `prior/prior-successor.json` (see "Prior successor") |
 
 The NATIVE7 generators it replaces (scratch `tools/`, sha256 prefix):
 
@@ -773,16 +778,18 @@ the repository roots and the interpreter prefixes.
 `tools/w5_role_sources/source-map-v1.json` describes the candidate capsules.
 Since `CLOE-RC010-UNIT-REGRESSIONS1` it no longer equals the manifests NATIVE8
 executed: three installed release-wheel rows differ (see "Unit-regression
-re-pin" and "Retention re-pin" below), and since `CLOE-RC010-CI175-FIXES3` the
-owner's tracked closure differs too (see "Layering re-pin" below). The in-tree `project_role_source` reader accepts all four
+re-pin" and "Retention re-pin" below), since `CLOE-RC010-CI175-FIXES3` the
+owner's tracked closure differs too (see "Layering re-pin" below), and since
+`CLOE-RC010-W5-PRIOR-REFRESH1` the rank and grade entries are the CI176 renders
+(see "CI176 re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
-| grade | `c35af327…` (CI175-FIXES1; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
+| grade | `d30123c1…` (PRIOR-REFRESH1; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
 | owner | `905af806…` (CI175-FIXES3; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
-| rank | `791c2112…` (CI175-FIXES1; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
+| rank | `c3bd3bb0…` (PRIOR-REFRESH1; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
   `.yaml`) has tracked origin `src/main/resources/rdbms/<path>`. All 19 members
@@ -794,10 +801,11 @@ roles with no exception specific to the generated run.
   the owner census. The executed owner capsule doesn't contain it. No owner
   member imports it or names it in its bytes, so it is outside the owner import
   closure.
-- **Rank entry.** The rank `entry/rank.py` pin is now the held_out-capable
-  qualification render `844a5184…`, with auxiliary `e880c6af…`. It replaces the
+- **Rank entry.** The rank `entry/rank.py` pin became the held_out-capable
+  qualification render `844a5184…`, with auxiliary `e880c6af…`. It replaced the
   synthetic-only `72ed43af…`. The in-tree renderer reproduces it (see "Rank
-  entry renderer").
+  entry renderer"). PRIOR-REFRESH1 re-rendered it with the CI176 receipt (see
+  "CI176 re-pin").
 - **Owner re-render (CALLER2).** The qualification startup now enters
   `run_heldout_qualification`, so the owner import closure grows from 347 to
   353 tracked members. It adds `w5_heldout_qualification_owner.py`,
@@ -947,8 +955,24 @@ roles with no exception specific to the generated run.
   `8dc6744a…`. The publisher-capsule and owner-projection rows of the NATIVE7
   byte-identity table reproduce only from the NATIVE7 checkout. NATIVE9
   requalifies this owner capsule.
-- **Map digest and `base_head`.** The map's own digest is now `37210421…`
-  (CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **CI176 re-pin (PRIOR-REFRESH1).** The rank and grade role-runtime
+  receipts now name the CI176 release wheel `f378e4ce…` (rank `8bf1c6b0…` to
+  `466dcca4…`, grade `97283454…` to `de9069f1…`; see "Prior successor"). The
+  entries embed those digests, so the rank entry moved from `844a5184…` to
+  `0585d9c6…` and the grade entry from `d0ee688c…` to `b9cba1fa…`. Only those
+  two rows changed: the rank manifest is `791c2112…` to `c3bd3bb0…` and the grade
+  manifest `c35af327…` to `d30123c1…`. The bootstrap (`83e5bb56…`), the rank
+  auxiliary (`e880c6af…`), every tracked and `installed/` row, and the owner
+  and model sections are unchanged. The `installed/` rows were already the
+  CI176 wheel's payload, RECORD `940c00aa…` included; the producer re-checks
+  that. The rank operational golden render (`65befaa6…`/`3ade30df…`) is
+  unchanged, because it replaces the entry row. The host import census is
+  unchanged: no touched module is a census member.
+  `w5_native_source_projection.unit.test.py` swaps the two entry rows back with
+  the three wheel rows and the owner rows, and still reproduces every executed
+  manifest.
+- **Map digest and `base_head`.** The map's own digest is now `a2fbb026…`
+  (PRIOR-REFRESH1; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -960,6 +984,212 @@ roles with no exception specific to the generated run.
   `w5_native_source_projection.unit.test.py` pin the result. A capsule build
   also requires every census member to equal its `HEAD` blob, so building the
   owner capsule byte for byte is possible only after the change is committed.
+
+## Prior successor (PRIOR-REFRESH1)
+
+The projection copies the release wheel and three carried guest bootstraps
+from the prior bundle, and the guests check their `role-runtime.json` receipt
+against that wheel at run time. A NATIVE run on a candidate whose release wheel
+differs from the prior bundle's therefore needs a reviewed successor of the
+prior inputs. `tools/w5_native_qualification_prior_successor.py` produces one,
+and the projection reads it. Neither needs Docker, a network or a NATIVE run.
+
+### Trust chain before PRIOR-REFRESH1
+
+| Pin | What bound it |
+|---|---|
+| Prior bundle `c8aae48c…` (`rc010-w5-generated-execution1`, NATIVE7 era, `release_head` `3f2761c6…`) | Reviewed in the NATIVE7 phase. Every preparation draft names it by digest (`prior_bundle_sha256`). It supplies the reused SDK, PostgreSQL, model, platform, slot and supervisor pins, the wheel, the three carried bootstraps and the receipt pins `roles.{rank,grade}.host_runtime_receipt_sha256`. |
+| Release wheel `79ba7f7f…` | Only `bundle.release_wheel_sha256`, plus the projection rule that `src/main` and `pyproject.toml` haven't changed since `wheel_source_commit` (`9464621d…`). UNIT-REGRESSIONS1 and CI175-FIXES1 broke that rule by changing `context_contracts.py` and `staged_ingestion.py`. |
+| Receipts rank `8bf1c6b0…`, grade `97283454…` | Produced by v11 scratch tooling; no in-tree producer existed. Bound by the prior bundle digest, by the map's entry pins (the entry embeds the receipt digest) and, at run time, by `bundle.roles.*.runtime_receipt_sha256` and the guests' wheel check (`w5_rank_command_adapter.py`, `w5_grade_command_adapter.py`). |
+| Carried bootstraps (model `390192f2…`, ownership probe `984523d9…`, role `83e5bb56…`) | The projection's equality rule: the owner capsule's bytes must equal the prior bundle's, so the guests run the bootstraps NATIVE7 reviewed. |
+
+**Discrepancy found and fixed.** From UNIT-REGRESSIONS1 to this phase, the
+map's `installed/` rows were the rebuilt wheel's, but its entries still
+embedded the receipts naming `79ba7f7f…`. No single release satisfied both.
+The operational stager would have refused that map
+(`w5_heldout_role_programs.py`: the receipt must name the envelope wheel, and
+`require_installed_members` must match the `installed/` rows to that wheel).
+The "Release identity" text said the rows required the NATIVE7 wheel. Both
+are corrected here.
+
+### Mechanism
+
+The producer takes a draft with schema
+`cloe-w5-native-qualification-prior-successor-draft-v1` and exactly these
+keys: `schema`, `predecessor_prior`, `predecessor_bundle_sha256`,
+`release_wheel`, `release_wheel_sha256`, `wheel_source_commit`,
+`carried_member_changes` (`{name: {sha256, reason}}`), `map_sha256` and
+`output`. Paths are absolute and canonical, and `output` must not exist. Before
+writing anything, it refuses with `w5_prior_successor_<code>`:
+
+| Code | Refuses |
+|---|---|
+| `draft`, `draft_prior`, `draft_wheel`, `output` | wrong keys or schema, non-canonical paths, an existing output |
+| `source_dirty` | any dirty or untracked path under `src/main` or `pyproject.toml` |
+| `wheel_commit` | a `wheel_source_commit` that isn't the last commit touching those paths at `HEAD` |
+| `bundle` | a prior bundle that doesn't hash to its reviewed digest |
+| `wheel`, `w5_heldout_release_wheel_*` | the old wheel, or a wheel failing `read_release_wheel` (digest, RECORD binding) |
+| `wheel_source_member` | any package, data or license member that isn't the source commit's tracked blob under `src/main/python/common_lore_index`, `src/main/resources`, `LICENSE` or `NOTICE`, or a tracked file missing from the wheel. Only `METADATA`, `WHEEL`, `entry_points.txt`, `top_level.txt` and `RECORD` are exempt. |
+| `map`, `installed` | a map not at its reviewed digest, or any role's `installed/` row (RECORD included) that isn't exactly the wheel payload's |
+| `carried_source` | a carried bootstrap whose working bytes aren't its `HEAD` blob |
+| `carried_member` | an unlisted changed bootstrap, a listed one with another digest, an unchanged or unknown listed one, or an empty reason |
+| `receipt` | predecessor receipts (`guest/<role>/controls/role-runtime.json`) not at the bundle pins, or not reproduced byte for byte by the in-tree derivation |
+| `entry_pin` | map rank or grade entry rows or manifests that aren't the renders of the successor receipts |
+| `profile` | artifacts whose verified profile or derived offline requirements differ from the bundle's |
+
+**Receipts by derivation.** No in-tree receipt producer existed, and this
+phase doesn't invent one from host state. Instead, `prior_receipts` in the
+projection derives each receipt from public pins only: the wheel, the bundle's
+PostgreSQL archive and model profile, and `derive_offline_requirements()`;
+grade carries a null profile and null requirements. The producer requires
+this derivation to reproduce both v11 receipts byte for byte from the old
+wheel. Only then does it emit the successor receipts: the same derivation,
+with only the wheel replaced.
+
+It then writes `<output>/prior/` with `bundle.json`, `grant.json`, `sdk.tar`
+and `postgres.tar`, each copied and checked against its bundle pin (the grant
+has no pin and is audit only). It also writes the new wheel, which takes the
+predecessor wheel's mode; `worker/`, whose manifest must equal
+`model_manifest_sha256`; and `artifacts/`, re-verified after copying. Copies
+keep the source modes, and group- or world-writable sources are refused. It
+also writes `<output>/receipts/{rank,grade}-role-runtime.json` and
+`<output>/installed/`, which must be exactly the wheel payload map. Last, it
+writes `prior/prior-successor.json`, after reading the record back through
+the projection's parser. A failure after `output` exists leaves it without a
+record, and a rerun refuses the occupied output (`copy` code for a copy that
+misses its pin). A missing or unreadable input file, such as an absent
+`guest/<role>/controls/role-runtime.json`, raises `OSError` rather than a
+named refusal; it still writes nothing.
+
+**Single hop.** A successor output keeps the predecessor bundle and has no
+`guest/` directory, so it can't be the `predecessor_prior` of a later refresh
+(that attempt fails with `OSError` before writing). A later wheel refresh
+starts again from the original prior inputs (bundle `c8aae48c…` with its
+guest receipts): the record always relates that bundle to the new wheel, and
+the projection reads that bundle unchanged. Chaining successors would need a
+new, reviewed record shape.
+
+The record has schema `cloe-w5-native-qualification-prior-successor-v1` and
+exactly these keys:
+
+- `predecessor_bundle_sha256`;
+- `release_wheel` `{predecessor_sha256, sha256, source_commit}`;
+- `role_runtime_receipts` `{rank, grade}`, each
+  `{predecessor_sha256, sha256}`;
+- `carried_members` `{name: {predecessor_sha256, sha256, reason}}`, listing
+  only moved members;
+- `producer_attested_inputs`. This is audit data that the projection doesn't
+  re-check: copied file digests, tree digests, `installed/` digest, map
+  digest, entry and manifest pins.
+
+**Projection.** With `ProjectionInputs.prior_successor_sha256` (from the
+optional preparation-draft key), the projection reads the record. It refuses
+with `w5_projection_prior_successor` if the digest is wrong, the bytes aren't
+exact and canonical, or any of these doesn't hold:
+
+- every predecessor equals the prior bundle's value;
+- every new digest is bare hex and differs from its predecessor;
+- `source_commit` equals `wheel_source_commit`;
+- every carried name is known and every reason is non-empty.
+
+It then expects the record's wheel, carried values and receipt digests,
+keeping the existing codes: `w5_projection_wheel`,
+`w5_projection_carried_member`, and the new `w5_projection_role_runtime`.
+
+On every path, with or without a successor, each guest `role-runtime.json`
+must be exactly the derived receipt for the expected wheel. A receipt the
+guests would refuse at run time is therefore refused before the start is
+spent. NATIVE7 reproduction is unaffected, because its receipts are exactly
+that derivation. The successor digest goes into the projection evidence and
+report only when it is set. It isn't added to the bundle, so
+inner, supervisor and mailbox parsers see no new key. The bundle already
+names the moved wheel, receipt digests and bootstrap.
+
+### Procedure
+
+1. Re-pin the map's rank and grade entries to the renders of the successor
+   receipts (see "CI176 re-pin"), or the producer refuses `entry_pin`. The
+   producer binds the map by digest, not by commit, and its tool sources need
+   not be committed. The CI176 set below was produced from this phase's
+   working tree on base `38e0620c…`, with the map at `a2fbb026…`.
+2. From a checkout with clean `src/main` and `pyproject.toml`, with the
+   "Invocation" environment, run
+   `python -B tools/w5_native_qualification_prior_successor.py --draft <draft>`.
+   Keep the draft outside the repository.
+3. For a NATIVE run, copy `<output>/prior`, `<output>/receipts` and
+   `<output>/installed` into the run root's `inputs/`. Name them in the
+   preparation draft (`prior`, `rank_runtime_receipt`,
+   `grade_runtime_receipt`, `installed`), keep `prior_bundle_sha256` as the
+   predecessor bundle, set `wheel_source_commit` to the record's
+   `source_commit`, and add `prior_successor_sha256`.
+
+### Produced set for CI176
+
+The set was produced into `$SCRATCH/w5-prior-ci176/` (operator scratch,
+outside the repository) from the NATIVE8 attempt-4 prior inputs. The draft
+`w5-prior-ci176.draft.json` sits beside it, sha256 `c5c5a5cc…`.
+
+| Pin | Before | After |
+|---|---|---|
+| Release wheel | `79ba7f7f…` | `f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a` (the CI176 release wheel) |
+| Wheel source commit | `9464621d…` | `5d9379868ad7aeaa291687f98a82ad0e4e908f80` (the last `src/main`/`pyproject.toml` commit at `4b752d84…` and at this phase's base `38e0620c…`) |
+| `model_bootstrap_sha256` | `390192f2…` | `126a9a8c4c36e7d1e54ac8587835f3d200beeff0bc1ccfddfb61d977fb3cfbd8` (see below) |
+| Rank receipt | `8bf1c6b0…` | `466dcca411aad0ff6f9c0a747cce5625342130aefbca4ef4039bddf72eefe626` |
+| Grade receipt | `97283454…` | `de9069f15b1a61e80d1269b6ecb0915871d2733956417fc10ce19f3068eee5d6` |
+| Rank entry / manifest | `844a5184…` / `791c2112…` | `0585d9c6…` / `c3bd3bb0…` |
+| Grade entry / manifest | `d0ee688c…` / `c35af327…` | `b9cba1fa…` / `d30123c1…` |
+| Map | `37210421…` | `a2fbb026d8989fce04ebcf8b5060e70d6e190ad94afa9abfd475c182b545f79d` |
+
+The record `prior/prior-successor.json` is
+`7bb6da377da15ab9a3acef4ddf029bcf8915b4b303a64a1e0c024aa347310d63`. Its
+predecessor bundle is `c8aae48c…`. At closeout, the phase's final producer
+was rerun from the same draft into a fresh directory. It reproduced this
+record byte for byte, and the output tree and file modes were identical. The copied files are byte-identical to the
+predecessor's:
+
+| File | sha256 |
+|---|---|
+| `bundle.json` | `c8aae48c…` |
+| `grant.json` | `80b56efa…` |
+| `sdk.tar` | `8c5f6122…` |
+| `postgres.tar` | `efa131b8…` |
+| `worker/` tree | `5221e271…` (manifest `98c44973…`) |
+| `artifacts/` tree | `9a3780e1…` (profile `033cf41f…`, requirements `0adf1700…`) |
+
+`installed/` has 882 files, tree digest `a140bc0f…`. The ownership probe
+(`984523d9…`) and role bootstrap (`83e5bb56…`) are unchanged.
+
+From the produced `installed/` tree and receipts, the rank and grade capsule
+builders reproduce the new pins: rank has 1016 members and grade has 1010.
+
+**Model bootstrap reason.** `1e3535e1` (CI175-FIXES3 layering) changed one
+line in `run_verified_worker`:
+`import_module("retrieval_semantic_generator_kernel_runtime_factory").make_native_runtime_factory`
+became a static `from … import make_native_runtime_factory`. It names the same
+top-level module and name. That module is in the unchanged model source
+closure (`aea8490f…`), and it is now visible to the static owner closure (see
+"Layering re-pin"). The only behavioural difference is the exception type if
+the name were missing: `ImportError` instead of `AttributeError`. No other
+byte changed between `f88b1a8c…` and this phase.
+
+**What would make this wrong.**
+
+- The CI176 wheel isn't byte-reproducible from `5d937986…`. The producer
+  proves the payload equals that commit's tracked blobs, but not the
+  generated `METADATA`, `WHEEL`, `entry_points.txt` or `top_level.txt`.
+  Those depend on `pyproject.toml`, which is unchanged since that commit.
+- A guest reads a receipt field other than the five public digests.
+- The NATIVE7 receipts weren't the pure function of public pins that the
+  derivation reproduces.
+
+**Remaining live step.** The mechanism and the produced set need no Docker
+build and no NATIVE run. Only the requalifying NATIVE9 itself remains, as an
+operator-run step. Its candidate is the commit that carries this phase, not
+`4b752d84…`. The phase touches only `tools/`, tests and docs, so the wheel and
+the produced set stay valid for it. Whether the CI176 hosted binding must be
+re-bound to that commit is an operator or prompter decision. The NATIVE9
+attempt binding must record that decision explicitly; it must not inherit the
+CI176 binding implicitly.
 
 ## Operational held-out caller
 
@@ -1530,12 +1760,17 @@ it copies none of them.
 The grade capsule and the model source need no separate operational
 producer, so neither is a source gap. The grade render carries no per-run
 value, so the in-tree `build_grade_capsule` (`tools/w5_grade_entry_render.py`)
-reproduces the map pin when the run reuses the NATIVE7 archive and wheel,
-which the map's `installed/` rows already require. The model source is the
-map-pinned NATIVE7 worker and artifacts, which the stager checks against the
-`model*` pins. The operational path is therefore bound to the NATIVE7 release:
-a new archive, wheel or model needs a source-map update through its documented
-process first. NATIVE8 items 9, 10 and 14 exercise both on real inputs.
+reproduces the map pin when the run uses the map's receipt release. Since
+PRIOR-REFRESH1 that is the NATIVE7 archive with the CI176 release wheel
+`f378e4ce…`, which the map's `installed/` rows and both entry pins require
+(see "Prior successor"). Between UNIT-REGRESSIONS1 and PRIOR-REFRESH1 this
+paragraph said the rows required the NATIVE7 wheel; they had already been the
+rebuilt wheel's, while the entries still named the NATIVE7 receipts, so no
+single release satisfied that map. The model source is the map-pinned NATIVE7
+worker and artifacts, which the stager checks against the `model*` pins. The
+operational path is therefore bound to one release: a new archive, wheel or
+model needs a source-map update through its documented process first. NATIVE8
+items 9, 10 and 14 exercise both on real inputs.
 
 ### Release identity
 
@@ -1679,11 +1914,13 @@ are accepted, and they are open operator inputs:
   guesses.
 - **SDK image.** The image the role guests run in is pinned only through
   `owner_plan`.
-- **NATIVE7 release binding.** The grade capsule comes from the in-tree
+- **Release binding.** The grade capsule comes from the in-tree
   `build_grade_capsule` and reproduces the map pin only with the NATIVE7
-  archive and wheel; the model source is the map-pinned NATIVE7 one. This is
-  a release binding, not a source gap: another release needs a source-map
-  update first.
+  archive and, since PRIOR-REFRESH1, the CI176 wheel `f378e4ce…` (before that
+  the map was internally inconsistent; see "Prior successor"). The model
+  source is the map-pinned NATIVE7 one. This is a release binding, not a
+  source gap: another release needs a source-map update first, which the
+  prior-successor producer checks.
 - **Ignored files.** The checkout-identity clean check does not see
   git-ignored files, and the closure digest hashes `.py` source only, so
   ignored bytecode or interpreter startup hooks could still change what the

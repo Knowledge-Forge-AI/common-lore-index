@@ -172,14 +172,22 @@ _EXECUTED_TO_CANDIDATE_ROWS = {
 # changed (343 to 236 members). The fixture records each differing row's executed value (null: not executed).
 _OWNER_EXECUTED_ROWS = json.loads((Path(__file__).resolve().parents[3] / "fixtures/w5_role_sources"
                                    / "owner-ci175-fixes3-executed-rows.json").read_bytes())["executed_rows"]
+# CLOE-RC010-W5-PRIOR-REFRESH1 re-rendered the rank and grade entries from the CI176 runtime receipts (release wheel
+# f378e4ce); each entry row is (executed digest, candidate digest).
+_EXECUTED_TO_CANDIDATE_ENTRIES = {
+    "grade": ("entry/grade.py", "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703",
+              "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff"),
+    "rank": ("entry/rank.py", "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3",
+             "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"),
+}
 _CANDIDATE = {
-    "grade": "c35af327fa26dc7bf71633a8f48558ca6d193fcd53ad7a049c87b0b51ee6bf71",
+    "grade": "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb",
     "model": _EXECUTED["model"],
     "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
-    "rank": "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205",
+    "rank": "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840",
 }
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
-_QUALIFICATION_RANK_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
+_QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
 
 
 def _real() -> tuple[bytes, dict]:
@@ -199,6 +207,10 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
             if member in rows:
                 assert rows[member] == {"artifact_source": "release_wheel", "sha256": after}
                 executed[member] = {"artifact_source": "release_wheel", "sha256": before}
+        if role in _EXECUTED_TO_CANDIDATE_ENTRIES:
+            entry, before, after = _EXECUTED_TO_CANDIDATE_ENTRIES[role]
+            assert rows[entry] == {"artifact_source": "rendered_entry", "sha256": after}
+            executed[entry] = {"artifact_source": "rendered_entry", "sha256": before}
         if role == "owner":
             assert _OWNER_EXECUTED_ROWS and all(rows.get(member) != row for member, row in _OWNER_EXECUTED_ROWS.items())
             executed.update({member: row for member, row in _OWNER_EXECUTED_ROWS.items() if row is not None})

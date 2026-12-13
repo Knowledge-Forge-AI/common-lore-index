@@ -3,7 +3,9 @@
 The NATIVE7 projection (bundle ``1f023381``, grant ``e808115e``, evidence ``61905ac4``) was reproduced byte for byte
 from the reviewed NATIVE7 inputs and is recorded in the phase commit; those inputs are not in the repository. Here
 the database plan, capsule pins and the supervisor envelope are replaced by synthetic stand-ins so the derivation,
-the predecessor binding and the refusal codes are proved on a temporary run root and Git checkout.
+the predecessor binding and the refusal codes are proved on a temporary run root and Git checkout. PRIOR-REFRESH1:
+the guest role-runtime receipts are always checked, and a reviewed prior-successor record moves the wheel, the
+receipts and a carried bootstrap; every unreviewed or unbound move refuses before writing.
 """
 
 import ast
@@ -20,6 +22,10 @@ from w5_native_qualification_attempt import enc, sha
 
 STARTUP = b"STARTUP = 1\n"
 OLD_SOURCE = ("1" * 40, "2" * 40)
+NEW_WHEEL = b"new wheel"
+NEW_BOOTSTRAP = "c" * 64
+_REUSED_SHAPED = {"postgres": {"archive_sha256": "sha256:" + "a" * 64},
+                  "model_artifact_profile_sha256": "sha256:" + "b" * 64}
 
 
 @dataclass(frozen=True)
@@ -41,11 +47,19 @@ def _commit(repo: Path, name: str, raw: bytes) -> str:
 
 
 def _old_bundle() -> dict:
-    return {name: f"reused-{name}" for name in projection.REUSED} | {
+    old = {name: f"reused-{name}" for name in projection.REUSED} | _REUSED_SHAPED | {
         "sealed_inputs_opened": False, "mode": "synthetic", "native_platform": "linux/arm64",
         "release_wheel_sha256": sha(b"wheel"), "postgres_create_arguments": ["create"],
         "postgres_create_sha256": sha(canonical_bytes(["create"])),
     } | {name: f"carried-{name}" for name in projection.CARRIED_MEMBERS}
+    receipts = projection.prior_receipts(old, sha(b"wheel"))
+    return old | {"roles": {role: {"host_runtime_receipt_sha256": sha(raw)} for role, raw in receipts.items()}}
+
+
+def _receipts(root: Path, receipts: dict[str, bytes]) -> None:
+    for role, raw in receipts.items():
+        (root / "guest" / role / "controls").mkdir(parents=True, exist_ok=True)
+        (root / "guest" / role / "controls/role-runtime.json").write_bytes(raw)
 
 
 @pytest.fixture
@@ -61,6 +75,7 @@ def run(tmp_path: Path, monkeypatch):
     prior_raw = canonical_bytes(_old_bundle())
     (prior / "bundle.json").write_bytes(prior_raw)
     (prior / projection.WHEEL).write_bytes(b"wheel")
+    _receipts(root, projection.prior_receipts(_old_bundle(), sha(b"wheel")))
     (root / "owner/source/tools").mkdir(parents=True)
     (root / "owner/source/tools/w5_native_qualification_startup.py").write_bytes(STARTUP)
     pins = {name: f"carried-{name}" for name in projection.CARRIED_MEMBERS} | {
@@ -109,7 +124,8 @@ def test_one_fresh_preparation_is_projected_and_bound_to_its_predecessor(run) ->
     assert bundle["preparation_identity_sha256"] == digest_json({
         "attempt": 8, "predecessor_terminal": "sha256:" + sha((root / "pred.json").read_bytes()), "source": [head, tree]})
     assert all(bundle[name] == f"reused-{name}" for name in projection.REUSED
-               if name not in {"sealed_inputs_opened", "native_platform"})
+               if name not in {"sealed_inputs_opened", "native_platform", *_REUSED_SHAPED})
+    assert bundle["release_wheel_sha256"] == sha(b"wheel") and "prior_successor_sha256" not in report
     assert (bundle["sealed_inputs_opened"], bundle["native_platform"]) == (False, "linux/arm64")
     grant = json.loads((root / "projection/grant-review-draft.json").read_bytes())
     assert grant["bundle_sha256"] == "sha256:" + report["bundle_sha256"] and grant["preparation_starts"] == {
@@ -191,6 +207,117 @@ def test_a_dirty_candidate_or_a_changed_wheel_source_is_refused(run) -> None:
     _commit(repo, "src/main/python/pkg.py", b"PKG = 2\n")
     with pytest.raises(ValueError, match="w5_projection_wheel_source$"):
         projection.project_supervisor_inputs(repo, given())
+    assert not (root / "projection").exists()
+
+
+def test_a_guest_receipt_not_derived_from_the_expected_wheel_is_refused_without_a_successor(run) -> None:
+    root, repo, given = run
+    _receipts(root, projection.prior_receipts(_old_bundle() | {"postgres": {"archive_sha256": "0" * 64}},
+                                              sha(b"wheel")))
+    with pytest.raises(ValueError, match="w5_projection_role_runtime$"):
+        projection.project_supervisor_inputs(repo, given())
+    assert not (root / "projection").exists()
+
+
+def _record(old: dict, commit: str, receipts: dict[str, bytes]) -> dict:
+    return {"schema": projection.SUCCESSOR_SCHEMA, "predecessor_bundle_sha256": sha(canonical_bytes(old)),
+            "release_wheel": {"predecessor_sha256": sha(b"wheel"), "sha256": sha(NEW_WHEEL), "source_commit": commit},
+            "role_runtime_receipts": {role: {"predecessor_sha256": old["roles"][role]["host_runtime_receipt_sha256"],
+                                             "sha256": sha(raw)} for role, raw in receipts.items()},
+            "carried_members": {"model_bootstrap_sha256": {"predecessor_sha256": "carried-model_bootstrap_sha256",
+                                                           "sha256": NEW_BOOTSTRAP, "reason": "import rewrite"}},
+            "producer_attested_inputs": {"map_sha256": "f" * 64}}
+
+
+@pytest.fixture
+def successor(run, monkeypatch):
+    """The prior inputs moved to a new wheel, its receipts and one new carried bootstrap, with a reviewed record."""
+    root, repo, given = run
+    old, commit = _old_bundle(), given().wheel_source_commit
+    (root / "prior" / projection.WHEEL).write_bytes(NEW_WHEEL)
+    receipts = projection.prior_receipts(old, sha(NEW_WHEEL))
+    _receipts(root, receipts)
+    pins = {name: f"carried-{name}" for name in projection.CARRIED_MEMBERS} | {
+        "model_bootstrap_sha256": NEW_BOOTSTRAP, "owner_source_sha256": "o" * 64, "supervisor_startup_sha256": sha(STARTUP)}
+    monkeypatch.setattr(projection, "_capsules", lambda repo, owner, publisher, guest: dict(pins))
+
+    def record(change=None) -> str:
+        value = _record(old, commit, receipts)
+        if change is not None:
+            change(value)
+        raw = canonical_bytes(value)
+        (root / "prior" / projection.SUCCESSOR_NAME).write_bytes(raw)
+        return sha(raw)
+    return root, repo, given, record, pins
+
+
+def test_a_reviewed_successor_moves_the_wheel_receipts_and_carried_bootstrap(successor) -> None:
+    root, repo, given, record, _pins = successor
+    digest = record()
+    report = projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    bundle = json.loads((root / "projection/bundle.json").read_bytes())
+    assert (bundle["release_wheel_sha256"], bundle["model_bootstrap_sha256"]) == (sha(NEW_WHEEL), NEW_BOOTSTRAP)
+    assert json.loads((root / "evidence/PROJECTION.json").read_bytes())["prior_successor_sha256"] == digest
+    assert report["prior_successor_sha256"] == digest
+
+
+def test_a_moved_wheel_without_a_reviewed_successor_is_refused(successor) -> None:
+    root, repo, given, _record_, _pins = successor
+    with pytest.raises(ValueError, match="w5_projection_wheel$"):
+        projection.project_supervisor_inputs(repo, given())
+    assert not (root / "projection").exists()
+
+
+def _set(path: str, value):
+    def change(record: dict) -> None:
+        *parents, last = path.split(".")
+        target = record
+        for name in parents:
+            target = target[name]
+        target[last] = value
+    return change
+
+
+@pytest.mark.parametrize("change", (
+    _set("predecessor_bundle_sha256", "0" * 64),
+    _set("schema", "other"),
+    _set("extra", {}),
+    _set("release_wheel.source_commit", "3" * 40),
+    _set("release_wheel.predecessor_sha256", "0" * 64),
+    _set("release_wheel.sha256", sha(b"wheel")),
+    _set("role_runtime_receipts.rank.predecessor_sha256", "0" * 64),
+    _set("carried_members.model_bootstrap_sha256.predecessor_sha256", "0" * 64),
+    _set("carried_members.model_bootstrap_sha256.reason", " "),
+    _set("carried_members.unknown_sha256", {"predecessor_sha256": "x", "sha256": "d" * 64, "reason": "r"}),
+))
+def test_an_unbound_successor_record_is_refused_before_writing(successor, change) -> None:
+    root, repo, given, record, _pins = successor
+    digest = record(change)
+    with pytest.raises(ValueError, match="w5_projection_prior_successor$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    with pytest.raises(ValueError, match="w5_projection_prior_successor$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=record()[::-1]))
+    assert not (root / "projection").exists()
+
+
+def test_unreviewed_wheel_receipt_or_carried_drift_under_a_successor_is_refused(successor) -> None:
+    root, repo, given, record, pins = successor
+    digest = record(_set("release_wheel.sha256", "e" * 64))
+    with pytest.raises(ValueError, match="w5_projection_wheel$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    digest = record(_set("role_runtime_receipts.grade.sha256", "e" * 64))
+    with pytest.raises(ValueError, match="w5_projection_role_runtime$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    digest = record()
+    _receipts(root, projection.prior_receipts(_old_bundle(), sha(b"wheel")))
+    with pytest.raises(ValueError, match="w5_projection_role_runtime$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    pins["ownership_probe_sha256"] = "d" * 64
+    with pytest.raises(ValueError, match="w5_projection_carried_member$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
+    pins["ownership_probe_sha256"], pins["model_bootstrap_sha256"] = "carried-ownership_probe_sha256", "d" * 64
+    with pytest.raises(ValueError, match="w5_projection_carried_member$"):
+        projection.project_supervisor_inputs(repo, given(prior_successor_sha256=digest))
     assert not (root / "projection").exists()
 
 

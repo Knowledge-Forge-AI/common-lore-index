@@ -2,9 +2,11 @@
 
 The template ``tools/w5_role_templates/grade-entry.template`` is the executed NATIVE7 (v11) ``entry/grade.py`` with
 two sentinels, each present exactly once: the bootstrap digest and the grade runtime receipt digest the entry passes
-to ``run_grade_guest``. Rendering it with the in-tree bootstrap digest (``83e5bb56``) and the grade runtime receipt
-digest (``97283454``) reproduces the source-map pin ``d0ee688c`` byte for byte. The grade receipt names public
-artifact digests only; its model profile and requirements are null, as the guest runtime view requires for grade.
+to ``run_grade_guest``. Rendering it with the in-tree bootstrap digest (``83e5bb56``) and the v11 grade runtime
+receipt digest (``97283454``) reproduces the executed NATIVE7 entry ``d0ee688c`` byte for byte; since PRIOR-REFRESH1
+the source-map pin is the render of the CI176 receipt ``de9069f1`` (release wheel ``f378e4ce``), ``b9cba1fa``. The
+grade receipt names public artifact digests only; its model profile and requirements are null, as the guest runtime
+view requires for grade.
 
 Every check raises ``ValueError`` through ``require_match``; nothing depends on ``assert``.
 """

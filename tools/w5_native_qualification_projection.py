@@ -12,12 +12,19 @@ v11 checks deliberately not carried: the private protected-checkout state checks
 those per attempt), and the check that exactly ``candidate_commit``, ``candidate_tree``, ``owner_source_sha256``
 and ``preparation_identity_sha256`` differ from the predecessor bundle (true only for NATIVE6 to NATIVE7; the
 report returns the changed set instead). The v11 check against projections 6 to 9 is the ``spent`` input.
+
+PRIOR-REFRESH1: the prior bundle's release wheel, its rank and grade role-runtime receipts and its carried guest
+bootstraps move only through a reviewed prior-successor record (``prior/prior-successor.json``, named by digest; see
+``read_prior_successor``). Every path, with or without one, also requires each guest ``role-runtime.json`` to be the
+receipt derived from the expected wheel and the prior bundle's PostgreSQL archive and model profile, so a receipt
+that the guests would refuse at run time is refused here, before a start is spent.
 """
 
 from dataclasses import asdict, dataclass
 from hashlib import file_digest
 from pathlib import Path
 
+from retrieval_semantic_generator_artifacts import derive_offline_requirements
 from retrieval_supplement_primitives import canonical_bytes, digest_json, strict_json
 from retrieval_w5_matched_inputs import require_match
 from w5_generated_inner_rehearsal import GUEST_GID, GUEST_UID
@@ -41,8 +48,17 @@ MODE = "generated-native-qualification"
 DATABASE_PORT = 5439
 REUSED = ("child_sdk", "postgres", "model_artifact_profile_sha256", "model_manifest_sha256", "model_source_closure",
           "native_platform", "sealed_inputs_opened", "slots", "supervisor_image")
-CARRIED_MEMBERS = ("model_bootstrap_sha256", "ownership_probe_sha256", "role_bootstrap_sha256")
+CARRIED_FILES = {"model_bootstrap_sha256": "w5_model_worker_preimport.py",
+                 "ownership_probe_sha256": "w5_generated_guest_ownership_probe.py",
+                 "role_bootstrap_sha256": "w5_role_source_bootstrap.py"}
+CARRIED_MEMBERS = tuple(CARRIED_FILES)
 STARTS = {"supervisor": 1, "database": 1, "publisher": 1, "rank": 0, "model": 0, "grade": 0}
+GUEST_ROLES = ("rank", "grade")
+SUCCESSOR_NAME = "prior-successor.json"
+SUCCESSOR_SCHEMA = "cloe-w5-native-qualification-prior-successor-v1"
+SUCCESSOR_FIELDS = frozenset({"schema", "predecessor_bundle_sha256", "release_wheel", "role_runtime_receipts",
+                              "carried_members", "producer_attested_inputs"})
+_SUCCESSOR = "w5_projection_prior_successor"
 _MAX_JSON = 65536
 
 
@@ -65,20 +81,95 @@ class ProjectionInputs:
     spent_projection_evidence: tuple = ()
     # Reviewed qualification failure point (NATIVE8); absent, the bundle is byte-identical to the predecessor shape.
     failure_point: str | None = None
+    # Reviewed prior-successor record digest (PRIOR-REFRESH1); absent, the prior bundle's own pins are expected.
+    prior_successor_sha256: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PriorPins:
+    """The wheel, carried bootstraps and (with a successor only) role receipt digests the prior inputs must carry."""
+    wheel: str
+    carried: dict
+    receipts: dict | None
 
 
 def _json(path: Path):
     return strict_json(path.read_bytes(), maximum_bytes=_MAX_JSON)
 
 
+def wheel_lineage(checkout: Path, wheel_source_commit: str, candidate: str) -> None:
+    """The wheel's commit is an ancestor of ``candidate`` and no packaged source changed between them."""
+    git(checkout, "merge-base", "--is-ancestor", wheel_source_commit, candidate)
+    require_match(not git(checkout, "diff", "--name-only", wheel_source_commit, candidate, "--", "src/main",
+                          "pyproject.toml"), "w5_projection_wheel_source")
+
+
 def _source(checkout: Path, wheel_source_commit: str) -> tuple[str, str]:
     """A clean candidate whose packaged source has not changed since the wheel's commit."""
     require_match(not git(checkout, "status", "--porcelain"), "w5_projection_source_dirty")
     candidate, tree = git(checkout, "show", "-s", "--format=%H %T").decode().split()
-    git(checkout, "merge-base", "--is-ancestor", wheel_source_commit, candidate)
-    require_match(not git(checkout, "diff", "--name-only", wheel_source_commit, candidate, "--", "src/main",
-                          "pyproject.toml"), "w5_projection_wheel_source")
+    wheel_lineage(checkout, wheel_source_commit, candidate)
     return candidate, tree
+
+
+def role_runtime_receipt(role: str, *, wheel: str, archive: str, profile: str, requirements: str) -> bytes:
+    """The canonical role-runtime receipt: public digests only; grade carries no model profile or requirements."""
+    model = (profile, requirements) if role == "rank" else (None, None)
+    return canonical_bytes({"artifact_profile_sha256": model[0], "release_wheel_sha256": wheel,
+                            "requirements_sha256": model[1], "role": role, "runtime_archive_sha256": archive})
+
+
+def prior_receipts(old: dict, wheel: str) -> dict[str, bytes]:
+    """Both guest receipts for ``wheel``, the prior bundle's archive and model profile, and the derived requirements."""
+    code = "w5_projection_role_runtime"
+    pins = dict(archive=bare_hex(old["postgres"]["archive_sha256"].removeprefix("sha256:"), code),
+                profile=bare_hex(old["model_artifact_profile_sha256"].removeprefix("sha256:"), code),
+                requirements=sha(derive_offline_requirements().encode()))
+    return {role: role_runtime_receipt(role, wheel=wheel, **pins) for role in GUEST_ROLES}
+
+
+def _rows(value: object, keys: set) -> bool:
+    return type(value) is dict and all(type(row) is dict and set(row) == keys for row in value.values())
+
+
+def read_prior_successor(raw: bytes, old: dict, old_sha256: str, wheel_source_commit: str) -> PriorPins:
+    """Strictly parse a prior-successor record and bind every moved pin to its predecessor in the prior bundle."""
+    record = strict_json(raw, maximum_bytes=_MAX_JSON)
+    require_match(type(record) is dict and set(record) == SUCCESSOR_FIELDS and canonical_bytes(record) == raw
+                  and record["schema"] == SUCCESSOR_SCHEMA and record["predecessor_bundle_sha256"] == old_sha256
+                  and type(record["producer_attested_inputs"]) is dict, _SUCCESSOR)
+    wheel, receipts, carried = record["release_wheel"], record["role_runtime_receipts"], record["carried_members"]
+    require_match(_rows({"wheel": wheel}, {"predecessor_sha256", "sha256", "source_commit"})
+                  and wheel["predecessor_sha256"] == old["release_wheel_sha256"]
+                  and wheel["source_commit"] == wheel_source_commit, _SUCCESSOR)
+    require_match(_rows(receipts, {"predecessor_sha256", "sha256"}) and set(receipts) == set(GUEST_ROLES)
+                  and all(receipts[role]["predecessor_sha256"]
+                          == old.get("roles", {}).get(role, {}).get("host_runtime_receipt_sha256")
+                          for role in GUEST_ROLES), _SUCCESSOR)
+    require_match(_rows(carried, {"predecessor_sha256", "sha256", "reason"}) and set(carried) <= set(CARRIED_MEMBERS)
+                  and all(row["predecessor_sha256"] == old[name] and type(row["reason"]) is str
+                          and row["reason"].strip() for name, row in carried.items()), _SUCCESSOR)
+    for row in (wheel, *receipts.values(), *carried.values()):
+        require_match(bare_hex(row["sha256"], _SUCCESSOR) != row["predecessor_sha256"], _SUCCESSOR)
+    return PriorPins(wheel["sha256"], {name: old[name] for name in CARRIED_MEMBERS}
+                     | {name: row["sha256"] for name, row in carried.items()},
+                     {role: row["sha256"] for role, row in receipts.items()})
+
+
+def _prior_pins(given: ProjectionInputs, old: dict, old_sha256: str) -> PriorPins:
+    if given.prior_successor_sha256 is None:
+        return PriorPins(old["release_wheel_sha256"], {name: old[name] for name in CARRIED_MEMBERS}, None)
+    raw = (given.prior / SUCCESSOR_NAME).read_bytes()
+    require_match(sha(raw) == bare_hex(given.prior_successor_sha256, _SUCCESSOR), _SUCCESSOR)
+    return read_prior_successor(raw, old, old_sha256, given.wheel_source_commit)
+
+
+def _role_runtime(guest: Path, old: dict, expected: PriorPins) -> None:
+    """Each guest receipt is the one derived for the expected wheel and, with a successor, the record's digest."""
+    for role, receipt in prior_receipts(old, expected.wheel).items():
+        raw = (guest / role / "controls/role-runtime.json").read_bytes()
+        require_match(raw == receipt and (expected.receipts is None or sha(raw) == expected.receipts[role]),
+                      "w5_projection_role_runtime")
 
 
 def _capsules(repo: Path, owner: Path, publisher: Path, guest: Path) -> dict:
@@ -102,9 +193,7 @@ def _capsules(repo: Path, owner: Path, publisher: Path, guest: Path) -> dict:
         "owner_source_sha256": pins["owner"], "owner_verifier_sha256": sha(owner_verifier(bootstrap)),
         "publisher_source_sha256": pins["publisher"], "publisher_bootstrap_sha256": sha(bootstrap),
         "rank_auxiliary_sha256": sha((guest / "rank/controls/rank-auxiliary.json").read_bytes()), "roles": roles,
-        "model_bootstrap_sha256": member("w5_model_worker_preimport.py"),
-        "ownership_probe_sha256": member("w5_generated_guest_ownership_probe.py"),
-        "role_bootstrap_sha256": member("w5_role_source_bootstrap.py"),
+    } | {name: member(file) for name, file in CARRIED_FILES.items()} | {
         "approval_pin_source_sha256": member("w5_native_qualification_pin.py"),
         "supervisor_grant_source_sha256": member("w5_native_qualification_preparation.py"),
         "supervisor_startup_sha256": member("w5_native_qualification_startup.py"),
@@ -178,14 +267,17 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     catalog = digest_json({"schema": CATALOG_SCHEMA, "cohort": cohort, "scope": PHASE})
     plan, args, command = _database(given.prior, old)
     scope = QualificationScope((candidate, tree), digest_json(asdict(plan)), cohort, catalog)
+    expected = _prior_pins(given, old, sha(prior_raw))
     wheel = given.prior / WHEEL
-    require_match(sha(wheel.read_bytes()) == old["release_wheel_sha256"], "w5_projection_wheel")
+    require_match(sha(wheel.read_bytes()) == expected.wheel, "w5_projection_wheel")
     pins = _capsules(checkout, given.owner, given.publisher, given.guest)
-    require_match(all(pins[name] == old[name] for name in CARRIED_MEMBERS), "w5_projection_carried_member")
+    require_match(all(pins[name] == expected.carried[name] for name in CARRIED_MEMBERS),
+                  "w5_projection_carried_member")
+    _role_runtime(given.guest, old, expected)
     previous, projection, terminal = _predecessor(given, scope, cohort)
     bundle = {name: old[name] for name in REUSED} | pins | {
         "attempt_id": PHASE, "mode": MODE, "cohort_sha256": cohort, "candidate_commit": candidate,
-        "candidate_tree": tree, "release_wheel_sha256": old["release_wheel_sha256"],
+        "candidate_tree": tree, "release_wheel_sha256": expected.wheel,
         "postgres_create_arguments": args, "postgres_create_sha256": command,
         "preparation_identity_sha256": digest_json({"attempt": given.attempt, "predecessor_terminal": "sha256:"
                                                     + terminal, "source": [candidate, tree]}),
@@ -221,6 +313,8 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     create = render_qualification_supervisor(root=root, inputs=inputs, image=bundle["supervisor_image"],
                                              bundle_sha256=sha(bundle_raw), grant_sha256=sha(grant_raw),
                                              name="cloe-w5-supervisor-" + "a" * 32)
+    successor = ({} if given.prior_successor_sha256 is None
+                 else {"prior_successor_sha256": given.prior_successor_sha256})
     evidence = enc({
         "candidate": candidate, "tree": tree, "bundle_sha256": sha(bundle_raw), "draft_grant_sha256": sha(grant_raw),
         "owner_plan_sha256": scope.owner_plan_sha256, "catalog_identity": scope.catalog_identity,
@@ -228,10 +322,11 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
         "preparation_identity_sha256": bundle["preparation_identity_sha256"], "predecessor_terminal_sha256": terminal,
         "predecessor_phase": previous["phase"], "predecessor_candidate": [previous["candidate"], previous["tree"]],
         "review_draft": True, "native_start": False, "sealed_inputs_opened": False,
-    } | ({} if given.failure_point is None else {"qualification_failure_point": given.failure_point}))
+    } | ({} if given.failure_point is None else {"qualification_failure_point": given.failure_point})
+      | successor)
     put(root, given.evidence.relative_to(root).as_posix(), evidence)
     new, before = strict_json(bundle_raw, maximum_bytes=_MAX_JSON), _json(given.predecessor_projection / "bundle.json")
     return {"bundle_sha256": sha(bundle_raw), "draft_grant_sha256": sha(grant_raw), "evidence_sha256": sha(evidence),
             "preparation_identity_sha256": bundle["preparation_identity_sha256"], "candidate": [candidate, tree],
             "fields_changed_from_predecessor": sorted(name for name in set(new) | set(before)
-                                                      if new.get(name) != before.get(name))}
+                                                      if new.get(name) != before.get(name))} | successor

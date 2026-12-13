@@ -2,10 +2,11 @@
 
 The template ``tools/w5_role_templates/rank-entry.template`` is the executed NATIVE7 (v11) ``entry/rank.py`` with
 four sentinels, each present exactly once: the three digests the entry passes to ``run_rank_guest`` and the
-diagnostic mode condition. Rendering it with the in-tree bootstrap digest, the rank runtime receipt digest, the
-rank auxiliary digest and the held_out-capable mode set reproduces the source-map pin ``844a5184`` byte for byte;
-the synthetic-only mode set reproduces the earlier v1 qualification render ``faf64d18``. The auxiliary is the
-qualification attempt id, its private marker and the in-tree flat worker closure.
+diagnostic mode condition. Rendering it with the in-tree bootstrap digest, the v11 rank runtime receipt digest, the
+rank auxiliary digest and the held_out-capable mode set reproduces the executed NATIVE7 entry ``844a5184`` byte for
+byte; the synthetic-only mode set reproduces the earlier v1 qualification render ``faf64d18``. Since PRIOR-REFRESH1
+the source-map pin is the render of the CI176 receipt ``466dcca4`` (release wheel ``f378e4ce``), ``0585d9c6``. The
+auxiliary is the qualification attempt id, its private marker and the in-tree flat worker closure.
 
 ``build_rank_capsule`` builds only that qualification render: any other render refuses as
 ``w5_rank_capsule_entry_pin``. ``build_operational_rank_capsule`` (CALLER6) builds the operational held-out rank

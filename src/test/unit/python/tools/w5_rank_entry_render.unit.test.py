@@ -2,7 +2,8 @@
 
 The golden digests are the executed NATIVE7 (v11) rank capsule: entry ``844a5184``, auxiliary ``e880c6af``,
 executed manifest ``6cbc2a43``, runtime receipt ``8bf1c6b0`` (public artifact digests only), and the earlier
-synthetic-only v1 qualification render ``faf64d18``. The map's candidate manifest is ``791c2112`` (see below).
+synthetic-only v1 qualification render ``faf64d18``. PRIOR-REFRESH1 pinned the map's entry to the render ``0585d9c6``
+of the CI176 receipt ``466dcca4`` (v11 with wheel ``f378e4ce``); manifest ``c3bd3bb0`` (was ``791c2112``).
 Builder behavior is proved on a synthetic census over a temporary checkout.
 
 CALLER6: the operational render of the real map, for a fixed fabricated attempt and marker with the real v11
@@ -35,9 +36,11 @@ BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91
 AUXILIARY_SHA256 = "e880c6afce85851f618bf23f6c4f42c5b74cf128ad505c73b8fceb3a832d086f"
 QUALIFICATION_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 SYNTHETIC_ENTRY = "faf64d18cb59c71d7580dc3a546a1dafd940eb8877b3ecd6ea0670842aa3b9c3"
-# Executed as 6cbc2a43; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
-# against the executed manifest in w5_native_source_projection). The entry render and tracked members are unchanged.
-RANK_MANIFEST = "791c2112cd02977f050c0d0a6797f97ffe9cac0d5d3ac225dcd3c354febd5205"
+# Executed as 6cbc2a43; since then three installed rows and the entry row changed (w5_native_source_projection).
+RANK_MANIFEST = "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840"
+CI176_ENTRY = "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"
+CI176_RUNTIME_SHA256 = "466dcca411aad0ff6f9c0a747cce5625342130aefbca4ef4039bddf72eefe626"
+CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"
 RUNTIME_RECEIPT = canonical_bytes({
     "artifact_profile_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
     "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",
@@ -85,8 +88,11 @@ def test_every_embedded_input_derives_from_the_candidate(tmp_path: Path) -> None
 def test_the_held_out_capable_render_is_the_map_pin_and_differs_from_synthetic_in_one_line() -> None:
     qualification, synthetic = rendered(), rendered(render.SYNTHETIC_MODES)
     assert sha(qualification) == QUALIFICATION_ENTRY and sha(synthetic) == SYNTHETIC_ENTRY
+    ci176 = canonical_bytes(json.loads(RUNTIME_RECEIPT) | {"release_wheel_sha256": CI176_WHEEL})
+    assert sha(ci176) == CI176_RUNTIME_SHA256 == render._runtime_receipt(ci176)
+    assert sha(rendered(runtime_receipt_sha256=CI176_RUNTIME_SHA256)) == CI176_ENTRY
     assert _real_map()[1]["roles"]["rank"][render.ENTRY] == {"artifact_source": "rendered_entry",
-                                                              "sha256": QUALIFICATION_ENTRY}
+                                                              "sha256": CI176_ENTRY}
     changed = [(a, b) for a, b in zip(synthetic.splitlines(), qualification.splitlines(), strict=True) if a != b]
     assert changed == [(b"    if len(args) == 8 and args[2:4] == ['--mode', 'synthetic']:",
                         b"    if len(args) == 8 and args[2:4] in (['--mode', 'synthetic'], ['--mode', 'held_out']):")]

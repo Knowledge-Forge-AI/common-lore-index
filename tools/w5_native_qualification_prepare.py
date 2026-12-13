@@ -13,7 +13,8 @@ file the runner takes with ``--review``.
 ``--preparation-draft`` builds the attempt's inputs from this checkout instead: the rank and grade role capsules
 (``guest/``), the owner and publisher capsules and the input projection with its evidence. Only run inputs come
 from outside: the installed release-wheel tree, the rank and grade runtime receipts, the prior interruption inputs
-and the predecessor records. ``--source-checkout`` exists only to reproduce an earlier projection's candidate: it
+and the predecessor records; an optional ``prior_successor_sha256`` names a reviewed prior-successor record in the
+prior inputs (``tools/w5_native_qualification_prior_successor.py``). ``--source-checkout`` exists only to reproduce an earlier projection's candidate: it
 moves only the projection's candidate, so the report carries ``reproduction_only: true`` and the runner's candidate
 check refuses such a bundle at run time.
 """
@@ -48,6 +49,8 @@ PREPARATION_FIELDS = frozenset({
 })
 # Optional: a reviewed NATIVE8 qualification failure point, written into the projected bundle only when present.
 FAILURE_POINT_FIELD = "qualification_failure_point"
+# Optional: the reviewed prior-successor record digest (PRIOR-REFRESH1), forwarded to the projection.
+PRIOR_SUCCESSOR_FIELD = "prior_successor_sha256"
 _MAX_DRAFT = 16384
 
 
@@ -129,7 +132,8 @@ def _draft_path(root, value, code, *, new=False):
 
 def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
     """Build guest/rank, guest/grade, owner, publisher and the input projection from this checkout."""
-    require_host(type(draft) is dict and set(draft) in (PREPARATION_FIELDS, PREPARATION_FIELDS | {FAILURE_POINT_FIELD})
+    require_host(type(draft) is dict and PREPARATION_FIELDS <= set(draft)
+                 <= PREPARATION_FIELDS | {FAILURE_POINT_FIELD, PRIOR_SUCCESSOR_FIELD}
                  and draft["schema"] == PREPARATION_SCHEMA, "prepare_draft_fields")
     require_host(type(draft["run_root"]) is str and Path(draft["run_root"]).is_absolute()
                  and Path(draft["run_root"]).resolve(strict=True) == Path(draft["run_root"]), "prepare_run_root")
@@ -162,7 +166,7 @@ def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
         predecessor_projection=_draft_path(root, predecessor["projection"], "prepare_predecessor"),
         spent_projection_evidence=tuple(_draft_path(root, value, "prepare_spent")
                                         for value in draft["spent_projection_evidence"]),
-        failure_point=draft.get(FAILURE_POINT_FIELD),
+        failure_point=draft.get(FAILURE_POINT_FIELD), prior_successor_sha256=draft.get(PRIOR_SUCCESSOR_FIELD),
     ))
     report["reproduction_only"] = source_checkout is not None
     return report

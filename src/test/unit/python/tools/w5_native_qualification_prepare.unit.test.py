@@ -308,7 +308,22 @@ def test_the_preparation_draft_may_name_a_reviewed_failure_point(tmp_path: Path,
         return {}
     monkeypatch.setattr(prepare, "project_supervisor_inputs", project)
     prepare.prepare_inputs(_preparation(run) | {prepare.FAILURE_POINT_FIELD: "after_observer"})
-    assert [given.failure_point for given in seen] == ["after_observer"]
+    assert [(given.failure_point, given.prior_successor_sha256) for given in seen] == [("after_observer", None)]
+
+
+def test_the_preparation_draft_forwards_a_reviewed_prior_successor(tmp_path: Path, monkeypatch) -> None:
+    run = tmp_path.resolve()
+    (run / "out").mkdir()
+    seen: list = []
+    for name in ("rank", "grade", "owner", "publisher"):
+        monkeypatch.setattr(prepare, f"build_{name}_capsule", lambda *a, **k: {})
+
+    def project(checkout, given):
+        seen.append(given)
+        return {}
+    monkeypatch.setattr(prepare, "project_supervisor_inputs", project)
+    prepare.prepare_inputs(_preparation(run) | {prepare.PRIOR_SUCCESSOR_FIELD: "e" * 64})
+    assert [(given.failure_point, given.prior_successor_sha256) for given in seen] == [(None, "e" * 64)]
 
 
 @pytest.mark.parametrize("change, code", (

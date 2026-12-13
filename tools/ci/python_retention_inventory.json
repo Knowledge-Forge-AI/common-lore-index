@@ -55,6 +55,7 @@
         "src/test/unit/python/tools/w5_native_qualification_host_rewrite.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_host_runner.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_prepare.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_prior_successor.unit.test.py",
         "src/test/unit/python/tools/w5_native_qualification_projection.unit.test.py",
         "src/test/unit/python/tools/w5_native_source_projection.unit.test.py",
         "src/test/unit/python/tools/w5_rank_entry_render.unit.test.py"
@@ -158,6 +159,7 @@
         "tools/w5_native_qualification_pin.py",
         "tools/w5_native_qualification_preparation.py",
         "tools/w5_native_qualification_prepare.py",
+        "tools/w5_native_qualification_prior_successor.py",
         "tools/w5_native_qualification_projection.py",
         "tools/w5_native_qualification_provision.py",
         "tools/w5_native_qualification_publication_exchange.py",
@@ -75565,6 +75567,24 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_native_qualification_projection.unit.test.py",
       "rationale": "Verify the input projection derives one fresh preparation and refuses reused or unbound inputs.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_prior_successor.py",
+      "rationale": "Produce one reviewed W5 prior-successor input set rebound to a new release wheel without starting it.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_prior_successor.unit.test.py",
+      "rationale": "Verify the prior-successor producer moves only reviewed pins and refuses unreviewed or unbound drift.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
