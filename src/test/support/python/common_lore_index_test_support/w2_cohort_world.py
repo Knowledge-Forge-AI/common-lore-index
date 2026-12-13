@@ -3,8 +3,10 @@
 Every input is generated. The inventory rows have the real 13-key row contract
 (``retrieval_evaluation_w2_cohort_rows``, W2-BUILD-5A) and keep the W2-BUILD-3 source records, fitted to the in-tree
 allocation slot: family, generation, route profile, mode and stratum from the slot (the first floor cell, as in
-``retrieval_matched_fixture``); ``allocation_pinned`` arms copy their cells and the other arms are author, safety or
-inapplicable proposals; gold is on line 1 of the row's own generation-1 ``companion`` record. Slot 11 carries the
+``retrieval_matched_fixture``); ``allocation_pinned`` arms copy their cells (a fallback as the cell's four disclosure
+keys) and the other arms are author, safety or inapplicable proposals (the unpinned FTS arm on the current-literal
+and direct rows carries the six-key ``author_proposal`` fallback its adapter discloses, W2-BUILD-12A); gold is on
+line 1 of the row's own generation-1 ``companion`` record. Slot 11 carries the
 ``safety`` object, selects only the metadata-only ``feeds`` binding, gains a generation-1 ``feeds`` record and holds
 no eligible record; slot 12 is the direct handoff in the shape W2-BUILD-5B read (native locator, shared identifier
 token) and gains the eligible generation-1 ``core`` record, so 22 candidates still have screened bodies. The prompt, plan
@@ -74,12 +76,28 @@ def _style(arm: str, mode: str, direct: bool) -> str:
     return "literal_captured_text"
 
 
+def _proposal_fallback(arm: str, status: str, mode: str) -> dict[str, Any] | None:
+    """The six-key proposal fallback an unpinned FTS arm discloses where its adapter falls back (W2-BUILD-12A).
+
+    ``retrieval_evaluation_fts`` scans current-literal enumeration as captured text and runs an exact identity as
+    a captured-text literal; a safety arm keeps no fallback, as in the real census.
+    """
+    reasons = {"current_literal_enumeration": "lexical_captured_text_literal_scan",
+               "exact_identity": "lexical_fts_ranked_terms_for_identity"}
+    if arm != rows_contract.FTS or status == "safety_control_proposal" or mode not in reasons:
+        return None
+    return {"allocation_defined": False, "caller_selected": True, "contract_status": "author_proposal",
+            "from_mode": mode, "reason_code": reasons[mode], "to_mode": "literal_captured_text"}
+
+
 def _arm(arm: str, cell: dict[str, Any] | None, status: str, mode: str, surface: str, query: str) -> dict[str, Any]:
     if cell is None:
-        return {"contract_status": status, "effective_mode": mode, "fallback": None, "match_surface": surface,
-                "query": query, "query_style": _style(arm, mode, surface == "direct_handoff"), "requested_mode": mode}
-    fallback = None if cell["fallback"] is None else {
-        **cell["fallback"], "allocation_defined": True, "contract_status": "allocation_pinned"}
+        fallback = _proposal_fallback(arm, status, mode)
+        return {"contract_status": status, "effective_mode": fallback["to_mode"] if fallback else mode,
+                "fallback": fallback, "match_surface": surface, "query": query,
+                "query_style": _style(arm, mode, surface == "direct_handoff"), "requested_mode": mode}
+    # A pinned arm's fallback is exactly its cell's four-key disclosure, as in the real inventory (W2-BUILD-12A).
+    fallback = None if cell["fallback"] is None else dict(cell["fallback"])
     return {"contract_status": "allocation_pinned", "effective_mode": cell["effective_mode"], "fallback": fallback,
             "match_surface": cell["match_surface"], "query": query, "query_style": cell["query_style"],
             "requested_mode": cell["requested_mode"]}

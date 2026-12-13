@@ -1682,10 +1682,13 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - **`query_plan`:** keyed by exactly the six W3 arms. Each value has exactly
     `contract_status` (`allocation_pinned`, `author_proposal`,
     `safety_control_proposal` or `inapplicable_arm_proposal`),
-    `effective_mode` (a `QueryMode` value), `fallback` (null, or exactly
-    `allocation_defined` bool, `caller_selected` bool, `contract_status` from
-    the same four, `from_mode` and `to_mode` `QueryMode` values, and
-    `reason_code` str), `match_surface` (str), `query` (str), `query_style`
+    `effective_mode` (a `QueryMode` value), `fallback` (null, or a form set
+    by the arm's `contract_status`, amended by W2-BUILD-12A: on an
+    `allocation_pinned` arm exactly `caller_selected` bool, `from_mode` and
+    `to_mode` `QueryMode` values, and `reason_code` str; on any other arm
+    those four plus `allocation_defined` bool and `contract_status` from the
+    same four, which must be false and `author_proposal`),
+    `match_surface` (str), `query` (str), `query_style`
     (`literal_captured_text`, `observation_substring_search`,
     `git_grep_fixed_strings`, `navigation_search`, `ranked_terms` or
     `direct_handoff_recheck`) and `requested_mode` (one of the four row modes).
@@ -1710,7 +1713,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   section is one of `row`, `query_plan`, `arm_plan`, `fallback`, `gold`,
   `safety`, `safety_applicable` or `safety_arm`. A wrong type refuses with
   `w2_catalog:row_type` and a value outside a vocabulary with
-  `w2_catalog:vocabulary`. No code names a key, a value or case content. The
+  `w2_catalog:vocabulary`. A proposal fallback whose `allocation_defined` is
+  not false or whose `contract_status` is not `author_proposal` refuses with
+  `w2_catalog:fallback_status` (W2-BUILD-12A). No code names a key, a value or
+  case content. The
   real rows are hashed into the pinned pending ledger, so a future shape
   difference is again fixed in the mapping, never by reshaping rows.
 - **Field disposition (W2-BUILD-5A, pin).** Each real field is carried into
@@ -1723,7 +1729,7 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   | `route_profile` | Checked: equals the slot's `public_route_profile`; `native_direct_handoff` exactly when `intended_match_surface` is `direct_handoff` (`w2_catalog:route_profile`). Not carried: the task form has no field for it, and the allocation case already fixes it. |
   | arm `query` | Carried as that arm's wire key (see the mapping pin). |
   | arm `requested_mode` | Checked: equals the row's, because the projection sends the task's mode to every arm (`w2_catalog:arm_mode`). |
-  | arm `effective_mode`, `fallback` | Checked for consistency on every arm (`w2_catalog:arm_fallback`). A null fallback means the effective mode is the requested mode. A fallback must have `caller_selected` true, `from_mode` equal to the requested mode, `to_mode` equal to the effective mode, and the two modes distinct, as `FallbackDisclosure` requires. For `allocation_pinned` arms they must also equal the allocation cell, including the cell's four disclosure keys and `allocation_defined` true (`w2_catalog:allocation_cell`). For other arms nothing ties them to what the adapter will derive: each adapter reports its own fallback in its envelope (FTS, for example, always falls back on `current_literal_enumeration`), and only pinned arms are graded against a floor. The fallback's own `contract_status` is vocabulary-checked only. Not carried. |
+  | arm `effective_mode`, `fallback` | Checked for consistency on every arm (`w2_catalog:arm_fallback`). A null fallback means the effective mode is the requested mode. A fallback must have `caller_selected` true, `from_mode` equal to the requested mode, `to_mode` equal to the effective mode, and the two modes distinct, as `FallbackDisclosure` requires. For `allocation_pinned` arms they must also equal the allocation cell: the fallback is exactly the cell's four disclosure keys, and the allocation-defined fact is the arm's own `allocation_pinned` status (W2-BUILD-12A; `w2_catalog:allocation_cell`). For other arms nothing ties them to what the adapter will derive: each adapter reports its own fallback in its envelope (FTS, for example, always falls back on `current_literal_enumeration`), and only pinned arms are graded against a floor. Their fallback carries `allocation_defined` false and `contract_status` `author_proposal` (`w2_catalog:fallback_status`). Not carried. |
   | arm `match_surface` | Checked against the cell for pinned arms; type only otherwise. Not carried: the observed surface is the envelope's. |
   | arm `contract_status` | Checked: the `allocation_pinned` arms are exactly the arms of the slot's required floors (`w2_catalog:allocation_cell`). Not carried. |
   | arm `query_style` | Pinned arms: equal to the cell. Pinned or author-proposed arms on a non-direct row must use a style the adapter runs (`w2_catalog:arm_style`): `literal_captured_text` for captured projection, `literal_captured_text` or `ranked_terms` for FTS, `git_grep_fixed_strings` for native, and `observation_substring_search` or `navigation_search` for graph. The FTS arm's style is carried as `lexical_query_style` whenever it is one FTS runs. The native style is carried as `fixed_strings: true`. No other style is carried, because the other adapters take no style key. Safety and inapplicable proposals on a non-direct row are vocabulary-checked only. On a direct row every arm, whatever its status, must use its pinned `DIRECT_STYLES` style (W2-BUILD-5B, `w2_catalog:arm_style`): `direct_handoff_recheck` for native, `observation_substring_search` for graph, and `literal_captured_text` for captured projection and FTS. |
@@ -3194,6 +3200,56 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     "Canary token (W2-BUILD-12)" instead of claiming that a header word no
     longer fills the probe page. The tie rule still needs the prompter's
     confirmation before the real step 4.
+- **Fallback form by arm status (W2-BUILD-12A).** Run-order step 2 on the
+  real inventory refused `w2_catalog:fallback:missing_fields`: `_arm_plan`
+  required every non-null fallback to carry all six `FALLBACK_FIELDS`, and
+  `check_arms` read `fallback["allocation_defined"]` on pinned arms. The
+  custodian's key-only census over all 24 rows and 6 arms (keys and
+  enumerated values, no case content):
+  - `allocation_pinned`: null (68 arms) or exactly the four
+    `DISCLOSURE_FIELDS` with `caller_selected` true (22 arms);
+  - `author_proposal` (42 with a fallback) and `inapplicable_arm_proposal`
+    (4 with a fallback): all six fields, `allocation_defined` false and
+    `contract_status` `author_proposal`;
+  - `safety_control_proposal`: null (8 arms).
+
+  The inventory is digest-pinned, so the reader changed, not the rows:
+  - **Reader.** `_fallback` checks the key set by the arm's status: pinned
+    exactly `DISCLOSURE_FIELDS`, any other status exactly `FALLBACK_FIELDS`
+    with `allocation_defined` false and `contract_status` `author_proposal`.
+    The key-set codes keep their shape; `check_keys` checks unknown keys
+    first, so the old six-key form on a pinned arm refuses `:unknown_fields`
+    and a four-key form on a proposal arm `:missing_fields`. The one new code
+    is `w2_catalog:fallback_status`. Types and vocabularies are unchanged.
+  - **`check_arms`.** The `allocation_defined is True` clause is removed. The
+    allocation-defined fact is the arm's `allocation_pinned` status, which
+    the existing status-iff-floor-cell check already ties to the slot's cell.
+    `_disclosure(fallback) == cell["fallback"]` and the `arm_fallback` mode
+    rule are unchanged.
+  - **Other readers.** None. No other W2 tool reads an inventory fallback
+    (`retrieval_evaluation_matched_binding` reads allocation cells only).
+    `_disclosure` is the single projection of either form, so no separate
+    normalisation layer was added. The task carries no fallback ("Field
+    disposition"), so catalog and task bytes for a pinned arm are identical
+    under either form by construction. A unit test maps the pinned row with
+    the old six-key form through `map_task` and compares canonical task
+    bytes.
+  - **Not tightened.** A `safety_control_proposal` arm is held to the "any
+    other status" form, not to null. It is null in the census; a unit test
+    pins that the six-key form is accepted for it.
+  - **Fixture.** `w2_cohort_world` now gives pinned arms the cell's four-key
+    disclosure. It gives the unpinned FTS arm the six-key `author_proposal`
+    fallback its adapter discloses (`retrieval_evaluation_fts`) on the two
+    `current_literal_enumeration` slots and on the direct slot
+    (`inapplicable_arm_proposal`). Every status/form pair of the census
+    occurs. The generated world also keeps null proposal arms, which the
+    reader accepts for any status.
+  - **Re-pins.** `tools/retrieval_evaluation_w2_cohort_rows.py` is in
+    `candidate_source_files`, so it changes the W2 `matched_closure`. It and
+    `w2_cohort_world.py` are in the W4 `context_candidate_source_files` (all
+    `tools/*.py` and all test support). The unit test file is in neither.
+    "Re-pins after the build" applies to both. No W5-pinned file,
+    `src/main` or `pyproject.toml` is touched, and no file is added.
 
 ## This spec would be wrong if
 
@@ -3222,7 +3278,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - a non-negative-control row has no gold target, or the direct row has
     other than exactly one gold target with a grade above 0;
   - an arm's `requested_mode` differs from the row's, or an `effective_mode`
-    or fallback mode is not a `QueryMode` value.
+    or fallback mode is not a `QueryMode` value;
+  - a pinned arm's fallback is not exactly the four disclosure keys, or a
+    proposal arm's fallback is not the six-key form with `allocation_defined`
+    false and `contract_status` `author_proposal` (W2-BUILD-12A).
 
   Each of these refuses at the catalog step, with its bounded code, before
   anything is written. A derived graph file key that names no node is caught

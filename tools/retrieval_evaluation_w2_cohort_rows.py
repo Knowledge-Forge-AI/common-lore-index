@@ -3,15 +3,21 @@
 The real inventory rows are flat: each has exactly the 13 keys of ``ROW_FIELDS`` and no ``task`` object. ``read_row``
 checks one row exactly: every key set (row, ``query_plan``, each arm plan, each fallback, each gold target, ``safety``
 and its applicable arms), every confirmed type (``int`` excludes ``bool``) and every confirmed closed vocabulary.
+A non-null fallback's form follows its arm's ``contract_status`` (W2-BUILD-12A): an ``allocation_pinned`` arm carries
+exactly the four ``DISCLOSURE_FIELDS`` (the allocation cell's own fallback shape); any other arm carries all six
+``FALLBACK_FIELDS`` with ``allocation_defined`` false and ``contract_status`` ``author_proposal``.
 ``check_arms`` then checks the per-arm plans against the row and the allocation slot: each arm's requested mode is
 the row's, a fallback is a caller-selected disclosure from the requested to the effective mode, the
-``allocation_pinned`` arms are exactly the arms of the slot's required floors and each equals its allocation cell,
-every pinned or author-proposed arm on a non-direct row names a query style its adapter can run, and every arm on a
-direct row names its ``DIRECT_STYLES`` style (W2-BUILD-5B).
+``allocation_pinned`` arms are exactly the arms of the slot's required floors and each equals its allocation cell
+(its fallback's disclosure included; the allocation-defined fact is the arm's status, not a fallback key), every
+pinned or author-proposed arm on a non-direct row names a query style its adapter can run, and every arm on a direct
+row names its ``DIRECT_STYLES`` style (W2-BUILD-5B). ``_disclosure`` is the one projection of either fallback form;
+no other W2 tool reads a fallback, and the task carries none.
 
 Refusal codes are bounded: ``w2_catalog:<section>:{object_required,unknown_fields,missing_fields}`` for a key set,
-``w2_catalog:row_type`` for a type, ``w2_catalog:vocabulary`` for a value and one fixed code per semantic check. No
-code names a key, a value or any case content.
+``w2_catalog:row_type`` for a type, ``w2_catalog:vocabulary`` for a value, ``w2_catalog:fallback_status`` for a
+proposal fallback that claims allocation definition or a status other than ``author_proposal``, and one fixed code
+per semantic check. No code names a key, a value or any case content.
 """
 
 from __future__ import annotations
@@ -97,22 +103,31 @@ def _word(value: object, vocabulary: Iterable[object]) -> Any:
     return value
 
 
+def _fallback(value: object, status: str) -> None:
+    """A non-null fallback in the form its arm's ``contract_status`` allows (W2-BUILD-12A)."""
+    pinned = status == "allocation_pinned"
+    fallback = check_keys(value, DISCLOSURE_FIELDS if pinned else FALLBACK_FIELDS, "w2_catalog:fallback")
+    _typed(fallback["caller_selected"], bool)
+    _word(fallback["from_mode"], MODES)
+    _word(fallback["to_mode"], MODES)
+    _typed(fallback["reason_code"], str)
+    if not pinned:
+        _typed(fallback["allocation_defined"], bool)
+        _word(fallback["contract_status"], CONTRACT_STATUSES)
+        require(fallback["allocation_defined"] is False and fallback["contract_status"] == "author_proposal",
+                "w2_catalog:fallback_status")
+
+
 def _arm_plan(value: object) -> None:
     plan = check_keys(value, ARM_FIELDS, "w2_catalog:arm_plan")
-    _word(plan["contract_status"], CONTRACT_STATUSES)
+    status = _word(plan["contract_status"], CONTRACT_STATUSES)
     _word(plan["requested_mode"], REQUESTED_MODES)
     _word(plan["effective_mode"], MODES)
     _word(plan["query_style"], QUERY_STYLES)
     _typed(plan["match_surface"], str)
     _typed(plan["query"], str)
     if plan["fallback"] is not None:
-        fallback = check_keys(plan["fallback"], FALLBACK_FIELDS, "w2_catalog:fallback")
-        _typed(fallback["allocation_defined"], bool)
-        _typed(fallback["caller_selected"], bool)
-        _word(fallback["contract_status"], CONTRACT_STATUSES)
-        _word(fallback["from_mode"], MODES)
-        _word(fallback["to_mode"], MODES)
-        _typed(fallback["reason_code"], str)
+        _fallback(plan["fallback"], status)
 
 
 def _gold(value: object) -> None:
@@ -197,12 +212,13 @@ def check_arms(row: Mapping[str, Any], case: Mapping[str, Any], cells: Mapping[s
             and (fallback["from_mode"], fallback["to_mode"]) == (mode, plan["effective_mode"])),
             "w2_catalog:arm_fallback")
         cell = pinned.get(arm)
+        # The allocation-defined fact is the arm's own status: an arm is pinned exactly when its slot pins a cell
+        # for it, and then its fallback is that cell's disclosure (W2-BUILD-12A).
         require((plan["contract_status"] == "allocation_pinned") == (cell is not None), "w2_catalog:allocation_cell")
         if cell is not None:
             require(all(plan[name] == cell[name] for name in (
                 "requested_mode", "effective_mode", "match_surface", "query_style"))
-                and _disclosure(fallback) == cell["fallback"]
-                and (fallback is None or fallback["allocation_defined"] is True), "w2_catalog:allocation_cell")
+                and _disclosure(fallback) == cell["fallback"], "w2_catalog:allocation_cell")
         if direct:
             require(plan["query_style"] == DIRECT_STYLES[arm], "w2_catalog:arm_style")
         elif plan["contract_status"] in _STYLE_CHECKED:
