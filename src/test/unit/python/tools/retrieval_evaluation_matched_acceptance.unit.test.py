@@ -1,4 +1,7 @@
-"""Check measured release outcomes without opening a held-out catalog."""
+"""Check measured release outcomes without opening a held-out catalog.
+
+Faults starting ``v3`` bind binding v3 with custody record v2 over a generated record digest (W2-RERUN-4).
+"""
 
 from dataclasses import replace
 from itertools import product
@@ -7,13 +10,16 @@ from typing import Any
 
 import pytest
 
+from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.retrieval_evaluation_canaries import CANARY_REGISTRY
 from common_lore_index_test_support.retrieval_matched_fixture import generated_custody
 from retrieval_evaluation_matched_acceptance import MatchedAcceptancePins, assess_matched_release
-from retrieval_evaluation_matched_binding import BINDING_SCHEMA, FREEZE_SCHEMA
+from retrieval_evaluation_matched_binding import BINDING_SCHEMA, BINDING_V3_SCHEMA, FREEZE_SCHEMA
 from retrieval_evaluation_matched_grade import RELEASE_SCHEMA, TERMINAL_SCHEMA
 from retrieval_evaluation_mixed_schedule import SCHEMA as SCHEDULE_SCHEMA
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+from retrieval_evaluation_w2_cell_record import CENSUS_FIELDS
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
@@ -39,9 +45,17 @@ def _inputs(fault: str) -> dict[str, Any]:
         "destinations_sha256": digest_bytes(canonical_bytes(sorted((a, g, v) for (a, g), v in destinations.items()))),
         "cases_sha256": digest_bytes(canonical_bytes([(f"case-{case}", 1 + case % 2) for case in range(12)])),
     }, ascii_only=True)
+    v3 = fault.startswith("v3")
+    record = b"generated cell feasibility record"
+    census = {**dict.fromkeys(CENSUS_FIELDS, 0), "routes": 72, "planned": 45,
+              "planned_feasible": 45, "nonbaseline_unreachable_gold": 2}
+    by_arm = {**cells_fixture.empty_by_arm(), W3_DEFAULT_ARMS[5]: {**cells_fixture.empty_by_arm()[W3_DEFAULT_ARMS[5]],
+                                                                   "unplanned_floor_hit": 1}}
+    cells = cells_fixture.custody_cells(record, EMPTY_EXCLUSIONS, iterations=1, eligible=23, counts=census,
+                                        prompter="generated-prompter", by_arm=by_arm) if v3 else None
     custody_record = generated_custody(
         allocation_sha256=digest_bytes(allocation), catalog_sha256=digest_bytes(b"fixture corpus"),
-        cases_sha256=strict_json(freeze)["cases_sha256"], freshness_sha256=digest_bytes(b"freshness"),
+        cases_sha256=strict_json(freeze)["cases_sha256"], freshness_sha256=digest_bytes(b"freshness"), cells=cells,
     )
     if fault == "custody_access":
         custody_record["case_exposure"]["implementation_dispatch_access"] = True
@@ -54,7 +68,11 @@ def _inputs(fault: str) -> dict[str, Any]:
         "freshness": digest_bytes(b"freshness"), "exposure": digest_bytes(b"exposure"),
         "custody": digest_bytes(custody),
     }
-    schema = BINDING_SCHEMA
+    schema = BINDING_V3_SCHEMA if v3 else BINDING_SCHEMA
+    if v3:
+        pins |= {"cell_feasibility": digest_bytes(record), "cell_exclusions": digest_bytes(EMPTY_EXCLUSIONS)}
+    if fault == "v3_record_pin":
+        pins["cell_feasibility"] = digest_bytes(b"generated other record")
     if fault == "legacy_binding":
         schema = "cloe-w2-matched-study-binding-v1"
         del pins["custody"]
@@ -123,7 +141,9 @@ def _inputs(fault: str) -> dict[str, Any]:
         "schema": TERMINAL_SCHEMA, "status": "completed", "attempt_id": attempt, "release_sha256": digest_bytes(release),
         "matched_binding_sha256": binding, "rows": grade_rows,
         "matched_quality": {"quality_requirements": floors, "safety_applicable_cases": 0 if fault == "safety_empty" else 6,
-                            "safety_correct_cases": 5 if fault == "safety_failed" else 6},
+                            "safety_correct_cases": 5 if fault == "safety_failed" else 6,
+                            **({} if fault in ("v3_no_drift", "none") or not (v3 or fault == "v2_drift")
+                               else {"cell_drift": {"v3_drift_over": 217, "v3_drift_bool": True}.get(fault, 1)})},
         "native_delivery": {"delivered_frames": len(deliveries), "maximum_delivered_bytes": frame_max,
                             "maximum_allowed_bytes": 5120, "meets_limit": frame_max <= 5120},
     })
@@ -252,3 +272,28 @@ def test_rejects_inconsistent_independently_pinned_receipts(member: str, field: 
         assess_matched_release(**(inputs | {member + "_raw": raw, "pins": replace(
             inputs["pins"], **{member: digest_bytes(raw)},
         )}))
+
+
+def test_binding_v3_reprints_the_cell_sections_and_v2_keeps_its_keys() -> None:
+    v2 = assess_matched_release(**_inputs("none"))
+    assert set(v2) == {"quality", "invariants", "costs", "delivery", "blocked", "custody_sha256", "case_exposure"}
+    inputs = _inputs("v3")
+    result = assess_matched_release(**inputs)
+    custody = strict_json(inputs["custody_raw"])
+    assert {name: result[name] for name in set(result) - set(v2)} == {
+        "prior_attempts": custody["prior_attempts"], "outcome_exposure": custody["outcome_exposure"],
+        "excluded_by_arm": custody["cell_feasibility"]["excluded_by_arm"], "nonbaseline_unreachable_gold": 2,
+        "cell_drift": 1}
+    assert result["blocked"] == v2["blocked"] == [] and result["quality"] == v2["quality"]
+    assert {party["role"] for party in result["outcome_exposure"]["parties"]} == {
+        "prompter", *cells_fixture.DESIGN_ROLES}
+
+
+@pytest.mark.parametrize(("fault", "reason"), [
+    ("v3_no_drift", "matched_acceptance_quality"), ("v2_drift", "matched_acceptance_quality"),
+    ("v3_drift_over", "matched_acceptance_cell_drift"), ("v3_drift_bool", "matched_acceptance_cell_drift"),
+    ("v3_record_pin", "matched_custody:cell_pins"),
+])
+def test_binding_v3_refuses_a_missing_or_impossible_drift_and_an_unpinned_record(fault: str, reason: str) -> None:
+    with pytest.raises(ValueError, match=reason):
+        assess_matched_release(**_inputs(fault))

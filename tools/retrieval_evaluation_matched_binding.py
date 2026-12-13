@@ -1,4 +1,11 @@
-"""Authenticate the calibration and custody evidence for a matched W2 successor."""
+"""Authenticate the calibration and custody evidence for a matched W2 successor.
+
+Binding v2 pins eight documents and custody record v1; it is still read so attempt 1's retained scorecard reprints.
+Binding v3 (W2-RERUN-4, ADR 0241) adds ``cell_feasibility`` (the final cell feasibility record) and
+``cell_exclusions`` (the exclusions its selection consumed), and requires custody record v2. Its record must be
+``feasible`` and is cross-bound by ``retrieval_evaluation_w2_cell_record.bind_record``;
+``MatchedStudy.record_cells`` then holds each planned route's recorded cell key for the grade's ``cell_drift``.
+"""
 
 from collections import Counter
 from collections.abc import Mapping
@@ -6,12 +13,14 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
+import retrieval_evaluation_w2_cell_record as cell_record
 from retrieval_evaluation_matched_custody import read_custody_record
 from retrieval_evaluation_schema import TASK_FAMILIES, EvaluationTask
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_bytes, digest_value, require, safe_id, strict_json
 
 BINDING_SCHEMA = "cloe-w2-matched-study-binding-v2"
+BINDING_V3_SCHEMA = "cloe-w2-matched-study-binding-v3"
 LEGACY_BINDING_SCHEMA = "cloe-w2-matched-study-binding-v1"
 CATALOG_SCHEMA = "cloe-w2-matched-heldout-catalog-v1"
 FREEZE_SCHEMA = "cloe-w2-matched-heldout-freeze-v1"
@@ -38,6 +47,7 @@ _VIEW_CONTENT = {
     "projected_authorized_bodies": ("captured_projection_view", ("projected_authorized_bodies",)),
 }
 _DOCUMENTS = ("criteria", "calibration", "allocation", "catalog", "freeze", "freshness", "exposure", "custody")
+_DOCUMENTS_V3 = (*_DOCUMENTS, "cell_feasibility", "cell_exclusions")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +70,7 @@ class MatchedStudy:
     memberships: Mapping[tuple[str, str], str]
     safety_pairs: frozenset[tuple[str, str]]
     routes: Mapping[tuple[str, str], RouteExposure]
+    record_cells: Mapping[tuple[str, str], bytes] | None = None
 
     @property
     def cases(self) -> tuple[tuple[str, int], ...]:
@@ -244,8 +255,9 @@ def matched_document_pins(binding_raw: bytes, expected_binding_sha256: str) -> d
             "matched_study:binding_digest")
     parsed = strict_json(binding_raw)
     require(not (type(parsed) is dict and parsed.get("schema") == LEGACY_BINDING_SCHEMA), "matched_study:legacy_binding")
-    binding = _record(binding_raw, ("documents",), BINDING_SCHEMA)
-    pins = check_keys(binding["documents"], _DOCUMENTS, "matched_documents")
+    v3 = type(parsed) is dict and parsed.get("schema") == BINDING_V3_SCHEMA
+    binding = _record(binding_raw, ("documents",), BINDING_V3_SCHEMA if v3 else BINDING_SCHEMA)
+    pins = check_keys(binding["documents"], _DOCUMENTS_V3 if v3 else _DOCUMENTS, "matched_documents")
     require(pins["allocation"] == APPROVED_ALLOCATION_SHA256 and pins["criteria"] == APPROVED_CRITERIA_SHA256,
             "matched_study:calibration_anchors")
     return pins
@@ -261,9 +273,10 @@ def authenticate_matched_study(
 ) -> MatchedStudy:
     """Verify both study chains against the independently provided binding digest."""
     pins = matched_document_pins(binding_raw, expected_binding_sha256)
-    require(set(documents) == set(_DOCUMENTS) and all(
-        digest_bytes(documents[name]) == digest_value(pins[name], "matched_document_digest") for name in _DOCUMENTS
+    require(set(documents) == set(pins) and all(
+        digest_bytes(documents[name]) == digest_value(pins[name], "matched_document_digest") for name in pins
     ), "matched_study:document_digest")
+    cell_pins = (pins["cell_feasibility"], pins["cell_exclusions"]) if "cell_feasibility" in pins else None
     old = _criteria(documents["criteria"], documents["calibration"])
     freeze = _record(documents["freeze"], (
         "catalog_sha256", "cases_sha256", "allocation_sha256", "criteria_sha256", "schedule_sha256",
@@ -298,9 +311,13 @@ def authenticate_matched_study(
             and all(type(fresh[name]) is int and fresh[name] == 0 for name in (
                 "exact_matches", "near_duplicate_sources", "paraphrased_intents", "equivalent_gold_targets",
             )), "matched_study:freshness")
-    read_custody_record(documents["custody"], allocation_sha256=pins["allocation"], catalog_sha256=pins["catalog"],
-                        cases_sha256=freeze["cases_sha256"], freshness_sha256=pins["freshness"])
+    custody = read_custody_record(documents["custody"], allocation_sha256=pins["allocation"],
+                                  catalog_sha256=pins["catalog"], cases_sha256=freeze["cases_sha256"],
+                                  freshness_sha256=pins["freshness"], cell_pins=cell_pins)
     keys, values, members = _allocation(documents["allocation"], old, pins["criteria"], tasks)
     safety, routes = _exposure(documents["exposure"], tasks, freeze, destinations, keys, members)
+    cells = None if cell_pins is None else cell_record.bind_record(
+        documents["cell_feasibility"], documents["cell_exclusions"], tasks=tasks, memberships=members, floor_keys=keys,
+        pins=pins, destinations_sha256=freeze["destinations_sha256"], custody=custody).planned_cells
     return MatchedStudy(binding_raw, tasks, freeze["schedule_sha256"], destinations,
-                        dict(live_candidate_digests), keys, values, members, safety, routes)
+                        dict(live_candidate_digests), keys, values, members, safety, routes, cells)

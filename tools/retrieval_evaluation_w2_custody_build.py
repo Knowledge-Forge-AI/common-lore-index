@@ -46,6 +46,7 @@ import retrieval_evaluation_w2_seal_inputs as seal_inputs
 import retrieval_evaluation_w2_selection as selection
 import retrieval_evaluation_w2_source_attestation as source_attestation
 from retrieval_evaluation_w2_rank_routes import export_store_password
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 from retrieval_evaluation_w2_setup import build_setup, open_setup, setup_receipt
 from retrieval_evaluation_w2_view_witness import witness, witness_receipt
 from retrieval_supplement_primitives import MAX_JSON_BYTES, SupplementError, digest_bytes, require, strict_json
@@ -136,8 +137,10 @@ def select(argv: Sequence[str]) -> dict[str, Any]:
     chosen = selection.select(documents["inventory"], overlap, documents["allocation"],
                               expected_overlap=digest_bytes(overlap), expected_allocation=APPROVED_ALLOCATION_SHA256)
     receipt = selection.projection_receipt(documents["inventory"], chosen, expected_selection=digest_bytes(chosen))
+    # Until W2-RERUN-5 makes the consumed exclusions a select input, select is iteration 1: the canonical empty document.
     catalog, catalog_receipt, checkout = cohort.build_catalog(
-        {**documents, "overlap": overlap, "selection": chosen, "projection": receipt})
+        {**documents, "overlap": overlap, "selection": chosen, "projection": receipt,
+         "cell_exclusions": EMPTY_EXCLUSIONS})
     projected = selection.project(documents["inventory"], chosen, expected_selection=digest_bytes(chosen),
                                   target=arguments.source_root)
     require(projected == receipt, "w2_custody:projection")

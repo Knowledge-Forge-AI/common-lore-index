@@ -4,7 +4,8 @@ The world is ``common_lore_index_test_support.w2_cohort_world``, whose rows have
 (W2-BUILD-5A). These tests pin the task-ID rule and the mapping from each selected row, refuse a per-arm plan conflict,
 a gold target outside its record, on another path, generation or binding or on an unselected binding, a wrong
 generation census or route profile, and a row outside the contract (selected or not), recompute reduce, select and the
-projection receipt, and refuse a council pair-file digest other than the pin before anything is written. The CLI
+projection receipt, and refuse a council pair-file digest other than the pin before anything is written. Since
+W2-RERUN-4 the chain consumes the cell exclusions its selection names (selection v1 the canonical empty document). The CLI
 writes mode-0600 outputs exclusively and prints only digests, counts, the commit and the tree.
 """
 
@@ -30,9 +31,12 @@ from common_lore_index_test_support.w2_cohort_world import (
 from common_lore_index_test_support.w2_council_intake_world import canon, refused, sha
 from common_lore_index_test_support.w2_selection_world import SECRET_MARKERS
 import retrieval_evaluation_matched_custody as custody
+import retrieval_evaluation_w2_cell_feasibility as feasibility
 import retrieval_evaluation_w2_cohort as cohort
 import retrieval_evaluation_w2_cohort_tasks as tasks
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS, select_v2
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
+import retrieval_evaluation_w2_selection as selection
 from retrieval_supplement_primitives import SupplementError
 
 @pytest.fixture
@@ -188,6 +192,38 @@ def test_every_step_two_document_is_recomputed(cw: CohortWorld, name: str, code:
         document["selected_cases"] = 11
     documents[name] = canon(document)
     refused(code, lambda: cohort.build_catalog(documents))
+
+
+def _excluding(cw: CohortWorld, reason: str = "pinned_mismatch") -> tuple[bytes, bytes]:
+    """Iteration 1's exclusions (the first selected candidate, for ``reason``) and selection v2 over them."""
+    documents = cw.documents
+    first = json.loads(documents["selection"])["selected"][0]
+    exclusions = feasibility.next_exclusions(EMPTY_EXCLUSIONS, {(first, reason)}, set(), 1)
+    return exclusions, select_v2(documents["inventory"], documents["overlap"], documents["allocation"],
+                                 expected_overlap=sha(documents["overlap"]),
+                                 expected_allocation=sha(documents["allocation"]), exclusions_raw=exclusions,
+                                 expected_exclusions=sha(exclusions))
+
+
+def test_the_chain_recomputes_the_selection_its_consumed_exclusions_name(cw: CohortWorld) -> None:
+    """W2-RERUN-4: the empty document reproduces selection v1's bytes; a v2 selection recomputes over its own."""
+    documents = cw.catalog_documents()
+    assert documents["cell_exclusions"] == EMPTY_EXCLUSIONS
+    assert "cell_exclusions_sha256" not in json.loads(cohort.chain(documents).documents["selection"])
+    exclusions, chosen = _excluding(cw)
+    first = json.loads(documents["selection"])["selected"][0]
+    reselected = {**documents, "cell_exclusions": exclusions, "selection": chosen,
+                  "projection": selection.projection_receipt(documents["inventory"], chosen,
+                                                             expected_selection=sha(chosen))}
+    result = cohort.chain(reselected)
+    assert json.loads(chosen)["cell_exclusions_sha256"] == sha(exclusions) and first not in result.selected
+    assert result.catalog != cohort.chain(documents).catalog
+    other, _ = _excluding(cw, "not_completed")
+    for consumed, chosen_raw in ((exclusions, documents["selection"]), (EMPTY_EXCLUSIONS, chosen), (other, chosen)):
+        refused("w2_selection:exclusions", lambda: cohort.chain(
+            {**reselected, "cell_exclusions": consumed, "selection": chosen_raw}))
+    refused("w2_cohort:inputs", lambda: cohort.chain({name: raw for name, raw in documents.items()
+                                                      if name != "cell_exclusions"}))
 
 
 def test_the_council_pins_are_checked_first(cw: CohortWorld, monkeypatch: Any) -> None:

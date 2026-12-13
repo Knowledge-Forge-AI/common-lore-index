@@ -1,4 +1,9 @@
-"""Grade a matched successor under the original floors and a separate one-use release."""
+"""Grade a matched successor under the original floors and a separate one-use release.
+
+Under binding v3 (W2-RERUN-4, ADR 0241 decision 1) ``matched_quality`` also reports ``cell_drift``: the planned rank
+slots whose observed cell key differs from the feasibility record's cell for that route. It is diagnostic only; the
+floor statuses and fixed-denominator diagnostics are computed exactly as under binding v2.
+"""
 
 from collections import defaultdict
 from collections.abc import Mapping
@@ -7,7 +12,7 @@ from typing import Any
 
 from retrieval_body_study_files import read_member
 from retrieval_evaluation_matched_binding import (
-    _DOCUMENTS, SOURCE_MEMBER, MatchedStudy, authenticate_matched_study, cell_key, matched_document_pins,
+    SOURCE_MEMBER, MatchedStudy, authenticate_matched_study, cell_key, matched_document_pins,
 )
 from retrieval_evaluation_mixed_admission import MixedAdmission, _decode_admission
 from retrieval_evaluation_mixed_grade import RANK_GRADE_FIELDS, grade_verified_ranking, read_grade_release
@@ -32,6 +37,7 @@ def matched_quality(
     """Assess exact memberships from authenticated rank and graded records."""
     tasks = {(task.task_id, task.generation): task for task in study.tasks}
     groups = defaultdict(list)
+    drift = 0
     for raw, grade in zip(journal.splitlines()[1::2], rows, strict=True):
         rank = strict_json(raw)
         require(all(rank[name] == grade[name] for name in ("task_id", "arm_id", "generation", "repetition")),
@@ -46,6 +52,8 @@ def matched_quality(
             comparator_exposure=exposure.label, envelope_dict=rank["envelope"],
         )
         floor = study.floor_keys.get(cell_key(observed))
+        recorded = None if study.record_cells is None else study.record_cells.get((task.task_id, arm))
+        drift += recorded is not None and recorded != cell_key(observed)
         groups[task.task_id, arm].append((floor, rank["outcome_sha256"], grade))
     require(len(groups) == 72 and all(len(entries) == 3 for entries in groups.values()),
             "matched_grade:case_arm_census")
@@ -81,8 +89,9 @@ def matched_quality(
         records.append({"id": identifier, "floor": floor_value, "status": status,
                         "planned_cases": len(scores), "graded_cases": verified[identifier],
                         "fixed_denominator_diagnostic": diagnostic})
-    return {"quality_requirements": records, "safety_applicable_cases": len(study.safety_pairs),
-            "safety_correct_cases": safety_correct}
+    quality: dict[str, object] = {"quality_requirements": records, "safety_applicable_cases": len(study.safety_pairs),
+                                  "safety_correct_cases": safety_correct}
+    return quality if study.record_cells is None else {**quality, "cell_drift": drift}
 
 
 def grade_matched_attempt(
@@ -122,7 +131,7 @@ def grade_matched_attempt(
         nonlocal admitted
         documents = {
             name: read_member(custody_root, name + ".json", max_bytes=MAX_JSON_BYTES, expected_sha256=pins[name])
-            for name in _DOCUMENTS
+            for name in pins
         }
         admitted = authenticate_matched_study(
             binding_raw, documents, expected_binding_sha256=expected_binding_sha256,

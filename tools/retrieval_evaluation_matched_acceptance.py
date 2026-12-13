@@ -1,4 +1,9 @@
-"""Apply the retained W2 rules to independently authenticated successor evidence."""
+"""Apply the retained W2 rules to independently authenticated successor evidence.
+
+Binding v2 evidence (attempt 1's retained scorecard) is read and reprinted exactly as before. Binding v3 evidence
+(W2-RERUN-4) reads custody record v2 against the binding's cell pins, accepts the grade's ``cell_drift`` and reprints
+``prior_attempts``, ``outcome_exposure``, ``excluded_by_arm``, ``nonbaseline_unreachable_gold`` and ``cell_drift``.
+"""
 
 from collections import Counter
 from collections.abc import Mapping
@@ -177,9 +182,11 @@ def assess_matched_release(
             and freeze["catalog_sha256"] == release["gold_sha256"] == documents["catalog"]
             and freeze["criteria_sha256"] == documents["criteria"] and freeze["allocation_sha256"] == documents["allocation"],
             "matched_acceptance:freeze_binding")
+    v3 = "cell_feasibility" in documents
     custody = read_custody_record(custody_raw, allocation_sha256=documents["allocation"],
                                   catalog_sha256=documents["catalog"], cases_sha256=freeze["cases_sha256"],
-                                  freshness_sha256=documents["freshness"])
+                                  freshness_sha256=documents["freshness"],
+                                  cell_pins=(documents["cell_feasibility"], documents["cell_exclusions"]) if v3 else None)
     grade = check_keys(strict_json(grade_raw, maximum_bytes=_GRADE_MAX), (
         "schema", "status", "release_sha256", "attempt_id", "matched_binding_sha256",
         "rows", "matched_quality", "native_delivery",
@@ -216,7 +223,7 @@ def assess_matched_release(
     maximum, silent, unmeasured = _controls(setup_raw, stale_raw, pins, scope, destinations)
     criteria = strict_json(criteria_raw)
     quality = check_keys(grade["matched_quality"], (
-        "quality_requirements", "safety_applicable_cases", "safety_correct_cases",
+        "quality_requirements", "safety_applicable_cases", "safety_correct_cases", *(("cell_drift",) if v3 else ()),
     ), "matched_acceptance_quality")
     wanted = {entry["id"]: entry for entry in strict_json(allocation_raw)["targets"]}
     results = quality["quality_requirements"]
@@ -270,5 +277,12 @@ def assess_matched_release(
                 "status": "failed" if observed > limit else "passed" if frames == 36 else "unmeasured"}
     blocked = [row["id"] for row in (*results, *invariants, *costs, delivery)
                if row["status"] != "passed" and row.get("acceptance_role") != "diagnostic"]
-    return {"quality": results, "invariants": invariants, "costs": costs, "delivery": delivery, "blocked": blocked,
+    card = {"quality": results, "invariants": invariants, "costs": costs, "delivery": delivery, "blocked": blocked,
             "custody_sha256": documents["custody"], "case_exposure": custody["case_exposure"]}
+    if not v3:
+        return card
+    cells = custody["cell_feasibility"]
+    return {**card, "prior_attempts": custody["prior_attempts"], "outcome_exposure": custody["outcome_exposure"],
+            "excluded_by_arm": cells["excluded_by_arm"],
+            "nonbaseline_unreachable_gold": cells["census"]["nonbaseline_unreachable_gold"],
+            "cell_drift": integer(quality["cell_drift"], "matched_acceptance_cell_drift", 0, len(rows))}

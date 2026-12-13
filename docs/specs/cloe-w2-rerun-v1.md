@@ -175,8 +175,17 @@ Each route row holds these fields:
   `unplanned_clear` or `unplanned_floor_hit`;
 - `gold`: on planned memberships, one reachability class per positive gold
   target in catalog order; otherwise `null`;
+- `query_path`: the path that `query_path` derives for the route and passes
+  to `reach_route` (W2-RERUN-4, prompter ruling 1). Every route has one. If a
+  route's path cannot be derived, step 4b refuses
+  `w2_cell_feasibility:reachability`; that defect is never counted as
+  unreachable gold;
 - `contributors`: sorted candidate commitments;
-- `own`: the own candidate's commitment.
+- `own`: the own candidate's commitment;
+- `attribution` (W2-RERUN-4): `excluded`, the sorted reasons this route
+  excludes `own` for, and `incompatible`, the sorted `{members, reason}` sets
+  this route derives. Both are empty on every route of a feasible record. The
+  seal counts `excluded_by_arm` from these fields.
 
 ### Cell exclusions v1
 
@@ -228,15 +237,19 @@ W2-RERUN-3 reads these rules literally and invents no other rule:
   follows the ADR: a failing route with no contributors excludes `o`.
 - **Two or more contributors without `o`.** The whole contributor set is
   recorded, as written, and `o` is not added to it.
-- **Open point.** A single contributor that is not `o` would give a
-  one-member set, which the schema forbids. The writer refuses
-  `w2_cell_exclusions:shape` rather than choose a rule.
+- **Single contributor other than `o` (prompter ruling 2, W2-RERUN-4).** A
+  failing route whose only contributor `c` is not `o` records the
+  incompatible pair `{c, o}`. This is the same rule decision 2 applies to
+  native-surface failures. The pair's reason is `native_surface`, because the
+  ruling names that rule, and `unattributed` would count an identified culprit
+  as unattributed. This reason choice awaits prompter ratification.
+  `w2_cell_exclusions:shape` no longer refuses this case; it still refuses a
+  malformed exclusions document. Background:
   - The catalog guarantees that `o` has a record at the task's generation in
     a selected binding, and real catalogs have a null prefix.
   - So the case needs every in-scope record of `o` to be a generation-1
     record shadowed by another candidate's generation-2 record at the same
     binding and path.
-  - The prompter decides the rule if it ever occurs.
 - **Several reasons for one commitment.** Rows are unique by
   `(commitment, reason)` and by `(members, reason)`, so no precedence is
   needed. A commitment excluded for two reasons in one iteration has two
@@ -423,12 +436,74 @@ digests.
 | `prior_attempts` | A list with one row for `rc010-w2-heldout-1`: `binding_sha256`, `scorecard_sha256`, `disposition: "terminal_not_accepted_superseded"` |
 | `outcome_exposure` | `parties`, using the same row shape as `case_exposure`, with `tunes_retrieval: false`; `attested_by: "custodian"` |
 
+W2-RERUN-4 fixes the open details as follows:
+
+- **`excluded_by_arm`.** It has six arms × six reasons, all counts. The seal
+  takes the records of iterations 1 to k − 1 as a custodian input
+  (`prior_cells`). It rebuilds every earlier exclusions document from the
+  consumed one, because the writer is cumulative and deterministic. It then
+  checks the chain:
+  - each record `j` is `infeasible`, has `iteration` `j`, and consumes `E_{j−1}`;
+  - the rows record `j`'s routes derive, minus `E_{j−1}`'s rows, are exactly
+    the rows of iteration `j`;
+  - the rebuilt `E_{k−1}` equals the consumed bytes.
+
+  A row is counted once on each arm whose route derived it in the iteration
+  that added it. A row re-derived in a later iteration is not counted again.
+  The record reader also checks each route's `attribution` against the route
+  itself, so a row cannot be credited to the wrong arm. Native causality is
+  not in the record, so it checks necessary conditions only:
+  - each excluded reason is the route's failing `cell_status`, or
+    `gold_reachability` on a baseline arm with unreachable gold;
+  - incompatible sets appear only on a failing route that does not exclude
+    `own` for that failure;
+  - a `native_surface` pair holds `own` and one of the route's contributors;
+  - an `unattributed` set is the route's whole contributor set, and the
+    route's only set.
+
+  Any defect refuses `w2_seal:cell_feasibility`.
+- **`eligible_after_exclusions`.** It uses selection v2's rule: the overlap
+  receipt's `eligible` set minus the excluded commitments.
+- **`prior_attempts`.** The `binding_sha256` and `scorecard_sha256` are the
+  digests of attempt 1's binding and scorecard files, which the sealer reads
+  and hashes but never parses (ADR 0241 decision 5). The two digests must
+  differ (`w2_seal:prior_attempt`).
+- **`outcome_exposure.parties`.**
+  - The prompter, as `role: "prompter"` and `kind: "custodian"`, with the
+    same identifier as `case_exposure`'s prompter.
+  - A `dispatch_run` party for every run of each design-dispatch role:
+    `design-planner`, `design-plan-reviewer`, `design-producer`,
+    `design-work-reviewer` and `design-closeout`. Each is identified by the
+    digest of its run record, which the sealer reads; a supplied digest
+    refuses. A role may have more than one run, as `case_exposure`'s dispatch
+    roles may, because "Discrepancies recorded" asks for every party; the
+    same run twice under one role refuses.
+  - Every role needs at least one run (`w2_seal:outcome_parties`). The role
+    names are W2-RERUN-4's, chosen for the parties under "Discrepancies
+    recorded".
+  - An unreadable run record or attempt-1 file refuses
+    `w2_seal:custody_file`, as every custody file the sealer reads does.
+  - They live in a table separate from `case_exposure`'s party kinds, so
+    custody record v1's validation is unchanged.
+
 The authenticator checks these conditions:
 
 - `12 ≤ eligible_after_exclusions ≤ construction.census.eligible`;
 - the final record's census has verdict `feasible`;
 - `record_sha256` equals the binding's `cell_feasibility` document;
 - `exclusions_sha256` equals the binding's `cell_exclusions` document.
+
+W2-RERUN-4 adds these checks under binding v3:
+
+- the record's census and iteration equal the custody section's;
+- the bound exclusions document's `iterations` is the record's minus 1;
+- the record binds the custody selection, the bound catalog, exposure and
+  exclusions, and the freeze's destinations.
+
+The authenticator cannot recompute `excluded_by_arm`, because binding v3 does
+not pin the earlier records. It checks bounds against the bound exclusions
+document instead: for each reason, every arm's count is at most the number of
+rows with that reason, and the sum over arms is at least that number.
 
 ### Binding v3
 
@@ -503,6 +578,9 @@ match it. Otherwise it is consumed by the next iteration's `select`.
 | `w2_cell_exclusions:{not_sticky,no_progress,shape}` | Exclusions reader and writer |
 | `w2_selection:exclusions` | Selection given an exclusions document whose digest is not approved, or that is malformed |
 | `w2_seal:{cell_feasibility,gold_reachability,binding_version}` | Seal |
+| `w2_seal:{outcome_parties,prior_attempt}` | Seal (W2-RERUN-4): an outcome-exposure party set that is incomplete, names an unknown role, repeats a run under one role or gives a precomputed digest; attempt 1's binding or scorecard argument is missing, or both files are the same bytes. An unreadable file refuses `w2_seal:custody_file` |
+| `w2_cell_record`, `w2_cell_record:{binding,verdict,census,excluded_by_arm,exclusions,attribution}` | Binding v3's light record reader (W2-RERUN-4) |
+| `matched_custody:{cell_feasibility,cell_pins,iterations,eligible_after_exclusions,cell_census,excluded_by_arm,prior_attempts,prior_binding,prior_scorecard,outcome_exposure,attested_by,outcome_parties}` | Custody record v2's sections (W2-RERUN-4) |
 | `w2_diagnose:{cohort,task}` | `diagnose` (`task`: an unknown task ID) |
 | `w2_approval:*` | Unchanged; the step table gains `cells` |
 
@@ -773,6 +851,69 @@ also these checks:
     status and fixed-denominator diagnostic equals the binding v2 result.
 - **Acceptance.** The floor statuses and the diagnostic computation are
   unchanged.
+- **Outcome (W2-RERUN-4).**
+  - **New modules (new `W2_ENTRIES` entries).**
+    - `retrieval_evaluation_w2_cell_record.py`: binding v3's light record
+      reader and cross-binds. The binding is shared with the rank admission
+      and the request projection, so this module imports none of step 4b's
+      modules. Its constants are copies, and a unit test pins each one to its
+      source.
+    - `retrieval_evaluation_w2_seal_cells.py`: the seal's final-record, prior
+      chain, outcome-party and prior-attempt checks.
+    - The reader was first drafted as `retrieval_evaluation_matched_cells`.
+      It was renamed because the closure test requires new entries to use the
+      `retrieval_evaluation_w2_` prefix.
+  - **Files beyond the list.**
+    - `retrieval_evaluation_matched_custody.py` reads custody record v2.
+    - `retrieval_evaluation_w2_cell_feasibility.py` implements rulings 1
+      and 2 and records `query_path` and `attribution`.
+    - `retrieval_evaluation_w2_route_sql.py` implements ruling 5.
+    - `retrieval_evaluation_w2_closure.py` registers the new entries.
+    - `retrieval_evaluation_w2_custody_build.py` has a one-line bridge (see
+      the handoff below).
+    - Test support: `w2_cell_record_fixture.py` (new) and
+      `w2_cohort_world.py`.
+    - Tests: the `w2_view_witness`, `w2_reachability` and
+      `w2_matched_successor` integration tests.
+  - **Ruling 1.** `route_gold` derives
+    `query_path(setup, route_descriptor(task, arm))` and classifies with
+    `reach_route` on that path. Any class other than `match_*` is
+    unreachable. `reach()` is no longer called by step 4b; a unit stub makes
+    it raise.
+  - **Ruling 2.** The pair is recorded as described under "Cell exclusions
+    v1", with reason `native_surface`.
+  - **Ruling 3.** `excluded_by_arm` is computed as described under "Custody
+    record v2".
+  - **Ruling 4.** The private `reachability._prefix` stays, pinned by
+    `test_the_adapter_prefix_filters_are_pinned`. No W2-RERUN-2 module is
+    edited.
+  - **Ruling 5.** Both graph route statements now place the `gold` CTE before
+    `node_runs`. They keep only nodes with some evidence at a gold pair: an
+    `EXISTS` filter on the node, which on PostgreSQL also requires the
+    repository. The per-node run is unchanged, and so is `touched`. On SQLite
+    the gold rows now bind before the run ID. `w2_reachability.int.test.py`
+    verifies this on both backends.
+  - **Binding versions.**
+    - The seal writes `cohort.SEAL_BINDING_SCHEMA` and refuses
+      `w2_seal:binding_version` before reading anything unless that is v3.
+    - Readers accept v2 (eight documents) and v3 (ten). v2 output, including
+      the scorecard keys, is unchanged.
+    - `matched_quality` adds `cell_drift` only under v3. It counts planned
+      rank slots whose observed cell key differs from the record's.
+  - **Seal inputs.** The custodian adds `prior_cells` (optional, one per
+    earlier iteration), `prior_binding`, `prior_scorecard` and
+    `outcome_runs`. The CLI options are `--prior-cells`, `--prior-binding`,
+    `--prior-scorecard` and `--outcome-run ROLE PATH`.
+  - **Handoff to W2-RERUN-5.**
+    - `custody_build.select` passes the canonical empty document as
+      `cell_exclusions`, so k = 1 select, setup and witness keep working. This
+      is a bridge, not the W2-RERUN-5 rule.
+    - `seal_step` and `read_custody_root` still use eight documents. The
+      custody rehearsal passes intake, select, setup and witness, then fails
+      at `seal` because the custody CLI does not supply the new seal inputs.
+      W2-RERUN-5 wires `cells`, the ten-document root and these inputs.
+    - Approvals do not yet pin the earlier records that `prior_cells`
+      supplies.
 
 ### W2-RERUN-5 CLI step 4b, iteration and runbook
 
@@ -910,18 +1051,23 @@ final iteration's roots and databases, as before.
 - **Route-scope prefix (W2-RERUN-3).** The prefix ambiguity that W2-RERUN-2
   recorded is resolved by the "Prefix ruling" under Definitions: each arm
   adapter's own filter governs.
-- **Single contributor other than `o` (W2-RERUN-3).** This is open, and
-  refuses `w2_cell_exclusions:shape`. See "Cell exclusions v1".
-- **`excluded_by_arm` (open for W2-RERUN-4).**
+- **Single contributor other than `o` (W2-RERUN-3; resolved in W2-RERUN-4).**
+  W2-RERUN-3 left this open and refused `w2_cell_exclusions:shape`. Prompter
+  ruling 2 records the pair `{c, o}`; W2-RERUN-4 gives it the reason
+  `native_surface`, pending ratification. See "Cell exclusions v1".
+- **`excluded_by_arm` (resolved in W2-RERUN-4).**
   - Custody record v2 asks for a per-arm count of exclusions and
     incompatible sets by reason.
   - An exclusions row carries no arm, and one exclusion or set can come from
     routes on several arms.
-  - The per-arm attribution is still derivable, because each iteration's
-    feasibility record keeps every route's arm, status, gold classes,
-    contributors and own candidate.
-  - W2-RERUN-4 must say which documents it counts from, and whether a row
-    derived on two arms counts once per arm.
+  - This spec said the per-arm attribution is derivable from the records.
+    That is not exact. The records keep no native causality, so a re-derived
+    attribution can over-count a native route whose own candidate was not
+    causal.
+  - W2-RERUN-4 therefore records each route's derived rows on the route
+    (`attribution`). It counts from the records of every earlier iteration,
+    once per arm that derived the row in the iteration that added it. See
+    "Custody record v2".
 - **Scanner gate at the W2-RERUN-3 base (W2-RERUN-3).**
   - `tools/ci/scanner_suppressions.py`, whose baseline is unchanged since
     `4b752d84`, already reports `added=7` at the base commit `5db3d778`.
@@ -939,6 +1085,8 @@ final iteration's roots and databases, as before.
     parallel, which this phase does not edit. They must be removed by
     narrowing (ADR 0117) in W2-RERUN-2A or a follow-up before the gate
     reaches `added=0`.
+  - At W2-RERUN-4 (base `b65e0923` plus this phase), the gate reports
+    `added=0` and `broadened=0`.
 
 ## This spec would be wrong if
 

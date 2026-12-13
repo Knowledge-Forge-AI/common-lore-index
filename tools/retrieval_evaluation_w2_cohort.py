@@ -7,11 +7,17 @@
   (``retrieval_evaluation_w2_cohort_rows``), and the selected rows map to the catalog against the allocation's slots
   and cells (``retrieval_evaluation_w2_cohort_tasks``), which must pass the binding's task and allocation checks. The step
   receipt binds the catalog chain to the live checkout and closure.
-- **``seal``** (step 5, after the witness). After the same pins it rebuilds pair ledger v2 from the attestation,
-  label map and disposition, recomputes the step-2 chain and the catalog, and requires the catalog, setup and witness
-  receipts to name the live commit, tree and ``matched_closure`` digest. It then builds the freeze, freshness,
-  custody record and binding v2, authenticates all eight documents with ``authenticate_matched_study`` and only then
-  returns them; the CLI writes nothing before that.
+- **``seal``** (step 5, after the witness). It first requires that the binding it writes is binding v3
+  (``w2_seal:binding_version``; binding v1 and v2 are never sealed again). After the same pins it rebuilds pair
+  ledger v2 from the attestation, label map and disposition, recomputes the step-2 chain and the catalog, and
+  requires the catalog, setup and witness receipts to name the live commit, tree and ``matched_closure`` digest. It
+  then checks step 4b's final record and the earlier iterations' records (``retrieval_evaluation_w2_seal_cells``),
+  builds the freeze, freshness, custody record v2 and binding v3, authenticates all ten documents with
+  ``authenticate_matched_study`` and only then returns them; the CLI writes nothing before that.
+- **Chain and exclusions** (W2-RERUN-4). ``cell_exclusions``, the exclusions document the selection consumed, is a
+  chain input. A v1 selection requires the canonical empty document; a v2 selection's ``cell_exclusions_sha256``
+  must name it (``w2_selection:exclusions``). The selection is then recomputed with selection v2 and must be equal
+  byte for byte.
 
 Full authentication happens only at seal: at step 2 the freeze, exposure and custody record do not exist yet. Pins
 are read from ``retrieval_evaluation_matched_custody`` and ``retrieval_evaluation_matched_binding`` at call time.
@@ -31,10 +37,12 @@ import sys
 from typing import Any
 
 import retrieval_evaluation_matched_binding as binding
+import retrieval_evaluation_w2_cell_record as cell_record
 import retrieval_evaluation_matched_custody as custody
 from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES, parser, read_input, run_bounded, write_exclusive
 from retrieval_evaluation_w2_cohort_tasks import catalog_bytes
+import retrieval_evaluation_w2_seal_cells as seal_cells
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 from retrieval_evaluation_w2_seal_inputs import (
     MAX_JOURNAL_BYTES,
@@ -53,14 +61,17 @@ from retrieval_evaluation_w2_seal_records import (
     freshness_record,
     rebuild_pair_ledger,
 )
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS, select_v2
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_source_attestation import read_pending_ledger
-from retrieval_supplement_primitives import canonical_bytes, digest_bytes, require, strict_json
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, fail, require, strict_json
 
 CATALOG_FIELDS: tuple[str, ...] = ("pending_ledger", "pair_ledger", "disposition", "inventory", "history", "overlap",
-                                   "selection", "projection", "allocation", "criteria")
+                                   "selection", "projection", "allocation", "criteria", "cell_exclusions")
 SEAL_FIELDS: tuple[str, ...] = (*CATALOG_FIELDS, "label_map", "attestation", "calibration", "catalog",
-                                "catalog_receipt", "destinations", "setup_receipt", "exposure", "witness_receipt")
+                                "catalog_receipt", "destinations", "setup_receipt", "exposure", "witness_receipt",
+                                "cell_feasibility")
+SEAL_BINDING_SCHEMA = binding.BINDING_V3_SCHEMA
 
 
 @dataclass(frozen=True)
@@ -87,6 +98,17 @@ def council_pairs_pin(disposition: bytes, pair_ledger: bytes) -> None:
             and ledger.get("council_pairs_sha256") == pin, "w2_cohort:council_pairs_pin")
 
 
+def consumed_exclusions(selection_raw: bytes, exclusions_raw: bytes) -> str:
+    """The consumed document's digest: the canonical empty document for a v1 selection, the named one for v2."""
+    parsed = _json(selection_raw)
+    if not isinstance(parsed, dict):
+        fail("w2_cohort:selection_mismatch")
+    named = parsed.get("cell_exclusions_sha256")
+    require(exclusions_raw == EMPTY_EXCLUSIONS if named is None else named == digest_bytes(exclusions_raw),
+            "w2_selection:exclusions")
+    return digest_bytes(exclusions_raw)
+
+
 def chain(documents: dict[str, bytes]) -> Chain:
     """Recompute reduce, select, the projection receipt and the catalog from the pinned step-2 inputs."""
     require(set(CATALOG_FIELDS) <= set(documents), "w2_cohort:inputs")
@@ -96,9 +118,10 @@ def chain(documents: dict[str, bytes]) -> Chain:
         expected_pending_ledger=custody.APPROVED_PENDING_LEDGER_SHA256,
         expected_protocol=custody.APPROVED_PROTOCOL_SHA256, expected_disposition=custody.APPROVED_DISPOSITION_SHA256)
     require(overlap == documents["overlap"], "w2_cohort:overlap_mismatch")
-    chosen = selection.select(documents["inventory"], overlap, documents["allocation"],
-                              expected_overlap=digest_bytes(overlap),
-                              expected_allocation=binding.APPROVED_ALLOCATION_SHA256)
+    chosen = select_v2(documents["inventory"], overlap, documents["allocation"], expected_overlap=digest_bytes(overlap),
+                       expected_allocation=binding.APPROVED_ALLOCATION_SHA256,
+                       exclusions_raw=documents["cell_exclusions"],
+                       expected_exclusions=consumed_exclusions(documents["selection"], documents["cell_exclusions"]))
     require(chosen == documents["selection"], "w2_cohort:selection_mismatch")
     projection = selection.projection_receipt(documents["inventory"], chosen, expected_selection=digest_bytes(chosen))
     require(projection == documents["projection"], "w2_cohort:projection_mismatch")
@@ -153,6 +176,10 @@ class Custodian:
     prompter_review: object
     prompter: str
     attempt_id: str = field(repr=False)
+    prior_cells: Sequence[object] = ()
+    prior_binding: object = None
+    prior_scorecard: object = None
+    outcome_runs: Sequence[tuple[str, object]] = ()
 
 
 @dataclass(frozen=True)
@@ -166,7 +193,8 @@ class Sealed:
 
 
 def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
-    """Build the freeze, freshness, custody record and binding v2 and authenticate all eight documents."""
+    """Build the freeze, freshness, custody record v2 and binding v3 and authenticate all ten documents."""
+    require(SEAL_BINDING_SCHEMA == binding.BINDING_V3_SCHEMA, "w2_seal:binding_version")
     require(set(documents) == set(SEAL_FIELDS), "w2_cohort:inputs")
     council_pairs_pin(documents["disposition"], documents["pair_ledger"])
     checkout = live_checkout()
@@ -190,6 +218,26 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
     require(receipt("witness") == {"catalog_sha256": digest_bytes(result.catalog), "destinations_sha256": destination_pin,
                                    "exposure_sha256": digest_bytes(documents["exposure"])}, "w2_seal:receipt_outputs")
     catalog_sha = digest_bytes(result.catalog)
+    keys, _, members = binding._allocation(documents["allocation"], result.criteria, binding.APPROVED_CRITERIA_SHA256,
+                                           result.tasks)
+    final = seal_cells.final_record(documents["cell_feasibility"], tasks=result.tasks, memberships=members,
+                                    floor_keys=keys, consumed_raw=documents["cell_exclusions"], digests={
+        "selection_sha256": digest_bytes(documents["selection"]), "catalog_sha256": catalog_sha,
+        "destinations_sha256": destination_pin, "exposure_sha256": digest_bytes(documents["exposure"]),
+        "prior_exclusions_sha256": digest_bytes(documents["cell_exclusions"])})
+    by_arm = seal_cells.prior_chain(seal_cells.read_prior_records(custodian.prior_cells), documents["cell_exclusions"],
+                                    planned=cell_record.planned_by_index(result.tasks, members),
+                                    floor_keys=keys)
+    cells = {
+        "cell_feasibility": {
+            "record_sha256": final.sha256, "exclusions_sha256": digest_bytes(documents["cell_exclusions"]),
+            "iterations": final.iteration, "census": final.census, "excluded_by_arm": by_arm,
+            "eligible_after_exclusions": seal_cells.eligible_after_exclusions(_json(documents["overlap"]),
+                                                                              documents["cell_exclusions"])},
+        "prior_attempts": seal_cells.prior_attempts(custodian.prior_binding, custodian.prior_scorecard),
+        "outcome_exposure": {"parties": seal_cells.outcome_parties(custodian.outcome_runs, custodian.prompter),
+                             "attested_by": "custodian"},
+    }
     cases = cases_sha256(result.tasks)
     freeze = freeze_bytes(result.tasks, catalog_sha256=catalog_sha, allocation_sha256=binding.APPROVED_ALLOCATION_SHA256,
                           criteria_sha256=binding.APPROVED_CRITERIA_SHA256,
@@ -212,17 +260,20 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
         prompter=custodian.prompter,
         prompter_review_sha256=digest_bytes(read_custody_file(custodian.prompter_review, MAX_JOURNAL_BYTES)),
         dispatch_parties=dispatch_run_parties(custodian.dispatch_runs),
-        cohort={"catalog_sha256": catalog_sha, "cases_sha256": cases, "freshness_sha256": digest_bytes(freshness)})
+        cohort={"catalog_sha256": catalog_sha, "cases_sha256": cases, "freshness_sha256": digest_bytes(freshness)},
+        cells=cells)
     bound = {"criteria": documents["criteria"], "calibration": documents["calibration"],
              "allocation": documents["allocation"], "catalog": result.catalog, "freeze": freeze,
-             "freshness": freshness, "exposure": documents["exposure"], "custody": record}
-    raw = canonical_bytes({"schema": binding.BINDING_SCHEMA,
+             "freshness": freshness, "exposure": documents["exposure"], "custody": record,
+             "cell_feasibility": documents["cell_feasibility"], "cell_exclusions": documents["cell_exclusions"]}
+    raw = canonical_bytes({"schema": SEAL_BINDING_SCHEMA,
                            "documents": {name: digest_bytes(value) for name, value in bound.items()}}, ascii_only=True)
     study = binding.authenticate_matched_study(raw, bound, expected_binding_sha256=digest_bytes(raw),
                                                destination_digests=destinations,
                                                live_candidate_digests=checkout.closure)
     summary = {
         "binding_sha256": digest_bytes(raw), "cases_sha256": cases, "catalog_sha256": catalog_sha,
+        "cell_exclusions_sha256": digest_bytes(documents["cell_exclusions"]), "cell_feasibility_sha256": final.sha256,
         "custody_sha256": digest_bytes(record), "destinations_sha256": destination_pin,
         "exposure_sha256": digest_bytes(documents["exposure"]), "freeze_sha256": digest_bytes(freeze),
         "freshness_sha256": digest_bytes(freshness), "parties": len(_json(record)["case_exposure"]["parties"]),
@@ -262,6 +313,10 @@ def _seal_options(arguments_parser: Any) -> None:
     arguments_parser.add_argument("--prompter-review", required=True, type=Path)
     arguments_parser.add_argument("--prompter", required=True)
     arguments_parser.add_argument("--attempt-id", required=True)
+    arguments_parser.add_argument("--prior-cells", action="append", default=[], type=Path)
+    arguments_parser.add_argument("--prior-binding", required=True, type=Path)
+    arguments_parser.add_argument("--prior-scorecard", required=True, type=Path)
+    arguments_parser.add_argument("--outcome-run", nargs=2, action="append", required=True)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -280,7 +335,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     def sealed(arguments: Any, documents: dict[str, bytes]) -> dict[str, Any]:
         custodian = Custodian([(name, Path(path)) for name, path in arguments.member_journal],
                               [(role, Path(path)) for role, path in arguments.dispatch_run],
-                              arguments.prompter_review, arguments.prompter, arguments.attempt_id)
+                              arguments.prompter_review, arguments.prompter, arguments.attempt_id,
+                              arguments.prior_cells, arguments.prior_binding, arguments.prior_scorecard,
+                              [(role, Path(path)) for role, path in arguments.outcome_run])
         result = seal(documents, custodian)
         for name, raw in (("freeze_output", result.freeze), ("freshness_output", result.freshness),
                           ("custody_output", result.custody), ("binding_output", result.binding)):

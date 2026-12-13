@@ -13,6 +13,10 @@ never return, is ``not_returnable`` on both graph arms' navigation path and retu
 markdown heading is returnable on navigation (with and without the single-binding admission) and on direct handoff;
 the observation path is classified from the raw-observation census; and ``query_path`` plus ``reach_route`` over
 every catalog route call no search or execute entry point.
+
+W2-RERUN-4 checks the feasibility step's caller on the same routes: ``cell_feasibility.route_gold`` records the
+query path and classes that ``query_path`` and ``reach_route`` give directly (prompter ruling 1), still without a
+search call.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from common_lore_index_test_support.w2_council_intake_world import sha, words
 from common_lore_index_test_support.w2_selection_world import source
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+import retrieval_evaluation_w2_cell_feasibility as feasibility
 import retrieval_evaluation_w2_cohort as cohort
 from retrieval_evaluation_w2_cohort_rows import FTS, GRAPH_ARMS, NATIVE, PROJECTION_ARMS
 import retrieval_evaluation_w2_query_paths as query_paths
@@ -319,4 +324,8 @@ def test_route_returnability_over_every_catalog_route_calls_no_search(live: Simp
             result = route_reach.reach_route(live.setup, arm, path, golds)
             assert len(result) == len(golds.golds) and all(item.reach_class != "lookup_refused" for item in result)
             seen.add((arm, path))
+            classes = [item.reach_class for item in result]
+            unreachable = sum(item not in reachability.REACHABLE for item in classes)
+            assert feasibility.route_gold(live.setup, task, arm, planned=True) == (classes, 0, path)
+            assert feasibility.route_gold(live.setup, task, arm, planned=False) == (None, unreachable, path)
     assert calls == [] and {arm for arm, _ in seen} == set(W3_DEFAULT_ARMS)

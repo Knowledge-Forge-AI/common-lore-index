@@ -1,4 +1,4 @@
-"""Prove the W2-BUILD-5 sealer: a generated run from selection to binding v2, and every seal refusal.
+"""Prove the W2-BUILD-5 sealer: a generated run from selection to binding v3 (W2-RERUN-4), and every seal refusal.
 
 The world is ``common_lore_index_test_support.w2_cohort_world``. The sealed documents must pass
 ``authenticate_matched_study`` and carry the pinned freshness derivation, council counts and exposure parties. The
@@ -7,7 +7,8 @@ catalog recomputation), a closure that differs from ``matched_closure``, receipt
 closures, a council pair-file digest other than the pin, and any edited step-2 document. A selected candidate with a
 non-``distinct`` ``semantic`` flag cannot pass selection, so it is proved on a forged selection: both semantic
 freshness counts are nonzero and authentication refuses. The CLI writes nothing on refusal and prints no path,
-member name, prompter identifier or attempt identifier.
+member name, prompter identifier or attempt identifier. The step 4b refusals, the prior chain and custody record v2's
+sections are proved in ``retrieval_evaluation_w2_seal_cells.unit.test.py``.
 """
 
 from __future__ import annotations
@@ -51,14 +52,15 @@ def cw(tmp_path: Path, monkeypatch: Any) -> CohortWorld:
 def _documents(result: cohort.Sealed, inputs: dict[str, bytes]) -> dict[str, bytes]:
     return {"criteria": inputs["criteria"], "calibration": inputs["calibration"], "allocation": inputs["allocation"],
             "catalog": inputs["catalog"], "freeze": result.freeze, "freshness": result.freshness,
-            "exposure": inputs["exposure"], "custody": result.custody}
+            "exposure": inputs["exposure"], "custody": result.custody,
+            "cell_feasibility": inputs["cell_feasibility"], "cell_exclusions": inputs["cell_exclusions"]}
 
 
 def test_a_generated_run_seals_an_authenticated_binding(cw: CohortWorld) -> None:
     inputs = cw.seal_documents()
     result = cohort.seal(inputs, cw.custodian())
     documents = _documents(result, inputs)
-    assert json.loads(result.binding) == {"schema": "cloe-w2-matched-study-binding-v2",
+    assert json.loads(result.binding) == {"schema": "cloe-w2-matched-study-binding-v3",
                                           "documents": {name: sha(raw) for name, raw in documents.items()}}
     study = binding.authenticate_matched_study(result.binding, documents, expected_binding_sha256=sha(result.binding),
                                                destination_digests=cw.destinations, live_candidate_digests=CLOSURE)
@@ -95,6 +97,20 @@ def test_a_generated_run_seals_an_authenticated_binding(cw: CohortWorld) -> None
                                                 "council_intake": seal_records.council_intake.tool_sha256(),
                                                 "selection": seal_records.selection.tool_sha256()}
     assert result.summary["binding_sha256"] == sha(result.binding) and result.summary["parties"] == len(parties)
+    assert record["schema"] == "cloe-w2-matched-custody-record-v2" and study.record_cells is not None
+    cells = record["cell_feasibility"]
+    assert (cells["record_sha256"], cells["exclusions_sha256"]) == (sha(inputs["cell_feasibility"]),
+                                                                    sha(inputs["cell_exclusions"]))
+    assert (cells["iterations"], cells["eligible_after_exclusions"]) == (1, 23)
+    assert cells["census"] == json.loads(inputs["cell_feasibility"])["census"]
+    assert all(set(counts.values()) == {0} for counts in cells["excluded_by_arm"].values())
+    assert record["prior_attempts"] == [{
+        "attempt_id": "rc010-w2-heldout-1", "binding_sha256": sha(cw.prior_binding.read_bytes()),
+        "scorecard_sha256": sha(cw.prior_scorecard.read_bytes()), "disposition": "terminal_not_accepted_superseded"}]
+    outcome = record["outcome_exposure"]
+    assert outcome["attested_by"] == "custodian" and all(party["tunes_retrieval"] is False for party in outcome["parties"])
+    assert {(party["role"], party["identifier"]) for party in outcome["parties"]} == {
+        ("prompter", PROMPTER), *((role, sha(path.read_bytes())) for role, path in cw.outcome_runs)}
 
 
 def _forged_freshness(cw: CohortWorld, result: cohort.Sealed, inputs: dict[str, bytes]) -> bytes:
@@ -119,7 +135,8 @@ def test_a_forged_selection_with_a_semantic_overlap_fails_freshness(cw: CohortWo
     assert (counts["paraphrased_intents"], counts["equivalent_gold_targets"]) == (2, 2)
     assert (counts["exact_matches"], counts["near_duplicate_sources"]) == (0, 0)
     documents = _documents(result, inputs) | {"freshness": forged}
-    raw = canon({"schema": binding.BINDING_SCHEMA, "documents": {name: sha(value) for name, value in documents.items()}})
+    raw = canon({"schema": binding.BINDING_V3_SCHEMA,
+                 "documents": {name: sha(value) for name, value in documents.items()}})
     refused("matched_study:freshness", lambda: binding.authenticate_matched_study(
         raw, documents, expected_binding_sha256=sha(raw), destination_digests=cw.destinations,
         live_candidate_digests=CLOSURE))
@@ -233,7 +250,10 @@ def _argv(cw: CohortWorld, paths: dict[str, Path], out: Path) -> list[str]:
         argv += ["--member-journal", name, str(path)]
     for role, path in cw.runs:
         argv += ["--dispatch-run", role, str(path)]
-    argv += ["--prompter-review", str(cw.review), "--prompter", PROMPTER, "--attempt-id", ATTEMPT]
+    argv += ["--prompter-review", str(cw.review), "--prompter", PROMPTER, "--attempt-id", ATTEMPT,
+             "--prior-binding", str(cw.prior_binding), "--prior-scorecard", str(cw.prior_scorecard)]
+    for role, path in cw.outcome_runs:
+        argv += ["--outcome-run", role, str(path)]
     return argv + [item for name in OUTPUTS for item in (f"--{name}-output", str(out / f"{name}.json"))]
 
 
@@ -249,12 +269,13 @@ def test_the_seal_cli_writes_authenticated_outputs_and_prints_only_digests(cw: C
     written = {name: (out / f"{name}.json").read_bytes() for name in OUTPUTS}
     assert summary["binding_sha256"] == sha(written["binding"]) and summary["custody_sha256"] == sha(written["custody"])
     assert (summary["commit"], summary["tree"], summary["closure_sha256"]) == (COMMIT, TREE, sha(canon(CLOSURE)))
-    assert set(summary) == {"binding_sha256", "cases_sha256", "catalog_sha256", "closure_sha256", "commit",
-                            "custody_sha256", "destinations_sha256", "exposure_sha256", "freeze_sha256",
+    assert set(summary) == {"binding_sha256", "cases_sha256", "catalog_sha256", "cell_exclusions_sha256",
+                            "cell_feasibility_sha256", "closure_sha256", "commit", "custody_sha256", "destinations_sha256", "exposure_sha256", "freeze_sha256",
                             "freshness_sha256", "parties", "schedule_sha256", "tasks", "tree"}
     for name in OUTPUTS:
         assert stat.S_IMODE((out / f"{name}.json").stat().st_mode) == 0o600
-    for secret in (*SECRET_MARKERS, *COUNCIL, PROMPTER, ATTEMPT, str(tmp_path), "fixture/", "GeneratedMarker"):
+    for secret in (*SECRET_MARKERS, *COUNCIL, PROMPTER, ATTEMPT, str(tmp_path), "fixture/", "GeneratedMarker",
+                   "rc010-w2-heldout-1"):
         assert secret not in printed.out
     assert cohort.main(_argv(cw, paths, out)) == 2
     assert capsys.readouterr().err == "retrieval_evaluation_w2_cohort refused: w2_cohort:output_exists\n"

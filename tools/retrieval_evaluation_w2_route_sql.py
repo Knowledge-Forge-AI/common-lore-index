@@ -14,7 +14,8 @@ latest), with: the node and run ids; the evidence role computed in SQL by the pr
 the row's path and lines; the five evidence-metadata keys the product's location reader keeps
 (``METADATA_KEYS``), each type-preserved; and the run's ``snapshot_vector_json``, which is the input of
 navigation's single-binding admission. Rows at other paths are returned because that admission may pass on any of
-the node's direct rows.
+the node's direct rows. The location-run step only considers nodes with some evidence at a gold pair (W2-RERUN-4,
+ruling 5): the filter is on the node, not the rows the run rule reads, so each kept node's run is unchanged.
 
 **Observation census.** Every ``raw_observations`` row of the accepted run whose payload metadata names a gold pair
 or whose path is the prefixed gold path, with: its path; the JSON type of its payload ``metadata``; and the seven
@@ -164,6 +165,10 @@ def postgres_graph_route_sql(repository_identity: str | None, pin: ExpectedPubli
     keys = ",\n           ".join(f"e.metadata_json -> {sql_literal(key)} AS {key}" for key in METADATA_KEYS)
     gold = _pg_match("e.metadata_json", "e.path")
     return f"""{_head(repository_identity)},
+gold (binding_id, source_relative_path, graph_path) AS (
+    VALUES
+        {_gold_values(pairs)}
+),
 node_runs AS MATERIALIZED (
     SELECT cn.id AS node_id, cn.repository_id,
            COALESCE(MAX(CASE WHEN e.run_id = acc.run_id THEN e.run_id END), MAX(e.run_id)) AS run_id
@@ -172,12 +177,12 @@ node_runs AS MATERIALIZED (
     JOIN accepted_run acc ON {publication}
     JOIN public.canonical_node_evidence link ON link.canonical_node_id = cn.id
     JOIN public.canonical_evidence e ON e.id = link.canonical_evidence_id AND e.repository_id = cn.repository_id
-    WHERE cn.graph_key_version = 1 AND e.graph_key_version = 1
+    WHERE cn.graph_key_version = 1 AND e.graph_key_version = 1 AND EXISTS (
+        SELECT 1 FROM public.canonical_node_evidence gl
+        JOIN public.canonical_evidence ge ON ge.id = gl.canonical_evidence_id AND ge.repository_id = cn.repository_id
+        JOIN gold g ON {_pg_match("ge.metadata_json", "ge.path")}
+        WHERE gl.canonical_node_id = cn.id AND ge.graph_key_version = 1)
     GROUP BY cn.id, cn.repository_id
-),
-gold (binding_id, source_relative_path, graph_path) AS (
-    VALUES
-        {_gold_values(pairs)}
 ),
 touched AS MATERIALIZED (
     SELECT DISTINCT nr.node_id, nr.repository_id, nr.run_id
@@ -204,22 +209,26 @@ census AS MATERIALIZED (
 
 
 def sqlite_graph_route_sql(count: int) -> str:
-    """The SQLite Local graph route census for ``count`` gold pairs; parameters are the accepted run id, then each
-    pair's binding, path and prefixed graph path. ``SQLITE_GRAPH_COLUMNS`` only."""
+    """The SQLite Local graph route census for ``count`` gold pairs; parameters are each pair's binding, path and
+    prefixed graph path, then the accepted run id. ``SQLITE_GRAPH_COLUMNS`` only."""
     require(type(count) is int and count > 0, "w2_reachability:input")
     keys = ",\n       ".join(f"json_type(e.metadata_json, '$.{key}') AS {key}_type, "
                              f"json_extract(e.metadata_json, '$.{key}') AS {key}_value" for key in METADATA_KEYS)
     gold = _lite_match("e.metadata_json", "$", "e.path")
-    return f"""WITH node_runs AS MATERIALIZED (
+    return f"""WITH gold (binding_id, source_relative_path, graph_path) AS (VALUES {", ".join(["(?, ?, ?)"] * count)}),
+node_runs AS MATERIALIZED (
     SELECT cn.id AS node_id,
            COALESCE(MAX(CASE WHEN e.run_id = ? THEN e.run_id END), MAX(e.run_id)) AS run_id
     FROM canonical_nodes cn
     JOIN canonical_node_evidence link ON link.canonical_node_id = cn.id
     JOIN canonical_evidence e ON e.id = link.canonical_evidence_id
-    WHERE cn.graph_key_version = 1 AND e.graph_key_version = 1
+    WHERE cn.graph_key_version = 1 AND e.graph_key_version = 1 AND EXISTS (
+        SELECT 1 FROM canonical_node_evidence gl
+        JOIN canonical_evidence ge ON ge.id = gl.canonical_evidence_id
+        JOIN gold g ON {_lite_match("ge.metadata_json", "$", "ge.path")}
+        WHERE gl.canonical_node_id = cn.id AND ge.graph_key_version = 1)
     GROUP BY cn.id
 ),
-gold (binding_id, source_relative_path, graph_path) AS (VALUES {", ".join(["(?, ?, ?)"] * count)}),
 touched AS MATERIALIZED (
     SELECT DISTINCT nr.node_id, nr.run_id
     FROM node_runs nr
@@ -264,8 +273,8 @@ census AS MATERIALIZED (
 
 
 def sqlite_observation_sql(count: int) -> str:
-    """The SQLite Local observation census for ``count`` gold pairs; parameters are the accepted run id, then each
-    pair's binding, path and prefixed graph path. ``SQLITE_OBSERVATION_COLUMNS`` only."""
+    """The SQLite Local observation census for ``count`` gold pairs; parameters are each pair's binding, path and
+    prefixed graph path, then the accepted run id. ``SQLITE_OBSERVATION_COLUMNS`` only."""
     require(type(count) is int and count > 0, "w2_reachability:input")
     keys = ",\n       ".join(f"json_type(ro.payload_json, '$.metadata.{key}') AS {key}_type, "
                              f"json_extract(ro.payload_json, '$.metadata.{key}') AS {key}_value"
@@ -327,8 +336,8 @@ def _postgres(route: Any, build: Callable[[str | None, ExpectedPublicationPin], 
     return read_configured_graph(context, census, root_path=context.root_path)
 
 
-def _sqlite(route: Any, statement: str, gold: Sequence[tuple[str, str, str]], *,
-            run_first: bool) -> tuple[list[tuple[Any, ...]], Any]:
+def _sqlite(route: Any, statement: str, gold: Sequence[tuple[str, str, str]]) -> tuple[list[tuple[Any, ...]], Any]:
+    """Run ``statement`` on the accepted SQLite Local run; it binds the gold rows first, then the run id."""
     config = load_graph_registry_config_home(route.home)
     if not isinstance(config, LocalSqliteConfig):
         fail(REFUSED)
@@ -341,8 +350,7 @@ def _sqlite(route: Any, statement: str, gold: Sequence[tuple[str, str, str]], *,
         identity = read_sqlite_context_publication(connection)
         if identity is None or identity.run_id != accepted.run_id:
             fail(REFUSED)
-        values = [value for row in gold for value in row]
-        parameters = [accepted.run_id, *values] if run_first else [*values, accepted.run_id]
+        parameters = [*(value for row in gold for value in row), accepted.run_id]
         rows = [tuple(row) for row in connection.execute(statement, parameters).fetchall()]
     return rows, identity.snapshot_vector
 
@@ -353,7 +361,7 @@ def graph_route_rows(route: Any, pairs: Sequence[Pair]) -> list[GraphRouteRow]:
         payload = _postgres(route, lambda identity, pin: postgres_graph_route_sql(identity, pin, pairs))
         return [graph_row(row) for row in payload_rows(payload)]
     gold = reach_sql._gold_rows(pairs)
-    rows, _vector = _sqlite(route, sqlite_graph_route_sql(len(gold)), gold, run_first=True)
+    rows, _vector = _sqlite(route, sqlite_graph_route_sql(len(gold)), gold)
     width = len(METADATA_KEYS) * 2
     found: list[GraphRouteRow] = []
     for row in rows:
@@ -377,7 +385,7 @@ def observation_rows(route: Any, pairs: Sequence[Pair]) -> tuple[Any, list[Obser
                                         {key: row.get(key) for key in OBSERVATION_KEYS if row.get(key) is not None})
                         for row in rows]
     gold = reach_sql._gold_rows(pairs)
-    found, vector = _sqlite(route, sqlite_observation_sql(len(gold)), gold, run_first=False)
+    found, vector = _sqlite(route, sqlite_observation_sql(len(gold)), gold)
     return vector, [observation_row(row[0], row[1], _sqlite_keys(OBSERVATION_KEYS, row[2:])) for row in found]
 
 

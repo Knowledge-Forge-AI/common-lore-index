@@ -1,4 +1,9 @@
-"""Generated W2 successor documents using the reviewed public route allocation."""
+"""Generated W2 successor documents using the reviewed public route allocation.
+
+``generated_matched`` is binding v2 (eight documents, custody record v1). ``generated_matched_v3`` is binding v3
+(W2-RERUN-4): the same documents plus a generated feasible cell feasibility record and the canonical empty exclusions,
+with custody record v2.
+"""
 
 from dataclasses import dataclass
 from itertools import product
@@ -9,16 +14,18 @@ from common_lore_index.retrieval.query_contracts import EvaluationLocator
 from common_lore_index_test_support.retrieval_evaluation_fixture import binding_id_for_alias
 from retrieval_evaluation_matched_binding import (
     APPROVED_CALIBRATION_TERMINAL, APPROVED_DELIVERY_CALIBRATION, APPROVED_DELIVERY_RULE,
-    BINDING_SCHEMA, CATALOG_SCHEMA, FREEZE_SCHEMA, _EXPOSURES, _VIEW_CONTENT, MatchedStudy, authenticate_matched_study,
+    BINDING_SCHEMA, BINDING_V3_SCHEMA, CATALOG_SCHEMA, FREEZE_SCHEMA, _EXPOSURES, _VIEW_CONTENT, MatchedStudy, authenticate_matched_study,
 )
 from retrieval_evaluation_matched_custody import (
     APPROVED_COUNCIL_CASES_SHA256, APPROVED_COUNCIL_PAIRS_SHA256, APPROVED_DISPOSITION_SHA256,
-    APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, CUSTODY_SCHEMA, SCREEN_PARAMETERS,
+    APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, CUSTODY_SCHEMA, CUSTODY_V2_SCHEMA, SCREEN_PARAMETERS,
 )
+from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from retrieval_evaluation_mixed_request_projection import project_mixed_tasks
 from retrieval_evaluation_schema import EvaluationTask, GoldTarget
 from retrieval_evaluation_w2_cohort_rows import SAFETY_ARMS
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 ATTEMPT = "generated-matched-w2"
@@ -32,7 +39,8 @@ class GeneratedMatched:
 
     @property
     def binding(self) -> bytes:
-        return canonical_bytes({"schema": BINDING_SCHEMA, "documents": {
+        schema = BINDING_V3_SCHEMA if "cell_feasibility" in self.documents else BINDING_SCHEMA
+        return canonical_bytes({"schema": schema, "documents": {
             name: digest_bytes(raw) for name, raw in self.documents.items()
         }}, ascii_only=True)
 
@@ -72,8 +80,10 @@ def _task(case: dict[str, Any], first: dict[str, Any] | None) -> EvaluationTask:
 
 def generated_custody(
     *, allocation_sha256: str, catalog_sha256: str, cases_sha256: str, freshness_sha256: str,
+    cells: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """A custody record v1 with the spec's public pins and counts and generated digests everywhere else."""
+    """A custody record v1 (v2 with ``cells``) with the spec's public pins and counts and generated digests
+    everywhere else."""
     def generated(name: str) -> str:
         return digest_bytes(f"generated {name}".encode())
 
@@ -87,7 +97,7 @@ def generated_custody(
         {"role": "cohort-author-review", "kind": "dispatch_run", "identifier": generated("cohort review run")},
     ]
     return {
-        "schema": CUSTODY_SCHEMA,
+        "schema": CUSTODY_SCHEMA if cells is None else CUSTODY_V2_SCHEMA, **(cells or {}),
         "construction": {
             "protocol_sha256": APPROVED_PROTOCOL_SHA256, "allocation_sha256": allocation_sha256,
             "pending_ledger_sha256": APPROVED_PENDING_LEDGER_SHA256,
@@ -210,3 +220,25 @@ def generated_matched() -> GeneratedMatched:
         "criteria": criteria, "calibration": calibration, "allocation": allocation_raw, "catalog": catalog,
         "freeze": freeze, "freshness": freshness, "exposure": exposure, "custody": custody,
     }, destinations, sources)
+
+
+def generated_matched_v3() -> GeneratedMatched:
+    """Binding v3 over the same generated documents: a feasible record, the empty exclusions and custody v2."""
+    base = generated_matched()
+    documents = dict(base.documents)
+    allocation = strict_json(documents["allocation"])
+    freeze = strict_json(documents["freeze"])
+    custody = strict_json(documents["custody"])
+    catalog = strict_json(documents["catalog"])
+    tasks = tuple(EvaluationTask.from_mapping(task) for task in catalog["tasks"])
+    rows = cells_fixture.record_rows(tasks, allocation, [f"generated-candidate-{index:02d}" for index in range(12)])
+    record = cells_fixture.record_bytes(rows, iteration=1, digests={
+        "selection_sha256": custody["construction"]["selection_sha256"], "catalog_sha256": freeze["catalog_sha256"],
+        "destinations_sha256": freeze["destinations_sha256"], "exposure_sha256": digest_bytes(documents["exposure"]),
+        "prior_exclusions_sha256": digest_bytes(EMPTY_EXCLUSIONS)})
+    sections = cells_fixture.custody_cells(record, EMPTY_EXCLUSIONS, iterations=1,
+                                           eligible=custody["construction"]["census"]["eligible"],
+                                           counts=strict_json(record)["census"], prompter="generated-prompter")
+    documents["custody"] = canonical_bytes({**custody, **sections, "schema": CUSTODY_V2_SCHEMA}, ascii_only=True)
+    return GeneratedMatched({**documents, "cell_feasibility": record, "cell_exclusions": EMPTY_EXCLUSIONS},
+                            base.destinations, base.sources)

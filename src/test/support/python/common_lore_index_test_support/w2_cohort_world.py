@@ -15,7 +15,9 @@ shared projection text and the gold evidence. The council
 disposition marks 44 pairs ``round2+prompter``, two of them historical overlaps on candidate ``OVERLAP_INDEX``, so
 the council counts are the pinned 1,096/44/0/2 and 23 candidates are eligible. Reduce, select and the projection
 receipt are the real tools'. Destinations, the exposure witness, step receipts, member journals, the prompter review
-and dispatch run records are generated files under the world root. ``pin`` points the custody pins at this world and
+and dispatch run records are generated files under the world root. W2-RERUN-4: the consumed exclusions are the
+canonical empty document, ``seal_documents`` adds a generated feasible cell feasibility record over the chain's tasks
+and selection, and the custodian supplies generated prior-attempt files and design-dispatch run records. ``pin`` points the custody pins at this world and
 replaces the checkout identity and closure with generated values. Nothing here is custody data.
 """
 
@@ -27,6 +29,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.retrieval_matched_fixture import generated_calibration, generated_exposure
 from common_lore_index_test_support.w2_council_intake_world import (
     COUNCIL,
@@ -48,6 +51,7 @@ import retrieval_evaluation_matched_custody as custody
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cohort as cohort
 import retrieval_evaluation_w2_cohort_rows as rows_contract
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_council_intake import COUNCIL_BASES
@@ -190,6 +194,10 @@ class CohortWorld:
                      ("direct-author", self._file("run-direct", "generated direct author run record\n")),
                      ("cohort-author-review", self._file("run-review", "generated cohort review run record\n"))]
         self.review = self._file("prompter-review", "generated prompter review")
+        self.outcome_runs = [(role, self._file(f"outcome-{role}", f"generated {role} run record\n"))
+                             for role in cells_fixture.DESIGN_ROLES]
+        self.prior_binding = self._file("prior-binding", "generated attempt-1 binding file")
+        self.prior_scorecard = self._file("prior-scorecard", "generated attempt-1 scorecard file")
         self.destinations = {(arm, generation): sha(f"generated-destination/{arm}/{generation}".encode())
                              for arm, generation in product(W3_DEFAULT_ARMS, (1, 2))}
         self.refresh()
@@ -227,6 +235,7 @@ class CohortWorld:
             "allocation": allocation, "criteria": CRITERIA_PATH.read_bytes(),
             "label_map": canon(world.label_map), "attestation": world.attest().raw,
             "calibration": generated_calibration(CRITERIA_PATH.read_bytes()),
+            "cell_exclusions": EMPTY_EXCLUSIONS,
         }
 
     def catalog_documents(self) -> dict[str, bytes]:
@@ -241,6 +250,8 @@ class CohortWorld:
         rows = sorted([arm, generation, value] for (arm, generation), value in self.destinations.items())
         exposure = generated_exposure(result.tasks, result.catalog, self.destinations,
                                       json.loads(self.documents["allocation"]))
+        record = cells_fixture.record_bytes(self.cell_rows(result), iteration=1,
+                                            digests=self.cell_digests(result, exposure))
         return {
             **self.documents, "catalog": result.catalog, "catalog_receipt": catalog_receipt,
             "destinations": canon({"schema": seal_inputs.DESTINATIONS_SCHEMA, "destinations": rows}),
@@ -250,11 +261,24 @@ class CohortWorld:
             "witness_receipt": seal_inputs.step_receipt("witness", commit, TREE, closure_pin, {
                 "catalog_sha256": sha(result.catalog), "destinations_sha256": destinations_pin,
                 "exposure_sha256": sha(exposure)}),
+            "cell_feasibility": record,
         }
+
+    def cell_rows(self, result: cohort.Chain) -> list[dict[str, Any]]:
+        """The rows of a feasible generated record over the chain's tasks, owned by the selected candidates."""
+        return cells_fixture.record_rows(result.tasks, json.loads(self.documents["allocation"]), result.selected)
+
+    def cell_digests(self, result: cohort.Chain, exposure: bytes) -> dict[str, str]:
+        """The digests a record for this world's selection, catalog, destinations and exposure binds."""
+        return {"selection_sha256": sha(self.documents["selection"]), "catalog_sha256": sha(result.catalog),
+                "destinations_sha256": seal_inputs.destinations_sha256(self.destinations),
+                "exposure_sha256": sha(exposure), "prior_exclusions_sha256": sha(self.documents["cell_exclusions"])}
 
     def custodian(self, **overrides: Any) -> cohort.Custodian:
         options: dict[str, Any] = {"member_journals": self.journals, "dispatch_runs": self.runs,
-                                   "prompter_review": self.review, "prompter": PROMPTER, "attempt_id": ATTEMPT}
+                                   "prompter_review": self.review, "prompter": PROMPTER, "attempt_id": ATTEMPT,
+                                   "prior_binding": self.prior_binding, "prior_scorecard": self.prior_scorecard,
+                                   "outcome_runs": self.outcome_runs}
         return cohort.Custodian(**(options | overrides))
 
     def write_inputs(self, documents: dict[str, bytes]) -> dict[str, Path]:

@@ -5,7 +5,8 @@ added to every candidate so every generation has denied private files. The W2-BU
 tree, W2-BUILD-6 builds and reopens the 12 destinations, and the witness observes them: 72 routes, the four
 negative-control routes refusing with ``retention_not_authorized``, the direct row's graph key resolving to its
 file node with null lines (prompter ruling a), no canary leak and every denied read verified. The live exposure,
-destinations and receipts then seal and authenticate. The refusals are a canary leak, an unverified denied read, a
+destinations and receipts then seal and authenticate, with a generated feasible cell feasibility record bound to
+them and the canonical empty exclusions (W2-RERUN-4, binding v3). The refusals are a canary leak, an unverified denied read, a
 reused destination, a planned-floor mismatch, a wrong graph key, a consistent key with no live file node, a catalog
 route selecting ``mailbox`` at a graph destination and a wrong refusal code. Nothing here is custody data.
 """
@@ -21,6 +22,7 @@ from typing import Any
 import pytest
 
 from common_lore_index.retrieval.query_contracts import EvaluationLocator, MatchSurface, QueryHit
+from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.postgres_harness import temporary_postgres
 from common_lore_index_test_support.w2_cohort_world import (
     CLOSURE, COMMIT, CRITERIA_PATH, TREE, CohortWorld, cohort_rows,
@@ -136,14 +138,18 @@ def test_the_witness_observes_seventy_two_live_routes_and_seals(live: SimpleName
         "destinations": live.setup.destinations_document(), "exposure": result.exposure, "witness_receipt": receipt,
         "setup_receipt": setup.setup_receipt(live.setup, commit=COMMIT, tree=TREE,
                                              closure=seal_inputs.closure_sha256(CLOSURE))}
+    inputs["cell_feasibility"] = cells_fixture.record_bytes(world.cell_rows(live.chained), iteration=1, digests={
+        **world.cell_digests(live.chained, result.exposure), "destinations_sha256": result.destinations_sha256})
     sealed = cohort.seal(inputs, world.custodian())
     documents = {"criteria": inputs["criteria"], "calibration": inputs["calibration"],
                  "allocation": inputs["allocation"], "catalog": inputs["catalog"], "freeze": sealed.freeze,
-                 "freshness": sealed.freshness, "exposure": result.exposure, "custody": sealed.custody}
+                 "freshness": sealed.freshness, "exposure": result.exposure, "custody": sealed.custody,
+                 "cell_feasibility": inputs["cell_feasibility"], "cell_exclusions": inputs["cell_exclusions"]}
     study = binding.authenticate_matched_study(sealed.binding, documents, expected_binding_sha256=sha(sealed.binding),
                                                destination_digests=dict(live.setup.destinations),
                                                live_candidate_digests=CLOSURE)
     assert len(study.safety_pairs) == 4 and len(study.routes) == 72
+    assert json.loads(sealed.binding)["schema"] == binding.BINDING_V3_SCHEMA and study.record_cells is not None
 
 
 def test_a_canary_leak_is_refused(live: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:

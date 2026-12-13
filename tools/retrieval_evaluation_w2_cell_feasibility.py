@@ -1,7 +1,7 @@
 """W2 cell feasibility record, attribution and exclusions writer (W2-RERUN-3; ADR 0241 decisions 2 and 3).
 
 This module assembles parts 5 and 6 of custody step 4b (``cells``) in the W2 rerun spec from W2-RERUN-1's
-``cell_probe.probe_routes`` rows and W2-RERUN-2's ``reachability.reach``. The approvals, ``open_setup``, the live
+``cell_probe.probe_routes`` rows and W2-RERUN-2A's ``route_reach.reach_route``. The approvals, ``open_setup``, the live
 destination recompute and the printed line (steps 1, 2 and 7) are W2-RERUN-5's CLI. Nothing here writes or prints.
 
 **Owners.** ``owners`` maps each ``(generation, alias, path)`` of the merged projected tree to the selected candidates
@@ -22,13 +22,20 @@ admit a superset of it. Real W2 catalogs carry a null prefix, under which every 
   ``c`` gives the pair ``{o, c}`` (``native_surface``). No causal contributor gives no row;
 - unreachable planned gold on a baseline arm excludes ``o`` (``gold_reachability``);
 - any other ``pinned_mismatch``, ``not_completed`` or ``unplanned_floor_hit``: ``o`` is excluded when the
-  contributors are ``{o}`` or none; otherwise the contributor set is one ``unattributed`` set. A single contributor
-  that is not ``o`` would be a one-member set, which the schema forbids, so it refuses ``w2_cell_exclusions:shape``
-  (an open point the spec records; it needs a generation-2 record of another candidate shadowing every in-scope
-  record of ``o``).
+  contributors are ``{o}`` or none. A single contributor ``c`` other than ``o`` records the pair ``{o, c}`` with
+  reason ``native_surface``: the prompter's W2-RERUN-4 ruling applies decision 2's native-surface pair rule to it,
+  and ``unattributed`` stays reserved for a cause the record cannot isolate. Two or more contributors are one
+  ``unattributed`` set.
 
-**Gold.** Every route's positive golds are classified by ``reachability.reach``. Only ``match_*`` is reachable, so a
-class added later counts as unreachable. ``lookup_refused`` on a planned route refuses
+Each route row records what it derived as ``attribution``: its sorted excluded ``reasons`` for ``o`` and its sorted
+``incompatible`` ``{members, reason}`` rows. The seal counts custody record v2's ``excluded_by_arm`` from these rows,
+so the count needs no live state (native causality is not otherwise in the record).
+
+**Gold** (W2-RERUN-2A, prompter ruling 1). Each route's query path is ``query_paths.query_path`` over its
+``route_descriptor``, recorded as the row's ``query_path``; a path that cannot be derived refuses
+``w2_cell_feasibility:reachability``. Its positive golds are classified by ``route_reach.reach_route`` on that path;
+``reachability.reach`` (exposure only) is not called here. Only ``match_*`` is reachable, so ``not_returnable`` and
+any class added later count as unreachable. ``lookup_refused`` on a planned route refuses
 ``w2_cell_feasibility:reachability``; on an unplanned route it counts toward ``unplanned_unreachable``. Gold counts are
 per (route, positive gold).
 
@@ -53,7 +60,9 @@ from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cell_probe as cell_probe
 from retrieval_evaluation_w2_cohort_rows import GRAPH_ARMS, NATIVE
+import retrieval_evaluation_w2_query_paths as query_paths
 import retrieval_evaluation_w2_reachability as reachability
+import retrieval_evaluation_w2_route_reach as route_reach
 from retrieval_evaluation_w2_reselect import EXCLUSIONS_SCHEMA, MAX_ITERATIONS, CellExclusions, parse_exclusions
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_setup import SetupResult
@@ -65,7 +74,7 @@ CENSUS_FIELDS: tuple[str, ...] = (
     "routes", "planned", "planned_feasible", "not_completed", "unplanned_floor_hits", "baseline_unreachable_gold",
     "nonbaseline_unreachable_gold", "unattributed", "unplanned_unreachable",
 )
-ROUTE_FIELDS: tuple[str, ...] = (*cell_probe.ROUTE_FIELDS, "gold", "contributors", "own")
+ROUTE_FIELDS: tuple[str, ...] = (*cell_probe.ROUTE_FIELDS, "gold", "query_path", "contributors", "own", "attribution")
 _FAILURES: tuple[str, ...] = ("pinned_mismatch", "not_completed", "unplanned_floor_hit")
 _REFUSED = "lookup_refused"
 _METADATA = MatchSurface.STORED_METADATA.value
@@ -146,10 +155,18 @@ def attribute(route: Mapping[str, Any], *, pinned_surface: str | None,
     elif status in _FAILURES:
         if members <= {own}:
             excluded.add((own, status))
+        elif len(members) == 1:
+            sets.add((tuple(sorted(members | {own})), "native_surface"))
         else:
-            require(len(members) >= 2, "w2_cell_exclusions:shape")
             sets.add((tuple(sorted(members)), "unattributed"))
     return excluded, sets
+
+
+def attribution_row(found: tuple[set[ExcludedKey], set[SetKey]]) -> dict[str, list[Any]]:
+    """The row's ``attribution``: the sorted reasons excluding ``o`` and the sorted incompatible rows it derived."""
+    excluded, sets = found
+    return {"excluded": sorted({reason for _, reason in excluded}),
+            "incompatible": [{"members": list(members), "reason": reason} for members, reason in sorted(sets)]}
 
 
 def check_iteration(consumed: CellExclusions, iteration: object) -> int:
@@ -188,13 +205,20 @@ def next_exclusions(consumed_raw: bytes, excluded: set[ExcludedKey], sets: set[S
     return raw
 
 
-def route_gold(setup: SetupResult, task: EvaluationTask, arm: str, *, planned: bool) -> tuple[list[str] | None, int]:
-    """A planned route's gold classes (refusing ``lookup_refused``), or an unplanned route's unreachable count."""
-    classes = [item.reach_class for item in reachability.reach(setup, arm, reachability.gold_locator_set(task))]
+def route_gold(setup: SetupResult, task: EvaluationTask, arm: str, *,
+               planned: bool) -> tuple[list[str] | None, int, str]:
+    """A route's query path with a planned route's gold classes (refusing ``lookup_refused``), or an unplanned
+    route's unreachable count, from ``reach_route`` on that path (prompter ruling 1)."""
+    try:
+        path = query_paths.query_path(setup, query_paths.route_descriptor(task, arm))
+    except Exception:
+        # No path means a catalog or setup defect; it is never counted as unreachable gold.
+        fail("w2_cell_feasibility:reachability")
+    classes = [item.reach_class for item in route_reach.reach_route(setup, arm, path, reachability.gold_locator_set(task))]
     if planned:
         require(_REFUSED not in classes, "w2_cell_feasibility:reachability")
-        return classes, 0
-    return None, sum(item not in reachability.REACHABLE for item in classes)
+        return classes, 0, path
+    return None, sum(item not in reachability.REACHABLE for item in classes), path
 
 
 def assemble(*, probe: cell_probe.CellProbe, setup: SetupResult, tasks: Sequence[EvaluationTask],
@@ -215,8 +239,9 @@ def assemble(*, probe: cell_probe.CellProbe, setup: SetupResult, tasks: Sequence
     for route in probe.routes:
         task, own = by_task[route["task_id"]]
         arm, floor, status = route["arm"], route["planned_floor"], route["cell_status"]
-        gold, unplanned_unreachable = route_gold(setup, task, arm, planned=floor is not None)
-        row = {**route, "gold": gold, "contributors": list(contributors(owner_map, task, arm)), "own": own}
+        gold, unplanned_unreachable, path = route_gold(setup, task, arm, planned=floor is not None)
+        row = {**route, "gold": gold, "query_path": path, "contributors": list(contributors(owner_map, task, arm)),
+               "own": own}
         unreachable = sum(item not in reachability.REACHABLE for item in gold or ())
         census["baseline_unreachable_gold" if arm in BASELINE_ARMS else "nonbaseline_unreachable_gold"] += unreachable
         census["unplanned_unreachable"] += unplanned_unreachable
@@ -228,7 +253,7 @@ def assemble(*, probe: cell_probe.CellProbe, setup: SetupResult, tasks: Sequence
                           causal=partial(native_causal, setup, owner_map, task))
         excluded |= found[0]
         sets |= found[1]
-        routes.append(row)
+        routes.append({**row, "attribution": attribution_row(found)})
     census["routes"] = len(routes)
     census["unattributed"] = sum(reason == "unattributed" for _, reason in sets)
     feasible = (census["planned_feasible"] == census["planned"] == 45 and census["not_completed"] == 0

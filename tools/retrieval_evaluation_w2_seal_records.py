@@ -14,7 +14,9 @@ when every selected candidate's overlap comparison checked 24 calibration and 12
 
 **Custody record.** Built only from authenticated inputs. ``round1_settled`` and ``round2_settled`` count the
 disposition rows by ``basis``, ``overlap_pairs`` is the length of its ``overlap_pairs``, and ``referred`` is 0, since
-the disposition has no referral basis. ``tool_sha256s`` are the live tool digests.
+the disposition has no referral basis. ``tool_sha256s`` are the live tool digests. Given ``cells`` (the
+``cell_feasibility``, ``prior_attempts`` and ``outcome_exposure`` sections, built by ``retrieval_evaluation_w2_seal_cells``
+from checked inputs), it is custody record v2 (W2-RERUN-4); otherwise v1.
 """
 
 from __future__ import annotations
@@ -143,16 +145,19 @@ def council_counts(disposition: bytes) -> dict[str, int]:
 def custody_record(*, construction: Mapping[str, str], eligible: int, attestation: Mapping[str, Any],
                    disposition: bytes, council: Disposition, members: Mapping[str, Mapping[str, str]],
                    prompter: str, prompter_review_sha256: str, dispatch_parties: Sequence[Mapping[str, Any]],
-                   cohort: Mapping[str, str]) -> bytes:
-    """The canonical ASCII custody record v1 from authenticated documents and live tool digests."""
+                   cohort: Mapping[str, str], cells: Mapping[str, Any] | None = None) -> bytes:
+    """The canonical ASCII custody record v1, or v2 with ``cells``, from authenticated documents and live tool
+    digests."""
     census = attestation["census"]
     parties = [*({"role": "council_member", "kind": custody.PARTY_KINDS["council_member"], "identifier": name,
                   "tunes_retrieval": False} for name in members),
                {"role": "prompter", "kind": custody.PARTY_KINDS["prompter"], "identifier": prompter,
                 "tunes_retrieval": False}, *dispatch_parties]
     document = strict_json(disposition, maximum_bytes=_MAX)
+    v2 = {} if cells is None else {name: cells[name] for name in ("cell_feasibility", "prior_attempts",
+                                                                  "outcome_exposure")}
     return canonical_bytes({
-        "schema": custody.CUSTODY_SCHEMA,
+        "schema": custody.CUSTODY_SCHEMA if cells is None else custody.CUSTODY_V2_SCHEMA, **v2,
         "construction": {**construction, "census": {
             "candidates": custody.CANDIDATES, "historical": custody.HISTORICAL,
             "historical_pairs": census["historical_pairs"], "internal_pairs": census["internal_pairs"],

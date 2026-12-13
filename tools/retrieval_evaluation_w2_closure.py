@@ -33,6 +33,8 @@ W2-RERUN-2A appends the route returnability census, ``retrieval_evaluation_w2_ro
 census SQL, ``retrieval_evaluation_w2_route_sql``, and the descriptor-only query paths,
 ``retrieval_evaluation_w2_query_paths``, which reach the arm adapters' dispatch helpers and the product's
 navigation admission and location readers.
+W2-RERUN-4 appends the feasibility record reader that binding v3 uses,
+``retrieval_evaluation_w2_cell_record``, and the seal's step 4b checks, ``retrieval_evaluation_w2_seal_cells``.
 """
 
 from __future__ import annotations
@@ -64,6 +66,8 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_query_paths",
     "retrieval_evaluation_w2_route_sql",
     "retrieval_evaluation_w2_route_reach",
+    "retrieval_evaluation_w2_cell_record",
+    "retrieval_evaluation_w2_seal_cells",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

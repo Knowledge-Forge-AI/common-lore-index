@@ -84,16 +84,22 @@ def read_custody_file(path: object, maximum: int) -> bytes:
     return raw
 
 
+def run_record_identifier(path: object, *, input_code: str, precomputed_code: str) -> str:
+    """A dispatch run's identifier: the digest of its retained run record, read here; never a supplied digest."""
+    require(isinstance(path, Path), input_code)
+    raw = read_custody_file(path, MAX_RUN_RECORD_BYTES)
+    require(_DIGEST_TEXT.match(raw.strip()) is None, precomputed_code)
+    return digest_bytes(raw)
+
+
 def dispatch_run_parties(runs: Sequence[tuple[str, object]]) -> list[dict[str, Any]]:
     """``case_exposure`` parties for the authoring dispatch runs, each identified by its run record's digest."""
     parties: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
     for role, path in runs:
         require(role in DISPATCH_ROLES, "w2_seal:dispatch_run_role")
-        require(isinstance(path, Path), "w2_seal:dispatch_run_input")
-        raw = read_custody_file(path, MAX_RUN_RECORD_BYTES)
-        require(_DIGEST_TEXT.match(raw.strip()) is None, "w2_seal:dispatch_run_precomputed")
-        identifier = digest_bytes(raw)
+        identifier = run_record_identifier(path, input_code="w2_seal:dispatch_run_input",
+                                           precomputed_code="w2_seal:dispatch_run_precomputed")
         require((role, identifier) not in seen, "w2_seal:dispatch_run_reused")
         seen.add((role, identifier))
         parties.append({"role": role, "kind": PARTY_KINDS[role], "identifier": identifier, "tunes_retrieval": False})

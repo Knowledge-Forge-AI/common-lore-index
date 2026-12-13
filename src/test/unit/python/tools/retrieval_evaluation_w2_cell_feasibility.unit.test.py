@@ -1,7 +1,9 @@
 """W2-RERUN-3 cell feasibility record and attribution over a generated cohort, without a database.
 
-The probe rows are synthetic ``cell_probe.CellProbe`` rows over the generated ``CohortWorld`` catalog, reachability
-is stubbed at ``reachability.reach``, and the native view is a generated ``MaterializedNativeView``. Exclusions
+The probe rows are synthetic ``cell_probe.CellProbe`` rows over the generated ``CohortWorld`` catalog, returnability
+is stubbed at ``route_reach.reach_route`` and the query path at ``query_paths.query_path`` (W2-RERUN-4, prompter
+ruling 1: ``reachability.reach`` is exposure-only and must not be called), and the native view is a generated
+``MaterializedNativeView``. Exclusions
 shape, stickiness, the overlay and the iteration rule are proven by
 ``retrieval_evaluation_w2_cell_exclusions.unit.test.py``. Every input here is generated.
 """
@@ -27,9 +29,12 @@ from retrieval_evaluation_scope import W3_DEFAULT_ARMS, source_path_matches_pref
 from retrieval_evaluation_views import MaterializedNativeView
 import retrieval_evaluation_w2_cell_feasibility as feasibility
 import retrieval_evaluation_w2_cell_probe as cell_probe
+import retrieval_evaluation_w2_cell_record as cell_record
 from retrieval_evaluation_w2_closure import W2_ENTRIES
 import retrieval_evaluation_w2_cohort as cohort
+import retrieval_evaluation_w2_query_paths as query_paths
 import retrieval_evaluation_w2_reachability as reachability
+import retrieval_evaluation_w2_route_reach as route_reach
 from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 import retrieval_evaluation_w2_selection as selection
 
@@ -42,6 +47,7 @@ FTS = "postgres_native_fts:postgresql"
 PROJECTION = "captured_projection_reference:sqlite"
 GRAPH = "current_graph_baseline:sqlite"
 NATIVE_05 = "QUAL-V2-NATIVE_TOOLS_BASELINE-05"
+PATHS = {arm: query_paths.PATHS_BY_ARM[arm][0] for arm in W3_DEFAULT_ARMS}
 CAPTURED, METADATA = MatchSurface.CAPTURED_TEXT, MatchSurface.STORED_METADATA
 
 
@@ -78,18 +84,37 @@ def _assess(world: SimpleNamespace, monkeypatch: Any, *, overrides: dict[tuple[i
     tasks = tuple(tasks or world.tasks)
     by_id = {(task.task_id, arm): cls for (index, arm), cls in (classes or {}).items() for task in [tasks[index]]}
 
-    def reach(setup: Any, arm: str, golds: reachability.GoldLocatorSet) -> tuple[Any, ...]:
-        assert type(golds) is reachability.GoldLocatorSet
-        return tuple(SimpleNamespace(reach_class=by_id.get((golds.task_id, arm), "match_overlap"))
-                     for _ in golds.golds)
-
-    monkeypatch.setattr(reachability, "reach", reach)
+    _stub_returnability(monkeypatch, lambda task_id, arm: by_id.get((task_id, arm), "match_overlap"))
     setup: Any = SimpleNamespace(native_stores={generation: SimpleNamespace(view=view)
                                                 for generation, view in (views or {}).items()})
     return feasibility.assemble(probe=_probe(world, tasks, overrides or {}), setup=setup, tasks=tasks, rows=world.rows,
                                 selected=world.selected, pinned_surfaces=PINNED, consumed_raw=EMPTY_EXCLUSIONS,
                                 iteration=1, selection_sha256=sha(world.selection),
                                 exposure_sha256=sha(b"generated exposure"))
+
+
+def _read(world: SimpleNamespace, raw: bytes) -> cell_record.CellRecord:
+    keys, _, members = binding._allocation(ALLOCATION_RAW, json.loads(CRITERIA_RAW), sha(CRITERIA_RAW), world.tasks)
+    return cell_record.read_cell_feasibility(raw, planned=cell_record.planned_by_index(world.tasks, members),
+                                             floor_keys=keys, tasks=world.tasks)
+
+
+def _stub_returnability(monkeypatch: Any, cls: Any) -> None:
+    """``reach_route`` answers ``cls(task_id, arm)`` per gold on the arm's stub path; ``reach`` must never run."""
+    def query_path(setup: Any, route: query_paths.RouteDescriptor) -> str:
+        assert type(route) is query_paths.RouteDescriptor
+        return PATHS[route.arm]
+
+    def reach_route(setup: Any, arm: str, path: str, golds: reachability.GoldLocatorSet) -> tuple[Any, ...]:
+        assert type(golds) is reachability.GoldLocatorSet and path == PATHS[arm]
+        return tuple(SimpleNamespace(reach_class=cls(golds.task_id, arm)) for _ in golds.golds)
+
+    def reach(*_: Any) -> Any:
+        raise AssertionError("reach() is exposure-only and is not an eligibility test")
+
+    monkeypatch.setattr(query_paths, "query_path", query_path)
+    monkeypatch.setattr(route_reach, "reach_route", reach_route)
+    monkeypatch.setattr(reachability, "reach", reach)
 
 
 def _exclusions(result: feasibility.Assessment) -> tuple[set[tuple[str, str]], set[tuple[tuple[str, ...], str]]]:
@@ -127,8 +152,10 @@ def test_a_clean_probe_is_feasible_and_writes_no_exclusions(world: SimpleNamespa
     record = json.loads(result.record)
     assert result.record == json.dumps(record, sort_keys=True, separators=(",", ":")).encode("ascii")
     assert result.cell_feasibility_sha256 == sha(result.record)
-    assert set(record) == {"schema", "iteration", "selection_sha256", "catalog_sha256", "destinations_sha256",
-                           "exposure_sha256", "prior_exclusions_sha256", "nonce_sha256", "routes", "census", "verdict"}
+    assert set(record) == set(cell_record.RECORD_FIELDS) == {
+        "schema", "iteration", "selection_sha256", "catalog_sha256", "destinations_sha256", "exposure_sha256",
+        "prior_exclusions_sha256", "nonce_sha256", "routes", "census", "verdict"}
+    assert _read(world, result.record).census == result.census
     assert (record["schema"], record["iteration"], record["verdict"]) == (feasibility.RECORD_SCHEMA, 1, "feasible")
     assert record["prior_exclusions_sha256"] == sha(EMPTY_EXCLUSIONS)
     assert record["selection_sha256"] == sha(world.selection) and record["catalog_sha256"] == sha(world.catalog)
@@ -138,6 +165,8 @@ def test_a_clean_probe_is_feasible_and_writes_no_exclusions(world: SimpleNamespa
     assert all(set(row) == set(feasibility.ROUTE_FIELDS) for row in routes)
     assert [row["own"] for row in routes] == [own for own in world.selected for _ in W3_DEFAULT_ARMS]
     assert all(row["gold"] is None for row in routes if row["planned_floor"] is None)
+    assert all(row["query_path"] == PATHS[row["arm"]] for row in routes)
+    assert all(row["attribution"] == {"excluded": [], "incompatible": []} for row in routes)
     planned = [row for row in routes if row["planned_floor"] is not None]
     assert all(row["gold"] == ["match_overlap"] for row in planned)
     by_slot = {index + 1: [row for row in routes if row["task_id"] == task.task_id]
@@ -166,6 +195,8 @@ def test_native_surface_failures_follow_the_causal_contributors(world: SimpleNam
                     for left, right in pairs}
     metadata_only = {world.selected[slot - 1] for slot in (1, 2, 3, 4, 5) if slot not in captured} - {world.selected[0]}
     assert not any(metadata_only & set(members) for members, _ in sets)
+    # The binding's light reader accepts what the writer recorded and recomputes the same census.
+    assert (_read(world, result.record).census, _read(world, result.record).verdict) == (result.census, "infeasible")
 
 
 @pytest.mark.parametrize("files", [
@@ -195,6 +226,13 @@ def test_other_failures_with_several_contributors_record_one_unattributed_set(wo
     found, sets = _exclusions(result)
     assert found == {(world.selected[3], "gold_reachability")}
     assert sets == {(tuple(sorted(world.selected)), "unattributed")}
+    # Each route records what it derived, so the seal can count ``excluded_by_arm`` exactly.
+    derived = {(row["task_id"], row["arm"]): row["attribution"] for row in json.loads(result.record)["routes"]
+               if row["attribution"] != {"excluded": [], "incompatible": []}}
+    unattributed = {"excluded": [], "incompatible": [{"members": sorted(world.selected), "reason": "unattributed"}]}
+    assert derived == {(world.tasks[1].task_id, PROJECTION): unattributed, (world.tasks[2].task_id, NATIVE): unattributed,
+                       (world.tasks[0].task_id, FTS): unattributed,
+                       (world.tasks[3].task_id, GRAPH): {"excluded": ["gold_reachability"], "incompatible": []}}
     document = json.loads(result.exclusions or b"")
     assert document["iterations"] == 1 and document["previous_sha256"] == sha(EMPTY_EXCLUSIONS)
     assert result.cell_exclusions_sha256 == sha(result.exclusions or b"")
@@ -221,15 +259,40 @@ def test_a_sole_or_absent_contributor_excludes_the_own_candidate(world: SimpleNa
     assert _exclusions(result) == ({(world.selected[1], "not_completed")}, set())
     result = _assess(world, monkeypatch, overrides=failed, tasks=_rescoped(world, 1, "fixture/absent/"))
     assert _exclusions(result) == ({(world.selected[1], "not_completed")}, set())
+    assert _read(world, result.record).verdict == "infeasible"
 
 
-def test_a_single_contributor_other_than_the_own_candidate_is_refused(world: SimpleNamespace,
-                                                                     monkeypatch: Any) -> None:
-    # The spec's open point: a one-member set is malformed, so the writer refuses rather than inventing a rule.
+def test_a_single_contributor_other_than_the_own_candidate_records_the_pair(world: SimpleNamespace,
+                                                                           monkeypatch: Any) -> None:
+    # Prompter ruling 2 (W2-RERUN-4): decision 2's native-surface pair rule, so the pair {own, culprit} with reason
+    # native_surface; no one is excluded and nothing is unattributed.
     other = _path(world, 3).rsplit("/", 1)[0] + "/"
-    refused("w2_cell_exclusions:shape", lambda: _assess(
-        world, monkeypatch, overrides={(1, PROJECTION): {"cell_status": "pinned_mismatch"}},
-        tasks=_rescoped(world, 1, other)))
+    result = _assess(world, monkeypatch, overrides={(1, PROJECTION): {"cell_status": "pinned_mismatch"}},
+                     tasks=_rescoped(world, 1, other))
+    pair = tuple(sorted((world.selected[1], world.selected[2])))
+    assert _exclusions(result) == (set(), {(pair, "native_surface")})
+    assert result.census["unattributed"] == 0
+    row = next(row for row in json.loads(result.record)["routes"]
+               if (row["task_id"], row["arm"]) == (world.tasks[1].task_id, PROJECTION))
+    assert row["contributors"] == [world.selected[2]] and row["own"] == world.selected[1]
+    assert row["attribution"] == {"excluded": [], "incompatible": [{"members": list(pair), "reason": "native_surface"}]}
+
+
+def test_a_query_path_that_cannot_be_derived_refuses_and_is_never_counted(world: SimpleNamespace,
+                                                                          monkeypatch: Any) -> None:
+    _stub_returnability(monkeypatch, lambda task_id, arm: "match_overlap")
+
+    def failing(setup: Any, route: query_paths.RouteDescriptor) -> str:
+        if route.arm == FTS:
+            raise ValueError("w2_reachability:input")
+        return PATHS[route.arm]
+
+    monkeypatch.setattr(query_paths, "query_path", failing)
+    setup: Any = SimpleNamespace(native_stores={})
+    refused("w2_cell_feasibility:reachability", lambda: feasibility.assemble(
+        probe=_probe(world, world.tasks, {}), setup=setup, tasks=world.tasks, rows=world.rows, selected=world.selected,
+        pinned_surfaces=PINNED, consumed_raw=EMPTY_EXCLUSIONS, iteration=1, selection_sha256=sha(world.selection),
+        exposure_sha256=sha(b"generated exposure")))
 
 
 def test_unreachable_gold_excludes_only_on_a_baseline_arm(world: SimpleNamespace, monkeypatch: Any) -> None:
@@ -242,6 +305,7 @@ def test_unreachable_gold_excludes_only_on_a_baseline_arm(world: SimpleNamespace
     # A class W2-RERUN-2A may add, or any other non-match class, is unreachable.
     result = _assess(world, monkeypatch, classes={(0, NATIVE): "not_returnable"})
     assert _exclusions(result) == ({(world.selected[0], "gold_reachability")}, set())
+    assert _read(world, result.record).verdict == "infeasible"
 
 
 def test_lookup_refused_refuses_on_a_planned_route_and_is_counted_on_an_unplanned_one(world: SimpleNamespace,
@@ -295,8 +359,7 @@ def test_assess_checks_the_iteration_and_selection_before_probing(world: SimpleN
         return probe
 
     monkeypatch.setattr(cell_probe, "probe_routes", probe_routes)
-    monkeypatch.setattr(reachability, "reach", lambda setup, arm, golds: tuple(
-        SimpleNamespace(reach_class="match_null_lines") for _ in golds.golds))
+    _stub_returnability(monkeypatch, lambda task_id, arm: "match_null_lines")
     setup: Any = SimpleNamespace(native_stores={})
     options: dict[str, Any] = {
         "setup": setup, "catalog_raw": world.catalog, "allocation_raw": ALLOCATION_RAW, "criteria_raw": CRITERIA_RAW,
@@ -318,5 +381,4 @@ def test_the_module_is_a_registered_w2_entry_with_bounded_refusal_codes() -> Non
     text = Path(str(feasibility.__file__)).read_text(encoding="utf-8")
     assert set(re.findall(r'"(w2_[a-z_]+:[^"]*)"', text)) == {
         "w2_cell_feasibility:iteration", "w2_cell_feasibility:probe", "w2_cell_feasibility:reachability",
-        "w2_cell_exclusions:no_progress", "w2_cell_exclusions:not_sticky", "w2_cell_exclusions:shape",
-        "w2_projection:candidate_order"}
+        "w2_cell_exclusions:no_progress", "w2_cell_exclusions:not_sticky", "w2_projection:candidate_order"}

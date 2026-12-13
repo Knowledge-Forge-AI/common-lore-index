@@ -1,4 +1,8 @@
-"""Exercise separated custody, the real journal, and grade claim on generated rows."""
+"""Exercise separated custody, the real journal, and grade claim on generated rows.
+
+Each scenario is ranked and graded under binding v2 and under binding v3 (W2-RERUN-4: ten custody documents, a
+feasible generated cell record). Binding v3 must change no floor status or diagnostic; it only adds ``cell_drift``.
+"""
 
 from pathlib import Path
 from typing import Any
@@ -10,7 +14,9 @@ from common_lore_index.retrieval.query_contracts import (
     DEFAULT_ORDERING_POLICY_VERSION, QUERY_CONTRACT_VERSION, CapabilityState, FallbackDisclosure, MatchSurface,
     QueryEnvelope, QueryHit, QueryMode, QueryScope, refused_envelope, unavailable_envelope,
 )
-from common_lore_index_test_support.retrieval_matched_fixture import ATTEMPT, generated_matched
+from common_lore_index_test_support.retrieval_matched_fixture import (
+    ATTEMPT, GeneratedMatched, generated_matched, generated_matched_v3,
+)
 from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import root_identity
 from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
@@ -27,9 +33,9 @@ from retrieval_evaluation_w2_rank_exit import rank_exit as w2_rank_exit, rank_gr
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
-@pytest.mark.parametrize("fault", ["none", "unavailable", "unexpected_membership"])
-def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, fault: str) -> None:
-    fixture = generated_matched()
+def _graded(tmp_path: Path, fault: str, fixture: GeneratedMatched) -> dict[str, Any]:
+    """Rank and grade ``fixture`` once under ``fault``; return the grade terminal's ``matched_quality``."""
+    tmp_path.mkdir()
     study = fixture.verify()
     projection, bundle = project_matched_admission(
         study, attempt_id=ATTEMPT, candidate_source_digests=fixture.source_digests,
@@ -132,7 +138,7 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         "matched_binding_sha256": digest_bytes(fixture.binding), "gold_sha256": digest_bytes(fixture.documents["catalog"]),
         "grade_root_identity": root_identity(grade),
     }
-    assert strict_json(fixture.binding)["schema"] == "cloe-w2-matched-study-binding-v2" and len(fixture.documents) == 8
+    assert len(fixture.documents) == len(strict_json(fixture.binding)["documents"]) in (8, 10)
     for name, payload in fixture.documents.items():
         publish_member(custody, name + ".json", payload)
 
@@ -158,7 +164,7 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         result = strict_json(run().read_bytes(), maximum_bytes=4 * 1024 * 1024)
         with pytest.raises(ValueError, match="grade_root_not_empty"):
             run()
-        assert opened.call_count == 8
+        assert opened.call_count == len(fixture.documents)
     assert len(result["rows"]) == 216
     assert result["native_delivery"]["delivered_frames"] == 36
     quality = result["matched_quality"]
@@ -175,3 +181,18 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
     if fault == "unavailable":
         assert expected["graded_cases"] == expected["planned_cases"] - 1
         assert expected["fixed_denominator_diagnostic"] < 1
+    return dict(quality)
+
+
+@pytest.mark.parametrize("fault", ["none", "unavailable", "unexpected_membership"])
+def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, fault: str) -> None:
+    v2, v3 = generated_matched(), generated_matched_v3()
+    assert [strict_json(item.binding)["schema"] for item in (v2, v3)] == [
+        "cloe-w2-matched-study-binding-v2", "cloe-w2-matched-study-binding-v3"]
+    old, new = _graded(tmp_path / "v2", fault, v2), _graded(tmp_path / "v3", fault, v3)
+    drift = new.pop("cell_drift")
+    # Golden equality: the same rank grades to the same floor statuses and diagnostics under either binding.
+    assert new == old and "cell_drift" not in old
+    # Each fault moves one planned route (three repetitions) off the record's cell: the unavailable route, or the
+    # route planned for another floor that observes the first floor's cell.
+    assert drift == (0 if fault == "none" else 3)
