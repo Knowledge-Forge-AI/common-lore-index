@@ -143,8 +143,8 @@ mapping](../ops/w5-native-qualification-host.md#draft-to-in-tree-mapping)).
 | `project-w2-matched-source-inputs.py` | `c746afc6…` | `retrieval_evaluation_w2_selection.py` | Mechanical. |
 | `stage-w2-custody-authorized-source-v4-draft.py` | `1b0a63c3…` | `retrieval_evaluation_w2_custody_main.py` | Static imports replace the `exec` loader. |
 | `w2-custody-view-witness-draft.py` | `283a45a2…` | `retrieval_evaluation_w2_view_witness.py` | Non-mechanical. It observes live destinations and emits `cloe-w2-matched-exposure-v1`. |
-| Setup draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_setup.py` | To be decided when the prompter names the draft. The module must meet W2-BUILD-6. |
-| Store-role draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_store_roles.py` | To be decided when the prompter names the draft. The module must meet W2-BUILD-6. |
+| None named | None named | `retrieval_evaluation_w2_setup.py` | Built from this spec (W2-BUILD-6), ADRs 0236, 0237 and 0240 and the in-tree matched and mixed modules. No draft was ported or read. |
+| None named | None named | `retrieval_evaluation_w2_store_roles.py` | Built from this spec (W2-BUILD-6), ADRs 0236, 0237 and 0240 and the in-tree matched and mixed modules. No draft was ported or read. |
 | Stale-control draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_stale_controls.py` | To be decided when the prompter names the draft. The module must emit `cloe-w2-matched-stale-controls-v1` after admission (W2-BUILD-8). |
 | `draft-w2-owned-study-engine.py`, `draft-w2-owned-live-study-adapters.py` and `draft-w2-owned-live-rank-operation.py` | `cfb1846d…`, `2c27d98c…`, `284e5deb…` | `retrieval_evaluation_w2_rank_engine.py` | Mechanical. |
 | `draft-w2-owned-rank-launch.py` and `supervise-rc010-w2-rank-pipe.py` | `3c458198…`, `fcbfe591…` | `retrieval_evaluation_w2_rank_launch.py` | Non-mechanical. It drops the context helpers and adds an in-tree supervisor. |
@@ -383,12 +383,105 @@ must meet these checks:
   destinations, the six byte measurements and the role epochs. A separate
   function emits the setup-cost receipt and needs the admission inputs
   (ADR 0240 decision 7).
+- **Sources.** `read_projected_sources` checks the W2-BUILD-3 projection
+  receipt against its expected digest, then reads the projected tree
+  `<root>/<generation>/<alias>/…`. The tree must hold exactly generations 1
+  and 2, each with exactly the four alias directories, and only directories
+  and non-empty regular files (opened with `O_NOFOLLOW`). The root must be
+  absolute and equal to its `realpath`. Setup recomputes
+  `source_commitment_sha256` and `generation_counts` exactly as the
+  projection did. Any difference refuses with `w2_setup:source_tree`,
+  `w2_setup:source_root` or `w2_setup:projection_receipt`, before anything is
+  created.
+- **Stores.** `build_setup` takes the sources, a `work_root` and a
+  `SetupPostgres`: the endpoint, one login, and four empty, distinct
+  databases (`graph_gen1`, `lexical_gen1`, `graph_gen2`, `lexical_gen2`) that
+  the custodian created. The password and the `psql` command are not shown in
+  `repr`. `work_root` must be absolute, resolved, and either absent or empty
+  (`w2_setup:work_root`); it is created with mode 0700. For each generation
+  `g`, setup writes the verified bytes into its own working copy under
+  `work_root` and three homes over it:
+  - one SQLite graph home;
+  - one PostgreSQL graph home;
+  - one PostgreSQL lexical home that declares only `core` and `companion`.
+
+  Each home declares the aliases that have files in tree `g`. Generation-1
+  stores publish tree 1 once. Generation-2 stores first publish each alias's
+  generation-1 files (or its generation-2 files if it has none at
+  generation 1). Setup then replaces the working copy's contents with tree 2
+  and publishes again; the home roots and the custodian's tree never change.
+  Each lexical generation is built once, after its store's last publication.
+  Every pin must report its own generation (`w2_setup:generation`). Both
+  generations' declared aliases are checked (`w2_setup:declared_aliases`)
+  before `work_root` is created, so that refusal leaves nothing behind.
+- **Destinations.** The 12 destinations, all distinct
+  (`w2_setup:destination_census`), come from the existing resolvers:
+  - the two graph-baseline arms, the two captured-projection arms and the FTS
+    arm come from `MixedStoreRoute.destination(g)`;
+  - the native arm comes from `resolve_mixed_native_destination`, over a
+    `materialize_native_search_view` of the PostgreSQL graph store.
+- **Measurements.** `{sqlite,postgres}_projection_gen{g}` is the captured
+  projection's `aggregate_input_bytes_read`. `postgres_lexical_gen{g}` is the
+  published lexical build's `aggregate_input_bytes`. Each must be an int in
+  [1, 2⁶³−1] (`w2_setup:measurement`, `w2_store_roles:lexical_build`).
+- **Store roles and boundary.** `retrieval_evaluation_w2_store_roles` defines
+  `StoreRole` for the three role arms (the two captured-projection arms and
+  FTS) in each generation:
+  `{arm, generation, store, backend, login, database, config_sha256,
+  admitted_bindings, denied_bindings}`. It never holds a password. Setup
+  enforces the boundary on every store (`w2_store_roles:boundary`):
+  - the pin admits exactly the declared aliases minus `mailbox`, and denies
+    exactly `mailbox`;
+  - the lexical store declares only body aliases;
+  - the native view excludes exactly the declared `feeds` and `mailbox` as
+    bodies, holds no `mailbox` path, and holds `feeds` only as
+    `.extracted-metadata` (`w2_store_roles:view_boundary`).
+
+  The role epoch is the digest of canonical ASCII
+  `{schema: "cloe-w2-matched-store-role-epoch-v1", role, destination_sha256}`.
+  `live_role_epoch(route, g)` recomputes it from the live route.
+- **Documents.**
+  - `destinations_document()` writes `cloe-w2-matched-destinations-v1`, which
+    W2-BUILD-5's `read_destinations` reads.
+  - `setup_record()` writes `cloe-w2-matched-setup-v1`, canonical ASCII:
+    `{schema, source_projection_sha256, destinations_sha256, measurements,
+    role_epochs}`.
+  - `setup_receipt` writes the `setup` step receipt, whose only output is
+    `destinations_sha256` (the freeze rule).
+  - `open_setup` reopens the live setup in a later step. It re-verifies every
+    pin, rebuilds the captured projections and re-verifies the native views
+    on disk. It requires the destinations document, the role epochs and the
+    four projection measurements to be equal (`w2_setup:reopen_destinations`,
+    `w2_setup:reopen_record`).
+- **Setup-cost receipt.** `setup_cost_receipt` takes the `open_setup`
+  result, and as bytes the setup record and destinations document, the
+  binding digest, the admission digest, the admission declaration, the
+  schedule and the request members. It refuses each of these:
+  - an admission digest that is missing, malformed or not the declaration's
+    digest (`w2_setup_cost:admission`);
+  - a declaration that is not canonical, has the wrong schema or keys, or
+    lacks the native launch plan member (`w2_setup_cost:declaration`);
+  - a `SOURCE_MEMBER` that is not the binding (`w2_setup_cost:binding`);
+  - a remaining candidate closure that is not the live
+    `closure_digests(REPO)` (`w2_setup_cost:closure`);
+  - a setup record that does not name the destinations document
+    (`w2_setup_cost:setup_record`);
+  - a setup record or destinations document that differs from the reopened
+    setup's (`w2_setup_cost:reopened`);
+  - a schedule that does not decode under the declaration's attempt and
+    schedule digest;
+  - a member whose name or decoded destination differs from the setup
+    destination for its slot (`w2_setup_cost:members`).
+
+  It then writes `cloe-w2-matched-setup-cost-v1` with exactly the keys that
+  acceptance's `_controls` reads.
 - **Tests.**
   - Unit tests.
   - One disposable PostgreSQL integration test on generated projected
     sources.
   - The receipt is refused without an admission digest.
 - **Pins.** The destination census digest rule and the setup-cost producer.
+  Both are recorded above and in "Setup and store roles (W2-BUILD-6)".
 
 ### W2-BUILD-7 View witness
 
@@ -1872,6 +1965,90 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     do. No existing cohort changes.
   - **Follow-up.** The missing entry belongs to a W2-BUILD-5B follow-up, not
     to this phase.
+- **Setup and store roles (W2-BUILD-6).** The prompter named no setup or
+  store-role draft, so both modules were built from this spec, ADRs 0236,
+  0237 and 0240 and the in-tree matched and mixed modules. No draft was
+  ported or read. The prompter or maintainer must confirm these decisions:
+  - **Topology.** Each generation has three stores: a SQLite graph store, a
+    PostgreSQL graph store, and a PostgreSQL lexical store limited to `core`
+    and `companion` (the calibration harness precedent). The custodian creates
+    the four PostgreSQL databases empty, and setup runs no administrative
+    DDL. Both generations must be live at once, because
+    `resolve_mixed_store_destination` requires `pin.generation` to equal the
+    case generation.
+  - **Declared aliases.** Product capture refuses an empty binding folder
+    ("snapshot content identity is missing"), so each home declares only the
+    aliases that have files in its generation. A generation-2 store's first
+    publication uses each alias's generation-1 files, or its generation-2
+    files if it has none at generation 1. If the two trees a generation-2 store
+    publishes were byte-identical, refresh would not advance the generation
+    and setup would refuse with `w2_setup:generation`.
+  - **No new logins.** A store role records the route's existing read
+    authority: the configured login and database, and the digest of the
+    home's configuration files. It never holds the password. Product code
+    revokes `cloe_lexical` from limited roles, so a read-only login made at
+    setup would risk breaking FTS. Disposable rank roles stay with
+    W2-BUILD-10. The password reaches each PostgreSQL home as the mixed home
+    writer's `pgpass.secret` (mode 0600, under the mode-0700 `work_root`).
+  - **Boundary (field disposition, W2-BUILD-5A).** That disposition assigns
+    the view boundary, denied routes and zero disclosure to this phase. This
+    phase enforces them structurally: the pin admission and denial rule, the
+    lexical store limited to body aliases, and the native view exclusions
+    (see W2-BUILD-6). Observing denied reads and canaries stays with
+    W2-BUILD-7. If a generation has no `mailbox` files, its stores still deny
+    `mailbox` by policy, but W2-BUILD-7 has no denied file to read there.
+  - **Role epoch.** The plan proposed hashing the pin, the publication and the
+    lexical generation separately. The epoch instead hashes the role and the
+    live destination digest, because the destination already covers the pin,
+    the projection anchor and the lexical authority.
+  - **Setup record binding.** W2-BUILD-5 fixed the `setup` step receipt's
+    outputs to `destinations_sha256`, so no receipt binds the setup record's
+    digest. The maintainer's step 3 approval must name it, and W2-BUILD-12
+    must print it in the setup's bounded output. `setup_cost_receipt` takes
+    the `open_setup` result and requires the record and destinations document
+    to equal it, so step 6 cannot emit the receipt without re-verifying the
+    epochs and destinations against the live stores. The lexical measurements
+    cannot be re-measured on reopen, and are taken from the record.
+  - **W5 private reader (coupling).** `load_state` calls
+    `_load_and_validate_retained_attempt`, a private function of the
+    W5-pinned `tools/w5_study_publication_reader_core.py`, to verify the
+    retained portable attempt, as W5's own `publish_body_fixture` does. That
+    public function also refreshes the store, so it cannot reopen one. A W5
+    rename or refactor of that function breaks W2 setup and
+    changes the W2 freeze closure; it must be treated as a W2 change too.
+  - **Setup-cost receipt.** Acceptance's `_controls` fixes the receipt to
+    exactly seven keys, so it cannot carry a commit or tree. This contradicts
+    "every receipt records the commit, the tree and the `matched_closure`
+    digest" in the run order. The receipt is instead bound to the checkout by
+    requiring its candidate closure to equal the live `closure_digests(REPO)`.
+    The case list passed to the schedule decoder is read from the schedule,
+    whose digest the admission declaration binds.
+  - **Two digests with one name.** The step receipt's `destinations_sha256` is
+    the freeze rule over the 12 sorted rows. The setup-cost receipt's
+    `destinations_sha256` is the release rule: the digest of the 216 slot
+    destinations in schedule order.
+  - **Closure registration.** `retrieval_evaluation_w2_setup` is appended to
+    `W2_ENTRIES`, and the store-role module is reached statically. Appending
+    breaks the closure test's sorted-order assertion, which this phase
+    replaces with exactly
+    `assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)`. Parallel W2
+    phases should make the same edit. The closure module's docstring is
+    unchanged, to keep the merge mechanical.
+  - **Stale pins (constrains W2-BUILD-8).** A pin holds an in-process
+    readback, so the superseded generation-1 pins of the generation-2 stores
+    cannot be saved or re-verified after setup. Advancing a live store would
+    change its destination and role epoch, and `open_setup` would then refuse.
+    W2-BUILD-8 must therefore make its stale pins on stores of its own.
+
+  This entry would be wrong if any of these held:
+  - lexical publication works on the four-alias graph database, so the
+    separate lexical databases are unnecessary;
+  - W2-BUILD-10 needs PostgreSQL roles made at setup;
+  - the setup record must be bound by a receipt before W2-BUILD-12;
+  - a public W5 reader verifies the retained portable attempt, so the private
+    `_load_and_validate_retained_attempt` dependency is unnecessary;
+  - W2-BUILD-8 can make stale pins on the live setup stores without changing
+    the destinations.
 
 ## This spec would be wrong if
 

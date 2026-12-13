@@ -20293,6 +20293,29 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build6.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_setup.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_setup.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_store_roles.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build6.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_setup.py",
+        "tools/retrieval_evaluation_w2_store_roles.py"
+      ],
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build9.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_rank_adapters.unit.test.py",
@@ -76617,6 +76640,51 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_rank_supervisor.py",
       "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_setup.int.test.py",
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_setup.unit.test.py",
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_store_roles.unit.test.py",
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_setup.py",
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_store_roles.py",
+      "rationale": "ADR 0240 W2 setup and store roles: verified source projection, twelve live destinations over both generations, byte measurements, role epochs and boundary checks, and the admission-bound setup-cost receipt, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }
