@@ -67,7 +67,7 @@ from retrieval_evaluation_w2_source_attestation import (
     tool_sha256 as attestation_tool_sha256,
     verify_attestation,
 )
-from retrieval_evaluation_w2_source_screen import BASES
+from retrieval_evaluation_w2_source_screen import BASES, PairStatus
 from retrieval_supplement_primitives import (
     canonical_bytes,
     check_keys,
@@ -256,19 +256,14 @@ def eligible_candidates(ledger_v2: dict[str, Any]) -> tuple[str, ...]:
     return tuple(sorted(set(historic) - blocked))
 
 
-def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes, label_map: bytes,
-           expected_disposition_sha256: str, expected_council_cases_sha256: str) -> Intake:
-    """Verify the attestation, read the label map and disposition, and build pair ledger v2."""
-    attested = verify_attestation(attestation, inputs)
-    ledger = attested.ledger
-    labels = read_label_map(label_map, ledger, expected_council_cases_sha256=expected_council_cases_sha256)
-    council = read_disposition(disposition, ledger, labels, expected_sha256=expected_disposition_sha256,
-                               expected_council_cases_sha256=expected_council_cases_sha256)
+def pair_ledger_document(ledger: PendingLedger, council: Disposition, statuses: dict[tuple[str, str, str], PairStatus],
+                         *, disposition: bytes, attestation: bytes) -> dict[str, Any]:
+    """Pair ledger v2 from the council's verdicts and the attested statuses, keyed by ledger pair."""
     verdicts = council.verdicts
-    require(set(verdicts) == set(attested.pairs), "w2_intake:attestation_census")
+    require(set(verdicts) == set(statuses), "w2_intake:attestation_census")
 
     def row(pair: tuple[str, str, str]) -> dict[str, str]:
-        status = attested.pairs[pair][1]
+        status = statuses[pair]
         return {"semantic": verdicts[pair], "exact": status.exact, "near_source": status.near_source}
 
     historic: dict[str, dict[str, dict[str, str]]] = {left: {} for left in ledger.candidates}
@@ -278,8 +273,7 @@ def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes,
             historic[left][right] = row((kind, left, right))
         else:
             internal[f"{left}/{right}"] = row((kind, left, right))
-    attestation_sha256 = digest_bytes(attestation)
-    document = {
+    return {
         "schema": PAIR_LEDGER_SCHEMA,
         "inventory_sha256": ledger.inventory_sha256,
         "history_sha256": ledger.history_sha256,
@@ -287,10 +281,23 @@ def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes,
         "protocol_sha256": ledger.protocol_sha256,
         "council_disposition_sha256": digest_bytes(disposition),
         "council_pairs_sha256": council.pairs_sha256,
-        "source_attestation_sha256": attestation_sha256,
+        "source_attestation_sha256": digest_bytes(attestation),
         "historic_pairs": historic,
         "internal_pairs": internal,
     }
+
+
+def intake(inputs: AttestationInputs, *, attestation: bytes, disposition: bytes, label_map: bytes,
+           expected_disposition_sha256: str, expected_council_cases_sha256: str) -> Intake:
+    """Verify the attestation, read the label map and disposition, and build pair ledger v2."""
+    attested = verify_attestation(attestation, inputs)
+    ledger = attested.ledger
+    labels = read_label_map(label_map, ledger, expected_council_cases_sha256=expected_council_cases_sha256)
+    council = read_disposition(disposition, ledger, labels, expected_sha256=expected_disposition_sha256,
+                               expected_council_cases_sha256=expected_council_cases_sha256)
+    statuses = {pair: status for pair, (_, status) in attested.pairs.items()}
+    document = pair_ledger_document(ledger, council, statuses, disposition=disposition, attestation=attestation)
+    attestation_sha256 = digest_bytes(attestation)
     return Intake(canonical_bytes(document, ascii_only=True), attestation_sha256,
                   {basis: attested.census[basis] for basis in BASES}, len(eligible_candidates(document)),
                   len(council.semantic_eligible))

@@ -103,8 +103,9 @@ sections. It contains no case text, labels, paths or pair rows.
 - the authoring dispatches, `cohort-author` and `direct-author`, including the
   work reviews that read the inventory.
 
-The custodian identifies the authoring dispatches from their dispatcher run
-records.
+Each authoring dispatch and review is identified by the digest of its
+retained dispatcher run record, which the sealer reads and hashes itself
+(see "`dispatch_run` identifier" under "Discrepancies recorded").
 
 **Checks.** The authenticator checks the following:
 
@@ -670,7 +671,12 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   `APPROVED_ALLOCATION_SHA256`. Importing `retrieval_evaluation_matched_binding`
   would pull `src/main` modules into the W2 entry closure. A unit test checks
   that the copy equals the binding module's constant, read from source, and
-  the digest of the in-tree allocation file.
+  the digest of the in-tree allocation file. Since W2-BUILD-5 the W2 entry
+  closure contains the binding and its `src/main` imports anyway, through the
+  cohort entry, so that reason no longer holds for the closure. The copy stays
+  so the selection module itself imports no `src/main` module, and the custody
+  reader's copies stay for the reason given under "Custody record layout",
+  which is about the binding's own import graph.
 - **Custody record layout (W2-BUILD-4).** The schema table names sections and
   fields but not every key or check. The reader,
   `read_custody_record` in `tools/retrieval_evaluation_matched_custody.py`, fixes
@@ -695,10 +701,12 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     in-tree `SCREEN_PARAMETERS` object, including `generated_component`. No
     separate exact-intent screen exists in tree. The table does not place
     `screen_inputs_sha256` or the tool digests; both sit here. `tool_sha256s`
-    has exactly `source_attestation`, `council_intake` and `selection`. These
-    are the step F and selection CLIs' `attestation_tool_sha256` and
-    `tool_sha256` outputs, and they are checked for shape only. The three counts
-    are exact non-negative ints, and `body_measured` is 825.
+    has exactly `source_attestation`, `council_intake` and `selection`, and
+    the reader checks them for shape only. They are the live digests of those
+    three tools at seal (W2-BUILD-5, "Custody record sources"), not step F's
+    recorded outputs; a difference from step F is a changed tool digest, which
+    step 1 explains ("Tool digests move"). The three counts are exact
+    non-negative ints, and `body_measured` is 825.
   - `council.members` has exactly three entries. Each maps a member name to
     `{model_effort, journal_sha256}`. `model_effort` is the disposition's value,
     carried verbatim, because the disposition gives model and effort as one
@@ -708,10 +716,12 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     and 0.05. The four council counts must be exactly the values in the table.
   - `council_pairs_sha256` must equal the pinned council pair-file digest. The
     sealer copies it from the disposition's `pairs_sha256`, which the intake
-    checks for form only. A disposition whose `pairs_sha256` is not
-    `c41690cc…` therefore refuses at seal (step 5). W2-BUILD-5 should check
-    this pin before the sealer writes any downstream document, so a wrong
-    pair file is refused before the catalog and freeze exist.
+    checks for form only. W2-BUILD-5 checks this pin first, at both the
+    catalog step and the seal: the disposition must be the pinned one, and
+    both its `pairs_sha256` and the pair ledger's `council_pairs_sha256` must
+    be `c41690cc…`. Otherwise the step refuses with
+    `w2_cohort:council_pairs_pin` before it writes the catalog or any sealed
+    document.
   - Each `case_exposure.parties` entry is exactly
     `{role, kind, identifier, tunes_retrieval}`, with `tunes_retrieval: false`.
     Entries are in canonical-byte order with no duplicates, and there are 6 to
@@ -728,18 +738,164 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     new record schema version. The task prompt for this phase names only "three
     model providers and the prompter". This spec also names the authoring
     dispatches and their reviews, and the record requires both.
-  - **Open: `dispatch_run` identifier bytes.** The reader checks a
-    `dispatch_run` identifier for `sha256:` form only. Neither this spec nor
-    the reader yet says which bytes that digest covers; "from their dispatcher
-    run records" does not fix one encoding, so two custodians could write
-    different valid identifiers for the same run. W2-BUILD-5 must fix the
-    derivation (the exact run-record bytes hashed) before any record is
-    sealed. Until then the custodian must be able to produce at least one
-    `cohort-author` and one `direct-author` digest, or sealing is refused.
+  - **`dispatch_run` identifier (fixed by W2-BUILD-5, prompter decision).** A
+    `dispatch_run` party is identified by `sha256:` and the lowercase hex
+    SHA-256 of the exact raw bytes of that dispatcher run's retained result
+    record file. The sealer takes each such party only as an explicit role and
+    path to that file. It reads the file itself and hashes the bytes; the file
+    must be a regular file of at most 16 MiB whose absolute path contains no
+    link. It writes the identifier exactly as computed. No option accepts an
+    identifier, and a record whose whole content is a digest is refused as a
+    precomputed identifier (`w2_seal:dispatch_run_precomputed`). At least one
+    `cohort-author` and one `direct-author` record are required
+    (`w2_seal:author_parties`). One record is refused twice in a role, and on
+    both the cohort side (`cohort-author`, `cohort-author-review`) and the
+    direct side (`direct-author`, `direct-author-review`)
+    (`w2_seal:dispatch_run_reused`; the reader refuses the same with
+    `matched_custody:party_reused`), so one run cannot satisfy both author
+    roles. An author and its own review may share a record. The precomputed
+    check catches only a bare or `sha256:`-prefixed digest after trimming
+    whitespace; the protection is that the CLI accepts paths, never
+    identifiers. The reader still checks the identifier for `sha256:` form
+    only, because it cannot see the record.
   - Binding v1 is refused as `matched_study:legacy_binding` before its document
     set is read. `assess_matched_release` takes `custody_raw`, checks it
     against the binding's custody pin, authenticates it with the same reader,
     and reprints `custody_sha256` and `case_exposure` in the scorecard.
+- **Catalog and sealer layout (W2-BUILD-5).** `retrieval_evaluation_w2_cohort.py`
+  holds `build_catalog`, `seal` and the custodian CLI (`catalog` and `seal`
+  subcommands), and it is the only new `W2_ENTRIES` entry. Its helpers are
+  reached statically: `retrieval_evaluation_w2_cohort_tasks.py` (the mapping),
+  `retrieval_evaluation_w2_seal_inputs.py` (custody files, parties, receipts,
+  checkout) and `retrieval_evaluation_w2_seal_records.py` (pair-ledger rebuild,
+  freshness, freeze, custody record). The split keeps each file within the
+  400-line limit. Because the entry imports the matched binding and the mixed
+  request projection, the W2 closure now holds their `src/main` imports. The
+  fresh-interpreter closure test still passes with no third-party package and
+  no test support.
+- **Open: inventory row contract (W2-BUILD-5).** No in-tree document fixes the
+  keys of a real inventory row beyond `slot`, `selected_bindings` and
+  `source_records`, and this phase may not read the real inventory. The mapping
+  therefore requires each selected row to carry a `task` object with exactly
+  `family`, `generation`, `question`, `plans` (one plan per W3 default arm),
+  `graph_id`, `source_path_prefix`, `requested_mode`, `intended_match_surface`,
+  `comparability_stratum`, `gold_targets` (the `GoldTarget` mapping form, whose
+  locators use mixed-v1 binding identifiers), `expected_capability_state`,
+  `expected_refusal_code` and `grading_rule`. The real rows are hashed into the
+  pinned pending ledger, so they cannot be reshaped to fit. The prompter must
+  confirm this contract (key names and types only) before step 2. If the real
+  rows differ, a later build phase changes only the row-to-task mapping, before
+  the freeze. Until then the catalog step refuses with a bounded
+  `w2_catalog:…` code that names no key, before it writes anything.
+- **Task-ID rule and mapping (W2-BUILD-5, pins).** The task in slot `n` is
+  `w2-matched-NN`, with `split` `held_out` and `graph_id` `mixed-v1`;
+  `selected_bindings` comes from the row and `comparator_exposure` is the
+  binding's fixed mapping. Tasks are in slot order. Each arm's plan must hold
+  its arm's required keys and only its allowed keys. The six plans merge into one
+  `permitted_query_plan`. The step refuses with `w2_catalog:plan_conflict` if a
+  key has two values or types, or if restricting the merged plan to an arm's
+  allowed keys (what the request projection sends that arm) does not give that
+  arm's plan. A task's family and generation must equal its allocation slot's,
+  and its row must have a source record at that generation in a selected
+  binding (`w2_catalog:generation_census`). Every gold locator, and a native
+  direct-handoff span, must resolve to a selected binding and to an existing
+  `(generation, binding, path)` among the row's own records, with generation 1
+  carried into generation 2, and its lines must lie within that record
+  (`w2_catalog:gold_range`). Lines are `\n`-separated, and a final newline ends
+  the last line. Gold may not point into another selected candidate's records,
+  even though the projection merges them. The catalog must then pass the
+  binding's task and allocation checks.
+- **Freshness derivation (W2-BUILD-5, pin).** The rows are the pair-ledger rows
+  that involve a selected candidate: its 36 historical rows and every internal
+  row with a selected side. `exact_matches` and `near_duplicate_sources` count
+  `exact` and `near_source` that are not `distinct`. `paraphrased_intents` and
+  `equivalent_gold_targets` both count `semantic` that is not `distinct`.
+  `checked_calibration` and `checked_prior_heldout` are true only when every
+  selected candidate's overlap comparison shows 24 and 12. Nonzero counts are
+  written as found, and authentication then refuses
+  (`matched_study:freshness`).
+- **Selection is recomputed (W2-BUILD-5).** Both the catalog step and the seal
+  recompute reduce, select and the projection receipt (new
+  `selection.projection_receipt`, which builds the receipt without writing).
+  Each must equal its supplied document byte for byte. Freshness alone cannot
+  catch a selection that picks an eligible candidate in the wrong slot or order.
+  As a result a non-`distinct` selected candidate cannot reach the seal; the
+  spec's test for it runs on a forged selection, through `freshness_record` and
+  `authenticate_matched_study`.
+- **Pair ledger at seal (W2-BUILD-5).** The seal rebuilds pair ledger v2 from
+  the attestation, the label map and the disposition. It uses the intake's
+  readers and its assembly, now `pair_ledger_document`, against the custody
+  pins, and requires byte equality. The attestation's `tool_sha256` must equal
+  the live attestation tool digest (`w2_seal:attestation_tool`). Bodies are not
+  re-screened: attestation statuses are trusted through the attestation digest,
+  which the custody record pins.
+- **Custody record sources (W2-BUILD-5).** `census.eligible` is the size of the
+  overlap receipt's `eligible` set. The screen section takes the attestation's
+  parameters, `screen_inputs_sha256` and basis census. `tool_sha256s` are the
+  live attestation, intake and selection digests at seal. `round1_settled` and
+  `round2_settled` count disposition rows by `basis`, `overlap_pairs` is the
+  length of `overlap_pairs`, and `referred` is 0, because the disposition has
+  no referral basis. Member journals are given as `--member-journal NAME PATH`,
+  and the names must equal the disposition's `council` keys; `model_effort` is
+  the disposition's value. The prompter review is a file the sealer hashes.
+  The prompter identifier is bounded text. Dispatch-run reuse is refused within
+  a role and across the cohort and direct sides, as in the reader.
+- **Step receipts and destinations (W2-BUILD-5; constrains W2-BUILD-6 and
+  W2-BUILD-7).** Every step receipt is `cloe-w2-matched-step-receipt-v1`,
+  `{schema, step, commit, tree, closure_sha256, outputs}`. `commit` and `tree`
+  are the clean checkout's 40-hex `HEAD` and `HEAD^{tree}`, and
+  `closure_sha256` is the digest of the canonical ASCII map of
+  `matched_closure` per-file digests. `outputs` has fixed keys per step:
+  - `catalog` (written by W2-BUILD-5): `pair_ledger_sha256`,
+    `overlap_receipt_sha256`, `selection_sha256`, `source_projection_sha256`,
+    `catalog_sha256`;
+  - `setup` (W2-BUILD-6 must write it): `destinations_sha256`;
+  - `witness` (W2-BUILD-7 must write it): `catalog_sha256`,
+    `destinations_sha256`, `exposure_sha256`.
+
+  Every `destinations_sha256` follows the freeze rule: the digest of the
+  canonical (non-ASCII-mode) bytes of the sorted `[arm, generation, digest]`
+  rows, with no schema wrapper. This fixes W2-BUILD-6's "destination census
+  digest rule" pin in advance. The 12 destination digests reach the seal as
+  `cloe-w2-matched-destinations-v1`, `{schema, destinations}` with those
+  sorted rows, which W2-BUILD-6 must also write. The seal requires one receipt
+  for each step, each naming the live commit, tree and closure
+  (`w2_seal:receipt_checkout`, `w2_seal:receipt_closure`), and each naming the
+  digests of the documents the seal was given (`w2_seal:receipt_outputs`). The
+  checkout is always the running module's repository (`tools/..`); no option
+  names a repository. A dirty or untracked checkout refuses
+  (`w2_seal:checkout_dirty`).
+- **Authentication scope (W2-BUILD-5).** The task asks the CLI to authenticate
+  everything with `authenticate_matched_study` before writing. The catalog step
+  cannot, because the freeze, exposure and custody record do not exist at
+  step 2. It runs the binding's task and allocation checks and the recomputed
+  chain instead. The seal authenticates all eight documents and re-derives the
+  catalog byte for byte before writing anything.
+- **Partial seal output (W2-BUILD-5; constrains W2-BUILD-12).** The seal
+  authenticates all eight documents first, then writes the freeze, freshness,
+  custody record and binding in that order, each exclusively. A failure
+  partway leaves a partial set without the binding, so nothing carries the
+  pin, and a rerun refuses with `w2_cohort:output_exists`. The W2-BUILD-12
+  runbook must say how the custodian disposes of a partial set before a
+  rerun.
+- **Attempt identifier (W2-BUILD-5).** The freeze's `schedule_sha256` covers the
+  rank attempt identifier, so the seal takes `--attempt-id` and the rank must
+  use that identifier. A different rank attempt needs a new seal.
+- **Calibration document (W2-BUILD-5).** The seal takes the calibration
+  provenance document as a custodian input. It does not build it;
+  authentication checks it against the criteria and the pinned anchors.
+- **Custody file reads (W2-BUILD-5).** Member journals (at most 64 MiB), the
+  prompter review (at most 64 MiB) and run records (at most 16 MiB) must be
+  named by an absolute path equal to its `realpath`, and they are opened with
+  `O_NOFOLLOW`. A parent component swapped between that check and the open is
+  an accepted residual, because custody roots are the custodian's private
+  mode-0700 directories. A path through a linked prefix (`/tmp` and `/var` on
+  macOS) is refused, so the runbook must pass resolved paths.
+- **Tool digests move (W2-BUILD-5).** `selection.projection_receipt` and the
+  intake's `pair_ledger_document` are behavior-preserving extractions, but they
+  change the selection and intake tool digests. Step 1 must therefore explain
+  any digest difference from step F as a changed tool digest, as the run order
+  already allows.
 
 ## This spec would be wrong if
 

@@ -63,8 +63,8 @@ from retrieval_evaluation_w2_source_attestation import (
 from retrieval_evaluation_w2_source_screen import STATUSES
 from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_bytes, fail, is_digest, require, strict_json
 
-# Copy of ``retrieval_evaluation_matched_binding.APPROVED_ALLOCATION_SHA256``; importing that module would pull
-# ``src/main`` into the W2 entry closure. A unit test binds the two and the in-tree allocation file.
+# Copy of ``retrieval_evaluation_matched_binding.APPROVED_ALLOCATION_SHA256``, so this module imports no ``src/main``
+# module. A unit test binds the two and the in-tree allocation file.
 APPROVED_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
 ALLOCATION_SCHEMA = "cloe-w2-matched-cohort-design-v1"
 INVENTORY_SCHEMA = "cloe-w2-matched-author-candidates-v1"
@@ -299,8 +299,8 @@ def _directories(base: Path, parts: Iterable[str]) -> Path:
     return base
 
 
-def project(inventory_raw: bytes, selection_raw: bytes, *, expected_selection: str, target: Path) -> bytes:
-    """Write the selected sources under ``target`` and return the canonical ASCII projection receipt."""
+def _selected_documents(inventory_raw: bytes, selection_raw: bytes,
+                        expected_selection: str) -> dict[tuple[int, str, PurePosixPath], bytes]:
     require(digest_bytes(selection_raw) == expected_selection, "w2_projection:selection_digest")
     selection = check_keys(strict_json(selection_raw, maximum_bytes=MAX_JSON_BYTES), SELECTION_FIELDS,
                            "w2_projection:selection")
@@ -309,18 +309,12 @@ def project(inventory_raw: bytes, selection_raw: bytes, *, expected_selection: s
             and is_digest(selection["overlap_receipt_sha256"]) and is_digest(selection["allocation_sha256"])
             and isinstance(selection["selected"], list) and len(selection["selected"]) == len(SLOTS),
             "w2_projection:selection")
-    documents = _documents(inventory_rows(inventory_raw), selection["selected"])
-    require(target.is_absolute() and target == target.resolve() and target.parent.is_dir() and not target.exists(),
-            "w2_projection:output_root")
-    target.mkdir(mode=0o700)
-    for generation in GENERATIONS:
-        for alias in ALIASES:
-            _directories(target, (str(generation), alias))
-    hashes = []
-    for (generation, alias, path), raw in sorted(documents.items(),
-                                                 key=lambda item: (item[0][0], item[0][1], item[0][2].as_posix())):
-        write_exclusive(_directories(target, (str(generation), alias, *path.parent.parts)) / path.name, raw)
-        hashes.append((generation, alias, path.as_posix(), digest_bytes(raw)))
+    return _documents(inventory_rows(inventory_raw), selection["selected"])
+
+
+def _receipt(expected_selection: str, documents: dict[tuple[int, str, PurePosixPath], bytes]) -> bytes:
+    hashes = [(generation, alias, path.as_posix(), digest_bytes(raw)) for (generation, alias, path), raw
+              in sorted(documents.items(), key=lambda item: (item[0][0], item[0][1], item[0][2].as_posix()))]
     return canonical_bytes({
         "schema": PROJECTION_SCHEMA,
         "selection_sha256": expected_selection,
@@ -329,6 +323,26 @@ def project(inventory_raw: bytes, selection_raw: bytes, *, expected_selection: s
                               for generation in GENERATIONS},
         "selected_cases": len(SLOTS),
     }, ascii_only=True)
+
+
+def projection_receipt(inventory_raw: bytes, selection_raw: bytes, *, expected_selection: str) -> bytes:
+    """The projection receipt ``project`` returns for these inputs, computed without writing (W2-BUILD-5 seal)."""
+    return _receipt(expected_selection, _selected_documents(inventory_raw, selection_raw, expected_selection))
+
+
+def project(inventory_raw: bytes, selection_raw: bytes, *, expected_selection: str, target: Path) -> bytes:
+    """Write the selected sources under ``target`` and return the canonical ASCII projection receipt."""
+    documents = _selected_documents(inventory_raw, selection_raw, expected_selection)
+    require(target.is_absolute() and target == target.resolve() and target.parent.is_dir() and not target.exists(),
+            "w2_projection:output_root")
+    target.mkdir(mode=0o700)
+    for generation in GENERATIONS:
+        for alias in ALIASES:
+            _directories(target, (str(generation), alias))
+    for (generation, alias, path), raw in sorted(documents.items(),
+                                                 key=lambda item: (item[0][0], item[0][1], item[0][2].as_posix())):
+        write_exclusive(_directories(target, (str(generation), alias, *path.parent.parts)) / path.name, raw)
+    return _receipt(expected_selection, documents)
 
 
 OPTIONS: tuple[str, ...] = ("pending-ledger", "pair-ledger", "inventory", "history", "allocation", "overlap-output",

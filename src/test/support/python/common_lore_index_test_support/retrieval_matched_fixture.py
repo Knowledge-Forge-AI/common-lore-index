@@ -123,6 +123,46 @@ def generated_custody(
     }
 
 
+def generated_calibration(criteria: bytes) -> bytes:
+    """The calibration provenance document for the in-tree criteria with the pinned calibration anchors."""
+    approved = strict_json(criteria)
+    return canonical_bytes({
+        "schema": "cloe-w2-verified-calibration-provenance-v1", "catalog_sha256": approved["catalog_sha256"],
+        "freeze_sha256": approved["freeze_sha256"], "policy_digest": approved["policy_digest"],
+        "criteria_sha256": digest_bytes(criteria), "terminal_sha256": APPROVED_CALIBRATION_TERMINAL,
+        "baseline_attempt_id": approved["baseline_attempt_id"], "delivery_rule_sha256": APPROVED_DELIVERY_RULE,
+        "delivery_calibration_sha256": APPROVED_DELIVERY_CALIBRATION,
+    })
+
+
+def generated_exposure(
+    tasks: tuple[EvaluationTask, ...], catalog: bytes, destinations: dict[tuple[str, int], str],
+    allocation: dict[str, Any],
+) -> bytes:
+    """A generated live-exposure witness over ``tasks`` with the allocation's planned floor cells."""
+    cells = {item["id"]: item["cell"] for item in allocation["targets"]}
+    mapping = digest_bytes(canonical_bytes(_EXPOSURES))
+    floor_cells = {
+        (task.task_id, cells[identifier]["arm_id"]): cells[identifier]
+        for task, case in zip(tasks, allocation["planned_cases"], strict=True) for identifier in case["required_floors"]
+    }
+    return canonical_bytes({
+        "schema": "cloe-w2-matched-exposure-v1", "catalog_sha256": digest_bytes(catalog), "mapping_sha256": mapping,
+        "routes": [{
+            "task_id": task.task_id, "generation": task.generation, "arm": arm, "requested_mode": task.requested_mode,
+            "intended_match_surface": task.intended_match_surface, "comparator_exposure": _EXPOSURES[arm],
+            "safety_applicable": task.grading_rule == "safety_refusal", "view_sha256": destinations[arm, task.generation],
+            "safety_inapplicability_reason": None,
+            "expected_floor_cell": floor_cells.get((task.task_id, arm)),
+            "selected_bindings": task.selected_bindings, "view_kind": _VIEW_CONTENT[_EXPOSURES[arm]][0],
+            "visible_field_families": _VIEW_CONTENT[_EXPOSURES[arm]][1],
+            "eligible_source_sha256s": [digest_bytes(f"generated-source/{task.task_id}/{arm}".encode())],
+            "denied_routes": ["private_body", "unselected_cache"], "canary_leaks": 0,
+            "denied_reads_verified": True, "access_evidence_sha256": digest_bytes(b"generated denied-read evidence"),
+        } for task, arm in product(tasks, W3_DEFAULT_ARMS)],
+    })
+
+
 def generated_matched() -> GeneratedMatched:
     specs = Path(__file__).resolve().parents[5] / "docs/specs"
     allocation_raw = (specs / "cloe-v010-w2-matched-allocation-v1.json").read_bytes()
@@ -130,15 +170,8 @@ def generated_matched() -> GeneratedMatched:
     criteria = (specs / "cloe-v010-w2-accepted-calibration-criteria-v2.json").read_bytes()
     approved = strict_json(criteria)
     cells = {item["id"]: item["cell"] for item in allocation["targets"]}
-    catalog_sha, freeze_sha, policy, baseline = (approved[key] for key in (
-        "catalog_sha256", "freeze_sha256", "policy_digest", "baseline_attempt_id",
-    ))
-    calibration = canonical_bytes({
-        "schema": "cloe-w2-verified-calibration-provenance-v1", "catalog_sha256": catalog_sha,
-        "freeze_sha256": freeze_sha, "policy_digest": policy, "criteria_sha256": digest_bytes(criteria),
-        "terminal_sha256": APPROVED_CALIBRATION_TERMINAL, "baseline_attempt_id": baseline,
-        "delivery_rule_sha256": APPROVED_DELIVERY_RULE, "delivery_calibration_sha256": APPROVED_DELIVERY_CALIBRATION,
-    })
+    catalog_sha, policy = approved["catalog_sha256"], approved["policy_digest"]
+    calibration = generated_calibration(criteria)
     tasks = tuple(_task(case, cells[case["required_floors"][0]] if case["required_floors"] else None)
                   for case in allocation["planned_cases"])
     cases = tuple((task.task_id, task.generation) for task in tasks)
@@ -161,25 +194,7 @@ def generated_matched() -> GeneratedMatched:
         "checked_prior_heldout": True, "exact_matches": 0, "near_duplicate_sources": 0,
         "paraphrased_intents": 0, "equivalent_gold_targets": 0,
     })
-    floor_cells = {
-        (task.task_id, cells[identifier]["arm_id"]): cells[identifier]
-        for task, case in zip(tasks, allocation["planned_cases"], strict=True) for identifier in case["required_floors"]
-    }
-    exposure = canonical_bytes({
-        "schema": "cloe-w2-matched-exposure-v1", "catalog_sha256": digest_bytes(catalog), "mapping_sha256": mapping,
-        "routes": [{
-            "task_id": task.task_id, "generation": task.generation, "arm": arm, "requested_mode": task.requested_mode,
-            "intended_match_surface": task.intended_match_surface, "comparator_exposure": _EXPOSURES[arm],
-            "safety_applicable": task.grading_rule == "safety_refusal", "view_sha256": destinations[arm, task.generation],
-            "safety_inapplicability_reason": None,
-            "expected_floor_cell": floor_cells.get((task.task_id, arm)),
-            "selected_bindings": task.selected_bindings, "view_kind": _VIEW_CONTENT[_EXPOSURES[arm]][0],
-            "visible_field_families": _VIEW_CONTENT[_EXPOSURES[arm]][1],
-            "eligible_source_sha256s": [digest_bytes(f"generated-source/{task.task_id}/{arm}".encode())],
-            "denied_routes": ["private_body", "unselected_cache"], "canary_leaks": 0,
-            "denied_reads_verified": True, "access_evidence_sha256": digest_bytes(b"generated denied-read evidence"),
-        } for task, arm in product(tasks, W3_DEFAULT_ARMS)],
-    })
+    exposure = generated_exposure(tasks, catalog, destinations, allocation)
     custody = canonical_bytes(generated_custody(
         allocation_sha256=digest_bytes(allocation_raw), catalog_sha256=digest_bytes(catalog), cases_sha256=case_pin,
         freshness_sha256=digest_bytes(freshness),

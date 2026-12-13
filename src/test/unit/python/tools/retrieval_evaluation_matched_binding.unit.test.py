@@ -260,6 +260,14 @@ def _prompter(identifier: str) -> dict[str, Any]:
     (_parties(lambda rows: rows + [{"role": "direct-author", "kind": "dispatch_run",
                                     "identifier": digest_bytes(b"z"), "tunes_retrieval": False}] * 2),
      "matched_custody:party_order"),
+    (_parties(lambda rows: [row | {"identifier": next(other["identifier"] for other in rows
+                                                       if other["role"] == "cohort-author")}
+                            if row["role"] == "direct-author" else row for row in rows]),
+     "matched_custody:party_reused"),
+    (_parties(lambda rows: [row | {"identifier": next(other["identifier"] for other in rows
+                                                       if other["role"] == "direct-author")}
+                            if row["role"] == "cohort-author-review" else row for row in rows]),
+     "matched_custody:party_reused"),
     (lambda custody: custody["case_exposure"]["parties"].reverse(), "matched_custody:party_order"),
     (_set("case_exposure.closed_at", "rank"), "matched_custody:closed_at"),
     (lambda custody: custody["council"]["members"].pop("generated-member-3"), "matched_custody:members"),

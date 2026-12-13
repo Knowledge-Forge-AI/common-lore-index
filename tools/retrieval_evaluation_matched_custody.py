@@ -156,6 +156,8 @@ def _case_exposure(section: object, members: set[str]) -> None:
     require(roles["council_member"] == members, f"{_CODE}:council_parties")
     require(len(roles["prompter"]) == 1, f"{_CODE}:prompter")
     require(all(roles[role] for role in REQUIRED_AUTHOR_ROLES), f"{_CODE}:author_parties")
+    cohort_side = roles["cohort-author"] | roles["cohort-author-review"]
+    require(cohort_side.isdisjoint(roles["direct-author"] | roles["direct-author-review"]), f"{_CODE}:party_reused")
 
 
 def read_custody_record(

@@ -8,9 +8,10 @@ Consequences). No W2 held-out entry may reach ``common_lore_index_test_support``
 than recorded. Both functions read the registry at call time and take no entry override.
 
 ``W2_ENTRIES`` holds this closure module, which every W2 role imports to recompute ``matched_closure``, and the
-held-out entry modules registered so far: the council intake and the source attestation (W2-BUILD-2), and reduce,
-select and source projection (W2-BUILD-3). Each phase that adds a held-out entry point registers it here and updates
-the pinned registry test.
+held-out entry modules registered so far: the council intake and the source attestation (W2-BUILD-2), reduce,
+select and source projection (W2-BUILD-3), and the catalog and sealer (W2-BUILD-5), which reaches the matched binding
+and the mixed request projection and so brings their ``src/main`` imports into the closure. Each phase that adds a
+held-out entry point registers it here and updates the pinned registry test.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from w5_static_import_closure import static_closure
 W2_ROOTS: tuple[str, ...] = ("tools", "src/main/python", "src/test/support/python")
 W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_closure",
+    "retrieval_evaluation_w2_cohort",
     "retrieval_evaluation_w2_council_intake",
     "retrieval_evaluation_w2_selection",
     "retrieval_evaluation_w2_source_attestation",

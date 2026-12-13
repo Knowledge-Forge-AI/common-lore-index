@@ -27,10 +27,20 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_source_closure.py",
     "tools/retrieval_evaluation_w2_bounded_cli.py",
     "tools/retrieval_evaluation_w2_closure.py",
+    "tools/retrieval_evaluation_w2_cohort.py",
+    "tools/retrieval_evaluation_w2_cohort_tasks.py",
     "tools/retrieval_evaluation_w2_council_intake.py",
+    "tools/retrieval_evaluation_w2_seal_inputs.py",
+    "tools/retrieval_evaluation_w2_seal_records.py",
     "tools/retrieval_evaluation_w2_selection.py",
     "tools/retrieval_evaluation_w2_source_attestation.py",
     "tools/retrieval_evaluation_w2_source_screen.py",
+)
+COHORT_MODULES = (
+    "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_tasks.py",
+    "tools/retrieval_evaluation_w2_seal_inputs.py", "tools/retrieval_evaluation_w2_seal_records.py",
+    "tools/retrieval_evaluation_matched_binding.py", "tools/retrieval_evaluation_matched_custody.py",
+    "tools/retrieval_evaluation_mixed_request_projection.py",
 )
 TEST_SUPPORT = "src/test/support/python/"
 
@@ -55,6 +65,7 @@ def test_the_registry_and_roots_are_pinned() -> None:
     assert w2.W2_ROOTS == ("tools", "src/main/python", "src/test/support/python")
     assert w2.W2_ENTRIES == (
         "retrieval_evaluation_w2_closure",
+        "retrieval_evaluation_w2_cohort",
         "retrieval_evaluation_w2_council_intake",
         "retrieval_evaluation_w2_selection",
         "retrieval_evaluation_w2_source_attestation",
@@ -81,7 +92,8 @@ def test_no_module_reachable_from_the_entries_resolves_under_test_support() -> N
     assert {"tools/retrieval_evaluation_w2_closure.py", "tools/retrieval_evaluation_source_closure.py",
             "tools/retrieval_evaluation_w2_council_intake.py", "tools/retrieval_evaluation_w2_source_attestation.py",
             "tools/retrieval_evaluation_w2_source_screen.py", "tools/retrieval_evaluation_w2_bounded_cli.py",
-            "tools/retrieval_supplement_primitives.py", "tools/retrieval_evaluation_w2_selection.py"} <= set(files)
+            "tools/retrieval_supplement_primitives.py", "tools/retrieval_evaluation_w2_selection.py",
+            *COHORT_MODULES} <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 
@@ -135,7 +147,8 @@ def test_a_fresh_interpreter_import_of_each_entry_loads_only_matched_closure_mem
     assert {"tools/retrieval_evaluation_w2_closure.py", "tools/w5_static_import_closure.py",
             "tools/retrieval_evaluation_w2_council_intake.py", "tools/retrieval_evaluation_w2_source_attestation.py",
             "tools/retrieval_evaluation_w2_source_screen.py", "tools/retrieval_evaluation_w2_bounded_cli.py",
-            "tools/retrieval_supplement_primitives.py", "tools/retrieval_evaluation_w2_selection.py"} <= seen
+            "tools/retrieval_supplement_primitives.py", "tools/retrieval_evaluation_w2_selection.py",
+            *COHORT_MODULES} <= seen
 
 
 def test_the_harness_keeps_the_moved_candidate_source_functions() -> None:
