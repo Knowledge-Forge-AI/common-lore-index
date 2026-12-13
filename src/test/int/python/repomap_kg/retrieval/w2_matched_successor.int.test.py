@@ -162,7 +162,7 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
     assert len(result["rows"]) == 216
     assert result["native_delivery"]["delivered_frames"] == 36
     quality = result["matched_quality"]
-    assert quality["safety_applicable_cases"] == quality["safety_correct_cases"] == 6
+    assert quality["safety_applicable_cases"] == quality["safety_correct_cases"] == 4
     floor_rows = {row["id"]: row for row in quality["quality_requirements"]}
     assert len(floor_rows) == 15
     held = {first_floor}

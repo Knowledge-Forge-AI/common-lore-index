@@ -20361,6 +20361,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build7.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_view_witness.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_view_witness.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build7.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_view_probes.py",
+        "tools/retrieval_evaluation_w2_view_witness.py"
+      ],
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build8.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/retrieval/w2_stale_controls.int.test.py",
@@ -76859,6 +76881,42 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_heldout_grade.py",
       "rationale": "ADR 0240 W2 teardown, grade release, grade and score (W2-BUILD-11): the teardown receipt after the rank exit, the matched grade release bound to the rank exit, teardown and control receipts with the grade root identity a grade role observes, one hardened grade role under the in-tree supervisor, the launcher's read-back and scorecard after cleanup, and the grade exit, verified with generated data and disposable role containers.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_view_witness.int.test.py",
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_view_witness.unit.test.py",
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_view_probes.py",
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_view_witness.py",
+      "rationale": "ADR 0240 W2 view witness: the live matched exposure over 72 routes, with denied reads and canaries at each of the twelve destinations, the negative-control refusal codes and their emitters, the direct rows' graph file keys against the live published graph, and the planned floor cells, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

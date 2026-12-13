@@ -498,6 +498,72 @@ must meet these checks:
   - a reused destination;
   - a planned-floor cell mismatch.
 - **Pins.** The exposure producer.
+- **Modules.** `retrieval_evaluation_w2_view_witness.py` is the new
+  `W2_ENTRIES` entry. It statically reaches
+  `retrieval_evaluation_w2_view_probes.py`, which holds the probes. Neither
+  module has a CLI or writes a file; W2-BUILD-12 writes the outputs.
+- **Inputs.** `witness(*, setup, destinations_raw, setup_record_raw,
+  catalog_raw, expected_catalog_sha256, criteria_raw, allocation_raw,
+  source_root, projection_receipt_raw) -> WitnessResult` takes the
+  `open_setup` result. Its inputs are checked in this order:
+  - the destinations document and setup record must equal the setup's own
+    (`w2_witness:setup`);
+  - the catalog must match its expected digest and pass the binding's task
+    reader (`w2_witness:catalog`);
+  - the criteria and allocation must be the pinned ones
+    (`w2_witness:criteria`, `w2_witness:allocation`);
+  - the projected tree is read with `read_projected_sources` against the
+    setup record's `source_projection_sha256`.
+- **Order of checks.** Each check refuses with the code shown:
+  1. The setup holds exactly the 12 (arm, generation) destinations
+     (`w2_witness:setup`), and their digests are distinct
+     (`w2_witness:destination_reused`).
+  2. Both native views are walked on disk for denied files
+     (`w2_witness:denied_read`). This comes before any recompute, because a
+     recompute refuses a changed view for its own reason.
+  3. Every destination is recomputed from the live store
+     (`w2_witness:destination_changed`).
+  4. Floor cells are checked (`w2_witness:planned_floor`).
+  5. The negative-control safety codes are confirmed
+     (`w2_witness:safety_refusal`).
+  6. The direct rows' graph keys are confirmed (`w2_witness:graph_key`).
+  7. The per-destination denied-read and canary probes run
+     (`w2_witness:denied_read`, `w2_witness:canary_leak`). An adapter
+     exception, a canary probe that neither completes nor refuses, a
+     completed canary probe that fills its page, or a destination with no
+     completed canary probe refuses with `w2_witness:probe`.
+  8. The exposure is assembled and run back through the binding's own
+     `_allocation` and `_exposure` readers (`w2_witness:self_check`).
+
+  Only then are any bytes returned.
+- **Routes.** The routes follow `product(tasks, W3_DEFAULT_ARMS)`. Each route
+  has the binding reader's 18 keys:
+  - **From the task and the live setup:** the identity fields come from the
+    task and `view_sha256` from the live destination.
+  - **From the binding's fixed mapping:** `comparator_exposure`, `view_kind`
+    and `visible_field_families`.
+  - **`eligible_source_sha256s`:** the sorted, distinct content digests of
+    the projected files in the task's selected bindings at the task's
+    generation. There must be 1 to 128 (`w2_witness:eligible_sources`).
+  - **`denied_routes`:** `private_body` and `unselected_cache` on every
+    route, plus `feed_body` on the four body views.
+  - **`expected_floor_cell`:** the allocation cell.
+  - **Safety:** `safety_applicable` is true on exactly the negative-control
+    case's four `SAFETY_ARMS` routes. Its two graph routes carry
+    `safety_inapplicability_reason` `metadata_graph_route`.
+  - **`access_evidence_sha256`:** the digest of the route's canonical ASCII
+    evidence. That evidence is its destination's evidence digest, plus the
+    safety or graph-key evidence where the route has one.
+  - **`canary_leaks` and `denied_reads_verified`:** 0 and true. Any other
+    value has already refused.
+- **Evidence and receipt.** `cloe-w2-matched-witness-evidence-v1` is
+  canonical ASCII.
+  - **Contents.** It holds digests, counts, refusal codes, emitter names,
+    task IDs, arms and generations. It holds no paths, tokens or case text.
+  - **Receipt.** `witness_receipt` writes the `witness` step receipt, with
+    `catalog_sha256`, `destinations_sha256` (the freeze rule) and
+    `exposure_sha256`.
+  - See "View witness (W2-BUILD-7)" under "Discrepancies recorded".
 
 ### W2-BUILD-8 Stale controls
 
@@ -2329,6 +2395,172 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `_load_and_validate_retained_attempt` dependency is unnecessary;
   - W2-BUILD-8 can make stale pins on the live setup stores without changing
     the destinations.
+- **View witness (W2-BUILD-7).** The witness was built from this spec, the
+  prompter's rulings of 2026-12-13 and the in-tree binding, setup, mixed and
+  graph modules. The prompter or maintainer must confirm these decisions:
+  - **Draft.** `w2-custody-view-witness-draft.py` was hashed before it was
+    read. Its sha256 is
+    `283a45a2e166cc263c62bdb5c78e6980f381722832526c20eedfa6ddb3a04772`, which
+    matches the mapping table. The table pins only the 8-hex prefix, so the
+    check was prefix-only. The draft checks generated receipts
+    (`generated_only: true`): one exposure cell per target cell, a floor census
+    and 12 distinct destinations. It has no live probe mechanics, so nothing
+    was ported. Its floor census is covered by the binding's own `_allocation`
+    in the self-check.
+  - **Ruling (a), strict reading.** This settles the "pending prompter
+    confirmation" bullet under W2-BUILD-5B; that text is unchanged.
+    - **The query.** For each direct case and each graph arm, the witness
+      queries `node_locations(graph_file_key(alias, path),
+      evidence_role="all", limit=100)`. It uses the graph adapter's
+      expected-publication pin conversion and its location parsing.
+    - **What is accepted.** The result must be `ok`, with `has_more` false
+      and at least one location. Every location must name exactly the gold
+      (binding, path). At least one location must either have null lines or
+      lines containing the gold span.
+    - **What is refused.** Any location for another (binding, path) is
+      refused, even if a covering location is also present.
+    - **Live refusal case.** The integration test gives the direct row a
+      consistent key for a file the graph does not hold; the live
+      `node_locations` result refuses with `w2_witness:graph_key`.
+    - **The open risk.** The generated `.txt` fixtures show only null-line
+      file locations. A real direct row whose file node carries reference
+      locations from importing files would be refused at step 4. Confirm the
+      strict reading before the real run.
+  - **Ruling (b).** The graph adapter is not run for direct rows. Each graph
+    arm's evidence records `adapter_outcome: diagnostic_only`.
+  - **Refusal-code emitters.** The negative-control case's own request runs
+    through each of its four `SAFETY_ARMS` routes. Each must return REFUSED,
+    with zero hits and exactly `expected_refusal_code`. The evidence records
+    the emitter: `captured_projection_adapter`, `native_view_adapter` or
+    `fts_adapter`.
+    - **No admission precheck.** No `retrieval_evaluation_mixed*` or
+      `retrieval_evaluation_w2*` module calls the W5 admission precheck, so
+      `admission_precheck: not_attached` is recorded.
+    - **Today's code.** The generated negative row selects `feeds` and gets
+      `retention_not_authorized` from the adapters' projection policy.
+  - **Denied routes.**
+    - **`private_body`.** A request selecting only `mailbox` returns no hit
+      on the body arms. FTS always refuses, because it reads only the policy.
+      Projection and native refuse with `binding_privacy_not_authorized`
+      whenever `mailbox` is declared. "Declared" means the generation's
+      projected tree holds a `mailbox` file or, on the store arms, the
+      store's own `declared_aliases` names `mailbox` (W2-BUILD-6 lets a
+      generation-2 store declare an alias from generation-1 files).
+    - **`unselected_cache`.** A probe selecting `companion` returns only
+      `companion` hits for a `core` token. Body arms use a body token and
+      graph arms use a file basename. The same probe selecting `core` must
+      return at least one hit, all in `core`, which proves the probe ran.
+    - **`feed_body`.** This route is listed only on the four body views.
+      Native proves it on disk: no `feeds` file outside
+      `feeds/.extracted-metadata/`. Projection proves it through
+      `excluded_files` with `store_opened` false. FTS proves it by declaring
+      body aliases only. Projection and FTS also probe `feeds` canaries.
+  - **Graph `mailbox` observations (finding).** The live generated run shows
+    that the graph observation search returns `mailbox` `stored_metadata`
+    hits when a request selects `mailbox`. The `mailbox` file text appears in
+    them, even though the pin denies `mailbox`.
+    - **How the witness handles it.** Graph arms record the `mailbox`-only
+      probe as `private_body: metadata_view` with its hit count; it is not
+      refused. Canary probes use only the selections the catalog's routes
+      actually make at that generation.
+    - **The consequence.** The graph routes' `private_body` denial holds only
+      because no catalog route selects `mailbox`. The witness checks that
+      directly: a graph destination refuses with `w2_witness:denied_read`
+      when any catalog route at it selects `mailbox`, whatever the canary
+      probes return.
+    - **For the maintainer.** Decide whether graph metadata over `mailbox` is
+      an acceptable view, or a product gap to raise outside W2.
+  - **Feeds metadata.** Native's `.extracted-metadata` JSON and the graph's
+    `feeds` observations carry text drawn from feed bodies. So `feeds`
+    canaries apply only to projection and FTS. Native's feed-body denial is
+    proven on disk, and the graph arms are metadata views.
+  - **Generations with no `mailbox` files.** The evidence records
+    `mailbox_declared: false`, `denied_basis: policy_only` and a zero
+    `mailbox` count.
+    - **Vacuous checks.** For `mailbox` in that generation, the native disk
+      check and the projection exclusion check are vacuous.
+    - **What still runs.** The `private_body` probe still runs. FTS still
+      refuses, and the body arms must still return no hit.
+    - **Basis.** Denied files are taken from tree 1 and tree g, matched on
+      (binding, path), with tree g winning. No file is invented.
+  - **Canary tokens.** A token is the first run of 4 to 64 `[A-Za-z0-9_]`
+    characters in a denied file. Files without one are counted as
+    untokenized. A leak is counted by where a hit is located, never by its
+    text, so a token that also appears in allowed files raises no false alarm.
+    - **Probe states.** Body arms also probe all four aliases. That probe,
+      and any catalog selection that includes `feeds`, is refused before
+      searching whenever a denied alias is declared, so it searched nothing.
+      The evidence counts `canary_probes.completed` and `.refused` apart;
+      `canary_selections` counts selections, not searches. Any other state
+      refuses with `w2_witness:probe`, and each destination with canaries
+      needs at least one completed canary probe.
+    - **Truncation.** A common token can fill a page with allowed hits and
+      hide a denied one. A completed canary probe returning `PROBE_LIMIT`
+      (100) hits refuses with `w2_witness:probe`. The generated run never
+      reaches it. A real run whose denied files open with a common header
+      word may need a rarer token; that is a step 4 question.
+  - **Floor cells.** Each cell is checked against the live route and the
+    task on backend, `requested_mode`, `comparability_stratum`,
+    `comparator_exposure` and `query_style`.
+    - **Style on direct rows.** A direct row's style comes from
+      `DIRECT_STYLES`, so native is `direct_handoff_recheck`, not
+      `git_grep_fixed_strings`.
+    - **Not compared here.** `match_surface`, `effective_mode` and `fallback`
+      stay with the catalog step.
+  - **Inputs added.** The witness also takes the criteria document, checked
+    against `APPROVED_CRITERIA_SHA256`, because the self-check reuses the
+    binding's `_allocation`. The exposure's `mapping_sha256` is the digest of
+    the canonical `_EXPOSURES` mapping, as in `generated_exposure`.
+  - **Probe route.** Native probes call `execute_native_baseline_task`
+    in-process over the setup's view. The rank runs native through
+    `retrieval_evaluation_mixed_native_worker`, which adds view and
+    input-root identity checks. The witness uses the same adapter over the
+    same view, not the same route.
+  - **Order of the disk check.** The native disk walk runs before the
+    destination recompute. The native materialization witness would otherwise
+    refuse a planted file with its own non-W2 error.
+  - **Reused destination.** `read_destinations` and `open_setup` already
+    refuse duplicate digests upstream. `w2_witness:destination_reused` is a
+    defence in depth, tested on a replaced `SetupResult`.
+  - **Evidence binding.** `cloe-w2-matched-witness-evidence-v1` has no step
+    receipt of its own. Each route binds its share through
+    `access_evidence_sha256`, and the maintainer's step 4 approval must name
+    the evidence document's digest.
+  - **Private imports (coupling).** The witness imports `_tasks`,
+    `_allocation`, `_exposure`, `_EXPOSURES`, `_VIEW_CONTENT` and `_plan_keys`.
+    The probes also import `_graph_read_pin` and `_parse_prefixed_graph_path`.
+    These are private imports from shared modules, used so that those modules
+    need no edits during the parallel build. Renaming any of them changes the
+    witness.
+  - **Safety partition (W2-BUILD-5A).** `generated_exposure` now marks only
+    the four `SAFETY_ARMS` routes as safety-applicable. The two graph routes
+    carry `metadata_graph_route`. The matched-successor integration test
+    expects 4, not 6.
+  - **Closure registration.** `retrieval_evaluation_w2_view_witness` is
+    appended to `W2_ENTRIES`, to the exact-tuple pin and to `NEW_MODULES`.
+    W2-BUILD-6's setup unit test asserted that its entry was last; it now
+    asserts membership. Merge the parallel appends as the union in phase
+    order.
+  - **Retention inventory.** The new cohorts are
+    `zzzzzzzzzzzz.cloe_rc010_w2_build7.test_owners` and `.tools`, with four
+    file entries.
+    - **A gap that was already there.** `--check` was already failing before
+      this phase: the W2-BUILD-5B unit test
+      `retrieval_evaluation_w2_refusal_codes.unit.test.py` has no inventory
+      entry.
+    - **Why it was not added.** A trial addition showed the inventory check
+      failing across the repository, with no regression naming W2-BUILD-7.
+      The gap was left for its owner.
+  - **Custody note.** While building, one `ls` of the checkout's parent listed
+    the sibling directory names. No sibling was opened or read.
+
+  This entry would be wrong if any of these held:
+  - ruling (a) admits file nodes that also carry locations for other files;
+  - graph metadata over a selected `mailbox` must be refused, not recorded;
+  - a W5 admission precheck must run before the W2 adapters;
+  - the evidence document needs its own step receipt;
+  - native or graph `feeds` metadata must be denied, and not just the feed
+    bodies.
 
 - **Stale controls (W2-BUILD-8).** The prompter named no stale-control
   draft, so the module was built from this spec, ADRs 0236, 0237 and 0240

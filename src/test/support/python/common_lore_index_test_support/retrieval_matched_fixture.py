@@ -17,6 +17,7 @@ from retrieval_evaluation_matched_custody import (
 )
 from retrieval_evaluation_mixed_request_projection import project_mixed_tasks
 from retrieval_evaluation_schema import EvaluationTask, GoldTarget
+from retrieval_evaluation_w2_cohort_rows import SAFETY_ARMS
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
@@ -139,7 +140,11 @@ def generated_exposure(
     tasks: tuple[EvaluationTask, ...], catalog: bytes, destinations: dict[tuple[str, int], str],
     allocation: dict[str, Any],
 ) -> bytes:
-    """A generated live-exposure witness over ``tasks`` with the allocation's planned floor cells."""
+    """A generated live-exposure witness over ``tasks`` with the allocation's planned floor cells.
+
+    The negative-control case is safety-applicable on exactly its four ``SAFETY_ARMS`` routes; its two graph routes
+    carry the witness's inapplicability reason (the W2-BUILD-5A constraint, applied by W2-BUILD-7).
+    """
     cells = {item["id"]: item["cell"] for item in allocation["targets"]}
     mapping = digest_bytes(canonical_bytes(_EXPOSURES))
     floor_cells = {
@@ -151,8 +156,10 @@ def generated_exposure(
         "routes": [{
             "task_id": task.task_id, "generation": task.generation, "arm": arm, "requested_mode": task.requested_mode,
             "intended_match_surface": task.intended_match_surface, "comparator_exposure": _EXPOSURES[arm],
-            "safety_applicable": task.grading_rule == "safety_refusal", "view_sha256": destinations[arm, task.generation],
-            "safety_inapplicability_reason": None,
+            "safety_applicable": task.grading_rule == "safety_refusal" and arm in SAFETY_ARMS,
+            "view_sha256": destinations[arm, task.generation],
+            "safety_inapplicability_reason": (
+                "metadata_graph_route" if task.grading_rule == "safety_refusal" and arm not in SAFETY_ARMS else None),
             "expected_floor_cell": floor_cells.get((task.task_id, arm)),
             "selected_bindings": task.selected_bindings, "view_kind": _VIEW_CONTENT[_EXPOSURES[arm]][0],
             "visible_field_families": _VIEW_CONTENT[_EXPOSURES[arm]][1],
