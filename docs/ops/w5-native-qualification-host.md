@@ -1464,7 +1464,7 @@ The program (CALLER6) is the static import closure that
 checkout files the operational path reads as bytes (`OPERATIONAL_DATA`, 23
 members): the role-source map, the rank entry template, the role and model
 bootstraps, the ownership probe, `retrieval_semantic_generator_pins.json` and
-the worker source files. At this candidate the program has 779 members. The
+the worker source files. At this candidate the program has 777 members. The
 eleven `PUBLICATION_PROGRAM` modules must be a subset. A change to any
 transitive module therefore changes the pin. The entrypoint reads the map
 from its checkout and requires its digest to equal the program's map entry

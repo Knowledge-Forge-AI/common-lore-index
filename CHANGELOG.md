@@ -15,14 +15,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+<!-- PENDING:PROMOTION -->
+Pending: at promotion this section becomes `[0.1.0]` with its release date,
+tag, and exact commit and tree.
+
+Candidate for 0.1.0. See the [v0.1.0 release notes draft](docs/releases/v0.1.0.md)
+for upgrade steps, qualification status and the pending study outcomes.
+
+### Added
+- Direct Go function citations in compact context.
+  [ADR 0224](docs/adr/2026/11/0224-go-function-direct-context-evidence.md)
+- Opt-in Rust refresh for PostgreSQL Server with scoped readback, not advertised
+  until qualified. [ADR 0232](docs/adr/2026/11/0232-opt-in-rust-server-publication-readback.md)
+
+### Changed
 - Complete the canonical-only CLI, Python and MCP cutover under [ADR 0222](docs/adr/2026/11/0222-v010-canonical-only-cutover.md).
   Use `cloe`, `common_lore_index`, the `CLOE_` selectors and `cloe_*` MCP tools.
   Explicit predecessor homes remain available for the tested migration and recovery paths.
+- Select an explicit home with `--cloe-home`; automatic selection uses `~/.cloe`.
+  [ADR 0230](docs/adr/2026/11/0230-canonical-explicit-home-option.md)
 - Scope current literal graph enumeration to the accepted publication.
   Exact-identity lookup can still retrieve historical evidence.
   [ADR 0234](docs/adr/2026/11/0234-current-literal-publication-scope.md)
-- See the [v0.1.0 release notes draft](docs/releases/v0.1.0.md) for upgrade
-  steps and candidate qualification status.
+- GitHub REST ingestion sends the default User-Agent `common-lore-index/<version>`.
+- PostgreSQL Server applies one forward-only schema migration for the Rust authority table.
+
+### Removed
+- The legacy package and launchers, legacy MCP tool names and selectors, the
+  `--repo-map-home` option, and implicit `~/.repo-map` discovery.
+
+### Distribution
+- 0.1.0 is distributed as a GitHub release only. Package-manager publication is
+  handed to RS9 onboarding after the GitHub release.
 
 ## [0.0.5] — Public source preview
 
