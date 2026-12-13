@@ -518,6 +518,231 @@ must meet these checks:
   - Grant replay is refused.
   - The rank exit proves role cleanup.
 - **Pins.** The rank grant and exit schemas.
+- **Modules.** `retrieval_evaluation_w2_rank_launch.py` is the new `W2_ENTRIES`
+  entry. It statically reaches four new modules (see "Module split
+  (W2-BUILD-10)"):
+  - `retrieval_evaluation_w2_rank_exit.py` holds the grant, role frame and rank
+    exit schemas. It is pure, so W2-BUILD-11 can import it without Docker or
+    the engine.
+  - `retrieval_evaluation_w2_rank_inputs.py` persists the `RankAdmission`
+    between step 6 and step 7.
+  - `retrieval_evaluation_w2_rank_supervisor.py` is the in-tree supervisor.
+  - `retrieval_evaluation_w2_rank_role.py` is the entry that runs inside the
+    role container.
+
+  The phase also drops the uncalled W2-BUILD-9 glue (see "Ported glue dropped
+  (W2-BUILD-10)").
+- **Rank inputs `cloe-w2-matched-rank-inputs-v1`.** Step 6 calls
+  `project_rank_admission` and then `write_rank_inputs(inputs_root,
+  admission)`.
+  - **Root and order.** The inputs root must be an existing, empty mode-0700
+    directory. The function publishes each member exclusively, in this order:
+    `declaration.json`, `schedule.json`, every admitted source file under
+    `sources/`, and last the manifest `rank-inputs.json`. Admitted source
+    files are the candidate sources, `SOURCE_MEMBER` and the native launch
+    plan.
+  - **Manifest.** Canonical ASCII JSON with these keys: `schema`,
+    `attempt_id`, `admission_sha256`, `schedule_sha256`,
+    `destinations_sha256`, `cases`, the 216 ordered per-slot `destinations`,
+    and `source_files` (a map from name to digest).
+  - **Destination rule.** `destinations_sha256` is the grade release's rule:
+    the digest of the canonical bytes of the ordered per-slot destination
+    list.
+  - **Reading.** `read_rank_inputs` takes three anchors: `admission_sha256`,
+    `schedule_sha256` and `destinations_sha256`. It requires
+    `declaration.json` to digest to the admission anchor and
+    `schedule.json` to the schedule anchor. The manifest's `source_files` must
+    equal the declaration's `candidate_closure_digests`, and every source
+    member is read against its digest.
+  - **Partial sets.** A partial set has no manifest, so it is refused.
+  - **Content.** Nothing in the inputs names a task, gold target, membership
+    or safety field.
+- **Grant `cloe-w2-matched-rank-grant-v1`.** The grant is canonical ASCII JSON
+  with exactly these keys:
+  - `schema`;
+  - `grant_serial`, a safe identifier that distinguishes a grant re-issued
+    for the same attempt;
+  - `binding_sha256`;
+  - `attempt_id`, `admission_sha256`, `schedule_sha256` and
+    `destinations_sha256`;
+  - `commit` and `tree` (40-hex) and `closure_sha256` (the step receipts'
+    rule);
+  - `sdk_image` and `postgres_image`: local arm64 image IDs, which must
+    differ;
+  - `role_recipe_sha256`;
+  - `ledger_root_identity` and `attempts_root_identity`, each a distinct
+    `[st_dev, st_ino]` pair.
+
+  `read_rank_grant(raw, expected_sha256)` refuses any digest other than the
+  maintainer's separately supplied one, and any key, shape or canonical-bytes
+  error. `rank_grant(**fields)` builds one. `role_recipe(...)` returns the
+  recipe for a `RoleSpec`, so the custodian can compute `role_recipe_sha256`
+  before the grant is issued.
+- **Role recipe.** `RoleRecipe.argv()` produces the arguments passed to
+  `StudyEngine.create`. `role_recipe_sha256` is the digest of their canonical
+  ASCII list.
+  - **Container settings.** `--network` is `none` or
+    `container:<64-hex>`; `--user` is the launcher's `uid:gid`; and the role
+    gets `--cap-drop ALL`, `--read-only`, `--security-opt
+    no-new-privileges=true` and a 512 MiB `/tmp` tmpfs.
+  - **Environment.** `HOME=/tmp` and `PYTHONPATH`, the `RoleSpec`'s
+    directories with `tools` first.
+  - **Mounts.** Every bind mount is same-path: inputs and requests
+    read-only, attempts writable, then the `RoleSpec` mounts.
+  - **Command.** `python3 -B -s -P <entry>` followed by the six role
+    arguments (the three roots, then the three anchors) and any `extra_args`.
+
+  `shipped_role(network, mounts=...)` mounts the checkout read-only and runs
+  the shipped role entry.
+- **Launch order.** `launch_rank` is step 7. It runs these steps in order:
+  1. reads the grant;
+  2. checks the roots:
+     - the inputs, request, attempts, ledger and exit roots and every role
+       mount are absolute, resolved, ASCII, free of `,` and `:`, pairwise
+       distinct and not nested;
+     - the entry and the Python path lie inside a read-only role mount and
+       are ASCII and free of `,` and `:` (`PYTHONPATH` is `:`-joined);
+     - the ledger and attempts identities equal the grant's;
+     - the grant's ledger member is absent (`w2_rank_grant:replayed`);
+     - the attempts root is empty and the exit member is absent;
+  3. reads the inputs against the grant's anchors;
+  4. requires the binding source member, `SOURCE_MEMBER` in the declaration
+     and the grant's `binding_sha256` to agree;
+  5. requires the live checkout's commit, tree and closure digest to equal the
+     grant's. The declaration's candidate closure digests, without
+     `SOURCE_MEMBER` and the native plan, must equal the live closure;
+  6. rebuilds the recipe and compares its digest with the grant's;
+  7. runs `StudyEngine.verify_native_inputs` (platform, both image IDs, an
+     empty label census);
+  8. consumes the grant by publishing it exclusively as `<grant hex>.json`
+     into the ledger root;
+  9. runs one role under the supervisor;
+  10. reads the attempt back (see below);
+  11. publishes the exit exclusively as `<attempt_id>.json` into the exit
+      root.
+
+  The grant is unused if any refusal comes before step 8. No exit is written
+  on any refusal. `live_checkout()` supplies the clean checkout. Tests inject
+  a generated `Checkout`.
+- **Supervisor.** `supervise_rank_role(engine, recipe, timeout_seconds)`
+  works in this order:
+  1. creates exactly one role through `StudyEngine.create`;
+  2. checks the role's inspect record against the recipe, so a mismatched
+     role never starts. The record must match the user, network, hardening,
+     environment, command and bind mounts;
+  3. starts the role attached under one wall-clock deadline. Stdout is
+     bounded to one frame of at most 8,192 bytes plus a newline. Stderr is
+     hashed and never kept or printed;
+  4. reads `State.Status`, `ExitCode` and `OOMKilled`;
+  5. in every case, including a timeout, an oversized frame and an interrupt,
+     removes the role and requires an empty study-label census.
+
+  In the main thread the supervisor holds `SIGTERM` and `SIGINT` from before
+  `create` until after the census. While the role is verified and runs,
+  either is raised at once as `KeyboardInterrupt`. During `create`, and
+  during removal and the census, either is deferred and raised when that
+  section ends, after the role ID is known or the census has run.
+
+  `DockerCli` is the bounded `run_docker` callable. It passes only `PATH`,
+  `HOME`, `DOCKER_HOST`, `DOCKER_CONFIG`, `DOCKER_CONTEXT`,
+  `DOCKER_TLS_VERIFY` and `DOCKER_CERT_PATH`.
+- **Role.** `retrieval_evaluation_w2_rank_role.main(argv, *, routes)` takes
+  the six recipe arguments. It reads the inputs against the anchors and calls
+  `run_admitted_rank` once with the provider's routes. It then writes exactly
+  one line to stdout:
+  - a `cloe-w2-matched-rank-role-result-v1` frame, which is `RankResult`
+    without `directory`, and exits 0; or
+  - a `cloe-w2-matched-rank-role-refusal-v1` frame with one bounded code,
+    and exits 3.
+
+  A reused attempt is `w2_rank_role:attempt_exists`. Any other `Exception`
+  is the frame `w2_rank_role:failed`; only an interrupt or `SystemExit` ends
+  the role without a line, which the supervisor refuses as
+  `w2_rank_supervisor:frame`. Run as a script, the
+  module refuses with `w2_rank_role:routes_unbound` (see "Role routes unbound
+  (W2-BUILD-10; constrains W2-BUILD-12)").
+- **Read-back.** The launcher's read-back runs after cleanup and uses its own
+  in-memory admission. It checks these:
+  - the attempts root has the grant's identity and holds exactly the attempt;
+  - `terminal.json` digests to the role-reported terminal digest;
+  - `read_completed_mixed_attempt` reproduces the reported journal digest,
+    stdout digest and counts.
+
+  This narrows the W2-BUILD-9 residual but does not close it (see
+  "Read-back narrowed, not closed (W2-BUILD-10)").
+- **Rank exit `cloe-w2-matched-rank-exit-v1` (the contract for
+  W2-BUILD-11).** The exit is canonical ASCII JSON with exactly these keys.
+
+  | Key | Value |
+  |---|---|
+  | `schema` | `cloe-w2-matched-rank-exit-v1` |
+  | `grant_sha256` | digest of the consumed grant bytes |
+  | `binding_sha256`, `attempt_id`, `admission_sha256`, `schedule_sha256`, `destinations_sha256` | from the grant, after the launcher matched them against the persisted inputs |
+  | `rank_terminal_sha256`, `rank_journal_sha256`, `native_stdout_sha256` | from the role frame, re-verified by the launcher's read-back |
+  | `observation_count`, `delivered_frames` | 216 and 36 |
+  | `commit`, `tree`, `closure_sha256` | the live checkout, equal to the grant's |
+  | `role` | `sdk_image`, `recipe_sha256`, `entry_sha256` (the digest of the entry file the role ran), `container_id` (64-hex), `exit_code` 0, `oom_killed` `false`, `stderr_sha256` |
+  | `role_cleanup` | exactly `{"created": 1, "removed": 1, "label_census_after": 0}` |
+  | `readback` | `"launcher_after_role_cleanup"` |
+
+  - **Fields the release checks.** The exit carries every rank field that
+    `RANK_GRADE_FIELDS` cross-checks: `attempt_id`, `admission_sha256`,
+    `schedule_sha256`, `rank_terminal_sha256`, `rank_journal_sha256`,
+    `native_stdout_sha256` and `destinations_sha256`.
+  - **Reader.** `read_rank_exit(raw, expected_sha256)` takes a required
+    expected digest. It refuses a digest mismatch (`w2_rank_exit:digest`) and any key, schema or canonical-bytes
+    error (`w2_rank_exit:encoding`). It also refuses a wrong value
+    (`w2_rank_exit:value`), a role fact other than exit 0 without OOM
+    (`w2_rank_exit:role`), and any cleanup other than the fixed record
+    (`w2_rank_exit:cleanup`).
+  - **What the cleanup record proves.** `role_cleanup` is the launcher's
+    attestation: it created one container, saw it removed, and saw an empty
+    study-label census before reading back. It is not an independent
+    observer's record.
+- **Refusal codes.** The phase's own refusal codes are these:
+  - `w2_rank_grant:{digest,encoding,value,roots,replayed,admission,binding,checkout,role_recipe}`;
+  - `w2_rank_inputs:{root,sources,publish,manifest,anchor,member,declaration,root_replaced}`;
+  - `w2_rank_launch:{roots,role_entry,network,role_arguments,attempts_root,exit_exists,admitted_sources,role_report,terminal_report,readback,exit_publish}`;
+  - `w2_rank_supervisor:{pipe,timeout,frame_size,stderr_size,docker,docker_path,role_inspection,cleanup,state,oom,frame,exit}`;
+  - `w2_rank_frame:{encoding,value,code}` and `w2_rank_exit:{digest,encoding,value,role,cleanup}`;
+  - `w2_rank_role:{arguments,routes,routes_unbound,attempt_exists,failed}`.
+
+  A role refusal passes the role's own bounded code through. A code that is
+  not `[a-z0-9_]+:[a-z0-9_]+`, or that carries a launcher-owned prefix
+  (`w2_rank_grant`, `w2_rank_launch`, `w2_rank_supervisor`, `w2_rank_frame`,
+  `w2_rank_exit`), becomes `w2_rank_role:failed` in the role. The launcher
+  refuses a role frame that carries a launcher-owned prefix as
+  `w2_rank_frame:code`, so a launcher-owned code always comes from the
+  launcher. No code names a path or content.
+- **Tests.** The tests use generated data only.
+  - **Unit tests.** They cover the following:
+    - a full in-process rank of 216 slots and 36 frames through grant, launch
+      and exit;
+    - replay, and a role refusal followed by a re-issued grant;
+    - 18 refusals before consumption, none of which writes to the ledger or
+      creates a role;
+    - six read-back refusals, none of which writes an exit;
+    - every supervisor failure and interrupt, each with removal and an empty
+      census;
+    - every schema refusal;
+    - the inputs and role refusals, including the shipped script's
+      `routes_unbound`.
+  - **Integration test.**
+    `src/test/int/python/tools/retrieval_evaluation_w2_rank_launch.int.test.py`
+    runs on the release-pinned arm64 Python image. It runs a generated rank in
+    a real disposable role with real native children, refuses a replay of the
+    same grant, and shows that a failing role leaves no container, attempt or
+    exit.
+- **This section would be wrong if** any of these holds:
+  - the custodian's engine reports a bind mount's `Source` other than the
+    host path, or does not give the `--user` uid ownership of same-path
+    mounts. In either case every role would be refused at inspection or at
+    `root_identity`; the integration test shows both hold on the
+    implementation host;
+  - the live store routes cannot run under `--network none` or
+    `container:<database>`, or need a mount the recipe cannot express;
+  - the real rank needs more than the default 900-second supervisor timeout;
+  - W2-BUILD-11 needs a rank fact that the exit does not carry.
 
 ### W2-BUILD-11 Teardown, grade release, grade and score
 
@@ -1412,6 +1637,241 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     The appended lines in `W2_ENTRIES`, the exact-tuple pin and
     `NEW_MODULES` will conflict textually with other parallel phases'
     appends. Resolve each by keeping the union in phase order.
+- **Draft evidence and port (W2-BUILD-10).**
+  - **Digests.** The implementation dispatch hashed both drafts before
+    reading them, and both match the mapping table. It read no other
+    out-of-tree file and listed no directory. These full digests are the only
+    full pins:
+    - `draft-w2-owned-rank-launch.py`:
+      `sha256:3c458198ebcf95f4d730890bfee80ac8d3e4d313e13df83cd37e17cae61b5d24`;
+    - `supervise-rc010-w2-rank-pipe.py`:
+      `sha256:fcbfe5918a5026aeb92f08cdafca13a6cf642f05bb3da5ad740faec6448d7a43`.
+
+    The planning dispatch did not read the drafts.
+  - **What the drafts are.**
+    - **Launch draft.** `run_owned_rank` checks eight disjoint mounts and
+      re-reads `authority.json`, `rank-source-manifest.json` and the
+      `bootstrap.py` and `rank.py` role payloads by digest. It creates one
+      hardened rank role (`--network container:<database>`, `-I -B`),
+      verifies it with `verify_role` from the out-of-tree
+      `w2_owned_role_inspection_strict`, which was not read, and starts it
+      attached. It takes the last stdout line as the result, requires 216
+      slots, 36 native responses and `exited 0`, and removes the role in a
+      `finally`.
+    - **Supervisor draft.** It drives an out-of-tree owner process over a
+      newline-delimited event pipe: `Channel` reads under a deadline and a
+      131,072-byte ceiling. It binds an earlier setup receipt and rank
+      approval (`verify_setup`, `bind_rank`) and stages custody copies in an
+      isolated container (`stage_custody`). After both labels have an empty
+      census it retires the copies (`cleanup_staged_custody`), and it always
+      writes an owner exit record. Its paths, labels and images come from the
+      `context` helpers (`R`, `enc`, `load`, `put`).
+  - **The port.**
+    - `Channel` becomes `bounded_run`, which bounds stdout, hashes stderr
+      and kills on any refusal.
+    - The owner-label census becomes the empty `StudyEngine` label census
+      after removal.
+    - `run_owned_rank` becomes `role_recipe` plus `supervise_rank_role`, and
+      `verify_role` becomes the in-tree `verify_role`.
+    - The draft's input and payload drift checks become the grant anchors,
+      `read_rank_inputs`, the recipe digest and the closure checks.
+    - The result line becomes the bounded role frame. The draft's last-line
+      rule is tightened to exactly one line.
+    - Mounts move from fixed in-container targets to same-path mounts (see
+      "Same-path roots (W2-BUILD-10; constrains W2-BUILD-12)").
+    - `-I` becomes `-B -s -P` with a recipe-pinned `PYTHONPATH`. `-I`
+      ignores `PYTHONPATH`, and the shipped role needs `tools` and
+      `src/main/python` on its path.
+    - The database network survives as the `RoleSpec.network` option.
+  - **Dropped.**
+    - The `context` helpers.
+    - `verify_setup` and `bind_rank`, which are superseded by binding v2 and
+      the grant.
+    - `stage_custody` and `cleanup_staged_custody`. Projection is step 6 on
+      the custody side, so this phase stages no custody copies.
+    - The owner process and its events.
+    - The always-written owner exit. This phase writes the rank exit only on
+      success, and a refusal raises its bounded code.
+- **Ported glue dropped (W2-BUILD-10; supersedes the W2-BUILD-9 name list).**
+  - **What the launch draft supplies.** Only `run_owned_rank`, the rank
+    callback of `run_rank_operation`.
+  - **What remains unsupplied.** No in-tree implementation or spec exists
+    for:
+    - the other collaborators of `run_rank_operation`:
+      `run_owned_projection`, `run_sealed_rank`, `execute_retained_handoff`,
+      `assemble_controls`, `authenticate`, the custody callback and `fixed`,
+      which holds the role manifest;
+    - all of `execute_live_owner`'s collaborators: the owner, the controller,
+      the setup, the channel, `verify_rank_exit`, `prepare_grade`,
+      `execute_grade`, and the release and grade callables.
+  - **What this phase removes.** Before any seal, it drops
+    `execute_live_owner`, `OwnerPaths`, `run_rank_operation` and `RankPaths`
+    from `retrieval_evaluation_w2_rank_adapters.py`, and their re-exports
+    from the rank engine. It also drops their adapter tests. A test now pins
+    their absence.
+  - **What replaces them.** `StudyEngine` stays. The launch replaces
+    `run_rank_operation`. The grade half of `execute_live_owner` is
+    W2-BUILD-11's, which calls `grade_matched_attempt` directly.
+  - **Closure and text.** The change alters the matched closure. The
+    W2-BUILD-9 section's "Modules" bullet still names the dropped functions;
+    this entry supersedes that list.
+- **Read-back narrowed, not closed (W2-BUILD-10).**
+  - **What the read-back establishes.** The launcher compares its own digest
+    of `terminal.json` with the digest the role reported. It reads the file
+    after the role was removed and the label census was empty, and runs
+    `read_completed_mixed_attempt` with its own in-memory admission. This
+    shows two things:
+    - the file did not change after the role reported it;
+    - the attempt is consistent with the admission, schedule and
+      destinations.
+  - **What remains.** Code inside the role wrote `terminal.json`, and
+    nothing outside the role watched that write.
+  - **What bounds the risk.** The role's code is closure-pinned:
+    `closure_sha256` and `role.entry_sha256` are in the exit. The attempts
+    root is private, bound by identity in the grant, and written by exactly
+    one role.
+
+  The exit's `readback` value names who read and when. It is not a claim of
+  independent evidence.
+- **Grant ledger and re-issue (W2-BUILD-10; constrains W2-BUILD-12).**
+  - **Keying.** The ledger is keyed by grant digest, not by attempt. This is
+    so a failure after the grant is consumed but before the role reserves the
+    attempt does not force a new seal. Such failures include `docker create`,
+    inspection, and the role's own pre-reservation refusals.
+  - **Attempt protection.** The attempt stays one-use through the attempts
+    root, which the grant binds by identity and the launcher requires to be
+    empty.
+  - **Runbook constraints.** The W2-BUILD-12 runbook must:
+    - keep one private ledger root and one attempts root per attempt;
+    - re-issue a grant only with a new `grant_serial` after a recorded
+      refusal;
+    - require a new seal if the role reserved the attempt (the attempts root
+      is then non-empty). A role that refuses after publication leaves the
+      request root non-empty, and W2-BUILD-9 already makes the runbook
+      dispose of it.
+- **Role payload manifest not read (W2-BUILD-10).** The mapping section
+  requires the phases that port the launch drafts to name each role payload's
+  digest from manifest `sha256:3a629d07…` in their exit record.
+  - **Why it is not done.** The manifest is out-of-tree, and this dispatch
+    was not authorized to read it.
+  - **What stands in.** The in-tree role supersedes the draft's rank payloads
+    (`bootstrap.py`, `rank.py`). The exit names its digests instead:
+    - `role.entry_sha256`, the entry file;
+    - `role.recipe_sha256`, the exact command and mounts;
+    - `closure_sha256`, which covers the role module and everything it
+      imports.
+  - **What is left.** The grade payloads are W2-BUILD-11's. The prompter
+    must confirm this substitution or name the manifest for a later phase,
+    and must do so before W2-BUILD-11 is built on the exit schema: a
+    rejection adds payload digests to `EXIT_FIELDS`, which changes
+    `cloe-w2-matched-rank-exit-v1`.
+- **Role routes unbound (W2-BUILD-10; constrains W2-BUILD-12).**
+  - **Why.** The live store and native routes come from W2-BUILD-6, which is
+    not in this base, so the shipped role refuses with
+    `w2_rank_role:routes_unbound`.
+  - **What W2-BUILD-12 must do.**
+    - Bind the real routes: a route provider in the role module, or a
+      shipped `tools` bootstrap.
+    - Use an SDK image with the product's runtime dependencies. Live store
+      routes reach `common_lore_index.storage.lexical_driver`, which imports
+      `psycopg`, and the slim release Python image has none. The draft's SDK
+      was `sha256:575e0004…`.
+    - Use `container:<database>` networking where an arm needs PostgreSQL.
+  - **Test gap.** The integration test runs the shipped `main` through a
+    generated test-support bootstrap. The shipped entry with real routes is
+    not exercised in this phase.
+- **Image identity (W2-BUILD-10; constrains W2-BUILD-12).** The grant's
+  images are local image IDs, because `StudyEngine.verify_native_inputs`
+  requires `docker image inspect` `.Id` to equal the reference.
+  - **On the implementation host.** The engine uses a containerd image store.
+    The release Python image `python:3.12-slim-trixie@sha256:b18b261e…` and
+    `TEST_POSTGRES_IMAGE` `postgres:16-alpine@sha256:e013e867…` report an
+    `.Id` equal to their index digest, on arm64.
+  - **On a classic image store.** `.Id` is the configuration digest, so the
+    runbook must resolve each reference to its local `.Id` before issuing the
+    grant.
+  - **Network none.** The PostgreSQL image must be present and arm64 even
+    under `--network none`.
+- **Same-path roots (W2-BUILD-10; constrains W2-BUILD-12).**
+  - **The constraint.** The native command digest is fixed on the custody
+    side at step 6 and recomputed inside the role, so every native argv path
+    and working directory must be identical on both sides.
+  - **What the recipe enforces.** It mounts each root at its own path, and
+    the launcher refuses any root that has a linked prefix (macOS `/tmp` and
+    `/var`), or contains `,` or `:`, or is not ASCII.
+  - **Interpreter path.** The native interpreter in the plan must be the role
+    image's own, for example `/usr/local/bin/python3`.
+- **Root overlap before consumption (W2-BUILD-10).** The launch calls the
+  two engine halves separately, so `run_matched_rank`'s root check does not
+  run. The launcher therefore refuses overlapping or nested roots before it
+  consumes the grant:
+  - the inputs, request, attempts, ledger and exit roots;
+  - every role mount.
+
+  W2-BUILD-12's step 6 must also refuse an inputs root that overlaps the
+  request root.
+- **Stale-control ordering not enforced (W2-BUILD-10; constrains W2-BUILD-11
+  and 12).** The run order puts the stale controls in step 6, before the
+  grant. The launcher does not check a stale-control receipt, because
+  W2-BUILD-8's producer is not in this base. The W2-BUILD-12 runbook or the
+  W2-BUILD-11 grade release must enforce that ordering.
+- **Legacy rank exit consumer (W2-BUILD-10; constrains W2-BUILD-11).**
+  - **Current behavior.** `grade_matched_attempt` still validates the legacy
+    `cloe-mixed-rank-exit-v1` through `_validate_rank_exit`.
+  - **What W2-BUILD-11 must change.** Switch the matched path to
+    `read_rank_exit(raw, release["rank_exit_sha256"])`, and require the
+    following:
+    - the exit's attempt, admission, schedule, destinations, terminal,
+      journal and stdout digests equal the release's;
+    - its `binding_sha256` equals `matched_binding_sha256`.
+
+  This phase does not edit the grade modules.
+- **Interrupts (W2-BUILD-10).**
+  - **What is handled.** `SIGTERM`, `SIGINT` and `KeyboardInterrupt` in the
+    main thread still remove the role. A signal that arrives during `create`
+    or during removal and the census is held until that section ends, so it
+    neither loses the created role's ID nor stops its removal.
+  - **What is not.** A `SIGKILL` of the launcher can leave a labeled role
+    behind. The next launch then refuses with
+    `w2_study_engine:prior_resources` until the custodian removes it, so the
+    runbook must say how. The same holds for a `docker create` that fails or
+    times out after the engine already created the container, because the
+    launcher never learns its ID.
+  - **Stderr digest.** The digest covers the attached client's stderr, which
+    holds the container's stderr plus any Docker client message.
+- **Module split (W2-BUILD-10).** The phase scope names one module. The phase
+  adds five tools modules, three test-support modules
+  (`w2_rank_routes`, which is container-safe, `w2_rank_world` and
+  `w2_rank_role_bootstrap`), four unit test files and one integration test.
+  The reasons for the split:
+  - **Schema module.** It is pure, so W2-BUILD-11 can import it without
+    Docker or the engine.
+  - **Role entry.** It runs inside the container.
+  - **Inputs module.** Both the launcher and the role read it.
+  - **Supervisor.** It is the in-tree supervisor that the mapping row names.
+
+  Every new tools module stays under the 400-line limit.
+- **Registry merge (W2-BUILD-10).** The phase follows the W2-BUILD-9 rule and
+  makes these edits to the closure files:
+  - it appends `retrieval_evaluation_w2_rank_launch` to `W2_ENTRIES` and to
+    the exact-tuple pin;
+  - it appends its five tools modules to `NEW_MODULES`;
+  - it adds its own `LAUNCH_MODULES` constant and test;
+  - it adds a new closing paragraph to the closure docstring.
+
+  The parallel W2-BUILD-6 appends merge as the union in phase order.
+- **Retention baseline gap (W2-BUILD-10).** The retention `--check` fails at
+  this phase's base (`dc2e6e23`) and with this phase's changes, in the same
+  way, before any cohort is evaluated. The cause is that
+  `src/test/unit/python/tools/retrieval_evaluation_w2_refusal_codes.unit.test.py`,
+  a W2-BUILD-5B file, has no inventory entry or cohort.
+  - **How the new cohorts were measured.** Against a local copy of the
+    inventory that adds that file. The three new
+    `zzzzzzzzzzzz.cloe_rc010_w2_build10.*` cohorts have no direct findings
+    and fail only on inherited dependency blockers, as the build9 cohorts
+    do. No existing cohort changes.
+  - **Follow-up.** The missing entry belongs to a W2-BUILD-5B follow-up, not
+    to this phase.
 
 ## This spec would be wrong if
 

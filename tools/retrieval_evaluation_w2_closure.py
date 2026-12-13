@@ -15,6 +15,9 @@ held-out entry point registers it here and updates the pinned registry test.
 
 W2-BUILD-9 appends the rank engine, ``retrieval_evaluation_w2_rank_engine``, which reaches the mixed ranking and the
 ported owned-rank drafts. Entries are appended in phase order, so the registry is distinct but no longer sorted.
+
+W2-BUILD-10 appends the rank launch, ``retrieval_evaluation_w2_rank_launch``, which reaches the grant and rank exit
+schemas, the persisted rank inputs, the in-tree supervisor and the rank role entry.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_selection",
     "retrieval_evaluation_w2_source_attestation",
     "retrieval_evaluation_w2_rank_engine",
+    "retrieval_evaluation_w2_rank_launch",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

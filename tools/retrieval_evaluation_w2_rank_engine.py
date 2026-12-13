@@ -8,8 +8,8 @@ attempt is reserved, then calls ``run_bound_mixed_attempt`` once and reads the c
 composes both in one process. It is the engine entry for the W2-BUILD-10 launch, which owns the grant, the roles, the
 supervisor and the rank exit.
 
-The three drafts named in the spec's mapping row are ported in ``retrieval_evaluation_w2_rank_adapters`` and
-re-exported here. Refusals are bounded ``w2_rank:<code>`` values that name no path or content.
+The ported study engine in ``retrieval_evaluation_w2_rank_adapters`` is re-exported here; W2-BUILD-10 dropped the
+uncalled owner and rank-operation glue. Refusals are bounded ``w2_rank:<code>`` values that name no path or content.
 """
 
 from collections.abc import Callable, Mapping
@@ -32,17 +32,14 @@ from retrieval_evaluation_mixed_schedule import (
     MixedExecutionSchedule, ScheduledMixedRequest, decode_mixed_execution_schedule, decode_scheduled_mixed_request,
 )
 from retrieval_evaluation_mixed_store_route import MixedStoreRoute
-from retrieval_evaluation_w2_rank_adapters import (
-    SEALED_STUDY_LABEL, OwnerPaths, RankPaths, StudyEngine, execute_live_owner, run_rank_operation,
-)
+from retrieval_evaluation_w2_rank_adapters import SEALED_STUDY_LABEL, StudyEngine
 from retrieval_supplement_primitives import (
     MAX_JSON_BYTES, canonical_bytes, check_keys, digest_bytes, digest_value, fail, require, safe_id, strict_json,
 )
 
 __all__ = (
-    "NATIVE_ARM", "SEALED_STUDY_LABEL", "OwnerPaths", "RankAdmission", "RankPaths", "RankResult", "StudyEngine",
-    "execute_live_owner", "planned_command_sha256", "project_rank_admission", "run_admitted_rank",
-    "run_matched_rank", "run_rank_operation",
+    "NATIVE_ARM", "SEALED_STUDY_LABEL", "RankAdmission", "RankResult", "StudyEngine", "planned_command_sha256",
+    "project_rank_admission", "run_admitted_rank", "run_matched_rank",
 )
 
 NATIVE_ARM = "native_tools_baseline"

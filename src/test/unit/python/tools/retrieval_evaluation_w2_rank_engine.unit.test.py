@@ -309,7 +309,6 @@ def test_the_engine_contracts_are_pinned() -> None:
         "attempt_id", "directory", "admission_sha256", "terminal_sha256", "journal_sha256",
         "native_stdout_sha256", "observation_count", "delivered_frames"]
     assert set(engine.__all__) == {
-        "NATIVE_ARM", "SEALED_STUDY_LABEL", "OwnerPaths", "RankAdmission", "RankPaths", "RankResult", "StudyEngine",
-        "execute_live_owner", "planned_command_sha256", "project_rank_admission", "run_admitted_rank",
-        "run_matched_rank", "run_rank_operation"}
+        "NATIVE_ARM", "SEALED_STUDY_LABEL", "RankAdmission", "RankResult", "StudyEngine", "planned_command_sha256",
+        "project_rank_admission", "run_admitted_rank", "run_matched_rank"}
     assert all(hasattr(engine, name) for name in engine.__all__)

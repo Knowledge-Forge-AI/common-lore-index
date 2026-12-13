@@ -20151,6 +20151,46 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build10.test_owners",
+      "members": [
+        "src/test/int/python/tools/retrieval_evaluation_w2_rank_launch.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_exit.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_inputs.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_launch.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_supervisor.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build10.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w2_rank_role_bootstrap.py",
+        "src/test/support/python/common_lore_index_test_support/w2_rank_routes.py",
+        "src/test/support/python/common_lore_index_test_support/w2_rank_world.py"
+      ],
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build10.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_rank_exit.py",
+        "tools/retrieval_evaluation_w2_rank_inputs.py",
+        "tools/retrieval_evaluation_w2_rank_launch.py",
+        "tools/retrieval_evaluation_w2_rank_role.py",
+        "tools/retrieval_evaluation_w2_rank_supervisor.py"
+      ],
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build2.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_council_intake.unit.test.py",
@@ -76460,6 +76500,123 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_rank_engine.py",
       "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/tools/retrieval_evaluation_w2_rank_launch.int.test.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_rank_role_bootstrap.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_rank_routes.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_rank_world.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_exit.unit.test.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_inputs.unit.test.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_launch.unit.test.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_supervisor.unit.test.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_exit.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_inputs.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_launch.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_role.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_supervisor.py",
+      "rationale": "ADR 0240 W2 rank launch and supervisor: one-use rank grant bound to the binding, admission, checkout, role recipe and root identities; one hardened same-path role under an in-tree supervisor that removes it in every case; the launcher's own read-back after cleanup and the rank exit receipt, verified with generated data and a disposable role container.",
       "root": "tools",
       "status": "active_tool"
     }
