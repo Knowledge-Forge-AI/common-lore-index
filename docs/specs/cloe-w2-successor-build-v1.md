@@ -155,7 +155,10 @@ mapping](../ops/w5-native-qualification-host.md#draft-to-in-tree-mapping)).
 
 The rank and grade role payloads that the launch drafts stage are pinned by
 the role manifest `sha256:3a629d07…`. The phases that port them must name
-each payload's digest from that manifest in their exit record. Superseded
+each payload's digest from that manifest in their exit record. The prompter
+has since confirmed that the in-tree roles supersede those payloads, so the
+exits name the role's entry, recipe and closure digests instead (ruling (a);
+see "Prompter rulings of 2026-12-13 (recorded by W2-BUILD-11)"). Superseded
 variants are not ported. These include the earlier public-setup drafts, the
 store-role variants other than the one the prompter names, and the non-direct
 grade release.
@@ -912,6 +915,210 @@ must meet these checks:
 - **Tests.** A generated release, grade and scorecard. The tool must refuse a
   wrong binding, a wrong release, a replay, and the legacy release schema.
 - **Pins.** The release producer.
+- **Modules.** `retrieval_evaluation_w2_heldout_grade.py` is the new
+  `W2_ENTRIES` entry and holds the step 9 launch. It statically reaches three
+  new modules (see "Module split (W2-BUILD-11)"):
+  - `retrieval_evaluation_w2_grade_release.py` holds teardown, the grade-root
+    probe and the release producer (step 8);
+  - `retrieval_evaluation_w2_grade_role.py` is the entry that runs inside the
+    grade role container;
+  - `retrieval_evaluation_w2_grade_exit.py` is pure. It holds the teardown,
+    role frame, scorecard and grade exit schemas.
+
+  The phase also changes two existing modules:
+  - `retrieval_evaluation_matched_grade.py` reads the W2 rank exit (see
+    "Matched grade" below);
+  - `supervise_rank_role` takes the frame reader as a parameter. The rank
+    launch keeps the rank reader as the default, and the grade passes its own.
+
+  No module has a CLI; W2-BUILD-12 adds it.
+- **Teardown `cloe-w2-matched-teardown-v1` (step 8a).** `teardown` runs these
+  checks in order:
+  1. reads the rank exit with `read_rank_exit` and the maintainer's digest;
+  2. requires the live checkout to equal the exit's commit, tree and closure
+     digest (`w2_teardown:checkout`);
+  3. requires an empty study-label census (`w2_teardown:census`);
+  4. requires exactly three distinct named custody roots (the setup work
+     root, the control root and the request root), each absent under an
+     existing, resolved parent (`w2_teardown:residue`);
+  5. requires exactly eight distinct named setup and control databases (four
+     of each), none of which may appear in the custodian's live database
+     census, a callable that W2-BUILD-12 binds (`w2_teardown:databases`).
+
+  The receipt is canonical ASCII JSON with exactly these keys:
+  - `schema`;
+  - `rank_exit_sha256`, and the exit's `binding_sha256` and `attempt_id`;
+  - `commit`, `tree` and `closure_sha256`;
+  - `label_census_after` 0;
+  - `removed_roots` and `absent_databases`, which are counts pinned at 3 and
+    8 (`TEARDOWN_ROOTS`, `TEARDOWN_DATABASES`).
+
+  It names no path and no database. `read_teardown(raw, expected_sha256)`
+  requires the expected digest.
+- **Grade-root probe.** A container engine can report a different
+  `(st_dev, st_ino)` for a bind mount than the host does. The release producer
+  therefore runs one grade role in `identity` mode before it writes anything.
+  The role gets `--network none` and the grade root mounted writable at its own
+  path, exactly as the grade will mount it. It reports the identity the role
+  sees, and that identity becomes the release's `grade_root_identity`. The
+  shared `grade_verified_ranking` then checks it again inside the grade role.
+- **Release `cloe-w2-matched-grade-release-v1` (step 8b).** `grade_release`
+  runs these checks in order:
+  1. reads the rank exit by the maintainer's digest;
+  2. requires the teardown receipt, by digest, to name that exit, its binding,
+     attempt and checkout (`w2_grade_release:teardown`);
+  3. requires the binding bytes to equal the external pin and the exit's
+     `binding_sha256` (`w2_grade_release:binding`);
+  4. requires the live checkout to equal the exit's
+     (`w2_grade_release:checkout`);
+  5. checks the roots and the role: plain, existing and disjoint roots, a
+     read-only entry and `--network none` (`w2_grade_release:{roots,
+     role_entry,network}`);
+  6. reads the persisted rank inputs against the exit's anchors. The binding
+     member and `SOURCE_MEMBER` must agree, and the remaining candidate
+     closure must equal the live closure (`w2_grade_release:admission`);
+  7. reads the completed attempt back. The attempts root must hold exactly
+     the attempt, and the terminal, journal, stdout and counts must equal the
+     exit's (`w2_grade_release:readback`);
+  8. requires the setup-cost and stale-control receipts, by the maintainer's
+     digests, to be canonical ASCII with exactly acceptance's keys, and scoped
+     to the exit's binding, admission and destinations and to the live
+     candidate closure (`w2_grade_release:controls`);
+  9. requires an empty mode-0700 grade root (`w2_grade_release:grade_root`)
+     and an empty release root (`w2_grade_release:release_root`);
+  10. probes the grade root, then checks it is still empty.
+
+  The release has exactly the existing fields: `RANK_GRADE_FIELDS`,
+  `rank_exit_sha256` and `matched_binding_sha256`. The rank fields come from
+  the exit, and `gold_sha256` is the binding's catalog pin. The producer
+  publishes these members exclusively into the release root, in this order:
+  `rank-exit.json`, `teardown.json`, `setup-cost.json`, `stale-controls.json`
+  and last `release.json`. A second release into a used release root, or over
+  a used grade root, is refused.
+- **Grade role.** `retrieval_evaluation_w2_grade_role` runs under the
+  W2-BUILD-10 supervisor, with the release-pinned image the rank used (the
+  exit's `role.sdk_image`). The engine is a `StudyEngine` whose database image
+  is the same image, because the grade has no database and only `--network
+  none` is allowed. The role has two modes:
+  - `identity <grade_root>`;
+  - `grade <inputs> <attempts> <custody> <grade> <release> <release_sha256>`.
+    The inputs, attempts, custody and release roots are read-only, and only
+    the grade root is writable. The role reads the release by digest, the rank
+    inputs against the release's anchors, and the rank exit by the release's
+    digest. It builds the 12 `(arm, generation)` destinations from the
+    schedule and the per-slot destinations (`w2_grade:destinations`), and
+    calls `grade_matched_attempt` once.
+
+  The role writes exactly one line. In `identity` mode that is a
+  `cloe-w2-matched-grade-role-identity-v1` frame; in `grade` mode it is a
+  `cloe-w2-matched-grade-role-result-v1` frame with the attempt, the release
+  digest and the grade terminal digest. Any refusal is instead a
+  `cloe-w2-matched-grade-role-refusal-v1` frame with one bounded code, and the
+  role exits 3.
+- **Grade launch (step 9).** `launch_grade` runs these steps in order:
+  1. reads `release.json` by the maintainer's release digest, `rank-exit.json`
+     by the release's digest, and `teardown.json`, `setup-cost.json` and
+     `stale-controls.json` by the maintainer's digests;
+  2. requires all of them to name the same exit, binding and live checkout;
+     the teardown receipt must name the exit by digest and carry its
+     binding, attempt, commit, tree and closure digest
+     (`w2_grade_launch:{rank_exit,teardown,checkout,controls}`);
+  3. checks the roots, the role entry, `--network none`, an empty grade root
+     and no existing scorecard or exit (`w2_grade_launch:{roots,role_entry,
+     network,grade_root,exit_exists}`);
+  4. re-reads the rank inputs and the completed attempt as step 8 did;
+  5. runs one grade role under the supervisor, which removes the role in
+     every case and requires an empty label census;
+  6. reads the grade root back after cleanup. It must hold exactly
+     `claim.json` (the release bytes) and `terminal.json`. The terminal's
+     digest must equal the role-reported digest, and its status must be
+     `completed` (`w2_grade_launch:{role_report,readback,terminal_report}`);
+  7. scores with `assess_matched_release`. The inputs are the criteria,
+     allocation, freeze and custody record, read by the binding's pins from the
+     custody root; the rank journal and native stdout, read by the release's
+     digests; and the two control receipts;
+  8. publishes `<attempt>.scorecard.json` and then `<attempt>.grade-exit.json`
+     exclusively into the exit root.
+
+  No exit is written on any refusal. A refusal before the role runs leaves the
+  release and the grade root unused.
+- **Grade exit `cloe-w2-matched-grade-exit-v1`.** Canonical ASCII JSON with
+  exactly these keys:
+
+  | Key | Value |
+  |---|---|
+  | `schema` | `cloe-w2-matched-grade-exit-v1` |
+  | `release_sha256`, `rank_exit_sha256`, `matched_binding_sha256`, `attempt_id` | from the release |
+  | `teardown_sha256`, `setup_cost_sha256`, `stale_controls_sha256` | the receipts the launch read by the maintainer's digests |
+  | `grade_terminal_sha256`, `scorecard_sha256` | the launcher's read-back and its scorecard |
+  | `commit`, `tree`, `closure_sha256` | the live checkout, equal to the rank exit's |
+  | `role` | `sdk_image`, `recipe_sha256`, `entry_sha256`, `container_id`, `exit_code` 0, `oom_killed` `false`, `stderr_sha256` |
+  | `role_cleanup` | exactly `{"created": 1, "removed": 1, "label_census_after": 0}` |
+  | `readback` | `"launcher_after_role_cleanup"` |
+
+  `read_grade_exit(raw, expected_sha256)` requires the expected digest. The
+  scorecard `cloe-w2-matched-scorecard-v1` is canonical ASCII JSON:
+  `{schema, release_sha256, grade_terminal_sha256, assessment}`, where
+  `assessment` is the result of `assess_matched_release`.
+- **Matched grade.** `grade_matched_attempt` reads the exit with
+  `read_rank_exit(raw, release["rank_exit_sha256"])` and no longer imports the
+  legacy mixed held-out grade. It requires the exit's attempt, admission,
+  schedule, destinations, terminal, journal and stdout digests
+  (`RANK_EXIT_KEYS`) to equal the release's, and its `binding_sha256` to equal
+  `matched_binding_sha256` (`matched_grade:rank_exit_binding`). A legacy
+  `cloe-mixed-rank-exit-v1` exit is refused as `w2_rank_exit:encoding`. The
+  legacy mixed held-out path is unchanged.
+- **Refusal codes.** The phase's own refusal codes are these:
+  - `w2_teardown:{digest,encoding,value,checkout,census,residue,databases}`;
+  - `w2_grade_release:{teardown,binding,checkout,roots,role_entry,network,admission,readback,controls,grade_root,release_root,release_publish}`;
+  - `w2_grade_launch:{release,rank_exit,teardown,checkout,controls,roots,role_entry,network,grade_root,exit_exists,admission,readback,role_report,terminal_report,custody,exit_publish}`;
+  - `w2_grade_role:{arguments,admission,failed}` and `w2_grade:destinations`;
+  - `w2_grade_frame:{encoding,value,code}` and
+    `w2_grade_exit:{digest,encoding,value,role,cleanup}`.
+
+  The codes of the readers and functions it calls pass through unchanged:
+  `w2_rank_exit:*`, `w2_rank_inputs:*`, `mixed_grade:*`, `matched_grade:*`,
+  `matched_acceptance:*`, `w2_rank_supervisor:*`, `w2_study_engine:*` and
+  `io:*`. The launcher-owned prefixes are the phase's own launcher, release,
+  teardown, frame and exit prefixes plus `w2_rank_supervisor`,
+  `w2_study_engine`, `w2_rank_grant`, `w2_rank_launch` and `w2_rank_frame`.
+  A role code that carries a launcher-owned prefix becomes
+  `w2_grade_role:failed` in the role, and the launcher refuses a frame that
+  carries one (`w2_grade_frame:code`). No code names a path or content.
+- **Tests.** The tests use generated data only.
+  - **Unit tests.** The rank exit comes from one in-process run of the
+    W2-BUILD-10 launch, and the grade roles run in process. They cover the
+    following:
+    - the full flow: teardown, probe, release, grade of 216 rows and
+      36 frames, scorecard and exit;
+    - replay of the grade and of the release;
+    - 9 teardown refusals (including a wrong root count and a wrong
+      database count) and 12 release refusals, none of which creates a role
+      or publishes a member;
+    - 9 launch refusals (including a teardown receipt bound to another
+      binding), none of which writes an exit;
+    - role refusals passing through, and a forged launcher code;
+    - every schema refusal.
+
+    The refusals include a wrong binding, a wrong release, the legacy release
+    schema and the legacy rank exit.
+  - **Integration tests.**
+    `src/test/int/python/tools/retrieval_evaluation_w2_heldout_grade.int.test.py`
+    runs the probe and the grade with the shipped grade role, unmodified, in
+    real disposable roles after a real rank. It also shows that a role refusing
+    after the claim leaves no container or exit and uses up the grade root.
+    `w2_matched_successor.int.test.py` now grades with a W2 rank exit, and
+    refuses the legacy exit and an exit with a different binding.
+- **This section would be wrong if** any of these holds:
+  - a grade role's view of the grade root's identity is not stable between
+    the step 8 probe and the step 9 grade, so every grade refuses with
+    `mixed_grade:grade_root_binding`;
+  - the grade needs network access or any document outside the eight binding
+    documents and the rank artifacts;
+  - the scorecard must be computed inside the role, where the custodian is not
+    the observer;
+  - the maintainer cannot name the teardown, setup-cost and stale-control
+    digests at step 9.
 
 ### W2-BUILD-12 Custodian CLI and runbook
 
@@ -1925,6 +2132,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     and must do so before W2-BUILD-11 is built on the exit schema: a
     rejection adds payload digests to `EXIT_FIELDS`, which changes
     `cloe-w2-matched-rank-exit-v1`.
+  - **Confirmed.** The prompter confirmed the substitution on 2026-12-13
+    (ruling (a), recorded by W2-BUILD-11).
 - **Role routes unbound (W2-BUILD-10; constrains W2-BUILD-12).**
   - **Why.** The live store and native routes come from W2-BUILD-6, which is
     not in this base, so the shipped role refuses with
@@ -1986,6 +2195,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     - its `binding_sha256` equals `matched_binding_sha256`.
 
   This phase does not edit the grade modules.
+  - **Resolved.** W2-BUILD-11 made this change; see "Matched grade" under
+    W2-BUILD-11.
 - **Interrupts (W2-BUILD-10).**
   - **What is handled.** `SIGTERM`, `SIGINT` and `KeyboardInterrupt` in the
     main thread still remove the role. A signal that arrives during `create`
@@ -2032,6 +2243,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     do. No existing cohort changes.
   - **Follow-up.** The missing entry belongs to a W2-BUILD-5B follow-up, not
     to this phase.
+  - **Resolved.** W2-BUILD-11 added the entry under ruling (c); see
+    "Retention (W2-BUILD-11)".
 - **Setup and store roles (W2-BUILD-6).** The prompter named no setup or
   store-role draft, so both modules were built from this spec, ADRs 0236,
   0237 and 0240 and the in-tree matched and mixed modules. No draft was
@@ -2161,6 +2374,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     from every accepted destination. That rests on refresh minting random
     operation identifiers (see "Why the stale pins differ"). The prompter
     must confirm this pairing before W2-BUILD-12 relies on the receipt.
+    The prompter confirmed this pairing on 2026-12-13 (ruling (b), recorded
+    by W2-BUILD-11), with a condition. W2-BUILD-12's custodian flow must also
+    require each mirror's recorded generation after the advance to be
+    strictly greater than the generation of the pin it probes with.
   - **Retention check (common acceptance not met).** The retention `--check`
     fails across the repository on a file outside this phase:
     `src/test/unit/python/tools/retrieval_evaluation_w2_refusal_codes.unit.test.py`
@@ -2200,6 +2417,217 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - a mirror role differs from the live role beyond login, database and
     configuration digest, or the snapshot vector depends on the working-copy
     path.
+
+- **Draft evidence and port (W2-BUILD-11).**
+  - **Digests.** The implementation dispatch hashed all four drafts before
+    reading them, and all four match the mapping table. It read no other
+    out-of-tree file and listed no directory. These full digests are the only
+    full pins:
+    - `draft-w2-owned-rank-teardown.py`:
+      `sha256:bfea787d75a24ffa26a3b0df24edc5ff4353e61641720fefb3c70b2ff278aa9c`;
+    - `draft-rc010-w2-owned-grade-release-direct.py`:
+      `sha256:cf43a19133d9804e590d67fd0a1fed078c9cb79965e98b54a57c660476d10413`;
+    - `draft-w2-owned-post-rank-grade.py`:
+      `sha256:02e03a6c1ac90269980cae05f20124341044d75e73339fee8f99a22168b1bf3a`;
+    - `draft-w2-owned-grade-and-assess.py`:
+      `sha256:57d8dff91c27669630a2b0eb034792738d0706e74878d0efeb18770219814486`.
+
+    The planning dispatch did not read the drafts.
+  - **Mapping targets.** The mapping table maps all four drafts to
+    `retrieval_evaluation_w2_heldout_grade.py`. The port splits them: the
+    teardown and release drafts land in
+    `retrieval_evaluation_w2_grade_release.py`, and the post-rank and
+    grade-and-assess drafts in `retrieval_evaluation_w2_heldout_grade.py`
+    and `retrieval_evaluation_w2_grade_role.py` (see "Module split
+    (W2-BUILD-11)"). The shared table is left as is to avoid a merge
+    conflict with the parallel W2-BUILD-7.
+  - **What the drafts are.**
+    - **Teardown draft.** `verify_rank_exit` reads `authority.json`,
+      `admission.json` and `schedule.json` by digest and reads the completed
+      attempt back. It requires an empty owned-resource census before and
+      after, and writes the legacy `cloe-mixed-rank-exit-v1` with
+      `rank_role_cleanup_proven`.
+    - **Release draft.** `prepare` checks the legacy exit against
+      `authority.json` and reads the attempt back. It checks six gold members by
+      digest, and takes the grade root identity as a caller argument. It
+      publishes the catalog and `rank-exit.json`, and returns the legacy
+      `cloe-mixed-heldout-grade-release-v1` (see "Grade release schema").
+    - **Post-rank draft.** `execute_authorized_grade` checks an operator
+      approval and a copied release implementation against `authority.json`.
+      It stages release inputs, opens custody through a callback, runs the
+      release, publishes an empty catalog overlay and the control receipts,
+      and calls `grade_and_assess`.
+    - **Grade-and-assess draft.** `grade_and_assess` creates one hardened
+      container (`--network none`, read-only, `-I -B`), verifies it with the
+      unread out-of-tree `verify_role`, and drives it with `exec`. It runs
+      `grader.py identity` and requires the result to equal the claim's
+      `grade_root_identity`, then runs `grader.py grade`, then the scorecard
+      worker `score.py`. It removes the role in a `finally`.
+  - **The port.**
+    - The legacy exit and `authority.json` give way to `read_rank_exit`, the
+      persisted rank inputs and the release's anchors.
+    - The draft's caller-supplied grade identity and its in-role `identity`
+      check become the release producer's own probe, in the grade role's
+      `identity` mode.
+    - `exec` into a long-lived container becomes one role per mode under
+      the W2-BUILD-10 supervisor, with the in-tree `verify_role` and a bounded
+      frame.
+    - The operator approval becomes the maintainer's release digest.
+    - The catalog overlay becomes the custody root, mounted read-only into the
+      grade role only.
+    - The scorecard moves from the role to the launcher (see "Score on the
+      launcher (W2-BUILD-11)").
+    - The control receipts become maintainer-digest inputs that the grade exit
+      names.
+  - **Dropped.**
+    - `authority.json`, `rank_spec` and the legacy exit fields;
+    - the operator approval document and the copied release implementation;
+    - `open_authorized_custody`, the empty catalog overlay and
+      `publish_catalog`;
+    - the bootstrap authority, the `-I` flag (as in W2-BUILD-10), the
+      calibration attempt argument and the out-of-tree `verify_role`.
+
+    The calibration and delivery documents the draft release named
+    (`prerequisite`, `criteria`, `delivery_*`) are not release fields. The
+    matched path reaches them through binding v2 instead.
+  - **In process versus role.** The plan proposed grading in the custodian
+    process. The drafts grade in a container role, and ruling (a) speaks of
+    a grade role, so the port keeps the role. The plan's concern about the
+    grade root identity was measured: on the implementation host, the
+    engine reports a same-path bind mount with a different `st_dev` and
+    `st_ino` from the host's. The probe answers that (see "Grade-root
+    identity (W2-BUILD-11)").
+- **Grade-root identity (W2-BUILD-11).**
+  - **What was measured.** On the implementation host (OrbStack), a
+    same-path bind mount reported device 37 and a different inode inside the
+    container. The host saw device 16777231. Two separate containers saw the
+    same identity.
+  - **What follows.** The release records the identity the grade role sees,
+    and the grade checks it again inside the role. The integration test shows
+    that the probe and the grade agree on this host. A Linux engine with a
+    native bind mount is expected to report the host identity. The release
+    does not depend on that: it always records the role's view.
+  - **Residual.** The identity only proves that a directory with that identity
+    was mounted. It is not a host-side proof of which host directory that
+    was. The host-side checks (an empty mode-0700 grade root at step 8 and an
+    empty one at step 9) and the launcher's read-back of the grade root bound
+    it.
+- **Score on the launcher (W2-BUILD-11).** The grade-and-assess draft ran its
+  scorecard worker inside the role. `assess_matched_release` reads no gold: it
+  reads the criteria, allocation, freeze and custody record, the rank journal
+  and stdout, and the control receipts. The launcher therefore scores after
+  the role is removed, from its own read-back. That way the scorecard does not
+  rest on role output beyond the grade terminal digest the launcher
+  re-verified.
+- **Controls bound by the maintainer, not the release (W2-BUILD-11).** The
+  release keys are fixed by the matched grade and by acceptance
+  (`_FIELDS`), so the release cannot carry the teardown, setup-cost or
+  stale-control digests. The release producer and `launch_grade` both take
+  those digests from the maintainer and check the receipts' scope against the
+  exit and the live closure. The grade exit names all three, and the score
+  uses the same bytes as acceptance's `setup` and `stale` pins. The step 8
+  approval must therefore name four digests: the release, the teardown, the
+  setup-cost receipt and the stale-control receipt. The last two were already
+  approved at step 6.
+- **Stale-control ordering narrowed (W2-BUILD-11; constrains W2-BUILD-12;
+  confirm before W2-BUILD-12).** This answers "Stale-control ordering not
+  enforced (W2-BUILD-10)".
+  - **What the release proves.** A stale-control receipt exists for this
+    binding, admission, destinations and candidate closure, under the
+    maintainer's digest.
+  - **What it cannot prove.** That the controls ran before the grant. Neither
+    receipt carries a time, and acceptance fixes their keys.
+  - **What W2-BUILD-12 must do.** The custody CLI refuses to mint a rank grant
+    until the stale-control digest for the same admission has been approved.
+    That makes the ordering mechanical.
+
+  The prompter must confirm this narrowing.
+- **Teardown scope (W2-BUILD-11; constrains W2-BUILD-12).**
+  - **Who removes what.** `teardown` verifies; it removes nothing. The
+    W2-BUILD-12 runbook must remove the setup work root, the control root and
+    the request root, and drop the four setup and four control databases,
+    before it calls `teardown` with the same names.
+  - **Counts pinned.** `teardown` refuses unless it is given exactly three
+    distinct roots and eight distinct databases, and the receipt schema
+    accepts only `removed_roots` 3 and `absent_databases` 8. The code cannot
+    check that the names are the right ones; the runbook and the step 8
+    approval must.
+  - **Binding the census.** The CLI must bind `database_census` to the
+    custodian's PostgreSQL endpoint (for example through the setup's
+    `psql_command`), so the receipt's `absent_databases` is observed rather
+    than asserted.
+  - **What stays.** The projected sources are not a teardown root. The
+    runbook decides when they are retired.
+- **Grade root used up after the claim (W2-BUILD-11; constrains
+  W2-BUILD-12).** `grade_verified_ranking` publishes `claim.json` before it
+  opens custody, and a failed `terminal.json` on any later error. A role that
+  refuses after the claim therefore uses up the release's grade root. The
+  integration test shows this with a missing custody document
+  (`io:member_missing`). The runbook must then issue a new release over a new
+  grade root and release root, which needs a new step 8 approval. The rank and
+  its exit stay valid. A refusal before the role runs uses up nothing.
+- **Live candidate digests in the role (W2-BUILD-11).** The grade role passes
+  `grade_matched_attempt` the anchored declaration's closure, without
+  `SOURCE_MEMBER` and the native plan, as its live candidate digests. It does
+  not recompute the closure inside the container. Both the release producer
+  and the launcher require that closure to equal the live checkout's
+  `matched_closure` digests before the role starts. `closure_sha256` and
+  `role.entry_sha256` in the grade exit pin the code the role ran, as in
+  W2-BUILD-10.
+- **Module split (W2-BUILD-11).** The phase scope names one module. The phase
+  adds four tools modules, one test-support module (`w2_grade_world`), two
+  unit test files and one integration test. The reasons for the split:
+  - **Schema module.** It is pure, as W2-BUILD-10's is.
+  - **Role entry.** It runs inside the container and calls no Docker code.
+    It still imports `retrieval_evaluation_w2_rank_adapters` (`StudyEngine`)
+    transitively, through the rank inputs and rank engine modules.
+  - **Release module.** It is step 8; the entry is step 9.
+
+  Every new tools module stays under the 400-line limit.
+- **Registry merge (W2-BUILD-11).** The phase follows the W2-BUILD-10 rule:
+  - it appends `retrieval_evaluation_w2_heldout_grade` to `W2_ENTRIES` and to
+    the exact-tuple pin;
+  - it appends its four tools modules to `NEW_MODULES`;
+  - it adds its own `GRADE_MODULES` constant and test.
+
+  The closure docstring is unchanged. The parallel W2-BUILD-7 appends merge as
+  the union in phase order.
+- **Prompter rulings of 2026-12-13 (recorded by W2-BUILD-11).**
+  - **(a) Role payload manifest: confirmed.** The in-tree roles supersede the
+    draft payloads that manifest `sha256:3a629d07…` pins. The rank exit
+    therefore names `role.entry_sha256`, `role.recipe_sha256` and
+    `closure_sha256` instead of manifest payload digests, and
+    `cloe-w2-matched-rank-exit-v1` stays as pinned. The same rule applies to
+    the grade role: `cloe-w2-matched-grade-exit-v1` names the grade role's
+    `role.entry_sha256` and `role.recipe_sha256`, and the checkout's
+    `closure_sha256`. The release's keys are fixed, so it carries none of
+    them.
+  - **(b) Stale-control pin provenance: confirmed, with a condition.** See
+    "Pin provenance" under "Stale controls (W2-BUILD-8)".
+  - **(c) Retention inventory.** The missing entry for
+    `src/test/unit/python/tools/retrieval_evaluation_w2_refusal_codes.unit.test.py`
+    is added in the new cohort
+    `zzzzzzzzzzzz.cloe_rc010_w2_build5b.test_owners`. The repository-wide
+    `src/main` dependency blocker existed before this phase. It is settled on
+    Linux before the hosted campaign, and this phase does not change it.
+- **Retention (W2-BUILD-11).** With the W2-BUILD-5B entry in place, the
+  retention `--check` evaluates every cohort. It still fails across the
+  repository on the existing `src/main` dependency blocker (ruling (c)).
+  - **Measurement.** It was compared with a clean clone of the base
+    (`8cf33939`) that carries the same W2-BUILD-5B entry.
+  - **New cohorts.** The four new cohorts (`zzzzzzzzzzzz.cloe_rc010_w2_build5b.test_owners`
+    and `zzzzzzzzzzzz.cloe_rc010_w2_build11.{test_owners,test_support,tools}`)
+    have no direct findings. They fail only on the inherited `src/main` stub
+    dependency, as the build10 cohorts do. Cohort regressions go from 1,538 to
+    1,541, which are the three build11 cohorts.
+  - **Existing cohorts.** No existing cohort changes status or direct
+    findings. One dependency change is expected: `retrieval_evaluation_matched_grade`
+    now imports the build10 rank exit, and the build10 tools already import
+    the matched binding. The `cloe_rc010_w2_matched_successor.tools` and
+    `cloe_rc010_w2_build10.tools` cohorts therefore join one atomic group. Its
+    identifier changes for the 20 cohorts that report it, and the build5,
+    build9 and build10 tools cohorts now report that group instead of "unmet
+    leaving dependencies".
 
 ## This spec would be wrong if
 

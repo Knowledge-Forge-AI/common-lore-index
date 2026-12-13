@@ -46,6 +46,10 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_setup.py",
     "tools/retrieval_evaluation_w2_store_roles.py",
     "tools/retrieval_evaluation_w2_stale_controls.py",
+    "tools/retrieval_evaluation_w2_grade_exit.py",
+    "tools/retrieval_evaluation_w2_grade_release.py",
+    "tools/retrieval_evaluation_w2_grade_role.py",
+    "tools/retrieval_evaluation_w2_heldout_grade.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -65,6 +69,12 @@ LAUNCH_MODULES = (
     "tools/retrieval_evaluation_w2_rank_inputs.py", "tools/retrieval_evaluation_w2_rank_supervisor.py",
     "tools/retrieval_evaluation_w2_rank_role.py", "tools/retrieval_evaluation_w2_rank_engine.py",
     "tools/retrieval_evaluation_w2_seal_inputs.py",
+)
+GRADE_MODULES = (
+    "tools/retrieval_evaluation_w2_heldout_grade.py", "tools/retrieval_evaluation_w2_grade_release.py",
+    "tools/retrieval_evaluation_w2_grade_role.py", "tools/retrieval_evaluation_w2_grade_exit.py",
+    "tools/retrieval_evaluation_matched_grade.py", "tools/retrieval_evaluation_matched_acceptance.py",
+    "tools/retrieval_evaluation_w2_rank_exit.py", "tools/retrieval_evaluation_w2_rank_supervisor.py",
 )
 
 
@@ -96,6 +106,7 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_rank_launch",
         "retrieval_evaluation_w2_setup",
         "retrieval_evaluation_w2_stale_controls",
+        "retrieval_evaluation_w2_heldout_grade",
     )
     assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)
@@ -133,6 +144,12 @@ def test_the_rank_engine_entry_reaches_the_mixed_ranking_and_the_ported_drafts()
 def test_the_rank_launch_entry_reaches_the_schemas_inputs_supervisor_and_role() -> None:
     files = w2.entry_closure(REPO)
     assert set(LAUNCH_MODULES) <= set(files)
+    assert not any(name.startswith(TEST_SUPPORT) for name in files)
+
+
+def test_the_heldout_grade_entry_reaches_the_release_role_schemas_grade_and_acceptance() -> None:
+    files = w2.entry_closure(REPO)
+    assert set(GRADE_MODULES) <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 

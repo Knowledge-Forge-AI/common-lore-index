@@ -38,6 +38,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_rank_launch",
     "retrieval_evaluation_w2_setup",
     "retrieval_evaluation_w2_stale_controls",
+    "retrieval_evaluation_w2_heldout_grade",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

@@ -17,12 +17,13 @@ from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
 from retrieval_evaluation_matched_binding import SOURCE_MEMBER
 from retrieval_evaluation_matched_grade import RELEASE_SCHEMA, grade_matched_attempt
 from retrieval_evaluation_mixed_admission import read_completed_mixed_attempt, run_claimed_mixed_attempt
-from retrieval_evaluation_mixed_heldout_grade import RANK_EXIT_SCHEMA
+from retrieval_evaluation_mixed_heldout_grade import RANK_EXIT_SCHEMA as LEGACY_RANK_EXIT_SCHEMA
 from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER
 from retrieval_evaluation_mixed_request import MixedExecutionRequest
 from retrieval_evaluation_mixed_request_projection import project_matched_admission
 from retrieval_evaluation_mixed_schedule import ScheduledMixedRequest
 from retrieval_evaluation_repetitions import TaskOutcome
+from retrieval_evaluation_w2_rank_exit import rank_exit as w2_rank_exit, rank_grant
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
 
@@ -97,16 +98,37 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         expected_terminal_sha256=terminal_sha, expected_destinations=projection.destinations,
     )
     assert stream.native_stdout is not None and stream.observation_count == 216
-    rank_exit = canonical_bytes({
-        "schema": RANK_EXIT_SCHEMA, "attempt_id": ATTEMPT, "admission_sha256": bundle.authority.admission_sha256,
+    destinations_sha = digest_bytes(canonical_bytes(projection.destinations))
+
+    def exit_for(binding_sha256: str) -> bytes:
+        """A ``cloe-w2-matched-rank-exit-v1`` for this rank (W2-BUILD-11 grades only the W2 exit)."""
+        generated = digest_bytes(b"generated rank role")
+        grant = rank_grant(
+            grant_serial="generated-grant-1", binding_sha256=binding_sha256, attempt_id=ATTEMPT,
+            admission_sha256=bundle.authority.admission_sha256, schedule_sha256=study.schedule_sha256,
+            destinations_sha256=destinations_sha, commit="a" * 40, tree="b" * 40, closure_sha256=generated,
+            sdk_image=digest_bytes(b"generated sdk"), postgres_image=digest_bytes(b"generated postgres"),
+            role_recipe_sha256=generated, ledger_root_identity=[1, 1], attempts_root_identity=list(root_identity(attempts)),
+        )
+        assert stream.native_stdout is not None
+        frame = {"terminal_sha256": terminal_sha, "journal_sha256": stream.journal_sha256,
+                 "native_stdout_sha256": stream.native_stdout.sha256, "observation_count": 216, "delivered_frames": 36}
+        return w2_rank_exit(strict_json(grant), grant_sha256=digest_bytes(grant), frame=frame, role={
+            "sdk_image": digest_bytes(b"generated sdk"), "recipe_sha256": generated, "entry_sha256": generated,
+            "container_id": "c" * 64, "exit_code": 0, "oom_killed": False, "stderr_sha256": generated})
+
+    rank_exit = exit_for(digest_bytes(fixture.binding))
+    legacy_exit = canonical_bytes({
+        "schema": LEGACY_RANK_EXIT_SCHEMA, "attempt_id": ATTEMPT, "admission_sha256": bundle.authority.admission_sha256,
         "schedule_sha256": study.schedule_sha256, "rank_terminal_sha256": terminal_sha,
         "exit_code": 0, "rank_role_cleanup_proven": True,
     })
+    other_exit = exit_for(digest_bytes(b"other binding"))
     release = {
         "schema": RELEASE_SCHEMA, "attempt_id": ATTEMPT, "admission_sha256": bundle.authority.admission_sha256,
         "schedule_sha256": study.schedule_sha256, "rank_terminal_sha256": terminal_sha,
         "rank_journal_sha256": stream.journal_sha256, "native_stdout_sha256": stream.native_stdout.sha256,
-        "destinations_sha256": digest_bytes(canonical_bytes(projection.destinations)), "rank_exit_sha256": digest_bytes(rank_exit),
+        "destinations_sha256": destinations_sha, "rank_exit_sha256": digest_bytes(rank_exit),
         "matched_binding_sha256": digest_bytes(fixture.binding), "gold_sha256": digest_bytes(fixture.documents["catalog"]),
         "grade_root_identity": root_identity(grade),
     }
@@ -114,18 +136,24 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
     for name, payload in fixture.documents.items():
         publish_member(custody, name + ".json", payload)
 
-    def run(**fields: Any) -> Path:
-        raw = canonical_bytes(release | fields)
+    def run(exit_raw: bytes = rank_exit, **fields: Any) -> Path:
+        raw = canonical_bytes(release | {"rank_exit_sha256": digest_bytes(exit_raw)} | fields)
         return grade_matched_attempt(
             ranking, custody, grade, raw, bundle.declaration, projection.schedule, bundle.authority,
             binding_raw=fixture.binding, expected_binding_sha256=digest_bytes(fixture.binding),
-            expected_release_sha256=digest_bytes(raw), rank_exit_raw=rank_exit, destination_digests=study.destinations,
+            expected_release_sha256=digest_bytes(raw), rank_exit_raw=exit_raw, destination_digests=study.destinations,
             live_candidate_digests=fixture.source_digests,
         )
 
     with patch("retrieval_evaluation_matched_grade.read_member", wraps=read_member) as opened:
         with pytest.raises(ValueError, match="matched_grade:study_binding"):
-            run(matched_binding_sha256=digest_bytes(b"other binding"))
+            run(matched_binding_sha256=digest_bytes(b"other binding"), exit_raw=other_exit)
+        with pytest.raises(ValueError, match="^w2_rank_exit:encoding$"):
+            run(exit_raw=legacy_exit)
+        with pytest.raises(ValueError, match="^matched_grade:rank_exit_binding$"):
+            run(exit_raw=other_exit)
+        with pytest.raises(ValueError, match="^matched_grade:rank_exit_binding$"):
+            run(rank_journal_sha256=digest_bytes(b"other journal"))
         assert not opened.called and not list(grade.iterdir())
         result = strict_json(run().read_bytes(), maximum_bytes=4 * 1024 * 1024)
         with pytest.raises(ValueError, match="grade_root_not_empty"):

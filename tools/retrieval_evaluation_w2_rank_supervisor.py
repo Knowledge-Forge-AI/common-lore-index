@@ -211,8 +211,14 @@ def _held_interrupts() -> Iterator[_Interrupts]:
             signal.signal(number, handler)
 
 
-def supervise_rank_role(engine: StudyEngine, recipe: RoleRecipe, *, timeout_seconds: float) -> RoleOutcome:
-    """Run one rank role to exit, remove it in every case, and return its verified frame and exit facts."""
+def supervise_rank_role(
+    engine: StudyEngine, recipe: RoleRecipe, *, timeout_seconds: float,
+    read_frame: Callable[[bytes], Mapping[str, Any]] = read_role_frame,
+) -> RoleOutcome:
+    """Run one role to exit, remove it in every case, and return its verified frame and exit facts.
+
+    ``read_frame`` reads the one frame line; the W2-BUILD-11 grade role passes its own frame reader.
+    """
     require(0 < timeout_seconds <= 4 * 3600, "w2_rank_supervisor:timeout")
     stderr: list[str] = []
     container: str | None = None
@@ -236,6 +242,6 @@ def supervise_rank_role(engine: StudyEngine, recipe: RoleRecipe, *, timeout_seco
         fail("w2_rank_supervisor:state")
     require(state["OOMKilled"] is False, "w2_rank_supervisor:oom")
     require(raw.endswith(b"\n") and raw.count(b"\n") == 1, "w2_rank_supervisor:frame")
-    frame = read_role_frame(raw[:-1])
+    frame = read_frame(raw[:-1])
     require(state["ExitCode"] == 0, "w2_rank_supervisor:exit")
     return RoleOutcome(container, frame, state["ExitCode"], state["OOMKilled"], stderr[0])

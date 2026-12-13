@@ -11,16 +11,19 @@ from retrieval_evaluation_matched_binding import (
 )
 from retrieval_evaluation_mixed_admission import MixedAdmission, _decode_admission
 from retrieval_evaluation_mixed_grade import RANK_GRADE_FIELDS, grade_verified_ranking, read_grade_release
-from retrieval_evaluation_mixed_heldout_grade import _validate_rank_exit
 from retrieval_evaluation_mixed_ranking import NATIVE_LAUNCH_PLAN_MEMBER
 from retrieval_evaluation_mixed_terminal import NATIVE_STDOUT_DELIVERY_LIMIT_BYTES, NativeStdoutDelivery
 from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_slots_v2 import upgrade_slot_to_v2
+from retrieval_evaluation_w2_rank_exit import read_rank_exit
 from retrieval_supplement_primitives import MAX_JSON_BYTES, digest_bytes, require, strict_json
 
 RELEASE_SCHEMA = "cloe-w2-matched-grade-release-v1"
 TERMINAL_SCHEMA = "cloe-w2-matched-grade-terminal-v1"
 _FIELDS = (*RANK_GRADE_FIELDS, "rank_exit_sha256", "matched_binding_sha256")
+# The rank facts the W2 rank exit (cloe-w2-matched-rank-exit-v1) must share with the release (W2-BUILD-11).
+RANK_EXIT_KEYS = ("attempt_id", "admission_sha256", "schedule_sha256", "destinations_sha256", "rank_terminal_sha256",
+                  "rank_journal_sha256", "native_stdout_sha256")
 
 
 def matched_quality(
@@ -100,7 +103,9 @@ def grade_matched_attempt(
 ) -> Path:
     """Authenticate rank and reserve grade before requesting custody documents."""
     release = read_grade_release(release_raw, expected_release_sha256, RELEASE_SCHEMA, _FIELDS)
-    _validate_rank_exit(rank_exit_raw, release)
+    rank_exit = read_rank_exit(rank_exit_raw, release["rank_exit_sha256"])
+    require(all(rank_exit[key] == release[key] for key in RANK_EXIT_KEYS)
+            and rank_exit["binding_sha256"] == release["matched_binding_sha256"], "matched_grade:rank_exit_binding")
     declaration, schedule = _decode_admission(declaration_raw, schedule_raw, authority)
     source_digests = dict(declaration["candidate_closure_digests"])
     require(digest_bytes(binding_raw) == expected_binding_sha256 == release["matched_binding_sha256"]
