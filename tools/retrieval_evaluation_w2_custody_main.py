@@ -2,8 +2,9 @@
 
 Usage: ``retrieval_evaluation_w2_custody_main.py <step> [--approval PATH ...] --option VALUE ...`` with ``<step>`` one
 of ``intake``, ``select``, ``setup``, ``witness``, ``seal``, ``admit``, ``grant``, ``rank``, ``release`` and
-``grade`` (run-order steps 1 to 9; step 7 is ``grant`` then ``rank``). The runbook is
-``docs/ops/w2-successor-heldout.md``.
+``grade`` (run-order steps 1 to 9; step 7 is ``grant`` then ``rank``), or the read-only ``diagnose``
+(``retrieval_evaluation_w2_reach_diagnosis``, run-order RD; it gates its own ``select``, ``setup`` and ``witness``
+approvals and is not a row of the approval table). The runbook is ``docs/ops/w2-successor-heldout.md``.
 
 - **Interpreter.** ``main`` refuses unless optimization is off, bytecode writing is off, the working directory is
   outside the checkout and the product was imported from the checkout (``w2_custody:{interpreter,cwd,
@@ -35,12 +36,14 @@ import retrieval_evaluation_w2_custody_build as custody_build
 import retrieval_evaluation_w2_custody_grade as custody_grade
 import retrieval_evaluation_w2_custody_io as custody_io
 import retrieval_evaluation_w2_custody_rank as custody_rank
+import retrieval_evaluation_w2_reach_diagnosis as reach_diagnosis
 from retrieval_supplement_primitives import digest_value, require
 
 PROGRAM = custody_io.PROGRAM
 STEPS: Mapping[str, Callable[[Sequence[str]], dict[str, Any]]] = {
     **custody_build.STEPS, **custody_rank.STEPS, **custody_grade.STEPS,
 }
+READ_ONLY_STEPS: Mapping[str, Callable[[Sequence[str]], dict[str, Any]]] = reach_diagnosis.STEPS
 
 
 _Observation = TypeVar("_Observation")
@@ -85,8 +88,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def action() -> dict[str, Any]:
         custody_io.check_interpreter()
-        require(bool(words) and words[0] in STEPS, "usage")
-        return STEPS[words[0]](words[1:])
+        steps = {**STEPS, **READ_ONLY_STEPS}
+        require(bool(words) and words[0] in steps, "usage")
+        return steps[words[0]](words[1:])
 
     return run_bounded(PROGRAM, action)
 

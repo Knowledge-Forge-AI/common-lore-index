@@ -35,6 +35,8 @@ census SQL, ``retrieval_evaluation_w2_route_sql``, and the descriptor-only query
 navigation admission and location readers.
 W2-RERUN-4 appends the feasibility record reader that binding v3 uses,
 ``retrieval_evaluation_w2_cell_record``, and the seal's step 4b checks, ``retrieval_evaluation_w2_seal_cells``.
+W2-RERUN-6 appends the custodian reach diagnosis, ``retrieval_evaluation_w2_reach_diagnosis``, which reaches route
+returnability, the query paths and the witness's pinned file-node read.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_route_reach",
     "retrieval_evaluation_w2_cell_record",
     "retrieval_evaluation_w2_seal_cells",
+    "retrieval_evaluation_w2_reach_diagnosis",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

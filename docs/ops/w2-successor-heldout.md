@@ -219,6 +219,78 @@ custody witness --approval approvals/select.json --approval approvals/setup.json
 It prints `exposure_sha256` and `witness_evidence_sha256`. Write
 `approvals/witness.json`.
 
+### Step RD: reach diagnosis (attempt 2, iteration 1 only)
+
+Run order RD of [the W2 rerun spec](../specs/cloe-w2-rerun-v1.md) (ADR 0241
+decision 4). Run it once, after step 4 of attempt 2's iteration 1 and before
+`cells`. Name the attempt-1 held graph task or tasks with one `--task` each.
+
+```sh
+custody diagnose --approval approvals/select.json --approval approvals/setup.json \
+  --approval approvals/witness.json \
+  --destinations out/destinations.json --setup-record out/setup-record.json --catalog out/catalog.json \
+  --selection out/selection.json --projection out/projection.json --work-root "$W/work" \
+  --psql "$(command -v psql)" \
+  --attempt-selection-sha256 <attempt-1 selection_sha256> \
+  --attempt-projection-receipt-sha256 <attempt-1 source_projection_sha256> \
+  --attempt-catalog-sha256 <attempt-1 catalog_sha256> \
+  --task <task id> --report-output out/reach-diagnosis.json | tee printed/diagnose.json
+```
+
+- **Approvals.** The step takes exactly the `select`, `setup` and `witness`
+  approvals of this iteration. It has no approval record of its own and is
+  not a row of the approval table. The witness approval is checked for
+  presence and shape only.
+- **Attempt-1 digests.** Copy the three `--attempt-*` values from attempt 1's
+  retained printed `select` line (`selection_sha256`,
+  `source_projection_sha256` and `catalog_sha256`). Unless this iteration's
+  selection, projection receipt and catalog have exactly those digests, the
+  step refuses `w2_diagnose:cohort` before any store is read. Then no
+  diagnosis is run, and attempt 1's graph rows are recorded `indeterminate`.
+- **Other refusals.** The step refuses `w2_diagnose:task` for an unknown or
+  repeated `--task`. It refuses `w2_approval:digests` for a document the
+  approvals do not name, or a projection receipt that the approved setup
+  record does not name.
+- **Maintainer approval.** The maintainer approves the run by the R2.1
+  digests before it starts.
+- **What it reads and writes.** It reads the live setup only. It never seals,
+  admits or ranks, and calls no search. Its only write is the report,
+  `cloe-w2-reach-diagnosis-v1`, created with mode 0600.
+- **What it prints.** One line: `reach_diagnosis_sha256` and a count per
+  reachability class. The line names no task, path or text.
+
+**Reading the report.** The report holds one row for each named task, each
+arm and each positive gold (`gold_index`, in catalog order). Each row has
+these fields:
+
+- `class`, from `reach_route`. On a graph arm it reads as follows:
+  - `path_absent` or `path_no_overlap`: the gold is absent from the graph's
+    exposure;
+  - `not_returnable`: the gold is present, but the arm cannot return it on
+    `query_path`;
+  - `match_null_lines` or `match_overlap`: a returnable match;
+  - `lookup_refused`: the read failed.
+- `query_path`, the path passed to `reach_route`. `not_applicable` means the
+  arm has no query path for the route.
+- `locations_at_path`, the count of scoped exposure locations at the gold's
+  binding and path.
+- `file_node`, on graph arms only. It is the file-node lookup (`node_locations`
+  on the gold's file key, `evidence_role="all"`), read as follows:
+  - `null_lines` or `covering_span`: the file node covers the gold;
+  - `other_lines`: the file node has locations at the gold path, none
+    covering. A whole-file gold (no gold lines) can never be
+    `covering_span`, so it reads `other_lines` whenever its file-node
+    locations all carry lines, even when `class` is a match. For such a
+    gold, `other_lines` is not by itself an exposure gap;
+  - `absent`: no file node, or none at the gold;
+  - `refused`: the read failed, the destination changed, or the result was
+    incomplete.
+
+**What stays private.** The report and the printed line stay with the
+custodian. Only the categorical disposition (`exposure_gap`,
+`retrieval_miss` or `indeterminate`), with no task ID, leaves the custodian.
+The later results docs phase records it.
+
 ### Step 5: seal
 
 ```sh

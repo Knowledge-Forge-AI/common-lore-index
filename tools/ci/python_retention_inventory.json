@@ -20640,6 +20640,27 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun6.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_reach_diagnosis.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_reach_diagnosis.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun6.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_reach_diagnosis.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77395,6 +77416,33 @@
       "rationale": "ADR 0241 W2-RERUN-4 seal of the cell feasibility record: binding v3 over ten documents, custody record v2 with the cell feasibility, prior attempts and outcome exposure sections, the light record reader the binding shares with the rank admission, the final record bound to the sealed selection, catalog, destinations and exposure with no unreachable baseline gold, the prior-iteration chain and its exact per-arm exclusion counts, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_reach_diagnosis.py",
+      "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_reach_diagnosis.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_reach_diagnosis.int.test.py",
+      "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
     }
   ],
   "historical_revise10_counts": {
