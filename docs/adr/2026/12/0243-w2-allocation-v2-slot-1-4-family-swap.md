@@ -31,6 +31,28 @@ For attempt `rc010-w2-heldout-3` only, this ADR amends:
     slots 1, 4 or 10";
   - the "would be wrong if" item "A slot's template contradicts the brief".
 
+**Note (W2-SUPP-DESIGN3).** The build-phase rulings in the supplement spec
+narrow slot 10 to a `feeds`-only scope, following cal-16/17. So
+`NATIVE-05` and both -04 targets rest on one `feeds` metadata case. That is
+the same kind of case as both `NATIVE-05` calibration members and two of
+graph-04's three. No `mailbox` evidence enters any W2 floor.
+
+The rulings also narrow this ADR's Status hold. The prompter made this
+change under the same delegated authority that accepted this ADR, as the
+decision of approved phase CLOE-RC010-W2-SUPPLEMENT-DESIGN3 (ruling R9):
+
+- **May proceed.** W2-SUPP-1 to W2-SUPP-4 may be built and reviewed on
+  generated fixtures before open question 10 is answered. Building
+  authorizes no custody step, and none of these phases edits an allocation
+  pin.
+- **Still waits.** Each of those phases closes out only on top of
+  W2-SUPP-0. W2-SUPP-0, build included, G0 and every custody step still
+  wait for the answer (G0 item 6).
+- **If the answer is "no".** No W2-SUPP-1 to 4 work is committed, and the
+  design phase that follows decides what to keep.
+
+Open question 10 and the decisions of this ADR are unchanged.
+
 The following are unchanged:
 
 - the criteria, cells and floors;

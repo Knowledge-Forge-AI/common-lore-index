@@ -48,6 +48,46 @@ ADR:
 - the rejected alternative on changing the allocation;
 - the "would be wrong if" item on slot templates.
 
+**Amended by the W2-SUPP-DESIGN3 build-phase rulings** (the supplement spec,
+"Build-phase rulings (W2-SUPP-DESIGN3)"). They were accepted by the prompter
+under the same delegated authority, as the decision of approved phase
+CLOE-RC010-W2-SUPPLEMENT-DESIGN3, subject to that phase's final review. For
+attempt 3 they change this ADR as follows:
+
+- **Context fact 1.** Its last bullet, that one body-materializable file in a
+  selected binding flips the route, holds for `core` and `companion` only.
+  - `evaluate_artifact_pre_open` refuses every `feeds` and `mailbox` body by
+    alias, so no record in either binding is ever body-materializable.
+  - `mailbox` resolves to `private-memory`, so a `mailbox` entry is never
+    `stored_metadata`.
+- **Context fact 4.** The missing producers of the case file and label map
+  are now specified: `council-cases`, the verifier `label-map`, and the
+  supplement pairs file that `compose` reads.
+- **Decision 2.**
+  - Authors no longer receive binding-cleanliness flags. They carried no
+    information, because every binding was always clean.
+  - Slot 10's scope is exactly `feeds`, following cal-16/17. Slot 1's
+    constraint was already superseded by ADR 0243.
+  - "No body-materializable record in `feeds` or `mailbox`" becomes a scope
+    rule: every record a draft adds lies in one of its selected bindings, so
+    no draft adds a `mailbox` record.
+  - `echo` is defined as a number, with a threshold of 1 for every slot.
+- **Decision 6.** For the steps before R0, there are no new
+  `cloe-w2-custody-approval-v1` records. The approvals are these:
+  - the probe receipts, which `ledger` requires;
+  - the P1 and P2 pin commits, whose messages name the step, the build commit
+    and tree, and every digest.
+
+  "Every approval record names its commit and tree" is met in those commit
+  messages and in the custodian's run record. The v1 record has no field
+  for them, and it is unchanged.
+- **Decision 3 (carried statuses).** `compose` checks the carried pairs
+  against attempt 2's attestation, read as a file and not rebuilt. It is
+  authenticated by `BASE_SOURCE_ATTESTATION_SHA256`, pinned at P1 from
+  attempt 2's `intake` approval record.
+- **"Would be wrong if", slot template item.** For slot 10 it reads: "cannot
+  reach graph-04 with `feeds` metadata golds alone".
+
 ## Context
 
 Attempt `rc010-w2-heldout-2` ran on frozen candidate `cc81f406`.

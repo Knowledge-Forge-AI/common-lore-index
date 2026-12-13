@@ -5,6 +5,8 @@ Status: accepted under
 amended by
 [ADR 0243](../adr/2026/12/0243-w2-allocation-v2-slot-1-4-family-swap.md).
 ADR 0243 brings in allocation v2, in which slots 1 and 4 swap families.
+W2-SUPP-DESIGN3 adds the build-phase rulings that W2-SUPP-1 needs (see
+"Build-phase rulings (W2-SUPP-DESIGN3)"), and status notes in both ADRs.
 
 This spec extends two earlier specs, and everything in them still holds
 unless this spec says otherwise:
@@ -69,7 +71,7 @@ Each plan-review finding was dispositioned as follows.
 | 5. Probe seam | Accepted. "Probe" names the entry points, the bypassed gates and a code-identity test. Using real unsealed data is open question 6 for ratification. |
 | 6. W5 pins | Accepted. The scope above forbids editing them. The module family is renamed `retrieval_evaluation_w2_replacement*`. |
 | 7. Approver change | Accepted as a decision. ADR 0242 decision 6 amends ADR 0240 decision 3 as well as ADR 0241, and the retained maintainer approval is open question 3. |
-| 8. Lint information flow | Accepted. The per-binding cleanliness flags are computed once, before authoring, and given to both sides. They name no candidate. `lint` requires clean bindings, so no incompatible pair with a retained candidate can arise. |
+| 8. Lint information flow | Accepted. The per-binding cleanliness flags are computed once, before authoring, and given to both sides. They name no candidate. `lint` requires clean bindings, so no incompatible pair with a retained candidate can arise. Superseded by W2-SUPP-DESIGN3 R4: every binding was always clean. |
 | 9. Native wording | Accepted. The rule is "body-materializable" (`_can_materialize_raw_body`), not a suffix list. |
 | 10. Post-outcome design | Accepted. It is stated in ADR 0242 Consequences. |
 
@@ -125,6 +127,67 @@ The work review's five findings were all accepted at closeout:
 5. Option (c) is described as `feeds` and/or `mailbox`, and the second
    `shape` lint check is renamed `allocation_row`.
 
+**W2-SUPP-DESIGN3.** The planner's proposal (rulings R1 to R11) was
+**amended**.
+
+- **Kept:**
+  - its evidence on feeds and mailbox, the council intake, the history,
+    echo, ledger order and approvals;
+  - R3, R5, R8, R10 and R11 as proposed;
+  - the shape of R1, R2, R4, R6, R7 and R9.
+- **Changed:**
+  - **R4.** The feeds-only rule is generalized: every record a draft adds
+    lies in one of its selected bindings (`binding_scope`).
+  - **R6.** `cross_source` keeps "defines" and checks it with static
+    definition patterns, instead of relaxing the brief to "occurs in".
+  - **R7.** `ledger` now consumes probe receipts. Commit and tree are
+    recorded in the pin commits and the run record.
+  - **R1.** It now states how the historical index is derived, and why a
+    wrong index cannot change eligibility.
+  - **New.** The supplement council pairs file is defined.
+
+Each plan-review finding was dispositioned as follows.
+
+| Finding | Disposition |
+|---|---|
+| 1. G0 timing | Accepted. G0 item 2 is answered from the cited source at G0. The unit test `feeds_metadata_route` is an S1 check. G0 runs at the W2-SUPP-DESIGN3 commit, because this phase changes G0. |
+| 2. Ambiguous catalog | Accepted. The catalog is `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`, named by path, with both of its digests (G0 item 7). |
+| 3. `judged_pairs` a and b | Accepted. They are labels, as in disposition rows, in ledger orientation. `council-cases` takes the base pending ledger bytes, authenticated by `BASE_PENDING_LEDGER_SHA256`. |
+| 4. Probe pass not bound to the ledger | Accepted. `probe` writes a receipt for each round, `ledger` requires the final A and B receipts, and custody record v3 binds them. |
+| 5. Source of the historical index | Accepted. The custodian derives the index from the base label map and the base case file, by question text, which is unique in the catalog. The mechanical checks are stated, and so is their limit: 22 of the 36 tasks share their gold set with another task. A wrong index cannot change any eligibility or count. |
+| 6. `cross_source` weakens the template | Accepted in the other direction. "Defines" is kept, and lint checks it with per-suffix definition patterns that include cal-11's own form. |
+| 7. Overlay of a draft alone | Accepted. `shape` applies the casefold and parent predicates to each draft alone. `overlay` pairs a draft only with rows of other slots, and counts only collisions that involve the draft. |
+| 8. Gating of R9 | Accepted. The repository records no answer to open question 10. W2-SUPP-1 waits for it at closeout, not at build (R9). |
+| 9. P1 pin text | Accepted. The P1 row, the P1 paragraph and the test-support copies all list `APPROVED_SCREEN_INPUTS_SHA256`. |
+| 10. Supplement pairs file, and `unplanned_clear` | Accepted. `cloe-w2-supplement-council-pairs-v1` is defined under "Supplement council", for W2-SUPP-3 to read. For slot 10, `unplanned_clear` on the projection and FTS routes is stated as a probe requirement. |
+
+The work review's six findings were all accepted at closeout:
+
+1. **R9 against ADR 0243's hold.** ADR 0243's status note now narrows its
+   hold explicitly, under the same delegated authority. W2-SUPP-1 to 4 may
+   be built and reviewed before open question 10 is answered. Each of them
+   closes out only on top of W2-SUPP-0, and W2-SUPP-0 itself waits for the
+   answer (R9, the G0 row).
+2. **Probe receipt.** The receipt now has a file name, a rule for which
+   receipt is final, a check on `allocation_sha256` and on `cohort`, and a
+   recipe for `probe_tool_sha256` that W2-SUPP-1 can build before the probe
+   exists ("Probe", Receipt).
+3. **Base attestation.** `compose` reads attempt 2's attestation and does
+   not rebuild it. It authenticates the attestation by a new
+   `BASE_SOURCE_ATTESTATION_SHA256`, pinned at P1 from attempt 2's intake
+   approval record. The base screen inputs are not needed ("Compose").
+4. **Echo against brief rule 5.** Brief rule 5 governs: `echo` passes when
+   p = 0 and q ≤ 1. Every threshold-setting template has q = 1 and p = 0.
+   The slot 4 brief now says that cal-02's and cal-03's question forms are
+   not allowed.
+5. **Historical questions.** G0 item 7 now asks the custodian to confirm
+   that each historical question in the base case file equals its catalog
+   `question` exactly. "This spec would be wrong if" lists the case where
+   it does not.
+6. **Pre-open wording.** G0 item 2 now cites the real order of the refusal
+   tests. The slot 1 and slot 4 gold rules name the directory and suffix
+   predicates that also refuse `core` and `companion` files.
+
 ## Definitions
 
 - **Retained.** The 18 inventory rows of attempt 2 that are kept
@@ -137,12 +200,22 @@ The work review's five findings were all accepted at closeout:
 - **Body-materializable.** `_can_materialize_raw_body` holds under the
   setup's projection policy. That is a pre-open policy pass (oversize is
   allowed) and a suffix in `SUPPORTED_TEXT_FORMATS`.
-- **Metadata record.** A `feeds` or `mailbox` record that is not
-  body-materializable, is `public-dev` and yields non-empty extracted
-  metadata.
-- **Clean binding.** `feeds` or `mailbox` in which no retained candidate
-  supplies a body-materializable record, in either generation's merged
-  tree.
+- **Metadata record.** A `feeds` record that yields non-empty extracted
+  metadata. Under the mixed-v1 policy no `feeds` record is
+  body-materializable, and `feeds` is `public-dev` (G0 item 2). A `mailbox`
+  record is never a metadata record, because `mailbox` has
+  `private-memory` binding privacy.
+- **Clean binding** (removed in W2-SUPP-DESIGN3). No `feeds` or `mailbox`
+  record is ever body-materializable, whichever candidate adds it (G0 item
+  2). So every such binding was always clean, and the flag carried no
+  information.
+- **Historical index.** The custodian's `cloe-w2-council-historical-index-v1`
+  map from each of the 36 historical commitments to its catalog task
+  ("Supplement council").
+- **Case view.** What the supplement council sees of one case. It is the
+  same for candidates and historical cases ("Supplement council").
+- **Echo.** How much of a case's query and gold location its question
+  quotes ("Lint", `echo`).
 - **XS, ES, AB.** The families `cross_source_shell_nix_investigation`,
   `exact_symbol_and_partial_name` and
   `absent_ambiguous_changed_deleted_stale`.
@@ -237,8 +310,35 @@ the approval record, and stops W2 on any "no":
    allocation v1. It passes only if the prompter has ratified it under open
    question 11. Slot 10 must also reach `CURRENT_GRAPH_BASELINE-*-04`
    (`observation_substring_search`, `stored_metadata`) with only `feeds`
-   and/or `mailbox` selected and its golds on metadata records.
-2. **Clean binding.** At least one of `feeds` and `mailbox` is clean.
+   selected, as cal-16/17 do, and its golds on metadata records.
+2. **Feeds route.** The custodian confirms these facts from source at the
+   G0 commit:
+   - `evaluate_artifact_pre_open` refuses every `feeds` and every `mailbox`
+     artifact, as its first two tests
+     (`src/main/python/common_lore_index/retrieval/projection_policy.py:316-330`).
+     Each test refuses on the email or feed suffix
+     (`EMAIL_EXTENSIONS`, `FEED_EXTENSIONS`) or on
+     `_is_email_role_or_path` or `_is_feed_role_or_path`
+     (`projection_policy.py:237-260`). Those predicates match the binding
+     alias. So the refusal comes before the binding, privacy and
+     `SUPPORTED_TEXT_FORMATS` tests, and no record in either binding is
+     body-materializable.
+   - The same two tests also refuse a `core` or `companion` file in these
+     cases:
+     - its suffix is `.eml`, `.mbox`, `.msg`, `.rss`, `.atom` or `.opml`;
+     - a parent directory component is `mailbox`, `email`, `emails`,
+       `feed`, `feeds`, `rss` or `atom`, compared case-insensitively.
+
+     Such a file is not body-materializable either.
+   - `build_mixed_v1_projection_policy` resolves `feeds` to `public-dev`,
+     and `mailbox` binding privacy to `private-memory`
+     (`tools/retrieval_evaluation_mixed_policy.py:62-85`).
+   - The native view gives `stored_metadata` only to a `feeds` or `mailbox`
+     entry that is `public-dev` on both privacy fields
+     (`tools/retrieval_evaluation_views.py:239-242`).
+
+   W2-SUPP-1's unit test `feeds_metadata_route` asserts the same facts, and
+   S1 requires it to pass.
 3. **Kit.** The calibration-family kit holds no retained, withdrawn or
    attempt-1 case text.
 4. **Council.** All three ADR 0239 council models are available at the same
@@ -246,6 +346,22 @@ the approval record, and stops W2 on any "no":
 5. **One-use steps.** No W4 or W5 one-use step was spent on `cc81f406`.
 6. **Allocation v2.** The prompter's ratification under open question 10 is
    recorded.
+7. **Historical catalog.** The history's `catalog_sha256` is one of the two
+   digests of `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`:
+   - the canonical ASCII digest,
+     `sha256:8da52c1a477a78ba5f467892690e2f59045326d18ba371d693dda157736a80a1`,
+     which is criteria v2's `catalog_sha256`;
+   - or the raw-bytes digest,
+     `sha256:10a34e261ee625dbfffb31e30d450bca270878291890f165e6031a86b3bf6d38`.
+
+   The custodian also holds the historical index. The custodian reads only
+   the `catalog_sha256` field of the history.
+
+   The custodian also confirms that each of the 36 historical questions in
+   the base case file equals its catalog task's `question` string exactly,
+   byte for byte. Only then can the index be derived by question text
+   ("Supplement council", Deriving the index). If the custodian cannot
+   confirm this, item 7 is "no".
 
 ## Authoring brief
 
@@ -256,10 +372,10 @@ the approval record, and stops W2 on any "no":
 - the criteria cells of their required floors;
 - the calibration-family kit, which holds each slot's G0 item 1 cases from
   the calibration split only: cal-11 for slot 1, cal-01/02/03 for slot 4,
-  and cal-23 with cal-16/17 for slot 10;
-- the clean flag for `feeds` and for `mailbox`.
+  and cal-23 with cal-16/17 for slot 10.
 
-Nothing else is given. In particular, authors never receive an attempt
+Authors no longer receive clean flags (W2-SUPP-DESIGN3, R4). Nothing else is
+given. In particular, authors never receive an attempt
 number, an outcome, or a reason why these slots need new cases.
 
 **Isolation.**
@@ -281,10 +397,20 @@ number, an outcome, or a reason why these slots need new cases.
 3. **Identity.** No `(binding, path)` of the draft is used by any other
    candidate, historical case or draft. Within one draft, a path may appear
    in both generations only where the template changes or deletes it.
-4. **No body in metadata bindings.** No record in `feeds` or `mailbox` is
-   body-materializable, in either generation.
-5. **No echo.** The question names no gold identifier or literal more often
-   than the family's calibration case does.
+4. **Scope.** Every record the draft adds lies in one of its selected
+   bindings. Slots 1 and 4 select only `core` and/or `companion`. Slot 10
+   selects exactly `feeds`. So no draft adds a `mailbox` record.
+5. **No echo.** The question quotes each of its queries at most once and
+   names no gold path or gold file name. In `echo` terms, q ≤ 1 and p = 0
+   ("Lint", `echo`). Every template that sets a slot's threshold has
+   q = 1 and p = 0. This rule governs where a template's own question form
+   differs.
+6. **No refused location (slots 1 and 4).** No positive gold of slot 1 or
+   slot 4 lies in a file with an email or feed suffix, or under a
+   `mailbox`, `email`, `emails`, `feed`, `feeds`, `rss` or `atom`
+   directory (G0 item 2). Such a file is never body-materializable. Slot
+   10's golds are `feeds` metadata records, and this rule does not apply
+   to them.
 
 **Slot 1: XS, `body_literal`, generation 1.** Its required floors are
 `CAPTURED_PROJECTION_REFERENCE-*-01`, `NATIVE_TOOLS_BASELINE-01` and
@@ -297,34 +423,43 @@ number, an outcome, or a reason why these slots need new cases.
   - The graph arms are author proposals.
 - **Gold.** Every positive gold is a single-line span in a new `.sh`,
   `.bash`, `.zsh` or `.nix` file in `core` or `companion`, and the file is
-  body-materializable.
-- **Query.** The literal query occurs on the gold line and names an artifact
-  that the draft defines in another file. That is cal-11's cross-source form,
-  with symbols disjoint from cal-11's.
-- **Scope.** `selected_bindings` includes the gold's binding. The template's
-  scope is `core` plus `companion`.
+  body-materializable. So no parent directory component of the gold path
+  is one of the refused names in brief rule 6.
+- **Query.** The four pinned arms share one literal query. It occurs on the
+  gold line and names an artifact that the draft defines in another file
+  (`cross_source`). That is cal-11's cross-source form, with symbols
+  disjoint from cal-11's.
+- **Scope.** `selected_bindings` includes the gold's binding and lies within
+  `core` and `companion`. The template's scope is `core` plus `companion`.
 - **No graph rule.** No direct-role, graph-returnability or single-binding
   rule applies. The graph routes land on the unfloored graph-01 cell.
 
 **Slot 10 (`NATIVE_TOOLS_BASELINE-05` and
 `CURRENT_GRAPH_BASELINE-*-04`):**
 
-- `selected_bindings` is a non-empty subset of the clean bindings among
-  `feeds` and `mailbox`.
-- Every record the draft adds to a selected binding is a metadata record.
-- Every positive gold lies on a metadata record that the draft adds. Its
-  line granularity follows the template.
+- `selected_bindings` is exactly `["feeds"]`, as in cal-16/17.
+- Every record the draft adds is a `feeds` metadata record.
+- **Gold (`feeds_gold`).** There is exactly one positive gold, and it is a
+  whole record (null lines), as in cal-16/17. Every gold lies on a `feeds`
+  record that the draft adds. The draft's generation-2 record at that path
+  is either new or changed from its generation-1 record (open question 11).
 - **Graph-04.** Each selected binding is in the accepted snapshot vector.
   Every positive gold is a `raw_observations` row of the accepted run that
   passes `_validate_metadata`, so it is returnable on `graph_observations`
   (rerun spec, "Returnable locations"). `lint` cannot check this, so the
   probe does: a failure is `gold_reachability:graph_observations`.
 - The gold exists in the generation-2 tree after the overlay.
-- **Template references.** cal-23, slot 10's only same-family case on its
-  route, has no gold, so it governs the route and scope only. Brief rule 2
-  (positive-gold count and line granularity) follows cal-16/17. Brief rule 5
-  (`echo`) uses the lower of cal-23's and cal-16/17's counts. Open question
-  11 asks for ratification.
+- **Template references.** These are the W2-SUPP-DESIGN3 references, and
+  open question 11 asks for their ratification:
+  - **Route:** cal-16, cal-17 and cal-23. All three use
+    `current_literal_enumeration` on stratum `metadata`, and all three are
+    graph-04 members. cal-23 is slot 10's only same-family case on the
+    route.
+  - **Scope:** cal-16/17. cal-23's scope is `core` plus `companion`, so it
+    cannot be slot 10's scope template.
+  - **Brief rule 2** (positive-gold count and line granularity): cal-16/17.
+  - **Brief rule 5** (`echo`): the lowest echo of cal-16, cal-17 and
+    cal-23, which is 1, with q = 1 and p = 0 in all three.
 
 **Slot 4: ES, `metadata_navigation`, generation 1.** Its required floors are
 `CURRENT_GRAPH_BASELINE-*-05`, `NATIVE_TOOLS_BASELINE-07`,
@@ -332,11 +467,19 @@ number, an outcome, or a reason why these slots need new cases.
 `POSTGRES_NATIVE_FTS-POSTGRESQL-08`. Its template is cal-01/02/03.
 
 - Every positive gold lies in a body-materializable file in `core` or
-  `companion`.
+  `companion`. Its path avoids the refused suffixes and directories of
+  brief rule 6.
+- **Question form.** The question follows cal-01's form, which has echo
+  q = 1 and p = 0. cal-02's form names its gold file (p = 1), and cal-03's
+  form repeats the query inside a longer identifier (q = 2). Both fail
+  brief rule 5, so neither may be copied. A partial-name question must not
+  contain the query string anywhere else, including inside the full
+  symbol name. cal-02 and cal-03 stay templates for route, gold kind and
+  line granularity.
 - Its span overlaps a direct-role node: a Python definition, or a Markdown
   document or heading. Its line granularity follows the template.
-- The scope includes the gold's binding, so the native route lands in
-  `captured_text`.
+- The scope includes the gold's binding and lies within `core` and
+  `companion`, so the native route lands in `captured_text`.
 - With exactly one selected binding, the gold node must pass single-binding
   source admission.
 - Shell, nix and other files without direct-role evidence may appear as
@@ -344,20 +487,129 @@ number, an outcome, or a reason why these slots need new cases.
 
 ## Lint
 
-`lint` is static. The custodian runs it over a draft set, the retained rows,
-the history, the withdrawn rows and the other set. It refuses with
-`w2_replacement:lint`, and its output lists failing check names per draft.
+`lint` is static. The custodian runs it over these inputs:
+
+- a draft set;
+- the retained rows, the history, the withdrawn rows and the other set;
+- the allocation, read through `selection.read_allocation` against
+  `selection.APPROVED_ALLOCATION_SHA256` at call time (R9);
+- the echo catalog, `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`.
+
+It refuses with `w2_replacement:lint`, and its output lists the failing
+check names for each draft. A catalog whose canonical ASCII digest is not
+`ECHO_CATALOG_SHA256` refuses with `w2_replacement:echo_calibration`.
+`ECHO_CATALOG_SHA256` is a literal in the replacement module:
+`sha256:8da52c1a477a78ba5f467892690e2f59045326d18ba371d693dda157736a80a1`.
 
 | Check | Rule |
 |---|---|
-| `shape` | Brief rule 1 |
-| `identity` | Exact and normalized content digest, `(binding, path)` and gold locator, compared against retained, historical, withdrawn and other drafts |
-| `metadata_binding` | Brief rule 4, using the views module's own `_can_materialize_raw_body` (imported, not copied) |
-| `clean_scope` | Slot 10: every selected binding is clean and every added record there is a metadata record |
+| `shape` | Brief rule 1. It also runs `_documents`'s `casefold_collision` and `parent_collision` predicates over the draft's own records alone, with the generation-1 carry. `row_documents` does not check these. |
+| `identity` | Exact and normalized content digest, `(binding, path)` and gold locator, compared against retained, historical, withdrawn and other drafts. Because `(binding, path)` may not be shared in either generation, no draft can trigger `conflicting_source` or silently override another row's generation-1 carry. |
+| `binding_scope` | Brief rule 4. Slot 10's `selected_bindings` is exactly `["feeds"]`. Slots 1 and 4 have `selected_bindings` within `core` and `companion`. Every source record's binding is in the draft's `selected_bindings`. |
+| `metadata_binding` | A guard only. `_can_materialize_raw_body` (imported, not copied) is false for every `feeds` and `mailbox` record of the draft. Under the current policy it cannot fail (G0 item 2). It is kept so that a policy change fails loudly. |
+| `overlay` | See "`overlay`" below |
 | `shell_nix_gold` | Slot 1: each gold is a single-line span in a body-materializable file in `core` or `companion`, with a shell or nix suffix taken from the imported `SUPPORTED_TEXT_FORMATS`. The literal query occurs on the gold line, and the gold's binding is selected. |
-| `direct_role_gold` | Slot 4: the gold's file suffix and binding can carry a direct-role node. Returnability itself is the probe's check. |
+| `cross_source` | Slot 1. See "`cross_source`" below. |
+| `direct_role_gold` | Slot 4: the gold's file suffix and binding can carry a direct-role node, and the file is body-materializable. Returnability itself is the probe's check. |
+| `feeds_gold` | Slot 10. See "`feeds_gold`" below. |
 | `allocation_row` | The draft's `route_profile`, family and generation equal its allocation v2 row, and `check_arms` passes against that row |
-| `echo` | Brief rule 5, against the family's calibration case (slot 10: the brief's template references) |
+| `echo` | Brief rule 5. See "`echo`" below. |
+
+Brief rule 6 needs no check of its own. `shell_nix_gold` and
+`direct_role_gold` both require the gold file to be body-materializable,
+through the imported `_can_materialize_raw_body`. That function runs
+`evaluate_artifact_pre_open`, which refuses the suffixes and directories
+that rule 6 names.
+
+Lint does not repeat two checks that `map_task` already enforces through
+`gold_target` and `_span`: that the gold exists in the task's generation
+tree, and that the gold's binding is selected.
+
+**`overlay`.** It pairs each draft d with every row r of a different slot.
+The rows are the retained rows and the other drafts that lint holds.
+
+- For each pair, lint takes the union of the `_source_entry` keys of d and
+  r, applies the generation-1 to generation-2 carry as `_documents` does,
+  and evaluates `_documents`'s `conflicting_source`, `casefold_collision`
+  and `parent_collision` predicates.
+- A collision counts only if at least one of the colliding keys comes from
+  d.
+- Rows of the same slot are never in one cohort, so they are not paired.
+- All three predicates are pairwise. So when every pair passes, no cohort
+  drawn from these rows triggers them.
+- The 2 MiB `source_bytes` limit depends on the whole cohort. It stays with
+  the probe and R2.
+- W2-SUPP-1 has a unit test that requires `overlay` to agree with
+  `_documents` on a generated 12-row cohort.
+
+**`cross_source` (slot 1).**
+
+1. The four pinned arms (both projection backends, native and FTS) carry
+   one query string Q.
+2. T is the last maximal run of `[A-Za-z0-9_]` in Q that is at least 3
+   characters long. If there is none, the check fails.
+3. T must be defined in a generation-1 `core` or `companion` record of the
+   same draft, whose path is not a gold path.
+
+"Defined" means one of the following multi-line regular expressions
+matches. T is regex-escaped, and each pattern applies only to the record
+suffixes listed:
+
+| Suffix | Definition patterns |
+|---|---|
+| `.py` | `^[ \t]*(?:async[ \t]+)?(?:def\|class)[ \t]+T\b`, or the module-level assignment `^T[ \t]*(?::[^\n=]*)?=(?!=)` |
+| `.sh`, `.bash`, `.zsh` | `^[ \t]*(?:function[ \t]+)?T[ \t]*\(\)`, or `^[ \t]*(?:export[ \t]+\|readonly[ \t]+\|declare(?:[ \t]+-[A-Za-z]+)*[ \t]+)?T=` |
+| `.nix` | `^[ \t]*T[ \t]*=(?!=)` |
+
+No other suffix qualifies. cal-11's defining form is the Python `class
+RetrievalExecutionPipeline`, the gold of cal-01. It matches the `.py` row.
+
+**`feeds_gold` (slot 10).**
+
+- Exactly one gold has a positive `relevance_grade`.
+- Every gold has binding `feeds`, generation 2 and null `start_line` and
+  `end_line`.
+- Every gold's path P is the path of a generation-2 `feeds` record of the
+  draft. The draft either has no generation-1 `feeds` record at P, or that
+  record's `content` differs.
+- The generation clause is open question 11's recommendation. Open question
+  11 is ratified or rejected as a whole, and a rejection is a G0 "no".
+- Two things stay probe checks: non-empty extracted metadata, and graph-04
+  returnability.
+
+**`echo`.**
+
+- **Inputs:**
+  - the case's `question`;
+  - its query set Qs. For a draft, Qs is the distinct, non-empty `query`
+    strings of its six `query_plan` arms. For a catalog task, it is
+    `{permitted_query_plan.query}`;
+  - its gold paths. For a draft, these are every gold's `relative_path`.
+    For a catalog task, they are every `gold_targets[].locator.source_relative_path`.
+- **Computation:**
+  - Let s be `question.casefold()`.
+  - q is the largest `s.count(Q.casefold())` over Q in Qs, or 0 if Qs is
+    empty. This is Python's non-overlapping `str.count`.
+  - p is the number of distinct gold paths P for which `P.casefold()` or
+    `PurePosixPath(P).name.casefold()` is a substring of s.
+  - `echo = q + p`.
+- **Threshold.** A slot's threshold is the lowest echo among its templates:
+  - slot 1: cal-11;
+  - slot 4: cal-01, cal-02 and cal-03;
+  - slot 10: cal-16, cal-17 and cal-23.
+
+  The template echoes are 1 for cal-01, cal-11, cal-16, cal-17 and cal-23,
+  each with q = 1 and p = 0. They are 2 for cal-02, whose question names
+  `pkg/tokens.py` (q = 1, p = 1), and for cal-03, whose question contains
+  `DispatchTable` twice once case-folded, one of them inside
+  `RouteDispatchTable` (q = 2, p = 0). So every threshold is 1, set by
+  templates with q = 1 and p = 0. A W2-SUPP-1 unit test asserts these seven
+  (q, p) pairs and the three thresholds against the pinned catalog.
+- **Pass.** A draft passes when p = 0 and q ≤ 1. That is brief rule 5, and
+  it is never looser than the slot's threshold. So q = 0 and p = 1, which
+  has echo 1, fails. The output names the failing part: `echo:query` when
+  q > 1, `echo:gold_path` when p > 0.
+- Lint can pass: cal-01's question form scores q = 1 and p = 0.
 
 ## Probe
 
@@ -368,8 +620,15 @@ compared by commitment. The A set (or, separately, the B set) fills slots 1,
 4 and 10.
 
 **Allocation.** The probe reads allocation v2 and requires `planned` = 46.
-Slot 1's four -01 routes must be `pinned_match`, and its graph routes must
-be `unplanned_clear`.
+
+- **Slot 1:** its four -01 routes must be `pinned_match`, and its graph
+  routes must be `unplanned_clear`.
+- **Slot 10:** its native route and both graph-04 routes must be
+  `pinned_match`, and its projection and FTS routes must be
+  `unplanned_clear`.
+
+These are probe requirements, checked by `cell_status`. They do not follow
+from the scope alone.
 
 **What it runs.** It runs the custody chain's own functions, in this order:
 
@@ -408,35 +667,148 @@ the same as the custody CLI's. Only the following are bypassed:
   line is retained.
 - A slot passes when both its A and B drafts pass both checks.
 
-**Why real data.** Attempt 2's slot 1 and slot 10 failure depends on files
-that other candidates contribute to the merged tree. Under allocation v2,
-that failure mode applies to slot 10. Generated filler cannot reproduce
-that. No product text is printed, no ranking query runs, and nothing sealed
+**Receipt.** Each round, `probe` writes a receipt exclusively (mode 0600)
+under the probe root: `cloe-w2-replacement-probe-receipt-v1`, as canonical
+ASCII JSON, at `probe-receipt-<set>-<round>.json`.
+
+- Its keys are `schema`, `set` (`A` or `B`), `round` (1 to 3),
+  `probe_tool_sha256`, `allocation_sha256`, `cohort` and `drafts`.
+- `cohort` lists the nine other commitments, in slot order.
+- `drafts` lists `{slot, commitment, verdict}` for slots 1, 4 and 10, in
+  that order. `commitment` is the draft row's `descriptor_commitment`.
+- `allocation_sha256` is the digest of the allocation the probe read. It
+  is `selection.APPROVED_ALLOCATION_SHA256` at the probe's commit.
+- The probe refuses to write round 4, and it refuses a round whose file
+  already exists.
+
+**`probe_tool_sha256`.** W2-SUPP-1 defines it, so that the receipt reader
+can be built before the probe exists:
+
+- `probe_tool_files()` returns, sorted by file name, every
+  `retrieval_evaluation_w2_replacement*.py` module in the directory of the
+  replacement module, plus `retrieval_evaluation_w2_bounded_cli.py` and
+  `retrieval_supplement_primitives.py`.
+- `probe_tool_sha256()` is the existing
+  `source_set_sha256(*probe_tool_files())`.
+- W2-SUPP-2's receipt writer imports these two functions and defines no
+  copy.
+- The set covers `lint`, `probe` and `ledger` together. So `probe` and
+  `ledger` must run at the same commit, which S2 and S3 do (W2-SUPP-4).
+
+**What `ledger` requires.** `ledger` is given every receipt of each set.
+
+- **Final receipt.** For each set, the rounds present must be exactly
+  1 to n for some n from 1 to 3, with each `set` field matching. The
+  receipt with round n is the final one. A gap, a duplicate, a round above
+  3, or a missing set refuses `w2_replacement:probe_receipt`.
+- **Verdicts.** All three verdicts of the final receipt are `feasible`.
+- **Drafts.** The final receipt's three commitments, by slot, equal the
+  `descriptor_commitment`s of the drafts `ledger` is given for that set.
+- **Allocation.** `allocation_sha256` equals
+  `selection.APPROVED_ALLOCATION_SHA256` at the running commit.
+- **Tool.** `probe_tool_sha256` equals `probe_tool_sha256()` at the
+  running commit.
+- **Cohort.** The A and B final receipts carry the same `cohort`. It holds
+  nine distinct commitments, each the descriptor commitment of a retained
+  row of the base inventory. `ledger` does not hold attempt 2's selection.
+  The probe's own derivation of the cohort from that selection is a probe
+  check (W2-SUPP-2), and the custodian records the selection digest in the
+  run record.
+- Any other failure here also refuses `w2_replacement:probe_receipt`.
+- Custody record v3 binds both final receipts (`probe_receipts_sha256`).
+
+**Why real data.** In attempt 2's slot 1 and slot 10 failure, a
+body-materializable file in a selected binding of the merged tree, from any
+selected candidate, flipped the native route to `captured_text` (ADR 0242
+Context fact 1). That cannot happen to slot 10's feeds-only
+scope, because no `feeds` record is body-materializable, whoever adds it
+(G0 item 2). Real data is still needed for three things that generated
+filler cannot show:
+
+- whether the draft's feeds records yield non-empty extracted metadata;
+- whether its gold is returnable on `graph_observations`;
+- whether any unplanned route lands on a floor cell in the real merged tree.
+
+No product text is printed, no ranking query runs, and nothing sealed
 exists.
 
 ## Inventory, ledger and census
 
-These subcommands run at a named build commit:
+These subcommands run at a named build commit, in this order: `ledger`, then
+`screen-inputs`, then `census`. The census needs the screen inputs.
 
-- **`ledger`** takes the base inventory, the withdrawn commitments and the
-  passing drafts. It requires the 18 retained rows to be byte-identical,
-  with no other change. It writes the new inventory and the pending ledger
-  `cloe-w2-local-pending-overlap-ledger-v1`, in the base ledger order with
-  the new rows in slot order, A before B.
-- **`census`** classifies every pair with the attestation's own `classify`.
-  It prints only the basis counts, the body-screen count among them.
-- **`screen-inputs`** writes `cloe-w2-body-screen-inputs-v1` bound to the
-  new ledger.
+**`ledger`.**
 
-P1 then pins `APPROVED_PENDING_LEDGER_SHA256` and `BODY_SCREEN_PAIRS` in both
-the attestation and custody modules, and in their test-support copies.
+- **Inputs:**
+  - the base inventory;
+  - the base pending ledger, authenticated by `BASE_PENDING_LEDGER_SHA256`,
+    a literal in the replacement module equal to today's
+    `APPROVED_PENDING_LEDGER_SHA256` (`sha256:dcf19d0e…`);
+  - the withdrawn commitments;
+  - the six passing drafts;
+  - every probe receipt of sets A and B, from which it picks the final
+    ones ("Probe", What `ledger` requires);
+  - lint's other inputs.
+- **Checks.** It re-runs `lint` on the full input set and refuses on any
+  failure. It requires the receipts as "Probe" states.
+- **Inventory order (I4).** Withdrawn rows are replaced in place. Slot s's
+  two withdrawn positions, in base order, take A_s and then B_s. Every
+  other index must keep the base row's descriptor commitment, or `ledger`
+  refuses with `w2_replacement:inventory_order`.
+  - A retained row's identity is its descriptor commitment, which is the
+    canonical ASCII row.
+  - The new inventory is written as canonical ASCII `{schema, candidates}`.
+  - Selection uses descriptor order, so row order changes only the
+    inventory digest.
+- **Pending ledger.** It writes `cloe-w2-local-pending-overlap-ledger-v1`
+  as canonical ASCII. Its `protocol_sha256` and `history_sha256` equal the
+  base ledger's. `read_pending_ledger` sorts candidates and historical
+  cases, and its pairs are keyed by commitment, so the ledger has no order
+  choice. The earlier "base ledger order … A before B" wording was wrong.
+
+**`screen-inputs`.** It writes `cloe-w2-body-screen-inputs-v1`, bound to the
+new ledger.
+
+**`census`.** It classifies every pair with the attestation's own
+`classify`. It prints only these values:
+
+- the basis counts, with the body-screen count among them;
+- `pending_ledger_sha256`, `inventory_sha256` and `screen_inputs_sha256`.
+
+**Screen-inputs pin (review finding 4).**
+
+- **W2-SUPP-1 adds:**
+  - `AttestationInputs.expected_screen_inputs_sha256`;
+  - a check in `attest` that refuses with
+    `w2_attestation:screen_inputs_digest` on a mismatch;
+  - `APPROVED_SCREEN_INPUTS_SHA256 = None` in the attestation and custody
+    modules.
+- **While the pin is `None`**, `inputs_from` refuses with
+  `w2_attestation:screen_inputs_unpinned`. Tests pass the fixture digest.
+- **The council intake and custody build** pass the pin through.
+- **W2-SUPP-4.** The custody v3 authenticator requires
+  `screen.screen_inputs_sha256` to equal the pin.
+
+**P1** then pins three values in both the attestation and custody modules,
+and in their test-support copies:
+
+- `APPROVED_PENDING_LEDGER_SHA256`;
+- `BODY_SCREEN_PAIRS`;
+- `APPROVED_SCREEN_INPUTS_SHA256`.
+
+P1 also pins `BASE_SOURCE_ATTESTATION_SHA256` in the module that holds
+`compose`, and in its test-support copy ("Compose", Base attestation).
+
+The P1 commit message names the step, the build commit and tree that
+`ledger`, `screen-inputs` and `census` ran on, and every input and output
+digest (R7).
 
 ## Supplement council
 
-- **`council-cases`** writes the council case file for all 60 cases (24
-  candidates and 36 historical), with fresh opaque labels.
-- **`label-map`** writes `cloe-w2-council-label-map-v1`, bound to the new
-  ledger and the new case-file digest.
+- **`council-cases`** writes the council case file for all 60 cases, with
+  fresh opaque labels. The 60 are the 6 new drafts and the 54 carried cases
+  (18 retained and 36 historical). It writes the label map in the same run.
+- **`label-map`** verifies a written label map and case file.
 - **Judging.**
   - The three ADR 0239 members, at high effort, judge the 339 new pairs from
     the same instructions text. Its digest is recorded.
@@ -456,6 +828,142 @@ the attestation and custody modules, and in their test-support copies.
 The supplement council writes its own pairs file. Its digest becomes
 `SUPPLEMENT_COUNCIL_PAIRS_SHA256`.
 
+**`council-cases` inputs.** It runs at P1.
+
+- the new pending ledger, at `APPROVED_PENDING_LEDGER_SHA256`;
+- the base pending ledger, at `BASE_PENDING_LEDGER_SHA256`;
+- the new inventory and the history, each bound by the new ledger;
+- the screen inputs, at `APPROVED_SCREEN_INPUTS_SHA256`, and the body root;
+- the catalog file `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`.
+  The history's `catalog_sha256` must equal its canonical ASCII digest or
+  its raw-bytes digest (G0 item 7). Otherwise the tool refuses with
+  `w2_replacement:council_cases_catalog`;
+- the historical index.
+
+**Historical index.** `cloe-w2-council-historical-index-v1` is
+`{schema, history_sha256, catalog_sha256, entries}`. Each entry is
+`{commitment, task_id}`. `council-cases` refuses with
+`w2_replacement:historical_index` unless all of these hold:
+
+- `history_sha256` and `catalog_sha256` equal the inputs' digests;
+- the entries are injective over exactly the history's 36 commitments,
+  spelled as the history spells them, and onto exactly the catalog's 36
+  task IDs;
+- each `calibration` commitment maps to a `calibration` task, and each
+  `exposed_heldout` commitment maps to a `held_out` task.
+
+**Deriving the index.** The custodian derives it by hand from material the
+custodian already holds, because the base case file's schema is not in the
+repository:
+
+- the base label map gives each historical label its commitment;
+- the base case file gives that label's question;
+- the question names exactly one catalog task, because all 36 catalog
+  questions are distinct.
+
+The custodian records the method in the run record. Its digest goes into
+custody record v3 (`supplement.historical_index_sha256`).
+
+**Mechanical check.** Where a historical commitment's screen-input gold list
+is complete, its `(binding, path)` set must equal the indexed task's.
+Otherwise the tool refuses with `w2_replacement:historical_index_gold`.
+
+This check cannot tell apart tasks that share a gold set. 22 of the 36 do,
+including the four absent-answer tasks, which have none. A wrong index still
+cannot change any candidate's eligibility or any count:
+
+- every candidate is paired with all 36 historical texts either way;
+- semantic eligibility is per candidate;
+- `exact` and `near_source` come from the attestation, which never reads
+  the index.
+
+A wrong index only attaches a historical verdict to the wrong `pair_id`
+("This spec would be wrong if").
+
+**Case file.** `cloe-w2-supplement-council-cases-v1` is canonical ASCII JSON
+with these keys:
+
+- `schema`;
+- `pending_ledger_sha256`, `inventory_sha256`, `history_sha256`,
+  `screen_inputs_sha256`, `catalog_sha256` (as the history spells it) and
+  `historical_index_sha256`;
+- `cases`: `[{label, case}]`, sorted by label bytes. There are 24 `N`
+  labels and 36 `H` labels;
+- `judged_pairs`: see below.
+
+Every list inside a case is sorted by the canonical ASCII bytes of its
+entries.
+
+**Case view.** Each `case` has exactly these keys, for both classes:
+
+- `family`, `generation`, `requested_mode`, `comparability_stratum` and
+  `question`;
+- `queries`;
+- `selected_bindings`;
+- `gold`: `[{binding, path, start_line, end_line, relevance_grade, note}]`;
+- `sources`: `[{binding, path, generation, eligible, text}]`.
+
+Bindings are mixed-v1 aliases. A case carries no slot, route profile,
+safety block, task ID, split, commitment or attempt marker.
+
+| Field | Candidate (`N`), from its new inventory row | Historical (`H`), from its indexed catalog task |
+|---|---|---|
+| `queries` | The distinct, non-empty `query` strings of its six `query_plan` arms | `[permitted_query_plan.query]` |
+| `gold` | `gold_targets`, with `relative_path` as `path` and `evidence` as `note` | `gold_targets`. The binding is the alias whose `binding_id_for_alias` equals `locator.binding_id`, or the tool refuses. `rationale` is `note`. Lines may be null. |
+| `sources` | Every `source_records` entry. `text` is `content`. `eligible` means role `eligible` in `core` or `companion`. | The commitment's screen-input records, with `generation` null. `text` is `screen_text(read_body(body_root, body))`, or null. |
+
+**Labels.** `council-cases` draws each label with `secrets`: `N` or `H`,
+then 12 lowercase hex characters. Labels are unique across all 60, and a
+collision is redrawn.
+
+**`judged_pairs`.** These are the pairs of the new ledger that involve an
+added commitment, which is a new candidate absent from the base ledger.
+
+- There are 339: 216 against historical cases, 108 against retained
+  candidates and 15 among new candidates. Any other count refuses with
+  `w2_replacement:council_cases_census`.
+- Each row is `{pair_id, kind, a, b}`, sorted by `pair_id`.
+  - `a` and `b` are the labels of the ledger-ordered commitments: the
+    candidate before the historical case, and two candidates in sorted
+    order.
+  - `pair_id` is `pair_id(new ledger digest, kind, left, right)`.
+
+**Outputs.** `council-cases` writes the case file, then the label map
+`cloe-w2-council-label-map-v1`. The label map's contract is unchanged:
+`pending_ledger_sha256` is the new ledger, `council_cases_sha256` is the
+case file's digest, and the entries are sorted by label. Both files are
+written exclusively (mode 0600). The tool prints `council_cases_sha256`,
+`label_map_sha256` and counts only.
+
+**`label-map` (verifier).** It works in four steps:
+
+1. It reads the label map with the existing `read_label_map`, against the
+   new ledger and the map's own declared case-file digest.
+2. It re-renders the case file from `council-cases`'s inputs and the map's
+   labels.
+3. It requires byte equality with the given case file and its digest.
+4. It prints `label_map_sha256` and `council_cases_sha256`.
+
+**Reuse.** These tools reuse `screen_text`, `read_body`,
+`read_screen_inputs`, `binding_id_for_alias`, `canonical_bytes`,
+`descriptor_commitment`, `pair_id` and `read_history`. The base case file is
+hashed, never parsed.
+
+**Supplement pairs file (W2-SUPP-3 reads it).**
+`cloe-w2-supplement-council-pairs-v1` has these keys:
+
+- `schema`;
+- `pending_ledger_sha256`, `council_cases_sha256`, `label_map_sha256` and
+  `instructions_sha256`;
+- `council`: three entries, each a member name mapped to its model and
+  effort, the same as the base disposition's;
+- `rows`: `[{pair_id, a, b, kind, final, basis}]`, sorted by `pair_id`.
+
+The custodian assembles it from the members' journals, as the base council's
+exporter did. The rows' `(pair_id, kind, a, b)` must equal `judged_pairs`.
+`final` is `distinct` or `overlap`, and `basis` is one of the four judged
+values ("Compose").
+
 ## Compose
 
 `compose` writes one `cloe-w2-council-overlap-disposition-v1` over the new
@@ -471,10 +979,49 @@ ledger.
 
 Any difference refuses `w2_replacement:carried`.
 
+**Base attestation (review finding 3).** `compose` reads attempt 2's
+attestation (`cloe-w2-source-overlap-attestation-v2`) as a given file. It
+does not rebuild it.
+
+- **Why not rebuild.** After P1, `attest` enforces the new
+  `BODY_SCREEN_PAIRS`, and `inputs_from` uses the new pins. The
+  attestation also embeds its own `tool_sha256`, which W2-SUPP-1 changes.
+  So the base bytes cannot be reproduced through the existing readers.
+- **Pin.** `BASE_SOURCE_ATTESTATION_SHA256` is a literal in the module
+  that holds `compose`. It is `None` until P1, and while it is `None`,
+  `compose` and the S4 precheck refuse with
+  `w2_replacement:base_attestation_unpinned`. At P1 it is set to the
+  `source_attestation_sha256` of attempt 2's `intake` approval record.
+  Attempt 2's R1 required that value to equal attempt 1's. The P1 commit
+  message names that record and its digest.
+- **Reader.** W2-SUPP-3 adds a reader that checks, in order:
+  - the file's digest equals `BASE_SOURCE_ATTESTATION_SHA256`;
+  - `schema` is `cloe-w2-source-overlap-attestation-v2`;
+  - `ledger` equals `BASE_PENDING_LEDGER_SHA256`;
+  - the keys of `pairs` are exactly the 1,140 pair IDs of the base ledger;
+  - each status has the shape of `PairStatus.to_dict()`.
+
+  A failure refuses `w2_replacement:base_attestation`. The reader then
+  looks up each carried pair by its base `pair_id`.
+- **Not needed.** The base screen inputs are neither read nor
+  authenticated. The new attestation classifies the carried pairs from
+  the new screen inputs, at `APPROVED_SCREEN_INPUTS_SHA256`, and the
+  carried check compares the two results.
+- Custody record v3 records the pin as
+  `supplement.base_source_attestation_sha256`.
+
 **Re-derived.**
 
 - `pair_id` under the new ledger;
-- labels, translated from the base label space to the new one;
+- labels, translated from the base label space to the new one through
+  commitments:
+  - `compose` authenticates the base label map with `read_label_map`
+    against the base ledger and `BASE_COUNCIL_CASES_SHA256`;
+  - it authenticates the base disposition with `read_disposition` at the
+    `BASE_*` pins;
+  - it reads the new labels from the new label map;
+- the judged rows, which are the supplement pairs file's rows. Their
+  `(pair_id, kind, a, b)` set must equal the case file's `judged_pairs`;
 - `cases_sha256`, which is the new case file;
 - `pairs`, which must equal 1,140;
 - `overlap_pairs`, the carried overlaps plus the new ones;
@@ -531,7 +1078,7 @@ changes.
 |---|---|
 | `construction`, `screen` | Same fields. They bind the new inventory, ledger, composed disposition, label map and attestation, and the P1 census. |
 | `council` | The base council, unchanged: its members, journals, thresholds and counts, checked against `BASE_*` |
-| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256`, `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `brief_sha256`, `reranked_from_attempt_1`, `base_allocation_sha256` (allocation v1), `reranked_by_target` (per floor id) |
+| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256`, `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `probe_receipts_sha256` (the final A and B receipts), `historical_index_sha256`, `base_source_attestation_sha256`, `brief_sha256`, `reranked_from_attempt_1`, `base_allocation_sha256` (allocation v1), `reranked_by_target` (per floor id) |
 | `case_exposure` | Adds the roles `supplement-author`, `supplement-author-review`, `supplement-direct-author` and `supplement-direct-author-review`, each required, with the two sides disjoint. Adds `maintainer` (kind `referee`), required exactly when `maintainer_review_sha256` is not null. |
 | `prior_attempts` | Two rows, in order. **`rc010-w2-heldout-1`:** `binding_sha256`, `scorecard_sha256` and `terminal_not_accepted_superseded`, as in v2. **`rc010-w2-heldout-2`:** `result_sha256`, `cells_record_sha256`, `exclusions_sha256`, `iterations: 2`, `binding_sha256: null`, `scorecard_sha256: null` and `terminal_stopped_pre_seal`. The sealer hashes these files but never parses them. |
 | `outcome_exposure` | Adds the roles `supplement-design-planner`, `-plan-reviewer`, `-producer`, `-work-reviewer` and `-closeout`, and `repository_public: true`. No identifier of a `case_exposure` author role may appear in it. |
@@ -543,6 +1090,9 @@ The authenticator also checks these conditions:
   inventory;
 - `reranked_from_attempt_1` lies between 0 and 12. The sealer computes it
   from the selection and the pinned attempt-1 selection document.
+- `screen.screen_inputs_sha256` equals `APPROVED_SCREEN_INPUTS_SHA256`.
+- `supplement.base_source_attestation_sha256` equals
+  `BASE_SOURCE_ATTESTATION_SHA256`.
 
 Binding v3 is unchanged in shape. New seals write custody record v3 and
 refuse v2 (`w2_seal:custody_version`). The scorecard reprints
@@ -563,25 +1113,76 @@ Every phase meets the following:
 | Phase | Content |
 |---|---|
 | W2-SUPP-0 | Allocation v2 pins, census taken from the allocation, and the test and fixture updates ("Allocation v2") |
-| W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint` |
-| W2-SUPP-2 | `probe`, with the call-identity test and teardown census |
-| W2-SUPP-3 | `compose`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition |
+| W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint`; the probe-receipt reader with `probe_tool_files()` and `probe_tool_sha256()`; the screen-inputs pin with `APPROVED_SCREEN_INPUTS_SHA256 = None`; the `feeds_metadata_route`, echo-template and `overlay`-agreement unit tests |
+| W2-SUPP-2 | `probe`, with the call-identity test, teardown census and receipt writer |
+| W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition |
 | W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section |
-| W2-SUPP-P1 | Ledger and `BODY_SCREEN_PAIRS` pins, from the approved `ledger` and `census` output |
+| W2-SUPP-P1 | Ledger, `BODY_SCREEN_PAIRS` and `APPROVED_SCREEN_INPUTS_SHA256` pins, from the `ledger`, `screen-inputs` and `census` output; `BASE_SOURCE_ATTESTATION_SHA256`, from attempt 2's `intake` approval record; and their test-support copies |
 | W2-SUPP-P2 | Composed-disposition, council-case, supplement-council and prior-selection pins |
+
+## Build-phase rulings (W2-SUPP-DESIGN3)
+
+W2-SUPP-1 stopped on the gaps it reported as concerns (a) to (k). Each ruling
+below answers one or more of them. The detail lives in the section it names.
+
+| Ruling | Answers | Decision |
+|---|---|---|
+| R1 | (c) H1 | Council case file `cloe-w2-supplement-council-cases-v1`, with one case view for both classes. Candidate text comes from the new inventory row. Historical text comes from the in-tree mixed-v1 catalog, through the custodian's historical index. That index is checked by bijection, split and gold set, and a wrong index cannot change eligibility. ("Supplement council") |
+| R2 | (d) H2 | `council-cases` draws the labels and writes the case file, then the unchanged `cloe-w2-council-label-map-v1`. `label-map` verifies both by re-rendering. `judged_pairs` (339 rows, labels in ledger orientation) is part of the case file, and the base ledger is an input at `BASE_PENDING_LEDGER_SHA256`. `compose` translates labels through commitments and reads `cloe-w2-supplement-council-pairs-v1`. ("Supplement council", "Compose") |
+| R3 | (e) H3 | `echo = q + p`, with the threshold equal to the lowest template echo of the slot. The calibration input is the catalog at `ECHO_CATALOG_SHA256`. Every threshold is 1, set by templates with q = 1 and p = 0. A draft passes when p = 0 and q ≤ 1 (brief rule 5), so lint can pass. Slot 4 may not copy cal-02's or cal-03's question form. ("Lint", "Authoring brief") |
+| R4 | (g) F1/F2 | Slot 10 selects exactly `feeds` (cal-16/17), and slots 1 and 4 select within `core` and `companion`. Every added record lies in a selected binding, so no `mailbox` record is added. Clean flags and `clean_scope` are removed. G0 item 2 is now "Feeds route". Consequence for native and graph-04: `NATIVE-05` and graph-04 (both backends) rest on one feeds-metadata case, slot 10. That is the same kind of case as both `NATIVE-05` calibration members and two of graph-04's three. No `mailbox` evidence enters any W2 floor. Attempt 2's route flip cannot recur in slot 10. ("Definitions", "Preconditions", "Authoring brief", "Probe") |
+| R5 | (f) I4 | Withdrawn positions take A_s and then B_s in base order, and every other index keeps its commitment (`w2_replacement:inventory_order`). The inventory is canonical ASCII. The pending ledger has no order choice. S3 runs `ledger`, then `screen-inputs`, then `census`. ("Inventory, ledger and census") |
+| R6 | (h) F4 | All three statically unchecked properties become lint checks: `overlay` (cross-candidate), `cross_source` (slot 1, "defines" by pattern) and `feeds_gold` (slot 10). Gold in generation 2 and `selected_bindings` stay with `map_task`. Extraction and graph-04 returnability stay probe checks. ("Lint") |
+| R7 | (j) F5 | No new `cloe-w2-custody-approval-v1` step and no `PREREQUISITES` entry for `lint`, `probe`, `ledger`, `screen-inputs`, `census`, `council-cases`, `label-map` or `compose`. The reasons and the substitute chain are given below. |
+| R8 | (i) finding 4 | The screen-inputs digest is pinned at P1 as `APPROVED_SCREEN_INPUTS_SHA256`. Until then it is `None` and the CLI refuses. Custody record v3 checks the pin. The base side is bound by `BASE_SOURCE_ATTESTATION_SHA256`, also pinned at P1, so `compose` needs no base screen inputs. ("Inventory, ledger and census", "Compose") |
+| R9 | (k) | `lint` and `ledger` read `selection.APPROVED_ALLOCATION_SHA256` at call time. W2-SUPP-1 does not edit it, and its unit tests pass a generated v2 allocation and its digest explicitly. Gating, which narrows ADR 0243's Status hold (see its DESIGN3 note): W2-SUPP-1 to 4 may be built and reviewed before open question 10 is answered. Each closes out only after W2-SUPP-0 has landed, rebased onto it. W2-SUPP-0, build included, waits for G0 item 6. The repository records no answer to open question 10, so that wait is real. If the answer is "no", no W2-SUPP-1 to 4 work is committed, and the next design phase decides what to keep. |
+| R10 | (b) | W2-SUPP-1 does not edit `tools/ci/pre_review_baseline.json`. The scanner's `added=1` comes from a pre-existing directive outside the phase. It goes to a separate fix phase, either a baseline update or a removal of the directive. It does not block W2-SUPP-1, provided the closeout shows, with `git diff --name-only`, that the finding's file is outside W2-SUPP-1's diff. |
+| R11 | (a) | W2-SUPP-1's closeout requires the seven scoped unit selectors and the retention-inventory unit test to pass once host maintenance clears. Its commit records the exact selectors and results. |
+
+**R7: why there are no new approval records.**
+
+1. **Nothing would consume them.**
+   - `ledger` re-runs `lint` on its full input set and refuses on any
+     failure.
+   - `ledger` consumes the probe receipts.
+   - Every later step consumes the outputs only through the P1 and P2 code
+     pins.
+2. **The pin commits are the approvals for S3 and S5.** Each P1 or P2 commit
+   message names the step, the build commit and tree it ran on, and every
+   input and output digest. That commit, with its tree, is the ADR 0242
+   decision 6 approval.
+3. **Extending the tables would be wasted.** Adding to `APPROVAL_FIELDS`
+   would change the contract that R1 to R9 use, and nothing would read the
+   new entries. The read-only `diagnose` subcommand already sits outside
+   those tables, so there is precedent.
+4. **No separation of duties is lost.** Under ADR 0242 decision 6 the
+   custodian is also the approver, so a separate record would add none.
+
+**Commit and tree.** ADR 0242 decision 6 says every approval record names its
+commit and tree. The v1 record has no field for them, and its contract stays
+unchanged. So the commit and tree are recorded like this:
+
+- **S3 and S5:** in the P1 and P2 commit messages;
+- **S2, S4 and S6:** in the custodian's run record, next to the printed
+  digests;
+- **every R step:** in the run record, next to each v1 approval record.
+
+W2-SUPP-4's runbook section states this.
 
 ## Run order (attempt 3)
 
 The custodian (the prompter) runs every step from a clean checkout of the
 commit the step names. The prompter approves each step by digest under
-delegation (ADR 0242 decision 6). Every refusal keeps its evidence.
+delegation (ADR 0242 decision 6). Before R0, the approvals are the probe
+receipts and the P1 and P2 pin commits (R7). Every refusal keeps its
+evidence.
 
 | Step | Action | Commit |
 |---|---|---|
-| G0 | Preconditions. No W2-SUPP build phase, W2-SUPP-0 included, starts before item 6 is "yes". | the W2-SUPP-DESIGN2 commit |
-| S1 | W2-SUPP-0 to 4 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. | build |
-| S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set) | W2-SUPP-4 |
-| S3 | `ledger`, `census` and `screen-inputs`, then P1 | W2-SUPP-4, then P1 |
+| G0 | Preconditions. W2-SUPP-0 does not start, even as a build, before item 6 is "yes". W2-SUPP-1 to 4 may be built and reviewed before then, but each closes out only on top of W2-SUPP-0 (R9, ADR 0243's DESIGN3 note). No custody step runs before G0 passes. | the W2-SUPP-DESIGN3 commit |
+| S1 | W2-SUPP-0 to 4 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. `feeds_metadata_route` passes. | build |
+| S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set), each writing a receipt | W2-SUPP-4 |
+| S3 | `ledger`, then `screen-inputs`, then `census`, then P1 | W2-SUPP-4, then P1 |
 | S4 | Gate F (ADR 0240 decision 8): intake and attestation on the real inputs, with the carried-status precheck of `compose`. Aggregates only. | P1 |
 | S5 | `council-cases`, `label-map`, the council, second-round review, then `compose`, then P2 | P1, then P2 |
 | S6 | `intake` on the composed disposition. Aggregates and eligibility. | P2 |
@@ -666,20 +1267,77 @@ under delegation:
 - **Census 45.** The rerun spec and four modules fix the planned census at
   45. Allocation v2 has 46, and W2-SUPP-0 derives the census from the
   allocation.
+- **Clean binding versus the code (W2-SUPP-DESIGN3).** These spec texts
+  assumed that a `feeds` or `mailbox` record could be body-materializable,
+  and that a `mailbox` record could be a `public-dev` metadata record:
+  - DESIGN1's "Clean binding";
+  - brief rule 4;
+  - G0 item 2;
+  - `clean_scope`;
+  - ADR 0242 decision 2's "binding-cleanliness flags".
+
+  The code refuses every `feeds` and `mailbox` body by alias, and resolves
+  `mailbox` to `private-memory` (G0 item 2). A slot-10 draft that added a
+  `mailbox` record could never pass `clean_scope`.
+- **cal-23's scope.** The DESIGN2 brief made cal-23 slot 10's scope template.
+  Its scope is `core` plus `companion`, which is not a metadata scope. The
+  scope template is now cal-16/17.
+- **Ledger order.** "Inventory, ledger and census" said "base ledger order
+  … A before B". `read_pending_ledger` sorts, and the ledger is keyed by
+  commitment, so there is no order to choose.
+- **The base case file.** The schema of the first council's case file is not
+  in the repository. Only its digest, `BASE_COUNCIL_CASES_SHA256`
+  (`sha256:3a80ed95…`), is. The supplement case file therefore has its own
+  schema, and the base file is hashed, never parsed.
+- **Approval commit and tree.** ADR 0242 decision 6 says every approval
+  record names its commit and tree. `cloe-w2-custody-approval-v1` has no
+  such field. R7 records them in the pin commits and the run record.
+- **G0 item 6 and W2-SUPP-1.** ADR 0243's Status and the DESIGN2 run
+  order held every W2-SUPP build phase until G0 item 6 is "yes". The
+  repository records no answer, yet W2-SUPP-1 has been dispatched. R9 and
+  ADR 0243's DESIGN3 note narrow the hold, under the prompter's delegated
+  authority: W2-SUPP-1 to 4 may build, and only their closeouts wait,
+  behind W2-SUPP-0. Open question 10 itself is unchanged.
+- **Base attestation.** DESIGN1's carried check needed attempt 2's
+  attestation statuses, but named no pin for them. `BASE_SOURCE_ATTESTATION_SHA256`
+  now fills that gap ("Compose").
+- **Echo and cal-02/03.** The DESIGN2 brief gave cal-01/02/03 as slot 4's
+  template without narrowing their question forms. Brief rule 5 rejects
+  cal-02's and cal-03's forms. The slot 4 brief now says so.
 
 ## This spec would be wrong if
 
 - **Something leaks to authors.**
-  - The kit, brief, clean flags or check names let an author infer case
-    text, an outcome, or which retained case sits in which slot.
+  - The kit, brief or check names let an author infer case text, an
+    outcome, or which retained case sits in which slot.
   - A draft passes `echo` while still being easier than its calibration
-    case.
+    case. For example, its question gives away the gold location without
+    quoting a query or a gold path.
 - **The checks miss real failures.**
   - The probe and the custody chain diverge in any function listed under
     "Probe".
   - The `w2probe_*` teardown leaves a database or root behind.
-  - A mixed A/B cohort fails at R4b where both sets passed the probe.
-  - `lint`'s `metadata_binding` disagrees with the setup's view.
+  - A mixed A/B cohort fails at R4b where both sets passed the probe. That
+    includes a cohort that exceeds the 2 MiB `source_bytes` limit, which
+    `overlay` does not check.
+  - `lint`'s `metadata_binding` disagrees with the setup's view, or
+    `overlay` disagrees with `_documents`.
+  - `cross_source`'s patterns accept something that is not a definition, or
+    miss the template's own form.
+  - `ledger` accepts a draft whose final probe receipt is not `feasible`.
+- **The historical index is wrong.**
+  - It maps a commitment to the wrong task while the gold sets still agree,
+    and the pair-level record is relied on beyond eligibility and counts.
+  - A historical question in the base case file differs from its catalog
+    `question` string, even by whitespace, while the custodian confirms G0
+    item 7. Then the derivation by question text can pick the wrong task or
+    none. For the 22 tasks that share a gold set, the gold check cannot
+    catch this.
+- **The base attestation is wrong.** `BASE_SOURCE_ATTESTATION_SHA256` is
+  not the digest that attempt 2's `intake` approved, or that attestation's
+  carried statuses differ from what attempt 2's council saw.
+- **Slot 10 is not covered.** A feeds-only slot-10 draft passes the probe
+  but misses `NATIVE-05` or graph-04 at R4b.
 - **The native rule is incomplete.** Something other than body
   materializability, privacy or empty metadata changes a scoped entry's
   surface.
@@ -755,6 +1413,11 @@ under delegation:
     yes, and also to add to slot 10's brief that its gold record must be
     added or changed by the generation-2 overlay, which is AB's own
     property. That addition is a brief change, and it needs the same
-    ratification. Ratify also the brief's template references for slot 10:
-    cal-23 for route and scope, cal-16/17 for brief rule 2, and the lower of
-    the two for `echo`.
+    ratification. Under W2-SUPP-DESIGN3, lint checks it as part of
+    `feeds_gold`.
+
+    Ratify also the brief's template references for slot 10, as W2-SUPP-DESIGN3
+    corrected them:
+    - cal-16, cal-17 and cal-23 for the route;
+    - cal-16/17 for the scope (`feeds` only) and for brief rule 2;
+    - the lowest echo of the three, which is 1, for `echo`.
