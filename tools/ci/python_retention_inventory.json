@@ -20253,6 +20253,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build9.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_adapters.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_rank_engine.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build9.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_rank_adapters.py",
+        "tools/retrieval_evaluation_w2_rank_engine.py"
+      ],
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_acceptance.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_matched_acceptance.unit.test.py"
@@ -76402,6 +76424,42 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_seal_records.py",
       "rationale": "ADR 0240 W2 catalog and sealer: inventory-to-catalog mapping, freeze, freshness, custody record and binding v2 authenticated before any write, with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_adapters.unit.test.py",
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_rank_engine.unit.test.py",
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_adapters.py",
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_rank_engine.py",
+      "rationale": "ADR 0240 W2 rank engine and live adapters: the matched admission projected under custody with planned native command digests, route, destination and command checks before the one-use attempt is reserved, one bound mixed rank read back through its terminal digest, and the mechanical ports of the owned-rank drafts, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

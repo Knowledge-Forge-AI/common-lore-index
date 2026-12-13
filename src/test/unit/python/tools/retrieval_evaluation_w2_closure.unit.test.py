@@ -36,6 +36,8 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_selection.py",
     "tools/retrieval_evaluation_w2_source_attestation.py",
     "tools/retrieval_evaluation_w2_source_screen.py",
+    "tools/retrieval_evaluation_w2_rank_engine.py",
+    "tools/retrieval_evaluation_w2_rank_adapters.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -45,6 +47,11 @@ COHORT_MODULES = (
     "tools/retrieval_evaluation_mixed_request_projection.py",
 )
 TEST_SUPPORT = "src/test/support/python/"
+RANK_MODULES = (
+    "tools/retrieval_evaluation_w2_rank_engine.py", "tools/retrieval_evaluation_w2_rank_adapters.py",
+    "tools/retrieval_evaluation_mixed_ranking.py", "tools/retrieval_evaluation_mixed_request_projection.py",
+    "tools/retrieval_evaluation_mixed_native_delivery.py",
+)
 
 
 def _write(root: Path, relative: str, data: bytes) -> None:
@@ -71,8 +78,9 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_council_intake",
         "retrieval_evaluation_w2_selection",
         "retrieval_evaluation_w2_source_attestation",
+        "retrieval_evaluation_w2_rank_engine",
     )
-    assert list(w2.W2_ENTRIES) == sorted(set(w2.W2_ENTRIES))
+    assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)
     for entry in w2.W2_ENTRIES:
         path = resolver.file(entry)
@@ -96,6 +104,12 @@ def test_no_module_reachable_from_the_entries_resolves_under_test_support() -> N
             "tools/retrieval_evaluation_w2_source_screen.py", "tools/retrieval_evaluation_w2_bounded_cli.py",
             "tools/retrieval_supplement_primitives.py", "tools/retrieval_evaluation_w2_selection.py",
             *COHORT_MODULES} <= set(files)
+    assert not any(name.startswith(TEST_SUPPORT) for name in files)
+
+
+def test_the_rank_engine_entry_reaches_the_mixed_ranking_and_the_ported_drafts() -> None:
+    files = w2.entry_closure(REPO)
+    assert set(RANK_MODULES) <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 

@@ -421,6 +421,93 @@ must meet these checks:
 - **Tests.** A generated run with 216 slots and 36 frames through the engine
   with in-process adapters.
 - **Pins.** Engine contracts.
+- **Modules.** `retrieval_evaluation_w2_rank_engine.py` is the new
+  `W2_ENTRIES` entry. It statically reaches
+  `retrieval_evaluation_w2_rank_adapters.py`, which holds the mechanical port
+  of the three drafts (`StudyEngine`, `execute_live_owner`, `OwnerPaths`,
+  `run_rank_operation`, `RankPaths`), and re-exports those names. Neither
+  module has a CLI. See "Draft evidence and port (W2-BUILD-9)".
+- **Engine interface (for W2-BUILD-10).** The engine has two halves and one
+  in-process composition:
+  - `project_rank_admission(study, *, attempt_id, candidate_sources,
+    native_command, request_root) -> RankAdmission` runs on the custody side.
+    `study` is the `MatchedStudy` from `authenticate_matched_study`.
+    `attempt_id` must be the seal's `--attempt-id`, because the freeze's
+    `schedule_sha256` covers it. `candidate_sources` maps closure member names
+    to bytes and must not contain `SOURCE_MEMBER` or
+    `NATIVE_LAUNCH_PLAN_MEMBER`; their digests must equal the binding's
+    candidate digests. `native_command(entry)` returns the command digest of
+    the exact argv and cwd that the native route will launch for that slot.
+    `request_root` must be an existing, empty, resolved directory. The
+    function calls `project_matched_admission` and publishes the 216 request
+    members. Every refusal of its own comes before that first write, but an
+    I/O failure while publishing can leave a partial set.
+  - `RankAdmission` holds exactly `attempt_id`, `declaration`, `schedule`,
+    `authority`, `source_files` and `destinations`. `source_files` is the
+    candidate sources plus `SOURCE_MEMBER` (the binding bytes) and the native
+    launch plan. It carries no task, gold, membership or safety field, so it is
+    what may cross from the custody side to the rank side.
+  - `run_admitted_rank(admission, *, attempts_root, request_root,
+    store_routes, native_routes, validate_envelope) -> RankResult` runs on the
+    rank side. Before the attempt is reserved, it re-reads the schedule and
+    the native launch plan through the admission's own digests. It checks
+    each plan slot's ordinal, request digest and destination digest against
+    the schedule and the admitted destinations, and checks the route census.
+    It also reads and decodes each of the 216 request members against its
+    admitted destination, resolves each route's live destination once per
+    `(arm, generation)`, and recomputes every native slot's planned command
+    digest. Only then does it call `run_bound_mixed_attempt` once. It then
+    reads the completed attempt back with `read_completed_mixed_attempt`
+    against the terminal digest it reads from that attempt.
+  - **Accepted residual: the read-back is self-anchored.**
+    `run_bound_mixed_attempt` returns only the directory, so no independent
+    terminal digest exists in the process. The read-back proves the attempt
+    is consistent with the admission, schedule and destinations. It does not
+    prove that `terminal.json` is the file the journal wrote. The
+    `attempts_root` must therefore be private to the rank side between the
+    run and the read-back. W2-BUILD-10's rank exit must not treat
+    `RankResult.terminal_sha256` as stronger evidence than that, and should
+    anchor it independently if it needs more.
+  - `run_matched_rank(study, *, attempt_id, candidate_sources, request_root,
+    attempts_root, store_routes, native_routes, validate_envelope) ->
+    RankResult` composes both halves in one process. Before projecting, it
+    refuses roots that are the same or nest, as `run_claimed_mixed_attempt`
+    would at reservation. It derives `native_command` from the native routes
+    with `planned_command_sha256`, and does not pass the study to the rank
+    half.
+  - **Refusals after publication.** Two refusals can still come after the
+    request members are published but before the attempt is reserved: the
+    shared source-size limit (`mixed_admission:source_size`), and root
+    overlap when W2-BUILD-10 calls the two halves separately rather than
+    through `run_matched_rank`. A partial set from an I/O failure is a third
+    case. None of them uses up the seal's attempt identifier. The request
+    root is then no longer empty, so the W2-BUILD-10/12 runbook must dispose
+    of it and retry with a fresh, empty request root.
+  - `planned_command_sha256(route, entry)` requires the route's `launch` to
+    have a side-effect-free `plan(entry) -> NativeLaunch`, as
+    `NativeFileLaunchLayout` has, and digests it with
+    `native_command_sha256`.
+  - `RankResult` holds `attempt_id`, `directory`, `admission_sha256`,
+    `terminal_sha256`, `journal_sha256`, `native_stdout_sha256`,
+    `observation_count` (216) and `delivered_frames` (36). W2-BUILD-10's rank
+    exit takes `terminal_sha256` and `admission_sha256` from it.
+  - The engine's own refusals are `w2_rank:roots`, `w2_rank:source_members`,
+    `w2_rank:request_root`, `w2_rank:attempt_schedule`,
+    `w2_rank:projection_drift`, `w2_rank:request_root_replaced`,
+    `w2_rank:admission`, `w2_rank:destination_census`, `w2_rank:native_plan`,
+    `w2_rank:route_census`, `w2_rank:request`, `w2_rank:destination`,
+    `w2_rank:native_slot`, `w2_rank:native_launch_unplanned`,
+    `w2_rank:native_launch`, `w2_rank:native_command` and `w2_rank:readback`,
+    plus the shape codes of the shared readers under the labels
+    `w2_rank_attempt`, `w2_rank_admission`, `w2_rank_native_plan`,
+    `w2_rank_native_slot` and `w2_rank_native_command`. The codes of the
+    functions it calls (`matched_projection:*`,
+    `matched_rank:study_binding`, `mixed_*`) pass through unchanged. A reused
+    attempt raises `FileExistsError` from the journal. No code names a path or
+    content.
+  - W2-BUILD-10 owns the one-use grant, the role containers (for which the
+    ported `StudyEngine` is available), the supervisor and the rank exit. The
+    engine reserves nothing outside `attempts_root` and starts no role.
 
 ### W2-BUILD-10 Rank launch and supervisor
 
@@ -1236,6 +1323,95 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   change the selection and intake tool digests. Step 1 must therefore explain
   any digest difference from step F as a changed tool digest, as the run order
   already allows.
+- **Draft evidence and port (W2-BUILD-9).**
+  - **Digests.** The implementation dispatch hashed each draft before reading
+    it, and all three match the mapping table. The mapping table gives only
+    8-hex prefixes, so these full digests are the only full pins of the
+    drafts:
+    - `draft-w2-owned-study-engine.py`:
+      `sha256:cfb1846d6061a54d97311fb3dc3795cdc75c14c835ac17ac47b7790cbf514cd8`;
+    - `draft-w2-owned-live-study-adapters.py`:
+      `sha256:2c27d98c9ee587f1d9ac0788840c0d08a1e693a3c88a7b1cf3a9a9d6abeb054b`;
+    - `draft-w2-owned-live-rank-operation.py`:
+      `sha256:284e5debac400bd85c78775a8ec582e879367ce17313901d9102d38d1f0ed279`.
+
+    The planning dispatch did not read the drafts. The implementation
+    dispatch also listed the names in the checkout's parent directory once,
+    by mistake. It opened nothing there.
+  - **What the drafts are.** None of the three calls
+    `project_matched_admission` or `run_bound_mixed_attempt`. They are
+    callback glue for a containerized owner:
+    - the study engine creates, commands and removes Docker containers under
+      one owner label;
+    - the live adapters sequence setup, rank, rank-exit verification, grade
+      preparation and grade;
+    - the rank operation opens custody for the projection role and then runs
+      the rank role without a grade mount.
+
+    The only import is the in-tree `retrieval_supplement_primitives`, so no
+    out-of-tree module is imported. Every collaborator arrives as a parameter
+    instead: `owner` (`RankResult`, `GradePrerequisite`,
+    `execute_owned_study`), `controller` (`RankTeardown`, `execute_study`),
+    `setup`, `channel`, `run_sealed_rank`, `run_owned_projection`,
+    `run_owned_rank`, `fixed` (with `manifest`, `manifest_sha256` and
+    `role_payloads`), and the release and grade callables. None of them has an
+    in-tree implementation or a specification in this spec. That is the gap:
+    W2-BUILD-10, 11 and 12 must either supply these protocols or drop the
+    ported glue. The rank engine statically reaches the adapters module, so
+    the uncalled glue is part of the matched closure and the candidate
+    digests. Supplying, changing or dropping it therefore changes the
+    closure, and must be done before the matched binding is sealed.
+  - **The port.** `retrieval_evaluation_w2_rank_adapters.py` keeps the
+    drafts' logic, names and refusal codes (`w2_study_engine:*`,
+    `w2_live_owner:*`, `w2_live_rank:*`). It adds only type annotations
+    (`Any` for the injected collaborators) and docstrings. Nothing in tree
+    calls `execute_live_owner` or `run_rank_operation` yet.
+    `execute_live_owner` also covers rank-exit verification and grade, which
+    belong to W2-BUILD-10 and 11. It is ported because the mapping row names
+    it. The study engine's label value, `rc010-w2-owned-sealed-study`, is kept
+    verbatim.
+  - **Designed, not ported.** `retrieval_evaluation_w2_rank_engine.py`
+    (project, rank and the composition under "Engine interface") is designed
+    from this spec, because the drafts reach the in-tree functions only
+    through the uncalled role callbacks. It adds checks the drafts do not
+    show. A native command digest is fixed at projection, and
+    `receive_native_execution` compares it only during the run, after the
+    attempt is reserved. A mismatch would then use up the seal's one-use
+    attempt identifier and force a new seal. The engine therefore checks
+    every planned native command, every live destination and every request
+    member before it reserves the attempt.
+  - **Test departure.** `run_bound_mixed_attempt` has no in-process native
+    seam: every native slot goes through `receive_native_execution`, which
+    starts a process. The unit test replaces that one binding in
+    `retrieval_evaluation_mixed_ranking` with an in-process receiver. The
+    receiver still refuses an argv or cwd whose digest differs from the
+    admitted command. It returns the frame and metadata that the planned
+    generated child would write. The store routes are generated in-process
+    doubles. The live native child path through the engine is therefore not
+    exercised by this phase's tests. `projected_mixed_request.int.test.py`
+    already covers `run_bound_mixed_attempt` with real children. On the
+    implementation host the macOS sandbox refuses `/bin/ps`, which the
+    receiver needs to verify process-group cleanup on Darwin. The existing
+    `retrieval_evaluation_mixed_terminal` receiver unit tests fail there for
+    the same reason.
+  - **Registry merge rule.** "Append only" conflicts with the W2-BUILD-1
+    test's sorted-registry assertion: `retrieval_evaluation_w2_rank_engine`
+    sorts before `retrieval_evaluation_w2_selection`. W2-BUILD-9 makes these
+    edits to the closure files and no others:
+    - it appends the entry to `W2_ENTRIES`;
+    - in `test_the_registry_and_roots_are_pinned`, it appends the entry to
+      the exact-tuple pin. It replaces the sorted-registry assertion, and only
+      that assertion, with exactly this line:
+      `assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)`. Every parallel
+      phase that appends an entry makes the identical replacement;
+    - it appends the two new modules to `NEW_MODULES` and adds its own
+      `RANK_MODULES` constant and test;
+    - it adds a new closing paragraph to the closure docstring instead of
+      editing its shared sentence.
+
+    The appended lines in `W2_ENTRIES`, the exact-tuple pin and
+    `NEW_MODULES` will conflict textually with other parallel phases'
+    appends. Resolve each by keeping the union in phase order.
 
 ## This spec would be wrong if
 

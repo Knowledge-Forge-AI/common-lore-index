@@ -12,6 +12,9 @@ held-out entry modules registered so far: the council intake and the source atte
 select and source projection (W2-BUILD-3), and the catalog and sealer (W2-BUILD-5), which reaches the matched binding
 and the mixed request projection and so brings their ``src/main`` imports into the closure. Each phase that adds a
 held-out entry point registers it here and updates the pinned registry test.
+
+W2-BUILD-9 appends the rank engine, ``retrieval_evaluation_w2_rank_engine``, which reaches the mixed ranking and the
+ported owned-rank drafts. Entries are appended in phase order, so the registry is distinct but no longer sorted.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_council_intake",
     "retrieval_evaluation_w2_selection",
     "retrieval_evaluation_w2_source_attestation",
+    "retrieval_evaluation_w2_rank_engine",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 
