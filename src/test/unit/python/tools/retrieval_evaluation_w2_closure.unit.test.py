@@ -63,6 +63,8 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_cell_probe.py",
     "tools/retrieval_evaluation_w2_reachability.py",
     "tools/retrieval_evaluation_w2_reach_sql.py",
+    "tools/retrieval_evaluation_w2_cell_feasibility.py",
+    "tools/retrieval_evaluation_w2_reselect.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -132,6 +134,8 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_rank_role_live",
         "retrieval_evaluation_w2_cell_probe",
         "retrieval_evaluation_w2_reachability",
+        "retrieval_evaluation_w2_cell_feasibility",
+        "retrieval_evaluation_w2_reselect",
     )
     assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)

@@ -20562,6 +20562,29 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun3.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_cell_exclusions.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_cell_feasibility.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_reselect.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun3.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_cell_feasibility.py",
+        "tools/retrieval_evaluation_w2_reselect.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77180,6 +77203,51 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_reachability.py",
       "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_cell_exclusions.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_cell_feasibility.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_reselect.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_cell_feasibility.py",
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_reselect.py",
+      "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

@@ -69,7 +69,7 @@ APPROVED_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3
 ALLOCATION_SCHEMA = "cloe-w2-matched-cohort-design-v1"
 INVENTORY_SCHEMA = "cloe-w2-matched-author-candidates-v1"
 OVERLAP_SCHEMA = "cloe-w2-matched-overlap-v2"
-SELECTION_SCHEMA = "cloe-w2-matched-selection-v1"
+SELECTION_SCHEMA, SELECTION_V2_SCHEMA = "cloe-w2-matched-selection-v1", "cloe-w2-matched-selection-v2"
 PROJECTION_SCHEMA = "cloe-w2-matched-source-projection-receipt-v1"
 SLOTS: tuple[int, ...] = tuple(range(1, 13))
 PAIR_LEDGER_DIGESTS: tuple[str, ...] = (
@@ -302,10 +302,12 @@ def _directories(base: Path, parts: Iterable[str]) -> Path:
 def _selected_documents(inventory_raw: bytes, selection_raw: bytes,
                         expected_selection: str) -> dict[tuple[int, str, PurePosixPath], bytes]:
     require(digest_bytes(selection_raw) == expected_selection, "w2_projection:selection_digest")
-    selection = check_keys(strict_json(selection_raw, maximum_bytes=MAX_JSON_BYTES), SELECTION_FIELDS,
+    parsed = strict_json(selection_raw, maximum_bytes=MAX_JSON_BYTES)  # v2 (W2-RERUN-3): v1 plus a digest field
+    v2 = isinstance(parsed, dict) and parsed.get("schema") == SELECTION_V2_SCHEMA
+    selection = check_keys(parsed, (*SELECTION_FIELDS, "cell_exclusions_sha256") if v2 else SELECTION_FIELDS,
                            "w2_projection:selection")
-    require(selection["schema"] == SELECTION_SCHEMA and selection["verdict"] == "eligible"
-            and digest_bytes(inventory_raw) == selection["inventory_sha256"]
+    require((is_digest(selection["cell_exclusions_sha256"]) if v2 else selection["schema"] == SELECTION_SCHEMA)
+            and selection["verdict"] == "eligible" and digest_bytes(inventory_raw) == selection["inventory_sha256"]
             and is_digest(selection["overlap_receipt_sha256"]) and is_digest(selection["allocation_sha256"])
             and isinstance(selection["selected"], list) and len(selection["selected"]) == len(SLOTS),
             "w2_projection:selection")

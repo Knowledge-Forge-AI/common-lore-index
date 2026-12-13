@@ -86,8 +86,33 @@ finding as follows:
   - the task's generation tree, after generation 2 overlays generation 1
     (`_documents`);
   - restricted to the task's selected bindings;
-  - restricted to paths matching the task's `source_path_prefix`
-    (`source_path_matches_prefix`).
+  - restricted to paths that the route arm adapter's own prefix filter admits
+    for the task's `source_path_prefix` (see "Prefix ruling" below).
+- **Prefix ruling (W2-RERUN-3).** This spec first named
+  `source_path_matches_prefix` for route scope, while reachability applies
+  each arm adapter's own prefix filter (`reachability._prefix`). **Each arm
+  adapter's own filter governs eligibility.** Contributors are computed with
+  the same predicate the reachability census uses. The reasons are:
+  - Attribution must name every candidate whose records the route can
+    actually see. The narrower rule could leave out a candidate that only the
+    captured projection's `startswith` filter admits, even when that
+    candidate is the real cause.
+  - `source_path_matches_prefix` is the native and graph filter. The
+    captured-projection filter (`startswith`) and the FTS filter (the
+    normalized prefix or a descendant) admit a superset of it. So the ruling
+    can only widen a contributor set. It can turn a sole-contributor exclusion
+    into an `unattributed` set, never the reverse.
+  - Contributors and reachability read one scope, so the two cannot
+    disagree.
+  - Every real W2 catalog task has a null prefix
+    (`retrieval_evaluation_w2_cohort_tasks`), and with a null prefix every
+    filter admits every path. The two rules therefore differ only on
+    generated or rescoped tasks.
+
+  A unit test pins `_prefix` on null, partial-segment, canonical and
+  trailing-slash prefixes, and checks the superset property. If a later phase
+  changes `_prefix`, contributors follow it, and that test fails until the
+  change is reviewed.
 - **Contributors.** The selected candidates with at least one source record
   in the route scope. Only `_documents` merges candidates, so contributors are
   computed from the inventory rows of the selected commitments.
@@ -122,6 +147,22 @@ candidate commitments, enumerations, counts and digests are allowed.
 | `routes` | 72 rows in route order, described below |
 | `census` | `routes` 72, `planned` 45, `planned_feasible`, `not_completed`, `unplanned_floor_hits`, `baseline_unreachable_gold`, `nonbaseline_unreachable_gold`, `unattributed`, `unplanned_unreachable` (a count only) |
 | `verdict` | `feasible` only when `planned_feasible` is 45 and `not_completed`, `unplanned_floor_hits` and `baseline_unreachable_gold` are 0; otherwise `infeasible`. `nonbaseline_unreachable_gold` never changes the verdict. |
+
+The census counts have these units (W2-RERUN-3):
+
+- `planned_feasible` counts planned routes whose `cell_status` is
+  `pinned_match`.
+- `not_completed` and `unplanned_floor_hits` count routes.
+- The three unreachable counts count (route, positive gold) pairs.
+  - `baseline_unreachable_gold` and `nonbaseline_unreachable_gold` cover
+    planned routes only.
+  - `unplanned_unreachable` covers unplanned routes, and includes their
+    `lookup_refused` golds.
+- `unattributed` counts the distinct `unattributed` member sets this record
+  derives.
+- A gold is unreachable when its class is anything other than `match_*`. A
+  class that W2-RERUN-2A or later adds is therefore unreachable, and needs no
+  change to the record.
 
 Each route row holds these fields:
 
@@ -163,6 +204,52 @@ Attribution follows ADR 0241 decision 2:
 - **Everything else.** The own candidate is excluded when it is the only
   contributor. Otherwise the whole contributor set is recorded as one
   `unattributed` set.
+
+W2-RERUN-3 reads these rules literally and invents no other rule:
+
+- **Native surface trigger.** The trigger is a planned native route that is
+  `pinned_mismatch`, whose pinned `match_surface` is `stored_metadata`, and
+  whose observed surface differs. A native mismatch with a stored-metadata
+  observed surface, and a native `not_completed`, fall under "Everything
+  else".
+- **Causal contributors.** They are read from the live native view. A scoped
+  file is one in the adapter's own scope (selected bindings and prefix),
+  with a view surface other than stored metadata, and it is mapped to its
+  owners in the merged tree.
+- **No causal contributor.** Then no pair is recorded. If the record adds
+  nothing else, it refuses `no_progress`.
+  - The adapter can report `captured_text` with nothing in scope, whenever
+    the task's intended surface is not `extracted_metadata`
+    (`retrieval_evaluation_native.py`).
+  - This case is not unreachable: a unit test covers an empty scope, a
+    captured file outside the task's bindings, and a metadata-only scope.
+- **"Only contributor" includes none.** ADR 0241 decision 2 says "If `o` is
+  the only contributor (or there are none), `o` is excluded". The code
+  follows the ADR: a failing route with no contributors excludes `o`.
+- **Two or more contributors without `o`.** The whole contributor set is
+  recorded, as written, and `o` is not added to it.
+- **Open point.** A single contributor that is not `o` would give a
+  one-member set, which the schema forbids. The writer refuses
+  `w2_cell_exclusions:shape` rather than choose a rule.
+  - The catalog guarantees that `o` has a record at the task's generation in
+    a selected binding, and real catalogs have a null prefix.
+  - So the case needs every in-scope record of `o` to be a generation-1
+    record shadowed by another candidate's generation-2 record at the same
+    binding and path.
+  - The prompter decides the rule if it ever occurs.
+- **Several reasons for one commitment.** Rows are unique by
+  `(commitment, reason)` and by `(members, reason)`, so no precedence is
+  needed. A commitment excluded for two reasons in one iteration has two
+  rows. The same members with two reasons give two rows.
+- **What "new" means.** A row is new when its key is not in the consumed
+  document. A re-derived row keeps its original iteration.
+- **Rows per iteration.** Every iteration from 1 to `iterations` has at least
+  one row, because otherwise that iteration would have refused `no_progress`.
+  The reader checks this.
+- **Placement.** The reader (`parse_exclusions`) and the empty constant live
+  in `retrieval_evaluation_w2_reselect`. That way selection v2 does not
+  import the probe stack. The writer, attribution and stickiness live in
+  `retrieval_evaluation_w2_cell_feasibility`.
 
 It is cumulative: every row of the previous document appears unchanged
 (`w2_cell_exclusions:not_sticky`). An infeasible record whose attribution adds
@@ -486,6 +573,29 @@ also these checks:
   - **No content.** The record and the exclusions contain none of the
     generated sentinel strings planted in questions, queries, paths and
     bodies.
+- **Outcome (W2-RERUN-3).**
+  - **The edit to `retrieval_evaluation_w2_selection.py`.** It is 400 lines,
+    up from 398, so no projection split was needed.
+    - `SELECTION_V2_SCHEMA` shares the `SELECTION_SCHEMA` assignment line.
+    - `_selected_documents` parses once, then picks v2's key set when the
+      schema is v2.
+    - v1 input takes the same path with the same refusal codes.
+    - Common acceptance says modules stay "under 400 lines", while this
+      phase says "past 400". `MAX_PHYSICAL_LINES` rejects only counts above
+      400. This phase read 400 as allowed, as
+      `retrieval_evaluation_w2_setup.py` already is.
+  - **`cell_feasibility.assess` covers steps 3 to 6.** It checks the
+    iteration and the selection, runs `cell_probe.probe_routes`, and calls
+    `assemble`.
+    - Its `documents` are `setup.read_projected_sources` output, with string
+      paths.
+    - Steps 1, 2 and 7 (approvals, `open_setup`, the live destination
+      recompute and the printed line) stay with W2-RERUN-5.
+    - Checking that the selection's `cell_exclusions_sha256` names the
+      consumed document is left to `cohort.chain` (W2-RERUN-4) and the
+      approvals (W2-RERUN-5).
+  - **Own candidate.** It is `selected[i]` for catalog task `i`, because
+    `catalog_bytes` emits slot `i + 1` from `selected[i]`.
 
 ### W2-RERUN-4 Binding v3, custody record v2, seal refusals and scorecard
 
@@ -660,6 +770,38 @@ final iteration's roots and databases, as before.
 - **Two uses of "feasibility".** ADR 0240 decision 8's step F is a
   "feasibility gate" over intake. Step 4b is named `cells`, and its codes are
   `w2_cell_feasibility:*`, so the two do not collide.
+- **Route-scope prefix (W2-RERUN-3).** The prefix ambiguity that W2-RERUN-2
+  recorded is resolved by the "Prefix ruling" under Definitions: each arm
+  adapter's own filter governs.
+- **Single contributor other than `o` (W2-RERUN-3).** This is open, and
+  refuses `w2_cell_exclusions:shape`. See "Cell exclusions v1".
+- **`excluded_by_arm` (open for W2-RERUN-4).**
+  - Custody record v2 asks for a per-arm count of exclusions and
+    incompatible sets by reason.
+  - An exclusions row carries no arm, and one exclusion or set can come from
+    routes on several arms.
+  - The per-arm attribution is still derivable, because each iteration's
+    feasibility record keeps every route's arm, status, gold classes,
+    contributors and own candidate.
+  - W2-RERUN-4 must say which documents it counts from, and whether a row
+    derived on two arms counts once per arm.
+- **Scanner gate at the W2-RERUN-3 base (W2-RERUN-3).**
+  - `tools/ci/scanner_suppressions.py`, whose baseline is unchanged since
+    `4b752d84`, already reports `added=7` at the base commit `5db3d778`.
+  - The seven directives are in W2-RERUN-1 and W2-RERUN-2 files:
+    `retrieval_evaluation_w2_cell_probe.py:143`,
+    `retrieval_evaluation_w2_reach_sql.py:165,208`,
+    `retrieval_evaluation_w2_reachability.py:142,209` and
+    `retrieval_evaluation_w2_reachability.unit.test.py:115,119`.
+  - W2-RERUN-3 adds none. Its closeout removed the inert
+    `# noqa: BLE001` at `retrieval_evaluation_w2_cell_probe.py:143`: no ruff
+    configuration selects `BLE`, and retention runs ruff with
+    `--ignore-noqa`. The explanation stays as a plain comment, as `5db3d778`
+    did for the same directive elsewhere. The gate then reports `added=6`.
+  - The remaining six are in the reachability files that W2-RERUN-2A owns in
+    parallel, which this phase does not edit. They must be removed by
+    narrowing (ADR 0117) in W2-RERUN-2A or a follow-up before the gate
+    reaches `added=0`.
 
 ## This spec would be wrong if
 

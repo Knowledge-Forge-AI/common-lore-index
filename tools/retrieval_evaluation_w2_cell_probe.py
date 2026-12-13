@@ -140,7 +140,7 @@ def observe(setup: SetupResult, request: MixedExecutionRequest, *, direct: bool)
     """Run one request through the live seam; a direct route's hits are dropped unread."""
     try:
         state, envelope = probes._execute(setup, request)
-    except Exception:  # noqa: BLE001 - any adapter failure is a bounded step 4b refusal
+    except Exception:  # any adapter failure is a bounded step 4b refusal
         fail(_PROBE)
     require(isinstance(state, ExecutionState) and isinstance(envelope, QueryEnvelope), _PROBE)
     if direct:
