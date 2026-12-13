@@ -1206,7 +1206,7 @@ campaign.
 `reserve()` and emitted the publication observation. The delegate then
 launched the mailbox helper under an interpreter without `psycopg`, so no
 approval was written, and the supervisor refused
-`w5_qualification_pin_timeout` at the 1200-second deadline. No stage was
+`w5_qualification_pin_timeout` at the 240-second publication wait. No stage was
 approved and no `cloe-w5` container, network or volume remained. Its RESULT
 binds as a `refused` predecessor for attempt 2. Attempt 2 must launch the
 runner and the helper with the interpreter NATIVE8 attempt 4 used (see
