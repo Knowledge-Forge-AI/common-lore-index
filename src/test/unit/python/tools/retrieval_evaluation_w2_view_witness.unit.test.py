@@ -43,10 +43,15 @@ def _backend(arm: str, generation: int) -> str:
     return "native_filesystem" if arm == NATIVE else arm.partition(":")[2]
 
 
-def test_a_canary_is_the_first_identifier_run() -> None:
-    assert probes.canary(b"  -- cm10w0 cm10w1\n") == "cm10w0"
+def test_a_canary_is_the_rarest_identifier_run_with_a_lexicographic_tie_break() -> None:
+    assert probes.canary(b"  -- cm10w1 cm10w0\n") == "cm10w0"
     assert probes.canary(b"<?xml version='1.0'?>") == "version"
     assert probes.canary(b"a-b-c ... !!\n") is None
+    header = b"Subject: generated\nSubject: generated\nSubject: rare_body_token\n"
+    assert probes.first_token(header) == "Subject" and probes.canary(header) == "rare_body_token"
+    assert probes.canary(b"zeta_1 alpha_1 zeta_1 alpha_1 omega_1 mid_1") == "mid_1"
+    assert probes.canary(b"From From Date Date body_word body_word") == "Date"
+    assert probes.first_token(b"  -- cm10w1 cm10w0\n") == "cm10w1" and probes.first_token(b"!!") is None
 
 
 def test_denied_files_join_tree_one_and_the_generation_with_the_generation_winning() -> None:

@@ -1,6 +1,7 @@
 """Prove the ported W2 study engine (W2-BUILD-9) against a generated Docker double.
 
 W2-BUILD-10 dropped the uncalled ``execute_live_owner`` and ``run_rank_operation`` glue; the last test pins that.
+W2-BUILD-12 binds a ``container:<id>`` network to a database container carrying ``SEALED_DATABASE_LABEL``.
 """
 
 import json
@@ -60,9 +61,9 @@ def test_the_study_engine_owns_only_what_it_created() -> None:
     docker = GeneratedDocker()
     engine = adapters.StudyEngine(docker, sdk=SDK, postgres=POSTGRES)
     engine.verify_native_inputs()
-    database = docker.add(POSTGRES)
+    database = docker.add(POSTGRES, label=adapters.SEALED_DATABASE_LABEL)
     created = engine.create(*_recipe(f"container:{database}"))
-    assert created in docker.containers and engine.list_study_containers() == (database, created)
+    assert created in docker.containers and engine.list_study_containers() == (created,)
     assert engine.command("start", "--attach", created) == b"ran"
     assert engine.command("exec", "-i", created, "python3") == b"ran"
     assert engine.command("inspect", created).startswith(b"[")
@@ -95,8 +96,12 @@ def test_the_study_engine_refuses_a_foreign_platform_or_label() -> None:
     docker = GeneratedDocker()
     engine = adapters.StudyEngine(docker, sdk=SDK, postgres=POSTGRES)
     foreign = docker.add(POSTGRES, label="generated-other-phase")
-    with pytest.raises(ValueError, match="^w2_study_engine:container_binding$"):
-        engine.create(*_recipe(f"container:{foreign}"))
+    study = docker.add(POSTGRES)
+    wrong_image = docker.add(SDK, label=adapters.SEALED_DATABASE_LABEL)
+    for network in (foreign, study, wrong_image):
+        with pytest.raises(ValueError, match="^w2_study_engine:container_binding$"):
+            engine.create(*_recipe(f"container:{network}"))
+    docker.containers.pop(study)
     docker.containers["not-an-id"] = (SDK, adapters.SEALED_STUDY_LABEL)
     with pytest.raises(ValueError, match="^w2_study_engine:label_census$"):
         engine.list_study_containers()

@@ -18,7 +18,9 @@ still current, is the route's stale pin.
 
 **Control.** Per generation, one fixed generated marker file is written into the mirror's working copy under the
 lexical store's first declared body alias, the three mirror stores publish again and the lexical generation is
-rebuilt. The live accepted publication must then have moved past the stale pin's (``w2_stale:not_advanced``). A
+rebuilt. The live accepted publication must then have moved past the stale pin's (``w2_stale:not_advanced``), and
+its recorded generation must be an int strictly greater than the stale pin's (``w2_stale:generation_not_advanced``;
+prompter ruling (b) of 2026-12-13, enforced here for the custody CLI since W2-BUILD-12). A
 fixed generated ``captured_text`` request, decoded through the mixed request wire contract, goes to the product
 adapter with the stale authority: the captured projection built for the stale pin with the live accepted reference,
 or FTS with the stale pin's accepted reference. ``MixedStoreRoute.execute`` cannot be used, because resolving its
@@ -273,6 +275,8 @@ def run_stale_controls(*, reopened: setup.SetupResult, setup_record_raw: bytes, 
             route, pin = mirror.store_routes[arm, generation], stale[arm, generation]
             live = _live_reference(route)
             require(not pin.accepted_reference.matches_current(live), "w2_stale:not_advanced")
+            before, after = pin.accepted_reference.accepted_generation, live.accepted_generation
+            require(type(before) is int and type(after) is int and after > before, "w2_stale:generation_not_advanced")
             envelope, digest = _probe(route, pin, probe_request(arm, generation, alias, pin.sha256), live)
             outcome, observed = classify(envelope)
             observations.append(StaleObservation(arm, generation, pin.sha256, outcome, observed, digest))

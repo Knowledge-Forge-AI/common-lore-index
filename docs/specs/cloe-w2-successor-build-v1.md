@@ -711,7 +711,8 @@ must meet these checks:
     through `run_matched_rank`. A partial set from an I/O failure is a third
     case. None of them uses up the seal's attempt identifier. The request
     root is then no longer empty, so the W2-BUILD-10/12 runbook must dispose
-    of it and retry with a fresh, empty request root.
+    of it and retry with a fresh, empty request root. Resolved by W2-BUILD-12:
+    the runbook's "Step 6 refusal" recovery.
   - `planned_command_sha256(route, entry)` requires the route's `launch` to
     have a side-effect-free `plan(entry) -> NativeLaunch`, as
     `NativeFileLaunchLayout` has, and digests it with
@@ -889,7 +890,9 @@ must meet these checks:
   the role without a line, which the supervisor refuses as
   `w2_rank_supervisor:frame`. Run as a script, the
   module refuses with `w2_rank_role:routes_unbound` (see "Role routes unbound
-  (W2-BUILD-10; constrains W2-BUILD-12)").
+  (W2-BUILD-10; constrains W2-BUILD-12)"). W2-BUILD-12 binds the live routes
+  through the shipped bootstrap `retrieval_evaluation_w2_rank_role_live`; the
+  role module itself still refuses when run as a script.
 - **Read-back.** The launcher's read-back runs after cleanup and uses its own
   in-memory admission. It checks these:
   - the attempts root has the grant's identity and holds exactly the attempt;
@@ -997,7 +1000,7 @@ must meet these checks:
   - `supervise_rank_role` takes the frame reader as a parameter. The rank
     launch keeps the rank reader as the default, and the grade passes its own.
 
-  No module has a CLI; W2-BUILD-12 adds it.
+  No module has a CLI; W2-BUILD-12 adds it (`release` and `grade`).
 - **Teardown `cloe-w2-matched-teardown-v1` (step 8a).** `teardown` runs these
   checks in order:
   1. reads the rank exit with `read_rank_exit` and the maintainer's digest;
@@ -1194,6 +1197,77 @@ must meet these checks:
 - **Tests.** Fresh-interpreter imports and bounded refusal output with no
   paths. A full generated rehearsal of steps 1 to 9.
 - **Pins.** The entry-point set.
+- **Modules.** All are in `tools/`, under 400 lines, with no `assert` and no
+  test-support import:
+  - `retrieval_evaluation_w2_custody_main.py`: the entry. It holds the
+    interpreter guards, the step table, the bounded output and the port of
+    the execution-controller draft (`RankTeardown`, `execute_study`).
+  - `retrieval_evaluation_w2_custody_approvals.py`: the approval records.
+  - `retrieval_evaluation_w2_custody_io.py`: options, roots, the password
+    file, the bound database census, Docker image and container checks, the
+    anchor-guard runner and the checkout seams.
+  - `retrieval_evaluation_w2_custody_build.py` (steps 1 to 5),
+    `retrieval_evaluation_w2_custody_rank.py` (steps 6 and 7) and
+    `retrieval_evaluation_w2_custody_grade.py` (steps 8 and 9).
+  - `retrieval_evaluation_w2_rank_routes.py`: the live store and native
+    routes, the routes config `cloe-w2-matched-rank-routes-v1` and the native
+    view re-materialization.
+  - `retrieval_evaluation_w2_rank_role_live.py`: the shipped live rank role
+    bootstrap, the second new `W2_ENTRIES` entry.
+- **Interpreter.** `main` refuses unless `sys.flags.optimize` is 0,
+  `PYTHONOPTIMIZE` is unset, bytecode writing is off (`-B`), the working
+  directory is outside the checkout and `common_lore_index` was imported from
+  the checkout's `src/main/python` (`w2_custody:{interpreter,cwd,import_root}`).
+- **Subcommands.** Each requires exactly the approval records of its
+  prerequisite steps (prompter ruling (e)) and prints one canonical ASCII
+  JSON line:
+
+  | Step | Subcommand | Requires approvals of | Prints |
+  |---|---|---|---|
+  | 1 | `intake` | none | the step-F aggregates, the tool digests, `pair_ledger_sha256`, `source_attestation_sha256` |
+  | 2 | `select` | `intake` | the selection aggregates, `selection_sha256`, `catalog_sha256` |
+  | 3 | `setup` | `select` | `setup_record_sha256`, `destinations_sha256` |
+  | 4 | `witness` | `select`, `setup` | `exposure_sha256`, `witness_evidence_sha256` |
+  | 5 | `seal` | `intake`, `select`, `setup`, `witness` | `binding_sha256` |
+  | 6 | `admit` | `seal`, `setup` | `admission_sha256`, `setup_cost_sha256`, `stale_controls_sha256` |
+  | 7a | `grant` | `seal`, `admit` | `grant_sha256` |
+  | 7b | `rank` | `grant` | `grant_sha256`, `rank_exit_sha256` |
+  | 8 | `release` | `seal`, `admit`, `rank` | `release_sha256`, `teardown_sha256`, `setup_cost_sha256`, `stale_controls_sha256` |
+  | 9 | `grade` | `release` | `grade_exit_sha256`, `scorecard_sha256` |
+
+  From step 3 on, the printed keys are exactly the approval's fields (ruling
+  (d)). No output names a path or case content. A refusal is
+  `retrieval_evaluation_w2_custody_main refused: <code>` on stderr, exit
+  status 2.
+- **Order inside a step.** Parse (`usage`), refuse an existing or overlapping
+  output (`w2_custody:output_{exists,overlap}`), require the approvals
+  (`w2_approval:{missing,unexpected,encoding,step}`), check the roots, then
+  require every consumed document to carry its approved digest
+  (`w2_approval:digests`) before the step's first write.
+- **Route binding.** Step 6 writes the routes config and copies of the setup
+  record and destinations document under `<request_root>/role/`,
+  re-materializes both native views under `<request_root>/native-views/<g>`,
+  stages the native inputs under `<request_root>/native-inputs` and creates
+  `<work_root>/rank-native-receipts`. The grant's recipe runs the live
+  bootstrap with `--network container:<database>`, the checkout read-only,
+  the work root writable and the config path and digest as its two extra
+  arguments. Inside the role, `live_routes` reopens the setup and binds the
+  setup's store routes and one `MixedNativeRoute` per generation.
+- **Tests.** `retrieval_evaluation_w2_custody_main.unit.test.py` (step table,
+  bounded refusals of every step, approval gating, ruling (a), the anchor
+  guard, the teardown counts, the eligible floor, the interpreter guards in
+  fresh interpreters and the ported study order);
+  `retrieval_evaluation_w2_rank_routes.unit.test.py` (routes config, store
+  password, bootstrap argument split and refusals, custody I/O helpers); and
+  the rehearsal `src/test/int/python/tools/retrieval_evaluation_w2_custody_main.int.test.py`
+  (steps 1 to 9 on real containers, see "Rehearsal (W2-BUILD-12)").
+- **This section would be wrong if:**
+  - a SQLite Local reader could not run on the writable work-root mount, or
+    needed more than creating `-shm` and `-wal` there;
+  - a native destination digest depended on the view root's path;
+  - the custodian's database refused loopback connections from a role
+    sharing its network namespace;
+  - an approval record could name a digest the step did not print.
 
 **Dependencies.**
 
@@ -1452,6 +1526,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   `council_disposition_sha256` against the pins. This is sound while the CLI
   produces the receipt in the same process. If W2-BUILD-12 exposes select as
   a separate custodian step, that step must re-check those three fields.
+  Does not apply: W2-BUILD-12's `select` produces the receipt in the same
+  process (see "Standalone select resolved (W2-BUILD-12)").
 - **Selection document (W2-BUILD-3).** `cloe-w2-matched-selection-v1` adds
   `overlap_receipt_sha256` and `allocation_sha256` to the draft's `schema`,
   `inventory_sha256`, `verdict` and `selected`. The slots come from the
@@ -1962,7 +2038,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   partway leaves a partial set without the binding, so nothing carries the
   pin, and a rerun refuses with `w2_cohort:output_exists`. The W2-BUILD-12
   runbook must say how the custodian disposes of a partial set before a
-  rerun.
+  rerun. Resolved by W2-BUILD-12: `seal` writes into a fresh mode-0700
+  custody root with `binding.json` last, and the runbook's "Partial seal
+  output" recovery moves a root without `binding.json` aside and seals into a
+  fresh one.
 - **Attempt identifier (W2-BUILD-5).** The freeze's `schedule_sha256` covers the
   rank attempt identifier, so the seal takes `--attempt-id` and the rank must
   use that identifier. A different rank attempt needs a new seal.
@@ -1975,7 +2054,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   `O_NOFOLLOW`. A parent component swapped between that check and the open is
   an accepted residual, because custody roots are the custodian's private
   mode-0700 directories. A path through a linked prefix (`/tmp` and `/var` on
-  macOS) is refused, so the runbook must pass resolved paths.
+  macOS) is refused, so the runbook must pass resolved paths. Resolved by
+  W2-BUILD-12: the runbook's shell setup requires resolved absolute paths.
 - **Tool digests move (W2-BUILD-5).** `selection.projection_receipt` and the
   intake's `pair_ledger_document` are behavior-preserving extractions, but they
   change the selection and intake tool digests. Step 1 must therefore explain
@@ -2182,6 +2262,11 @@ Every refusal retains its evidence. Case exposure closes at step 5.
       is then non-empty). A role that refuses after publication leaves the
       request root non-empty, and W2-BUILD-9 already makes the runbook
       dispose of it.
+  - **Resolved by W2-BUILD-12.** `grant` takes `--grant-serial` and requires
+    an empty, private attempts root. The runbook keeps one ledger root and one
+    attempts root per attempt, re-issues with a new serial and a new `grant`
+    approval after a recorded refusal, and requires a new seal once the
+    attempts root is non-empty.
 - **Role payload manifest not read (W2-BUILD-10).** The mapping section
   requires the phases that port the launch drafts to name each role payload's
   digest from manifest `sha256:3a629d07…` in their exit record.
@@ -2215,6 +2300,14 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - **Test gap.** The integration test runs the shipped `main` through a
     generated test-support bootstrap. The shipped entry with real routes is
     not exercised in this phase.
+  - **Resolved by W2-BUILD-12.** The shipped bootstrap
+    `retrieval_evaluation_w2_rank_role_live` passes the role a provider that
+    reads the digest-pinned routes config and builds the real store and
+    native routes (`retrieval_evaluation_w2_rank_routes.live_routes`). The
+    role image needs Python, `psycopg` and `git` (the runbook pins
+    `SDK_IMAGE`), and the role uses `container:<database>` networking. The rehearsal runs this
+    shipped entry with real routes. See "Native views and the writable work
+    root", "Database container label" and "SDK image" (all W2-BUILD-12).
 - **Image identity (W2-BUILD-10; constrains W2-BUILD-12).** The grant's
   images are local image IDs, because `StudyEngine.verify_native_inputs`
   requires `docker image inspect` `.Id` to equal the reference.
@@ -2227,6 +2320,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     grant.
   - **Network none.** The PostgreSQL image must be present and arm64 even
     under `--network none`.
+  - **Resolved by W2-BUILD-12.** `grant` requires both images to be local
+    arm64 images whose `.Id` equals the given reference
+    (`w2_custody:image`), and `rank` requires the grant's PostgreSQL image to
+    equal its own. The runbook resolves each reference to its `.Id` first.
 - **Same-path roots (W2-BUILD-10; constrains W2-BUILD-12).**
   - **The constraint.** The native command digest is fixed on the custody
     side at step 6 and recomputed inside the role, so every native argv path
@@ -2236,6 +2333,12 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `/var`), or contains `,` or `:`, or is not ASCII.
   - **Interpreter path.** The native interpreter in the plan must be the role
     image's own, for example `/usr/local/bin/python3`.
+  - **Resolved by W2-BUILD-12.** The runbook passes resolved roots, the
+    routes config names the role image's `/usr/local/bin/python3`, and step 6
+    re-plans every native command from the materialized views
+    (`w2_custody:native_plan`). The database listens on the port it
+    publishes, so the setup homes reach it at the same address from the host
+    and from inside the role.
 - **Root overlap before consumption (W2-BUILD-10).** The launch calls the
   two engine halves separately, so `run_matched_rank`'s root check does not
   run. The launcher therefore refuses overlapping or nested roots before it
@@ -2244,12 +2347,14 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - every role mount.
 
   W2-BUILD-12's step 6 must also refuse an inputs root that overlaps the
-  request root.
+  request root. Resolved: `admit` refuses overlapping or nested request,
+  inputs and control roots before it writes (`w2_custody:roots`).
 - **Stale-control ordering not enforced (W2-BUILD-10; constrains W2-BUILD-11
   and 12).** The run order puts the stale controls in step 6, before the
   grant. The launcher does not check a stale-control receipt, because
   W2-BUILD-8's producer is not in this base. The W2-BUILD-12 runbook or the
-  W2-BUILD-11 grade release must enforce that ordering.
+  W2-BUILD-11 grade release must enforce that ordering. Resolved by
+  W2-BUILD-12; see "Stale-control ordering narrowed".
 - **Legacy rank exit consumer (W2-BUILD-10; constrains W2-BUILD-11).**
   - **Current behavior.** `grade_matched_attempt` still validates the legacy
     `cloe-mixed-rank-exit-v1` through `_validate_rank_exit`.
@@ -2273,7 +2378,9 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `w2_study_engine:prior_resources` until the custodian removes it, so the
     runbook must say how. The same holds for a `docker create` that fails or
     times out after the engine already created the container, because the
-    launcher never learns its ID.
+    launcher never learns its ID. Resolved by W2-BUILD-12: the runbook's
+    `prior_resources` recovery lists, inspects and removes only study-label
+    containers, never the labelled database container.
   - **Stderr digest.** The digest covers the attached client's stderr, which
     holds the container's stderr plus any Docker client message.
 - **Module split (W2-BUILD-10).** The phase scope names one module. The phase
@@ -2354,7 +2461,9 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     the `open_setup` result and requires the record and destinations document
     to equal it, so step 6 cannot emit the receipt without re-verifying the
     epochs and destinations against the live stores. The lexical measurements
-    cannot be re-measured on reopen, and are taken from the record.
+    cannot be re-measured on reopen, and are taken from the record. Resolved
+    by W2-BUILD-12: `setup` prints `setup_record_sha256`, the step 3 approval
+    names it, and `witness` and `admit` refuse a record with another digest.
   - **W5 private reader (coupling).** `load_state` calls
     `_load_and_validate_retained_attempt`, a private function of the
     W5-pinned `tools/w5_study_publication_reader_core.py`, to verify the
@@ -2525,7 +2634,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   - **Evidence binding.** `cloe-w2-matched-witness-evidence-v1` has no step
     receipt of its own. Each route binds its share through
     `access_evidence_sha256`, and the maintainer's step 4 approval must name
-    the evidence document's digest.
+    the evidence document's digest. Resolved by W2-BUILD-12: `witness` prints
+    `witness_evidence_sha256` with `exposure_sha256`.
   - **Private imports (coupling).** The witness imports `_tasks`,
     `_allocation`, `_exposure`, `_EXPOSURES`, `_VIEW_CONTENT` and `_plan_keys`.
     The probes also import `_graph_read_pin` and `_parse_prefixed_graph_path`.
@@ -2577,6 +2687,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     - retain the control root and databases after a refusal;
     - tear both down at step 8 with the setup, since they hold case bytes
       until then.
+
+    Resolved by W2-BUILD-12: the runbook creates the control databases empty,
+    `admit` refuses an existing control root, the "Step 6 refusal" recovery
+    retains both, and step 8 removes and drops them.
   - **Why the stale pins differ.** A mirror pin differs from the live
     destination only through publication identities. Each direct refresh,
     SQLite Local and PostgreSQL alike, mints a random `direct-<hex>`
@@ -2599,7 +2713,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     `silent_acceptance` may still be a false alarm relative to production.
     The receipt cannot record this, because `_controls` fixes its keys. The
     W2-BUILD-12 runbook must therefore read an FTS `silent_acceptance` against
-    this entry before it is treated as a product defect.
+    this entry before it is treated as a product defect. Resolved by
+    W2-BUILD-12: the runbook's recovery section says so.
   - **Pin provenance (confirm before W2-BUILD-12).** Each receipt route pairs
     the live store's accepted destination with a stale pin taken from a
     different store, its mirror. Acceptance checks only that the pin differs
@@ -2610,6 +2725,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     by W2-BUILD-11), with a condition. W2-BUILD-12's custodian flow must also
     require each mirror's recorded generation after the advance to be
     strictly greater than the generation of the pin it probes with.
+    Resolved by W2-BUILD-12: `run_stale_controls` refuses otherwise
+    (`w2_stale:generation_not_advanced`).
   - **Retention check (common acceptance not met).** The retention `--check`
     fails across the repository on a file outside this phase:
     `src/test/unit/python/tools/retrieval_evaluation_w2_refusal_codes.unit.test.py`
@@ -2760,7 +2877,9 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   uses the same bytes as acceptance's `setup` and `stale` pins. The step 8
   approval must therefore name four digests: the release, the teardown, the
   setup-cost receipt and the stale-control receipt. The last two were already
-  approved at step 6.
+  approved at step 6. W2-BUILD-12's `release` prints exactly those four, and
+  its approval checks require the setup-cost and stale-control
+  receipts to match their step 6 digests.
 - **Stale-control ordering narrowed (W2-BUILD-11; constrains W2-BUILD-12;
   confirm before W2-BUILD-12).** This answers "Stale-control ordering not
   enforced (W2-BUILD-10)".
@@ -2773,7 +2892,10 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     until the stale-control digest for the same admission has been approved.
     That makes the ordering mechanical.
 
-  The prompter must confirm this narrowing.
+  The prompter must confirm this narrowing. Confirmed on 2026-12-13 (ruling
+  (a), recorded by W2-BUILD-12). `grant` requires the `admit` approval and
+  refuses unless both control receipts match it and name the approved
+  admission and binding (`w2_custody:controls`).
 - **Teardown scope (W2-BUILD-11; constrains W2-BUILD-12).**
   - **Who removes what.** `teardown` verifies; it removes nothing. The
     W2-BUILD-12 runbook must remove the setup work root, the control root and
@@ -2790,6 +2912,13 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     than asserted.
   - **What stays.** The projected sources are not a teardown root. The
     runbook decides when they are retired.
+  - **Resolved by W2-BUILD-12.** The runbook removes the three roots and
+    drops the eight databases, then runs `release` with the same names.
+    `release` refuses other counts (`w2_custody:teardown_roots`,
+    `w2_custody:teardown_databases`) and binds `database_census` to the
+    custodian's endpoint through `psql` and `pg_database`. The database
+    container and the projected sources are retired after `release`
+    succeeds.
 - **Grade root used up after the claim (W2-BUILD-11; constrains
   W2-BUILD-12).** `grade_verified_ranking` publishes `claim.json` before it
   opens custody, and a failed `terminal.json` on any later error. A role that
@@ -2798,6 +2927,7 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   (`io:member_missing`). The runbook must then issue a new release over a new
   grade root and release root, which needs a new step 8 approval. The rank and
   its exit stay valid. A refusal before the role runs uses up nothing.
+  Resolved by W2-BUILD-12: the runbook's "Used grade root" recovery.
 - **Live candidate digests in the role (W2-BUILD-11).** The grade role passes
   `grade_matched_attempt` the anchored declaration's closure, without
   `SOURCE_MEMBER` and the native plan, as its live candidate digests. It does
@@ -2860,6 +2990,210 @@ Every refusal retains its evidence. Case exposure closes at step 5.
     identifier changes for the 20 cohorts that report it, and the build5,
     build9 and build10 tools cohorts now report that group instead of "unmet
     leaving dependencies".
+
+- **Draft evidence and port (W2-BUILD-12).** The mapping row names one draft,
+  `draft-w2-execution-controller.py`. Its digest was checked before it was
+  read:
+  `sha256:f523a9b984c09298f3f46aab9b958a6e8f9c02d767f12e0f75f903feadf5aeec`.
+  No other out-of-tree file was read. The stage draft `1b0a63c3…`, which the
+  mapping also points at `retrieval_evaluation_w2_custody_main.py`, was not
+  named for this phase, so it was neither read nor ported.
+  - **Ported.** `RankTeardown` and `execute_study` are copied verbatim into
+    `retrieval_evaluation_w2_custody_main.py`, with the same type variables,
+    refusal codes (`w2_controller:{rank_terminal,rank_exit,
+    rank_resources_remain}`) and the one import it had.
+  - **Where it runs.** The custodian CLI runs each step as its own process
+    with a maintainer approval between steps, so the CLI does not call
+    `execute_study`. The generated rehearsal drives steps 6 to 9 through it:
+    the setup context runs `admit`, the rank release is `grant`, the rank is
+    `rank`, the teardown removes the three roots, drops the eight databases
+    and counts the study-label census, and the grade release and grade are
+    `release` and `grade`. A unit test pins its order and refusals.
+- **Prompter rulings of 2026-12-13 (recorded by W2-BUILD-12).**
+  - **(a) Stale-control ordering: confirmed.** `grant` requires the `admit`
+    approval and refuses unless both control receipts match its digests and
+    name the approved admission and binding. See "Stale-control ordering
+    narrowed (W2-BUILD-11)".
+  - **(b) Pin provenance condition.** In the stale controls, each mirror's
+    recorded generation after the advance must be an integer strictly
+    greater than the generation of the pin it probes with
+    (`w2_stale:generation_not_advanced`). See "Pin provenance".
+  - **(c) View witness: strict reading confirmed.** A graph location naming
+    any other file is refused, and so is a graph-destination route that
+    selects `mailbox`. Whether graph metadata over `mailbox` is an acceptable
+    view is a product question recorded for after v0.1.0, not a W2 blocker.
+    The step 4 approval names the evidence document's digest, so `witness`
+    prints it. The full-page guard's denied-file probe token is the rarest
+    token in that file, with ties broken lexicographically (see "Canary
+    token (W2-BUILD-12)").
+  - **(d) Printed digests.** Every step from 3 on prints exactly the digests
+    its approval names, and no path or case content.
+  - **(e) Approval records.** The custodian writes
+    `cloe-w2-custody-approval-v1` records naming the step and the approved
+    digests. The CLI refuses a step whose prerequisite record is missing or
+    names other digests. This phase created no real record.
+- **Approval scope (W2-BUILD-12).**
+  - **Steps 1 and 2.** Ruling (d) lists steps 3 to 9. The run order has the
+    maintainer approve the step 1 aggregate and the step 2 selection, so
+    those two steps print their aggregates as well. Their records name the
+    digests later steps consume: `pair_ledger_sha256` and
+    `source_attestation_sha256` for `intake`; `selection_sha256` and
+    `catalog_sha256` for `select`.
+  - **Step 1 floor.** `intake` refuses fewer than 12 eligible candidates
+    before writing (`w2_custody:eligible_census`). Comparing the aggregate
+    with the retained step-F aggregate is the custodian's check; the runbook
+    says how.
+  - **Step 5.** `seal` prints only `binding_sha256`, not the W2-BUILD-5
+    summary.
+  - **Step 7.** The maintainer issues the grant by writing a `grant` record
+    naming the printed `grant_sha256`; `rank` consumes it. The `rank` record
+    names the grant and the rank exit; `release` consumes it. A re-issued
+    grant (new `grant_serial`) needs a new `grant` record.
+  - **Step 8.** `release` builds the teardown receipt and passes its own
+    digest of it to `grade_release` in the same process. The maintainer
+    approves the teardown digest with the release, before step 9 consumes it.
+- **Custody pins (W2-BUILD-12).** Every step uses the pins in
+  `retrieval_evaluation_matched_custody` (pending ledger, protocol,
+  disposition, council cases) and the binding's allocation and criteria pins,
+  the same pins the seal checks. The W2-BUILD-2 and W2-BUILD-3 CLIs carry
+  copies of the same values.
+- **Standalone select resolved (W2-BUILD-12).** `select` reduces, selects,
+  projects and builds the catalog in one process, so the deferral recorded
+  under W2-BUILD-3 never applies. `build_catalog` then recomputes the chain
+  with the council pins before the first write.
+- **Database container label (W2-BUILD-12).**
+  - **Why.** `StudyEngine.create` required the `container:<database>`
+    network container to carry the study label, while
+    `verify_native_inputs` requires an empty study-label census. A database
+    that holds the setup stores could never satisfy both.
+  - **Change.** `retrieval_evaluation_w2_rank_adapters` adds
+    `SEALED_DATABASE_LABEL` (`rc010-w2-owned-sealed-database`). `create` now
+    requires the network container's `Id`, its PostgreSQL image and that
+    label (`w2_study_engine:container_binding`). The study-label census is
+    unchanged, so the database never counts as a leftover role.
+- **Native views and the writable work root (W2-BUILD-12).**
+  - **Why.** SQLite Local readers open WAL databases with `mode=ro`, not
+    `immutable`, so they must create `-shm` beside the database; the setup
+    work root is therefore mounted writable in the rank role. The native
+    worker requires its view root on a read-only mount, the views live under
+    the work root, and no mount may nest in another.
+  - **Change.** Step 6 re-materializes both native views from the verified
+    publications into `<request_root>/native-views/<g>`, which the role
+    mounts read-only with the request root. It requires each view's witness
+    and live destination to equal the setup's (`w2_rank_routes:view`), and
+    re-plans every native command from the materialized views and requires
+    the digests the admission committed (`w2_custody:native_plan`). The
+    witness carries no path, so the destination is unchanged.
+  - **Receipts.** The worker receipts go to
+    `<work_root>/rank-native-receipts`, inside the writable work-root mount,
+    so there is no fourth host root and no fourth case-text root; they are
+    torn down with the work root.
+  - **What keeps the destination guarantee with a writable work root.** Every
+    request revalidates its route's destination before an adapter runs
+    (`resolve_mixed_store_destination`), the launcher's read-back re-reads the
+    attempt against the admission's destinations after the role is removed,
+    and step 8 requires the work root gone before the grade.
+- **PostgreSQL password (W2-BUILD-12).** The graph readback passes libpq only
+  a literal config password, and the setup homes name a `password_file`
+  instead, so the readback (psycopg, the default driver) and `psql` take the
+  password from `PGPASSWORD`.
+  The earlier integration tests passed because the PostgreSQL harness exports
+  `PGPASSWORD` process-wide. The CLI exports it for its own process from
+  `--pg-password-file` (steps 3 and 6), and after reopening the setup from
+  the homes' one `pgpass.secret` (steps 4 and 6). Inside the role,
+  `live_routes` does the same from the homes, which the work-root mount
+  carries (`w2_rank_routes:password` if two homes disagree).
+- **Canary token (W2-BUILD-12; ruling (c)).** A denied file's canary is its
+  rarest `[A-Za-z0-9_]{4,64}` token, counted within that file, with ties
+  broken lexicographically; `_unselected_cache` keeps the first token. The
+  literal reading has a residual risk: among tokens that each occur once, an
+  uppercase or digit-leading header word sorts first (`Date` before
+  `body_word`). The `PROBE_LIMIT` page guard still fails closed if that word
+  fills a result page. A unit test pins both the header case and the tie.
+- **SDK image (W2-BUILD-12).** The rank role needs `/usr/local/bin/python3`,
+  `psycopg` for the store routes, and `git` at `/usr/bin/git` for the native
+  baseline's `git grep --no-index`, which the worker resolves on
+  `PATH=/usr/bin:/bin`.
+  - **No `psql` in the role.** The routes config names `/usr/bin/psql`, but
+    under the default readback driver (`psycopg`) the role never runs it. A
+    host run of the rehearsal with the role's `psql_command` set to a
+    nonexistent path passed all nine steps. Selecting the `psql` driver
+    (`CLOE_STORAGE_READBACK_DRIVER`) inside the role would need the binary.
+  - **Runbook pin.** The runbook pins the integration sandbox image
+    `SDK_IMAGE` (`sha256:575e0004…`, the draft's SDK), which carries Python,
+    `psycopg`, `git` and `psql` on arm64, and names how to confirm its local
+    `.Id`.
+  - **Rehearsal image.** The integration sandbox refuses an unmanaged
+    `docker build`, and its inner daemon has no `SDK_IMAGE`. The only managed
+    build is the canonical dependency-only runtime image
+    (`ensure_canonical_runtime_image`: Python and `psycopg`, no `git` or
+    `psql`). The rehearsal therefore uses that image and, as a test-only
+    departure, adds a read-only same-path mount of the sandbox's own
+    `/usr/bin` (the same Debian release) to the role, so the native baseline
+    finds `git`. Without it every native slot fails inside the role and the
+    launch refuses `mixed_admission:adapter_contract`. A host run uses
+    `SDK_IMAGE` and no extra mount.
+- **Rehearsal (W2-BUILD-12).** The integration test runs steps 1 to 9 in
+  process through `main` on the generated cohort world, writing each approval
+  from the printed line. Its departures from a real run:
+  - `check_interpreter` is replaced, because pytest writes bytecode; the
+    guards are tested in fresh interpreters instead;
+  - the custody pins, checkout identity and closure are the generated
+    world's, and `candidate_sources` returns the generated closure member;
+  - the grade role runs the shipped grade role through the generated
+    `w2_grade_pin_bootstrap`, which applies the world's custody pins inside
+    the container, as W2-BUILD-10 ran its rank role through a generated
+    bootstrap;
+  - the rank role image is the run-managed canonical dependency-only runtime
+    image under `--suite int`, with the sandbox's `/usr/bin` mounted read-only
+    for `git`, and `SDK_IMAGE` in a host diagnostic run (see "SDK image
+    (W2-BUILD-12)");
+  - PostgreSQL is one labelled container listening on the port it publishes,
+    reached from the host through a `docker exec` `psql` wrapper.
+
+  The rank itself runs the shipped live bootstrap with the real store and
+  native routes over `container:<database>` networking: 216 slots and
+  36 frames.
+- **Module split and registry merge (W2-BUILD-12).** The phase adds eight
+  tools modules (listed under W2-BUILD-12), two test-support modules
+  (`w2_custody_world`, `w2_grade_pin_bootstrap`), two unit test files and one
+  integration test. It appends `retrieval_evaluation_w2_custody_main` and
+  `retrieval_evaluation_w2_rank_role_live` to `W2_ENTRIES` and to the
+  exact-tuple pin, appends its modules to `NEW_MODULES`, adds a
+  `CUSTODY_MODULES` constant and test, and adds a closure docstring
+  paragraph.
+- **Closeout amendments (W2-BUILD-12).** The work review led to these changes:
+  - **After guard.** `rank` and `grade` run the after anchor guard in a
+    `finally`, so it also runs when the launch refuses. A failing after
+    guard then replaces the launch's refusal with
+    `w2_custody:anchor_guard_after`, and the runbook says to stop there. A
+    unit test covers both steps.
+  - **Write order.** `select` projects into the new source root and compares
+    the projection with its receipt before it writes any output document.
+    `admit` creates `<work_root>/rank-native-receipts` only after the stale
+    controls pass, so a refused step 6 leaves the shared work root unchanged.
+    The runbook adds a step 2 recovery.
+  - **Retained step 6 evidence.** Roots and control databases kept from a
+    refused step 6 lie outside the teardown, which counts exactly 3 roots and
+    8 databases. The runbook has the custodian remove and drop them before
+    step 8 and check that a `w2\_%` database census is empty. The teardown
+    receipt does not attest this; the census output and the maintainer's
+    step 8 approval do.
+  - **Database container lifetime.** The container stays up until the
+    maintainer accepts step 9, because the "Used grade root" recovery reruns
+    `release`, whose teardown census needs the server.
+  - **Role image preflight.** `grant` still checks only that the image is
+    local, arm64 and has the given `.Id`. The runbook adds a `docker run
+    --network none` check for `/usr/bin/git` and `import psycopg` before the
+    grant, because a wrong image would reserve, and so use up, the attempt.
+  - **Exact shell values.** The runbook assigns `SDK_ID`, `POSTGRES_IMAGE`
+    and `POSTGRES_ID`. It says to run step 0b in the host diagnostic form,
+    with `SDK_IMAGE` and no `/usr/bin` mount, so that the shipped rank recipe
+    is the one approved.
+  - **Canary docstring.** `canary()` now states the tie risk recorded under
+    "Canary token (W2-BUILD-12)" instead of claiming that a header word no
+    longer fills the probe page. The tie rule still needs the prompter's
+    confirmation before the real step 4.
 
 ## This spec would be wrong if
 

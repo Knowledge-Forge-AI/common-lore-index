@@ -274,6 +274,7 @@ class _Mirror:
 
     def __init__(self, root: Path) -> None:
         self.advanced = True
+        self.live_generation: object = 2
         self.probed: list[tuple[str, int]] = []
         self.routes = {key: SimpleNamespace(arm=key[0], home=root / str(key[1]) / key[0].partition(":")[2],
                                             pin=_pin(*key), destination=self._destination(key))
@@ -282,7 +283,7 @@ class _Mirror:
 
     def _destination(self, key: tuple[str, int]) -> Any:
         def destination(generation: int) -> SimpleNamespace:
-            reference = SimpleNamespace(matches_current=lambda live: not self.advanced)
+            reference = SimpleNamespace(matches_current=lambda live: not self.advanced, accepted_generation=1)
             return SimpleNamespace(sha256=self.destinations[key], accepted_reference=reference)
         return destination
 
@@ -302,7 +303,8 @@ def mirrored(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[_Mirror, 
     monkeypatch.setattr(stale, "route_role", _role)
     monkeypatch.setattr(setup, "build_setup", lambda **_kwargs: mirror.result())
     monkeypatch.setattr(stale, "_advance", lambda *_args: None)
-    monkeypatch.setattr(stale, "_live_reference", lambda route: object())
+    monkeypatch.setattr(stale, "_live_reference",
+                        lambda route: SimpleNamespace(accepted_generation=mirror.live_generation))
 
     def probe(route: Any, pin: Any, request: Any, live: object) -> tuple[object, str]:
         mirror.probed.append((route.arm, request.generation))
@@ -329,6 +331,16 @@ def test_a_publication_that_did_not_advance_is_refused(closure: dict[str, str],
     mirror, run = mirrored
     mirror.advanced = False
     refused("w2_stale:not_advanced", lambda: _run(closure, **run))
+    assert mirror.probed == []
+
+
+@pytest.mark.parametrize("generation", [1, 0, True, "2", None])
+def test_a_mirror_generation_not_beyond_the_pin_is_refused(closure: dict[str, str],
+                                                           mirrored: tuple[_Mirror, dict[str, Any]],
+                                                           generation: object) -> None:
+    mirror, run = mirrored
+    mirror.live_generation = generation
+    refused("w2_stale:generation_not_advanced", lambda: _run(closure, **run))
     assert mirror.probed == []
 
 

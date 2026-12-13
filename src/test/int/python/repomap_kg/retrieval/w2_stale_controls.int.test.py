@@ -5,7 +5,8 @@ the stale controls build their own mirror stores in four further databases, adva
 fences with the stale pins. One generated silent acceptance is injected by handing the sqlite generation-1
 captured projection its own reference as the current one; it must be recorded as ``silent_acceptance``. The other
 five routes must be refused by the real product fences. The receipt must pass the matched acceptance controls, and
-the live setup must be unchanged. Nothing here is custody data.
+the live setup must be unchanged. A mirror whose recorded generation did not move past its stale pin's is refused
+(prompter ruling (b), W2-BUILD-12). Nothing here is custody data.
 """
 
 from __future__ import annotations
@@ -75,7 +76,7 @@ def test_stale_controls_refuse_on_owned_stores_and_record_a_generated_silent_acc
 
     monkeypatch.setattr(stale, "execute_projection_reference_task", silent)
     with temporary_postgres() as service:
-        names = {(role, key): f"w2_stale_{role}_{key}" for role, key in product(("setup", "control"),
+        names = {(role, key): f"w2_stale_{role}_{key}" for role, key in product(("setup", "control", "advance"),
                                                                                  setup.DATABASE_KEYS)}
         for name in names.values():
             service.create_database(name)
@@ -132,6 +133,12 @@ def test_stale_controls_refuse_on_owned_stores_and_record_a_generated_silent_acc
                 "reopened": moved, "setup_record_raw": moved.setup_record(),
                 "destinations_raw": moved.destinations_document()}), control_root=root / "control-2"))
             assert not (root / "control-2").exists()
+
+            live_reference = stale._live_reference
+            monkeypatch.setattr(stale, "_live_reference",
+                                lambda route: replace(live_reference(route), accepted_generation=0))
+            refused("w2_stale:generation_not_advanced", lambda: stale.run_stale_controls(
+                **(inputs | {"control_postgres": endpoint("advance")}), control_root=root / "control-3"))
         finally:
             for name in names.values():
                 service.psql_scalar(f'DROP DATABASE IF EXISTS "{name}";')

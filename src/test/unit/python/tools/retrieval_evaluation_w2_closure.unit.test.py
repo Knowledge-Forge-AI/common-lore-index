@@ -52,6 +52,14 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_heldout_grade.py",
     "tools/retrieval_evaluation_w2_view_witness.py",
     "tools/retrieval_evaluation_w2_view_probes.py",
+    "tools/retrieval_evaluation_w2_custody_main.py",
+    "tools/retrieval_evaluation_w2_custody_approvals.py",
+    "tools/retrieval_evaluation_w2_custody_io.py",
+    "tools/retrieval_evaluation_w2_custody_build.py",
+    "tools/retrieval_evaluation_w2_custody_rank.py",
+    "tools/retrieval_evaluation_w2_custody_grade.py",
+    "tools/retrieval_evaluation_w2_rank_routes.py",
+    "tools/retrieval_evaluation_w2_rank_role_live.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -77,6 +85,13 @@ GRADE_MODULES = (
     "tools/retrieval_evaluation_w2_grade_role.py", "tools/retrieval_evaluation_w2_grade_exit.py",
     "tools/retrieval_evaluation_matched_grade.py", "tools/retrieval_evaluation_matched_acceptance.py",
     "tools/retrieval_evaluation_w2_rank_exit.py", "tools/retrieval_evaluation_w2_rank_supervisor.py",
+)
+CUSTODY_MODULES = (
+    "tools/retrieval_evaluation_w2_custody_main.py", "tools/retrieval_evaluation_w2_custody_approvals.py",
+    "tools/retrieval_evaluation_w2_custody_io.py", "tools/retrieval_evaluation_w2_custody_build.py",
+    "tools/retrieval_evaluation_w2_custody_rank.py", "tools/retrieval_evaluation_w2_custody_grade.py",
+    "tools/retrieval_evaluation_w2_rank_role_live.py", "tools/retrieval_evaluation_w2_rank_routes.py",
+    "tools/retrieval_evaluation_w2_rank_role.py", "tools/retrieval_evaluation_mixed_native_worker.py",
 )
 
 
@@ -110,6 +125,8 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_stale_controls",
         "retrieval_evaluation_w2_heldout_grade",
         "retrieval_evaluation_w2_view_witness",
+        "retrieval_evaluation_w2_custody_main",
+        "retrieval_evaluation_w2_rank_role_live",
     )
     assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)
@@ -153,6 +170,12 @@ def test_the_rank_launch_entry_reaches_the_schemas_inputs_supervisor_and_role() 
 def test_the_heldout_grade_entry_reaches_the_release_role_schemas_grade_and_acceptance() -> None:
     files = w2.entry_closure(REPO)
     assert set(GRADE_MODULES) <= set(files)
+    assert not any(name.startswith(TEST_SUPPORT) for name in files)
+
+
+def test_the_custody_entries_reach_every_step_the_live_routes_and_the_native_worker() -> None:
+    files = w2.entry_closure(REPO)
+    assert set(CUSTODY_MODULES) <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 

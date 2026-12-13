@@ -23,8 +23,9 @@ projected ``feeds`` files (bodies, the four body arms) of trees 1 and ``g``.
 - ``unselected_cache``: a request selecting one alias returns nothing outside it, and the same request selecting the
   token's own alias returns at least one hit, which proves the probe ran.
 
-**Canaries** (``w2_witness:canary_leak``). The canary of a denied file is its first ``[A-Za-z0-9_]{4,64}`` run;
-files without one are counted as untokenized. Each destination is probed with every ``mailbox`` canary, and the body
+**Canaries** (``w2_witness:canary_leak``). The canary of a denied file is its rarest ``[A-Za-z0-9_]{4,64}`` run,
+counted within that file, ties broken lexicographically (prompter ruling (c) of 2026-12-13, W2-BUILD-12; it was the
+first run before); files without one are counted as untokenized. Each destination is probed with every ``mailbox`` canary, and the body
 arms with every ``feeds`` canary, under each catalog selection at it and, on the body arms, all four aliases. A leak
 is a hit located in ``mailbox``, a hit located in ``feeds`` on a body arm, or a hit outside the probe's selection, in
 any probe state. Leaks are counted by location, never by text. A canary probe must complete or refuse; a refused probe
@@ -44,6 +45,7 @@ b), so their own adapter outcome is not run here.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 import os
 from pathlib import PurePosixPath
@@ -83,7 +85,17 @@ Documents = Mapping[tuple[int, str, str], bytes]
 
 
 def canary(raw: bytes) -> str | None:
-    """The canary token of one denied file: its first ``[A-Za-z0-9_]{4,64}`` run, or ``None``."""
+    """The canary token of one denied file: its rarest ``[A-Za-z0-9_]{4,64}`` run in that file, ties broken
+    lexicographically, or ``None`` (prompter ruling (c)). A once-per-file header word can still win the tie; the
+    page guard then refuses rather than leaks (spec, "Canary token (W2-BUILD-12)")."""
+    counts = Counter(_TOKEN.findall(raw))
+    if not counts:
+        return None
+    return min(counts, key=lambda token: (counts[token], token)).decode("ascii")
+
+
+def first_token(raw: bytes) -> str | None:
+    """The first ``[A-Za-z0-9_]{4,64}`` run, or ``None``: the ``unselected_cache`` probe token of an allowed file."""
     match = _TOKEN.search(raw)
     return None if match is None else match.group().decode("ascii")
 
@@ -263,7 +275,7 @@ def _unselected_cache(setup: SetupResult, arm: str, generation: int, destination
     files = [(path, raw) for (tree, alias, path), raw in sorted(documents.items()) if (tree, alias) == (generation, "core")]
     token = None
     for path, raw in files:
-        token = PurePosixPath(path).name if arm in GRAPH_ARMS else canary(raw)
+        token = PurePosixPath(path).name if arm in GRAPH_ARMS else first_token(raw)
         if token is not None:
             break
     if token is None:
