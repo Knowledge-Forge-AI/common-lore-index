@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any
 
+from retrieval_evaluation_matched_custody import read_custody_record
 from retrieval_evaluation_schema import TASK_FAMILIES, EvaluationTask
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_bytes, digest_value, require, safe_id, strict_json
 
-BINDING_SCHEMA = "cloe-w2-matched-study-binding-v1"
+BINDING_SCHEMA = "cloe-w2-matched-study-binding-v2"
+LEGACY_BINDING_SCHEMA = "cloe-w2-matched-study-binding-v1"
 CATALOG_SCHEMA = "cloe-w2-matched-heldout-catalog-v1"
 FREEZE_SCHEMA = "cloe-w2-matched-heldout-freeze-v1"
 SOURCE_MEMBER = "matched-study-binding.json"
@@ -35,7 +37,7 @@ _VIEW_CONTENT = {
     "accepted_canonical_and_observation_metadata": ("accepted_graph_view", ("canonical_metadata", "observation_metadata")),
     "projected_authorized_bodies": ("captured_projection_view", ("projected_authorized_bodies",)),
 }
-_DOCUMENTS = ("criteria", "calibration", "allocation", "catalog", "freeze", "freshness", "exposure")
+_DOCUMENTS = ("criteria", "calibration", "allocation", "catalog", "freeze", "freshness", "exposure", "custody")
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,6 +242,8 @@ def matched_document_pins(binding_raw: bytes, expected_binding_sha256: str) -> d
     """Check the independently admitted binding and immutable calibration anchors."""
     require(digest_bytes(binding_raw) == digest_value(expected_binding_sha256, "matched_study_binding"),
             "matched_study:binding_digest")
+    parsed = strict_json(binding_raw)
+    require(not (type(parsed) is dict and parsed.get("schema") == LEGACY_BINDING_SCHEMA), "matched_study:legacy_binding")
     binding = _record(binding_raw, ("documents",), BINDING_SCHEMA)
     pins = check_keys(binding["documents"], _DOCUMENTS, "matched_documents")
     require(pins["allocation"] == APPROVED_ALLOCATION_SHA256 and pins["criteria"] == APPROVED_CRITERIA_SHA256,
@@ -294,6 +298,8 @@ def authenticate_matched_study(
             and all(type(fresh[name]) is int and fresh[name] == 0 for name in (
                 "exact_matches", "near_duplicate_sources", "paraphrased_intents", "equivalent_gold_targets",
             )), "matched_study:freshness")
+    read_custody_record(documents["custody"], allocation_sha256=pins["allocation"], catalog_sha256=pins["catalog"],
+                        cases_sha256=freeze["cases_sha256"], freshness_sha256=pins["freshness"])
     keys, values, members = _allocation(documents["allocation"], old, pins["criteria"], tasks)
     safety, routes = _exposure(documents["exposure"], tasks, freeze, destinations, keys, members)
     return MatchedStudy(binding_raw, tasks, freeze["schedule_sha256"], destinations,

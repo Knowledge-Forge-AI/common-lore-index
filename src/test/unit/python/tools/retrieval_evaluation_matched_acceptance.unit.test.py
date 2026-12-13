@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support.retrieval_evaluation_canaries import CANARY_REGISTRY
+from common_lore_index_test_support.retrieval_matched_fixture import generated_custody
 from retrieval_evaluation_matched_acceptance import MatchedAcceptancePins, assess_matched_release
 from retrieval_evaluation_matched_binding import BINDING_SCHEMA, FREEZE_SCHEMA
 from retrieval_evaluation_matched_grade import RELEASE_SCHEMA, TERMINAL_SCHEMA
@@ -38,11 +39,26 @@ def _inputs(fault: str) -> dict[str, Any]:
         "destinations_sha256": digest_bytes(canonical_bytes(sorted((a, g, v) for (a, g), v in destinations.items()))),
         "cases_sha256": digest_bytes(canonical_bytes([(f"case-{case}", 1 + case % 2) for case in range(12)])),
     }, ascii_only=True)
-    raw_binding = canonical_bytes({"schema": BINDING_SCHEMA, "documents": {
+    custody_record = generated_custody(
+        allocation_sha256=digest_bytes(allocation), catalog_sha256=digest_bytes(b"fixture corpus"),
+        cases_sha256=strict_json(freeze)["cases_sha256"], freshness_sha256=digest_bytes(b"freshness"),
+    )
+    if fault == "custody_access":
+        custody_record["case_exposure"]["implementation_dispatch_access"] = True
+    elif fault == "custody_cohort":
+        custody_record["cohort"]["cases_sha256"] = digest_bytes(b"other cases")
+    custody = canonical_bytes(custody_record, ascii_only=True)
+    pins = {
         "allocation": digest_bytes(allocation), "criteria": digest_bytes(criteria), "freeze": digest_bytes(freeze),
         "catalog": digest_bytes(b"fixture corpus"), "calibration": digest_bytes(b"calibration"),
         "freshness": digest_bytes(b"freshness"), "exposure": digest_bytes(b"exposure"),
-    }}, ascii_only=True)
+        "custody": digest_bytes(custody),
+    }
+    schema = BINDING_SCHEMA
+    if fault == "legacy_binding":
+        schema = "cloe-w2-matched-study-binding-v1"
+        del pins["custody"]
+    raw_binding = canonical_bytes({"schema": schema, "documents": pins}, ascii_only=True)
     binding = digest_bytes(raw_binding)
     attempt = "generated-acceptance"
     grade_rows: list[dict[str, Any]] = []
@@ -135,7 +151,7 @@ def _inputs(fault: str) -> dict[str, Any]:
     })
     return {"grade_raw": grade, "release_raw": release, "journal_raw": journal, "criteria_raw": criteria,
             "allocation_raw": allocation, "setup_raw": setup, "stale_raw": stale, "native_stdout_raw": stdout,
-            "binding_raw": raw_binding, "freeze_raw": freeze, "schedule_raw": schedule,
+            "binding_raw": raw_binding, "freeze_raw": freeze, "schedule_raw": schedule, "custody_raw": custody,
             "pins": MatchedAcceptancePins(binding, digest_bytes(grade), digest_bytes(release),
                                           digest_bytes(setup), digest_bytes(stale))}
 
@@ -164,6 +180,14 @@ def test_frozen_cost_and_invariant_scorecard(fault: str, blocked: list[str]) -> 
         assert result["delivery"]["status"] == "passed"
 
 
+def test_scorecard_reprints_the_custody_pin_and_case_exposure() -> None:
+    inputs = _inputs("none")
+    result = assess_matched_release(**inputs)
+    assert result["custody_sha256"] == digest_bytes(inputs["custody_raw"])
+    assert result["case_exposure"] == strict_json(inputs["custody_raw"])["case_exposure"]
+    assert result["case_exposure"]["implementation_dispatch_access"] is False
+
+
 def test_assessment_refuses_changed_evidence_and_scope() -> None:
     inputs = _inputs("none")
     with pytest.raises(ValueError, match="evidence_binding"):
@@ -176,6 +200,8 @@ def test_assessment_refuses_changed_evidence_and_scope() -> None:
     ("quality_bool", "quality_rule"), ("quality_inconsistent", "quality_rule"),
     ("safety_empty", "matched_acceptance_safety"), ("bad_repeat", "slot_binding"),
     ("request_swap", "journal_schedule"), ("wrong_generation_census", "slot_count"),
+    ("custody_access", "matched_custody:implementation_access"),
+    ("custody_cohort", "matched_custody:cohort"), ("legacy_binding", "matched_study:legacy_binding"),
 ])
 def test_refuses_malformed_measurements(fault: str, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
@@ -184,7 +210,7 @@ def test_refuses_malformed_measurements(fault: str, reason: str) -> None:
 
 @pytest.mark.parametrize("member", (
     "release_raw", "grade_raw", "criteria_raw", "allocation_raw", "binding_raw", "freeze_raw",
-    "native_stdout_raw", "setup_raw", "stale_raw", "schedule_raw",
+    "native_stdout_raw", "setup_raw", "stale_raw", "schedule_raw", "custody_raw",
 ))
 def test_evidence_bytes_are_independently_pinned(member: str) -> None:
     inputs = _inputs("none")

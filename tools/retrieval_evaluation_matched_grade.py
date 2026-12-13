@@ -7,7 +7,7 @@ from typing import Any
 
 from retrieval_body_study_files import read_member
 from retrieval_evaluation_matched_binding import (
-    SOURCE_MEMBER, MatchedStudy, authenticate_matched_study, cell_key, matched_document_pins,
+    _DOCUMENTS, SOURCE_MEMBER, MatchedStudy, authenticate_matched_study, cell_key, matched_document_pins,
 )
 from retrieval_evaluation_mixed_admission import MixedAdmission, _decode_admission
 from retrieval_evaluation_mixed_grade import RANK_GRADE_FIELDS, grade_verified_ranking, read_grade_release
@@ -117,7 +117,7 @@ def grade_matched_attempt(
         nonlocal admitted
         documents = {
             name: read_member(custody_root, name + ".json", max_bytes=MAX_JSON_BYTES, expected_sha256=pins[name])
-            for name in ("criteria", "calibration", "allocation", "catalog", "freeze", "freshness", "exposure")
+            for name in _DOCUMENTS
         }
         admitted = authenticate_matched_study(
             binding_raw, documents, expected_binding_sha256=expected_binding_sha256,

@@ -110,6 +110,7 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         "matched_binding_sha256": digest_bytes(fixture.binding), "gold_sha256": digest_bytes(fixture.documents["catalog"]),
         "grade_root_identity": root_identity(grade),
     }
+    assert strict_json(fixture.binding)["schema"] == "cloe-w2-matched-study-binding-v2" and len(fixture.documents) == 8
     for name, payload in fixture.documents.items():
         publish_member(custody, name + ".json", payload)
 
@@ -129,7 +130,7 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         result = strict_json(run().read_bytes(), maximum_bytes=4 * 1024 * 1024)
         with pytest.raises(ValueError, match="grade_root_not_empty"):
             run()
-        assert opened.call_count == 7
+        assert opened.call_count == 8
     assert len(result["rows"]) == 216
     assert result["native_delivery"]["delivered_frames"] == 36
     quality = result["matched_quality"]

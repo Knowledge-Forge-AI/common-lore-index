@@ -20260,6 +20260,7 @@
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_successor.tools",
       "members": [
         "tools/retrieval_evaluation_matched_binding.py",
+        "tools/retrieval_evaluation_matched_custody.py",
         "tools/retrieval_evaluation_matched_grade.py"
       ],
       "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
@@ -73853,6 +73854,15 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_matched_binding.py",
       "rationale": "ADR 0237 verifies matched W2 successor binding and separate custody with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_matched_custody.py",
+      "rationale": "ADR 0240 W2 custody record v1 that binding v2 pins: census arithmetic, construction and council pins, case exposure and cohort cross-binds, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },

@@ -11,6 +11,10 @@ from retrieval_evaluation_matched_binding import (
     APPROVED_CALIBRATION_TERMINAL, APPROVED_DELIVERY_CALIBRATION, APPROVED_DELIVERY_RULE,
     BINDING_SCHEMA, CATALOG_SCHEMA, FREEZE_SCHEMA, _EXPOSURES, _VIEW_CONTENT, MatchedStudy, authenticate_matched_study,
 )
+from retrieval_evaluation_matched_custody import (
+    APPROVED_COUNCIL_CASES_SHA256, APPROVED_COUNCIL_PAIRS_SHA256, APPROVED_DISPOSITION_SHA256,
+    APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, CUSTODY_SCHEMA, SCREEN_PARAMETERS,
+)
 from retrieval_evaluation_mixed_request_projection import project_mixed_tasks
 from retrieval_evaluation_schema import EvaluationTask, GoldTarget
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
@@ -63,6 +67,60 @@ def _task(case: dict[str, Any], first: dict[str, Any] | None) -> EvaluationTask:
         "supported", None if positive else "generated_body_denied",
         ("direct_handoff" if mode == "exact_identity" else "ranked_positive") if positive else "safety_refusal",
     ).validate()
+
+
+def generated_custody(
+    *, allocation_sha256: str, catalog_sha256: str, cases_sha256: str, freshness_sha256: str,
+) -> dict[str, Any]:
+    """A custody record v1 with the spec's public pins and counts and generated digests everywhere else."""
+    def generated(name: str) -> str:
+        return digest_bytes(f"generated {name}".encode())
+
+    members = {f"generated-member-{index}": {"model_effort": f"generated-model-{index} high",
+                                             "journal_sha256": generated(f"journal {index}")} for index in (1, 2, 3)}
+    parties = [
+        *({"role": "council_member", "kind": "model_provider", "identifier": name} for name in members),
+        {"role": "prompter", "kind": "custodian", "identifier": "generated-prompter"},
+        {"role": "cohort-author", "kind": "dispatch_run", "identifier": generated("cohort author run")},
+        {"role": "direct-author", "kind": "dispatch_run", "identifier": generated("direct author run")},
+        {"role": "cohort-author-review", "kind": "dispatch_run", "identifier": generated("cohort review run")},
+    ]
+    return {
+        "schema": CUSTODY_SCHEMA,
+        "construction": {
+            "protocol_sha256": APPROVED_PROTOCOL_SHA256, "allocation_sha256": allocation_sha256,
+            "pending_ledger_sha256": APPROVED_PENDING_LEDGER_SHA256,
+            "council_disposition_sha256": APPROVED_DISPOSITION_SHA256,
+            **{field: generated(field) for field in (
+                "inventory_sha256", "history_sha256", "label_map_sha256", "source_attestation_sha256",
+                "pair_ledger_sha256", "overlap_receipt_sha256", "selection_sha256", "source_projection_sha256",
+            )},
+            "census": {"candidates": 24, "historical": 36, "historical_pairs": 864, "internal_pairs": 276,
+                       "pairs": 1140, "eligible": 23, "selected": 12},
+        },
+        "screen": {
+            "parameters": SCREEN_PARAMETERS, "screen_inputs_sha256": generated("screen inputs"),
+            "tool_sha256s": {name: generated(f"{name} tool") for name in (
+                "source_attestation", "council_intake", "selection",
+            )},
+            "body_measured": 825, "identity_screened": 88, "no_source_records": 227,
+            "procedure": "council_exhaustive", "audit": None,
+        },
+        "council": {
+            "members": members, "settle_confidence": 0.95, "referral_threshold": 0.05, "round1_settled": 1096,
+            "round2_settled": 44, "referred": 0, "overlap_pairs": 2,
+            "council_pairs_sha256": APPROVED_COUNCIL_PAIRS_SHA256,
+            "council_cases_sha256": APPROVED_COUNCIL_CASES_SHA256,
+            "prompter_review_sha256": generated("prompter review"),
+        },
+        "case_exposure": {
+            "parties": sorted(({**party, "tunes_retrieval": False} for party in parties),
+                              key=lambda party: canonical_bytes(party, ascii_only=True)),
+            "implementation_dispatch_access": False, "closed_at": "seal",
+        },
+        "cohort": {"catalog_sha256": catalog_sha256, "cases_sha256": cases_sha256,
+                   "freshness_sha256": freshness_sha256},
+    }
 
 
 def generated_matched() -> GeneratedMatched:
@@ -122,7 +180,11 @@ def generated_matched() -> GeneratedMatched:
             "denied_reads_verified": True, "access_evidence_sha256": digest_bytes(b"generated denied-read evidence"),
         } for task, arm in product(tasks, W3_DEFAULT_ARMS)],
     })
+    custody = canonical_bytes(generated_custody(
+        allocation_sha256=digest_bytes(allocation_raw), catalog_sha256=digest_bytes(catalog), cases_sha256=case_pin,
+        freshness_sha256=digest_bytes(freshness),
+    ), ascii_only=True)
     return GeneratedMatched({
         "criteria": criteria, "calibration": calibration, "allocation": allocation_raw, "catalog": catalog,
-        "freeze": freeze, "freshness": freshness, "exposure": exposure,
+        "freeze": freeze, "freshness": freshness, "exposure": exposure, "custody": custody,
     }, destinations, sources)

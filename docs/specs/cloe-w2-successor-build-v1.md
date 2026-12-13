@@ -671,6 +671,75 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   would pull `src/main` modules into the W2 entry closure. A unit test checks
   that the copy equals the binding module's constant, read from source, and
   the digest of the in-tree allocation file.
+- **Custody record layout (W2-BUILD-4).** The schema table names sections and
+  fields but not every key or check. The reader,
+  `read_custody_record` in `tools/retrieval_evaluation_matched_custody.py`, fixes
+  them as follows. Every section has exactly the keys listed.
+  - The reader is its own module because the binding module would otherwise
+    pass the 400-line `file_length` limit. Its pins are literal copies of the
+    W2 construction modules' constants, following the W2-BUILD-3 allocation-pin
+    pattern. Importing those modules would pull the council intake, source
+    attestation, source screen and their CLI into the import graph that the
+    rank admission and request projection share through the binding module. A
+    unit test checks that every copy equals its source constant.
+  - `construction` holds the 12 digests in the table and `census`.
+    `protocol_sha256`, `pending_ledger_sha256` and `council_disposition_sha256`
+    must equal their pins. `allocation_sha256` must equal the binding's
+    allocation pin. The other digests are checked for shape only. All census
+    values are exact ints. `census.eligible` is the three-status eligible
+    count, which equals the size of the overlap receipt's `eligible` set. It is
+    not the intake's `semantic_eligible`.
+  - `screen` holds `parameters`, `screen_inputs_sha256`, `tool_sha256s`,
+    `body_measured`, `identity_screened`, `no_source_records`, `procedure` and
+    `audit`. The table's "exact-intent, trigram and body parameters" are the one
+    in-tree `SCREEN_PARAMETERS` object, including `generated_component`. No
+    separate exact-intent screen exists in tree. The table does not place
+    `screen_inputs_sha256` or the tool digests; both sit here. `tool_sha256s`
+    has exactly `source_attestation`, `council_intake` and `selection`. These
+    are the step F and selection CLIs' `attestation_tool_sha256` and
+    `tool_sha256` outputs, and they are checked for shape only. The three counts
+    are exact non-negative ints, and `body_measured` is 825.
+  - `council.members` has exactly three entries. Each maps a member name to
+    `{model_effort, journal_sha256}`. `model_effort` is the disposition's value,
+    carried verbatim, because the disposition gives model and effort as one
+    string. Names and values follow the intake's rule (non-empty strings) with
+    a 256-character bound. The journal digests are pairwise distinct.
+  - `settle_confidence` and `referral_threshold` must be the JSON floats 0.95
+    and 0.05. The four council counts must be exactly the values in the table.
+  - `council_pairs_sha256` must equal the pinned council pair-file digest. The
+    sealer copies it from the disposition's `pairs_sha256`, which the intake
+    checks for form only. A disposition whose `pairs_sha256` is not
+    `c41690cc…` therefore refuses at seal (step 5). W2-BUILD-5 should check
+    this pin before the sealer writes any downstream document, so a wrong
+    pair file is refused before the catalog and freeze exist.
+  - Each `case_exposure.parties` entry is exactly
+    `{role, kind, identifier, tunes_retrieval}`, with `tunes_retrieval: false`.
+    Entries are in canonical-byte order with no duplicates, and there are 6 to
+    64 of them. The role fixes the kind and the identifier shape:
+
+    | Role | Kind | Identifier |
+    |---|---|---|
+    | `council_member` | `model_provider` | must equal the `members` keys |
+    | `prompter` | `custodian` | bounded text; exactly one |
+    | `cohort-author`, `direct-author` | `dispatch_run` | digest; at least one each |
+    | `cohort-author-review`, `direct-author-review` | `dispatch_run` | digest; optional |
+
+    Any other role is refused, so recording a new kind of exposed party needs a
+    new record schema version. The task prompt for this phase names only "three
+    model providers and the prompter". This spec also names the authoring
+    dispatches and their reviews, and the record requires both.
+  - **Open: `dispatch_run` identifier bytes.** The reader checks a
+    `dispatch_run` identifier for `sha256:` form only. Neither this spec nor
+    the reader yet says which bytes that digest covers; "from their dispatcher
+    run records" does not fix one encoding, so two custodians could write
+    different valid identifiers for the same run. W2-BUILD-5 must fix the
+    derivation (the exact run-record bytes hashed) before any record is
+    sealed. Until then the custodian must be able to produce at least one
+    `cohort-author` and one `direct-author` digest, or sealing is refused.
+  - Binding v1 is refused as `matched_study:legacy_binding` before its document
+    set is read. `assess_matched_release` takes `custody_raw`, checks it
+    against the binding's custody pin, authenticates it with the same reader,
+    and reprints `custody_sha256` and `case_exposure` in the scorecard.
 
 ## This spec would be wrong if
 

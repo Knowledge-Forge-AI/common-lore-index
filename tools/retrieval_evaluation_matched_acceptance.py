@@ -8,6 +8,7 @@ from typing import Any
 
 from retrieval_evaluation_canaries import scan_for_canaries
 from retrieval_evaluation_matched_binding import FREEZE_SCHEMA, cell_key, matched_document_pins
+from retrieval_evaluation_matched_custody import read_custody_record
 from retrieval_evaluation_matched_grade import RELEASE_SCHEMA, TERMINAL_SCHEMA, _FIELDS
 from retrieval_evaluation_mixed_grade import read_grade_release
 from retrieval_evaluation_mixed_schedule import decode_mixed_execution_schedule
@@ -154,7 +155,7 @@ def _costs(rows: list[dict[str, Any]], rules: list[dict[str, Any]], maximum: int
 def assess_matched_release(
     *, grade_raw: bytes, release_raw: bytes, journal_raw: bytes, criteria_raw: bytes,
     allocation_raw: bytes, setup_raw: bytes, stale_raw: bytes, native_stdout_raw: bytes,
-    binding_raw: bytes, freeze_raw: bytes, schedule_raw: bytes, pins: MatchedAcceptancePins,
+    binding_raw: bytes, freeze_raw: bytes, schedule_raw: bytes, custody_raw: bytes, pins: MatchedAcceptancePins,
 ) -> dict[str, Any]:
     """Return a scorecard for the pinned evidence without opening the cohort or claiming a release."""
     binding_pin = digest_value(pins.binding, "matched_acceptance_binding")
@@ -166,7 +167,7 @@ def assess_matched_release(
             and digest_bytes(native_stdout_raw) == release["native_stdout_sha256"], "matched_acceptance:evidence_binding")
     documents = matched_document_pins(binding_raw, binding_pin)
     require(all(digest_bytes(raw) == documents[name] for name, raw in (
-        ("criteria", criteria_raw), ("allocation", allocation_raw), ("freeze", freeze_raw),
+        ("criteria", criteria_raw), ("allocation", allocation_raw), ("freeze", freeze_raw), ("custody", custody_raw),
     )), "matched_acceptance:document_digest")
     freeze = check_keys(strict_json(freeze_raw), (
         "schema", "catalog_sha256", "cases_sha256", "allocation_sha256", "criteria_sha256", "schedule_sha256",
@@ -176,6 +177,9 @@ def assess_matched_release(
             and freeze["catalog_sha256"] == release["gold_sha256"] == documents["catalog"]
             and freeze["criteria_sha256"] == documents["criteria"] and freeze["allocation_sha256"] == documents["allocation"],
             "matched_acceptance:freeze_binding")
+    custody = read_custody_record(custody_raw, allocation_sha256=documents["allocation"],
+                                  catalog_sha256=documents["catalog"], cases_sha256=freeze["cases_sha256"],
+                                  freshness_sha256=documents["freshness"])
     grade = check_keys(strict_json(grade_raw, maximum_bytes=_GRADE_MAX), (
         "schema", "status", "release_sha256", "attempt_id", "matched_binding_sha256",
         "rows", "matched_quality", "native_delivery",
@@ -266,4 +270,5 @@ def assess_matched_release(
                 "status": "failed" if observed > limit else "passed" if frames == 36 else "unmeasured"}
     blocked = [row["id"] for row in (*results, *invariants, *costs, delivery)
                if row["status"] != "passed" and row.get("acceptance_role") != "diagnostic"]
-    return {"quality": results, "invariants": invariants, "costs": costs, "delivery": delivery, "blocked": blocked}
+    return {"quality": results, "invariants": invariants, "costs": costs, "delivery": delivery, "blocked": blocked,
+            "custody_sha256": documents["custody"], "case_exposure": custody["case_exposure"]}
