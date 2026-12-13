@@ -1,0 +1,237 @@
+"""W2-RERUN-2 gold reachability on generated destinations in one disposable PostgreSQL service and SQLite Local.
+
+The live setup is built as ``w2_view_witness.int.test.py`` builds it: the W2-BUILD-5 chain over the generated cohort
+world, the W2-BUILD-3 projection and the W2-BUILD-6 setup with its 12 destinations. Every candidate also carries one
+generated markdown ``core`` file, so the graph holds heading nodes with line-bearing evidence at that path. The
+census then runs on all six arms: the generated catalog's golds are reachable, an absent path is ``path_absent``,
+a heading node's location is counted, partial overlaps and spans past the end classify as the grader would, scope
+filters drop unselected bindings and prefixes, publication-pin mismatches are ``lookup_refused``, and no search or
+execute entry point is called. Nothing here is custody data.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from dataclasses import replace
+import importlib
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from common_lore_index.retrieval.query_contracts import EvaluationLocator
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.w2_cohort_world import CohortWorld, cohort_rows
+from common_lore_index_test_support.w2_council_intake_world import sha, words
+from common_lore_index_test_support.w2_selection_world import source
+from retrieval_evaluation_mixed_policy import binding_id_for_alias
+from retrieval_evaluation_scope import W3_DEFAULT_ARMS
+import retrieval_evaluation_w2_cohort as cohort
+from retrieval_evaluation_w2_cohort_rows import FTS, GRAPH_ARMS, NATIVE, PROJECTION_ARMS
+import retrieval_evaluation_w2_reach_sql as reach_sql
+import retrieval_evaluation_w2_reachability as reachability
+from retrieval_evaluation_w2_reachability import GoldLocatorSet
+import retrieval_evaluation_w2_selection as selection
+import retrieval_evaluation_w2_setup as setup
+
+CORE, COMPANION = binding_id_for_alias("core"), binding_id_for_alias("companion")
+NOTES_LINES = 14
+
+
+def notes(index: int) -> str:
+    """A generated markdown file of ``NOTES_LINES`` lines whose every word is unique to its candidate, so the
+    candidates' internal pairs stay distinct."""
+    tag = f"cn{index}"
+    return (f"# {tag}h0 {tag}h1\n\n{tag}w0 {tag}w1\n\n## {tag}h2 {tag}h3\n\n{tag}w2 {tag}w3\n{tag}w4 {tag}w5\n\n"
+            f"## {tag}h4 {tag}h5\n\n{tag}w6 {tag}w7\n{tag}w8 {tag}w9\n{tag}w10 {tag}w11\n")
+SPY_TARGETS: tuple[tuple[str, str, str | None], ...] = (
+    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "navigation_search"),
+    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "node_locations"),
+    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "navigation_search"),
+    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "node_locations"),
+    ("common_lore_index.storage.sqlite_local.navigation_queries", "navigation_candidates", None),
+    ("common_lore_index.storage.sqlite_local.node_location_queries", "node_locations", None),
+    ("common_lore_index.ops.lexical_service", "query_graph_lexical_generation", None),
+    ("retrieval_evaluation_fts", "query_graph_lexical_generation", None),
+    ("common_lore_index.retrieval.projection_query", "query_captured_text", None),
+    ("retrieval_evaluation_reference", "query_captured_text", None),
+    ("retrieval_evaluation_mixed_store_route", "MixedStoreRoute", "execute"),
+    ("retrieval_evaluation_w2_view_probes", "_execute", None),
+    ("retrieval_evaluation_native", "execute_native_baseline_task", None),
+    ("retrieval_evaluation_native", "execute_native_baseline_task_with_breakdown", None),
+    ("retrieval_evaluation_native", "run_git_grep_process", None),
+    ("retrieval_evaluation_git_grep", "run_git_grep_process", None),
+    ("retrieval_evaluation_correspondence_graph_scope", "query_fenced_current_observations", None),
+)
+
+
+@pytest.fixture(scope="module")
+def live(tmp_path_factory: pytest.TempPathFactory) -> Iterator[SimpleNamespace]:
+    patch = pytest.MonkeyPatch()
+    root = tmp_path_factory.mktemp("w2r2").resolve()
+    rows = cohort_rows()
+    for index, row in enumerate(rows):
+        row["source_records"].append(source("core", f"fixture/c{index:02d}/notes.md", 1, "distractor",
+                                            notes(index)))
+        row["source_records"].append(source("mailbox", f"fixture/c{index:02d}/mailbox.txt", 1, "distractor",
+                                            words(f"cm{index}")))
+    (root / "world").mkdir()
+    world = CohortWorld(root / "world", rows)
+    world.pin(patch)
+    chained = cohort.chain(world.catalog_documents())
+    documents = world.documents
+    sources = root / "sources"
+    receipt = selection.project(documents["inventory"], documents["selection"],
+                                expected_selection=sha(documents["selection"]), target=sources)
+    with temporary_postgres() as service:
+        names = {key: f"w2_reach_{key}" for key in setup.DATABASE_KEYS}
+        for name in names.values():
+            service.create_database(name)
+        try:
+            postgres = setup.SetupPostgres(service.host, service.port, service.user, names,
+                                           password=service.password, psql_command=service.psql_command)
+            built = setup.build_setup(source_root=sources, projection_receipt_raw=receipt,
+                                      expected_projection_sha256=sha(receipt), work_root=root / "work",
+                                      postgres=postgres)
+            reopened = setup.open_setup(work_root=root / "work", psql_command=service.psql_command,
+                                        destinations_raw=built.destinations_document(),
+                                        setup_record_raw=built.setup_record())
+            yield SimpleNamespace(chained=chained, setup=reopened)
+        finally:
+            for name in names.values():
+                service.psql_scalar(f'DROP DATABASE IF EXISTS "{name}";')
+            patch.undo()
+
+
+def _notes(live: SimpleNamespace, generation: int = 1) -> str:
+    """A generated notes path that the generation's projected tree holds."""
+    view = live.setup.native_stores[generation].view
+    found = sorted(path for binding, path in view.path_to_binding.values()
+                   if binding == CORE and path.endswith("/notes.md"))
+    assert found
+    return found[0]
+
+
+def _set(*golds: EvaluationLocator, generation: int = 1, bindings: tuple[str, ...] = ("core", "companion"),
+         prefix: str | None = None) -> GoldLocatorSet:
+    return GoldLocatorSet("generated-reach", generation, bindings, prefix, tuple(golds))
+
+
+def _classes(live: SimpleNamespace, arm: str, golds: GoldLocatorSet) -> list[str]:
+    return [item.reach_class for item in reachability.reach(live.setup, arm, golds)]
+
+
+def _graph_rows(live: SimpleNamespace, arm: str, pairs: list[tuple[str, str]], generation: int = 1) -> list[Any]:
+    route = live.setup.store_routes[arm, generation]
+    read = reach_sql.sqlite_graph_rows if route.pin.backend == "sqlite" else reach_sql.postgres_graph_rows
+    return read(route, pairs)
+
+
+def test_the_generated_catalog_golds_are_reachable_on_every_arm(live: SimpleNamespace) -> None:
+    seen = 0
+    for task in live.chained.tasks:
+        golds = reachability.gold_locator_set(task)
+        for arm in W3_DEFAULT_ARMS:
+            result = reachability.reach(live.setup, arm, golds)
+            assert len(result) == len(golds.golds)
+            assert all(item.reach_class in reachability.REACHABLE and item.locations_at_path >= 1
+                       for item in result), (task.task_id, arm, result)
+            seen += len(result)
+    assert seen > 0
+
+
+def test_an_absent_path_is_path_absent_on_every_arm(live: SimpleNamespace) -> None:
+    absent = _set(EvaluationLocator(CORE, "fixture/absent/none.md", 1, 1), EvaluationLocator(COMPANION, "nowhere.txt"))
+    for arm in W3_DEFAULT_ARMS:
+        assert _classes(live, arm, absent) == ["path_absent", "path_absent"], arm
+
+
+def test_graph_node_locations_at_the_path_are_counted_beyond_the_file_node(live: SimpleNamespace) -> None:
+    path = _notes(live)
+    for arm in GRAPH_ARMS:
+        rows = _graph_rows(live, arm, [(CORE, path)])
+        lined = [row for row in rows if isinstance(row[3], int) and row[3] >= 1]
+        assert any(row[3] is None for row in rows) and lined, (arm, rows)
+        # Every counted location carries its evidence source fields, so the prefixed-path fallback adds nothing here.
+        assert all(row[0] == CORE and row[1] == path for row in rows), (arm, rows)
+        nodes = [EvaluationLocator(CORE, path, row[3], row[4]) for row in lined]
+        low, high = min(row[3] for row in lined), max(row[4] or row[3] for row in lined)
+        inside = EvaluationLocator(CORE, path, high, high + 3)
+        assert reachability.classify(nodes, inside).reach_class == "match_overlap"
+        assert reachability.classify(nodes, EvaluationLocator(CORE, path, high + 50, high + 60)).reach_class \
+            == "path_no_overlap"
+        whole = reachability.reach(live.setup, arm, _set(inside, EvaluationLocator(CORE, path)))
+        assert [item.reach_class for item in whole] == ["match_null_lines", "match_null_lines"]
+        assert whole[0].locations_at_path == len(rows) >= 2 and low >= 1
+
+
+def test_body_arms_report_partial_overlap_spans_past_the_end_and_whole_files(live: SimpleNamespace) -> None:
+    path = _notes(live)
+    partial = EvaluationLocator(CORE, path, NOTES_LINES - 1, NOTES_LINES + 5)
+    past = EvaluationLocator(CORE, path, NOTES_LINES + 10, NOTES_LINES + 20)
+    whole = EvaluationLocator(CORE, path)
+    for arm in (*PROJECTION_ARMS, FTS):
+        assert _classes(live, arm, _set(partial, past, whole)) == ["match_overlap", "path_no_overlap",
+                                                                  "match_null_lines"], arm
+    assert _classes(live, NATIVE, _set(partial, past, whole)) == ["match_null_lines"] * 3
+
+
+def test_locations_outside_the_selected_bindings_or_prefix_are_not_counted(live: SimpleNamespace) -> None:
+    path = _notes(live)
+    gold = EvaluationLocator(CORE, path, 1, 1)
+    for arm in W3_DEFAULT_ARMS:
+        assert _classes(live, arm, _set(gold)) != ["path_absent"], arm
+        assert _classes(live, arm, _set(gold, bindings=("companion",))) == ["path_absent"], arm
+        assert _classes(live, arm, _set(gold, prefix="elsewhere/")) == ["path_absent"], arm
+        top = path.split("/", 1)[0]
+        assert _classes(live, arm, _set(gold, prefix=f"{top}/")) != ["path_absent"], arm
+
+
+def test_a_changed_destination_or_a_forged_publication_pin_is_lookup_refused(live: SimpleNamespace,
+                                                                            monkeypatch: Any) -> None:
+    gold = EvaluationLocator(CORE, _notes(live), 1, 1)
+    for arm in W3_DEFAULT_ARMS:
+        destinations = dict(live.setup.destinations)
+        destinations[arm, 1] = sha(b"generated-other-destination")
+        changed = replace(live.setup, destinations=destinations)
+        assert _classes(live, arm, _set(gold)) != ["lookup_refused"]
+        assert [item.reach_class for item in reachability.reach(changed, arm, _set(gold, gold))] == [
+            "lookup_refused", "lookup_refused"], arm
+    real = reach_sql._graph_read_pin
+
+    def forged(*args: Any) -> Any:
+        pin = real(*args)
+        assert pin is not None
+        return replace(pin, attempt=pin.attempt + 1)
+
+    monkeypatch.setattr(reach_sql, "_graph_read_pin", forged)
+    for arm in GRAPH_ARMS:
+        with pytest.raises(Exception):
+            _graph_rows(live, arm, [(CORE, gold.source_relative_path)])
+        result = reachability.reach(live.setup, arm, _set(gold))
+        assert [(item.reach_class, item.locations_at_path) for item in result] == [("lookup_refused", 0)], arm
+
+
+def _spy(calls: list[str], name: str) -> Callable[..., Any]:
+    def record(*_: Any, **__: Any) -> Any:
+        calls.append(name)
+        raise RuntimeError(f"search entry point called: {name}")
+    return record
+
+
+def test_no_search_or_execute_entry_point_is_called_on_the_live_stores(live: SimpleNamespace,
+                                                                       monkeypatch: Any) -> None:
+    calls: list[str] = []
+    for module_name, attribute, method in SPY_TARGETS:
+        owner: Any = importlib.import_module(module_name)
+        if method is not None:
+            owner, attribute = getattr(owner, attribute), method
+        assert callable(getattr(owner, attribute))
+        monkeypatch.setattr(owner, attribute, _spy(calls, f"{module_name}.{attribute}"))
+    path = _notes(live)
+    for generation in (1, 2):
+        for arm in W3_DEFAULT_ARMS:
+            golds = _set(EvaluationLocator(CORE, _notes(live, generation), 2, 3), generation=generation)
+            assert all(item.reach_class != "lookup_refused"
+                       for item in reachability.reach(live.setup, arm, golds)), (arm, generation, path)
+    assert calls == []

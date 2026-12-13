@@ -20540,6 +20540,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun2.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_reachability.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_reachability.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun2.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_reach_sql.py",
+        "tools/retrieval_evaluation_w2_reachability.py"
+      ],
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77122,6 +77144,42 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_cell_probe.py",
       "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_reachability.int.test.py",
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_reachability.unit.test.py",
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_reach_sql.py",
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_reachability.py",
+      "rationale": "ADR 0241 W2 gold reachability (W2-RERUN-2): a locator-only census of each arm's exposure at the positive gold locators, classified with the grader's locator rule under the arm adapter's own binding and prefix filters, pinned to the live destination and the accepted publication, read-only and without any search call, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

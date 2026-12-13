@@ -25,6 +25,8 @@ and which reaches the live store and native routes.
 
 W2-RERUN-1 (ADR 0241) appends the cell probe, ``retrieval_evaluation_w2_cell_probe``, which reaches the witness's
 live seam, the mixed request projection and the slot-v2 cell reader.
+W2-RERUN-2 appends the gold reachability census, ``retrieval_evaluation_w2_reachability``, which reaches its
+read-only graph and FTS census SQL and the product's accepted-publication helpers.
 """
 
 from __future__ import annotations
@@ -50,6 +52,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_custody_main",
     "retrieval_evaluation_w2_rank_role_live",
     "retrieval_evaluation_w2_cell_probe",
+    "retrieval_evaluation_w2_reachability",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 
