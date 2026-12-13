@@ -773,6 +773,12 @@ The mailbox helper `tools/w5_native_qualification_mailbox.py` takes the same
 directory to `PYTHONPATH`: the loaded-source check refuses any module outside
 the repository roots and the interpreter prefixes.
 
+The interpreter must also import `psycopg`, because the mailbox helper imports
+it, and must pass `verify_host_sources`. NATIVE8 attempt 4 passed with the
+CLOE development virtual environment (nix Python 3.13.12 with `psycopg`),
+launched as `env -u PYTHONOPTIMIZE <venv>/bin/python3 -B`. NATIVE9 attempt 1
+was refused because its helper ran under an interpreter without `psycopg`.
+
 ## Role-source map
 
 `tools/w5_role_sources/source-map-v1.json` describes the candidate capsules.
@@ -1188,8 +1194,23 @@ operator-run step. Its candidate is the commit that carries this phase, not
 `4b752d84…`. The phase touches only `tools/`, tests and docs, so the wheel and
 the produced set stay valid for it. Whether the CI176 hosted binding must be
 re-bound to that commit is an operator or prompter decision. The NATIVE9
-attempt binding must record that decision explicitly; it must not inherit the
-CI176 binding implicitly.
+attempt must record that decision explicitly; it must not inherit the
+CI176 binding implicitly. Attempt binding schema v3 has no field for it, so
+the decision is recorded in the attempt's operator decision
+(`private/NATIVE9-OPERATOR-DECISION.json`, `campaign_c_decision`): the CI176
+binding is not re-bound; the final candidate is hosted-qualified in a later
+campaign.
+
+**NATIVE9 attempt 1 (refused, 2026-12-13).** The bare `…NATIVE9` attempt on
+`cf206b85` (predecessor NATIVE8 attempt 4, `passed`) passed preflight and
+`reserve()` and emitted the publication observation. The delegate then
+launched the mailbox helper under an interpreter without `psycopg`, so no
+approval was written, and the supervisor refused
+`w5_qualification_pin_timeout` at the 1200-second deadline. No stage was
+approved and no `cloe-w5` container, network or volume remained. Its RESULT
+binds as a `refused` predecessor for attempt 2. Attempt 2 must launch the
+runner and the helper with the interpreter NATIVE8 attempt 4 used (see
+"Invocation").
 
 ## Operational held-out caller
 
@@ -2160,8 +2181,10 @@ The NATIVE8 generated qualification must exercise:
       receipt `9d59c718…`), exited 0, and left no `cloe-w5` container,
       network or volume. Its passed RESULT (`f5b88d99…`) satisfies
       `verify_passed_record` against that receipt and the attempt-4 INTENT.
-      This passed RESULT and TERMINAL are the native qualification the sealed
-      held-out activation requires.
+      This passed RESULT and TERMINAL were the native qualification for the
+      NATIVE7-era wheel. After the CI176 wheel and the prior successor
+      (PRIOR-REFRESH1), the sealed held-out activation requires the passed
+      RESULT and TERMINAL of the NATIVE9 requalification instead.
 
    If attempt 2 refuses again, its reason now names the stage reached and the
    cause. The next attempt then binds it as another `refused` predecessor with
