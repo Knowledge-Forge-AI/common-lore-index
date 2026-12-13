@@ -15,6 +15,8 @@ Decision 4 is amended by the
 [2026-12-13 amendment on generated source records](#amendment-2026-12-13-generated-source-records).
 Amended by [ADR 0241](0241-w2-rerun-cell-feasibility-and-reachability.md)
 (step 4b cell feasibility, binding v3, custody record v2 and attempt 2).
+Decision 3's approver is amended for attempt 3 by
+[ADR 0242](0242-w2-supplement-authoring-and-attempt-3.md).
 
 ## Context
 

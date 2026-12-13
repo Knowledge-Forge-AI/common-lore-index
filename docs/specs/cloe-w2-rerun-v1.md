@@ -6,7 +6,8 @@ which amends [ADR 0240](../adr/2026/12/0240-w2-successor-build-custody-and-bindi
 This spec extends [the W2 successor build spec](cloe-w2-successor-build-v1.md).
 Everything there still holds unless this spec says otherwise. Building these
 tools authorizes no custody step. Each custody step needs the maintainer
-approval listed under "Run order (attempt 2)".
+approval listed under "Run order (attempt 2)". Attempt 3 is specified in
+[the W2 supplement spec](cloe-w2-supplement-v1.md).
 
 ## Scope
 

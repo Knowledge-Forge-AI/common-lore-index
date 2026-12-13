@@ -5,7 +5,8 @@
 Accepted by the maintainer on 2026-12-10. Supersedes the judging procedure of
 [ADR 0238](0238-w2-scoped-successor-overlap-review.md). ADR 0237's quality
 gate, criteria, schedule and scorecard are unchanged, as are ADR 0238's
-eligibility rules.
+eligibility rules. Rule 4 is amended for the supplement council's
+second-round review by [ADR 0242](0242-w2-supplement-authoring-and-attempt-3.md).
 
 ## Context
 

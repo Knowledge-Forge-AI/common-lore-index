@@ -5,7 +5,9 @@
 Accepted on 2026-12-13 by the CLOE v0.1.0 prompter, who holds the maintainer's
 delegated gate authority, as the decision of approved phase
 CLOE-RC010-W2-RERUN-DESIGN1, subject to that phase's final review. The
-maintainer chose to fix W2 and rerun it.
+maintainer chose to fix W2 and rerun it. Amended by
+[ADR 0242](0242-w2-supplement-authoring-and-attempt-3.md) for attempt 3
+(custody record, prior attempts, outcome exposure and approvals).
 
 This ADR amends [ADR 0240](0240-w2-successor-build-custody-and-binding.md) as
 follows:
