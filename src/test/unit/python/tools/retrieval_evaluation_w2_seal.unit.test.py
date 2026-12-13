@@ -145,15 +145,15 @@ def _rows_world(tmp_path: Path, monkeypatch: Any,
 
 
 def _plan_conflict(row: dict[str, Any]) -> None:
-    row["task"]["plans"]["native_tools_baseline"]["query"] += "-other"
+    row["query_plan"]["captured_projection_reference:sqlite"]["query"] += "-other"
 
 
 def _gold_range(row: dict[str, Any]) -> None:
-    row["task"]["gold_targets"][0]["locator"]["end_line"] = 2
+    row["gold_targets"][0]["end_line"] = 2
 
 
 def _generation(row: dict[str, Any]) -> None:
-    row["task"]["generation"] = 3 - row["task"]["generation"]
+    row["generation"] = 3 - row["generation"]
 
 
 @pytest.mark.parametrize(("edit", "code"), [(_plan_conflict, "w2_catalog:plan_conflict"),

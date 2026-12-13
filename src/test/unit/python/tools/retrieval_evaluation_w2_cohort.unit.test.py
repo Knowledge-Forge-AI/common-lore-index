@@ -1,8 +1,9 @@
 """Prove the W2-BUILD-5 catalog step: the inventory-to-catalog mapping, its pins and the bounded ``catalog`` CLI.
 
-The world is ``common_lore_index_test_support.w2_cohort_world``. These tests pin the task-ID rule and the mapping
-from a selected row's ``task`` object, refuse a per-arm plan conflict in both forms, a gold locator outside its
-record, on another path or on an unselected binding, and a wrong generation census, recompute reduce, select and the
+The world is ``common_lore_index_test_support.w2_cohort_world``, whose rows have the confirmed 13-key contract
+(W2-BUILD-5A). These tests pin the task-ID rule and the mapping from each selected row, refuse a per-arm plan conflict,
+a gold target outside its record, on another path, generation or binding or on an unselected binding, a wrong
+generation census or route profile, and a row outside the contract (selected or not), recompute reduce, select and the
 projection receipt, and refuse a council pair-file digest other than the pin before anything is written. The CLI
 writes mode-0600 outputs exclusively and prints only digests, counts, the commit and the tree.
 """
@@ -17,17 +18,22 @@ from typing import Any
 
 import pytest
 
-from common_lore_index_test_support.w2_cohort_world import CLOSURE, COMMIT, TREE, CohortWorld, cohort_rows
+from common_lore_index_test_support.w2_cohort_world import (
+    CLOSURE,
+    COMMIT,
+    OVERLAP_INDEX,
+    REFUSAL,
+    TREE,
+    CohortWorld,
+    cohort_rows,
+)
 from common_lore_index_test_support.w2_council_intake_world import canon, refused, sha
 from common_lore_index_test_support.w2_selection_world import SECRET_MARKERS
 import retrieval_evaluation_matched_custody as custody
-from retrieval_evaluation_mixed_policy import binding_id_for_alias
 import retrieval_evaluation_w2_cohort as cohort
+import retrieval_evaluation_w2_cohort_tasks as tasks
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 from retrieval_supplement_primitives import SupplementError
-
-NATIVE = "native_tools_baseline"
-
 
 @pytest.fixture
 def cw(tmp_path: Path, monkeypatch: Any) -> CohortWorld:
@@ -54,18 +60,26 @@ def test_the_catalog_maps_the_selected_rows_under_the_task_id_rule(cw: CohortWor
     assert raw == canon(catalog) and catalog["schema"] == "cloe-w2-matched-heldout-catalog-v1"
     selected = json.loads(cw.documents["selection"])["selected"]
     rows = {sha_row: row for sha_row, row in ((cw.sw.commitment(index), row) for index, row in enumerate(cw.rows))}
-    allocation = json.loads(cw.documents["allocation"])["planned_cases"]
-    for slot, (task, commitment, case) in enumerate(zip(catalog["tasks"], selected, allocation, strict=True), start=1):
-        source = rows[commitment]["task"]
+    allocation = json.loads(cw.documents["allocation"])
+    cells = {target["id"]: target["cell"] for target in allocation["targets"]}
+    for slot, (task, commitment, case) in enumerate(zip(catalog["tasks"], selected, allocation["planned_cases"],
+                                                        strict=True), start=1):
+        row = rows[commitment]
+        assert task == tasks.map_task(row, slot, case, cells).to_dict()
         assert task["task_id"] == f"w2-matched-{slot:02d}" and task["split"] == "held_out"
         assert (task["family"], task["generation"]) == (case["family"], case["generation"])
-        assert task["selected_bindings"] == rows[commitment]["selected_bindings"]
-        assert task["comparator_exposure"] == dict(cohort.binding._EXPOSURES)
-        assert task["permitted_query_plan"] == {key: value for plan in source["plans"].values()
-                                                for key, value in plan.items()}
-        for field in ("question", "graph_id", "requested_mode", "intended_match_surface", "comparability_stratum",
-                      "gold_targets", "expected_capability_state", "expected_refusal_code", "grading_rule"):
-            assert task[field] == source[field]
+        assert task["selected_bindings"] == row["selected_bindings"] and task["graph_id"] == "mixed-v1"
+        assert task["comparator_exposure"] == dict(cohort.binding._EXPOSURES) and task["source_path_prefix"] is None
+        for field in ("question", "requested_mode", "intended_match_surface", "comparability_stratum"):
+            assert task[field] == row[field]
+        assert [gold["rationale"] for gold in task["gold_targets"]] == [
+            gold["evidence"] for gold in row["gold_targets"]]
+        direct = row["intended_match_surface"] == "direct_handoff"
+        assert task["grading_rule"] == ("safety_refusal" if row["safety"] else "direct_handoff" if direct
+                                        else "ranked_positive")
+        query = task["permitted_query_plan"].get("query")
+        assert direct or query == row["query_plan"]["captured_projection_reference:postgresql"]["query"]
+    assert [task["expected_refusal_code"] for task in catalog["tasks"]] == [None] * 10 + [REFUSAL, None]
     assert json.loads(receipt) == {
         "schema": "cloe-w2-matched-step-receipt-v1", "step": "catalog", "commit": COMMIT, "tree": TREE,
         "closure_sha256": sha(canon(CLOSURE)), "outputs": {
@@ -75,49 +89,38 @@ def test_the_catalog_maps_the_selected_rows_under_the_task_id_rule(cw: CohortWor
     assert (checkout.commit, checkout.tree, checkout.closure) == (COMMIT, TREE, CLOSURE)
 
 
-def _conflict_value(row: dict[str, Any]) -> None:
-    plans = row["task"]["plans"]
-    plans[NATIVE]["query"] = plans[NATIVE]["query"] + "-other"
+def _query(arm: str) -> Callable[[dict[str, Any]], None]:
+    def edit(row: dict[str, Any]) -> None:
+        row["query_plan"][arm]["query"] += "-other"
+    return edit
 
 
-def _conflict_restriction(row: dict[str, Any]) -> None:
-    plans = row["task"]["plans"]
-    plans["postgres_native_fts:postgresql"]["limit"] = 5
-
-
-@pytest.mark.parametrize("edit", [_conflict_value, _conflict_restriction])
+@pytest.mark.parametrize("edit", [_query("captured_projection_reference:sqlite"),
+                                  _query("postgres_native_fts:postgresql"), _query("current_graph_baseline:sqlite")])
 def test_a_per_arm_plan_conflict_is_refused(tmp_path: Path, monkeypatch: Any,
                                             edit: Callable[[dict[str, Any]], None]) -> None:
     world = _edited(tmp_path / "edited", monkeypatch, edit)
     refused("w2_catalog:plan_conflict", lambda: cohort.build_catalog(world.catalog_documents()))
 
 
-def test_a_plan_outside_its_arm_keys_or_arms_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
-    def extra(row: dict[str, Any]) -> None:
-        row["task"]["plans"]["postgres_native_fts:postgresql"]["fixed_strings"] = True
-
-    world = _edited(tmp_path / "edited", monkeypatch, extra)
-    refused("w2_catalog:plan_fields", lambda: cohort.build_catalog(world.catalog_documents()))
-
-
 def _gold(field: str, value: Any) -> Callable[[dict[str, Any]], None]:
     def edit(row: dict[str, Any]) -> None:
-        for gold in row["task"]["gold_targets"]:
-            gold["locator"][field] = value
+        for gold in row["gold_targets"]:
+            gold[field] = value
     return edit
 
 
 @pytest.mark.parametrize("edit", [
-    _gold("start_line", 2), _gold("end_line", 3), _gold("source_relative_path", "fixture/other/companion.txt"),
-    _gold("binding_id", binding_id_for_alias("feeds")), _gold("binding_id", "bind1:generated-unknown"),
+    _gold("start_line", 2), _gold("end_line", 3), _gold("relative_path", "fixture/other/companion.txt"),
+    _gold("binding", "feeds"), _gold("generation", 2),
 ])
-def test_a_gold_locator_outside_its_source_is_refused(tmp_path: Path, monkeypatch: Any,
-                                                      edit: Callable[[dict[str, Any]], None]) -> None:
+def test_a_gold_target_outside_its_source_is_refused(tmp_path: Path, monkeypatch: Any,
+                                                     edit: Callable[[dict[str, Any]], None]) -> None:
     world = _edited(tmp_path / "edited", monkeypatch, edit)
     refused("w2_catalog:gold_range", lambda: cohort.build_catalog(world.catalog_documents()))
 
 
-def test_a_gold_locator_on_an_unselected_binding_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_gold_target_on_an_unselected_binding_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
     def edit(row: dict[str, Any]) -> None:
         row["selected_bindings"] = ["core"]
 
@@ -127,13 +130,13 @@ def test_a_gold_locator_on_an_unselected_binding_is_refused(tmp_path: Path, monk
 
 def test_a_wrong_generation_census_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
     def generation(row: dict[str, Any]) -> None:
-        row["task"]["generation"] = 3 - row["task"]["generation"]
+        row["generation"] = 3 - row["generation"]
 
     world = _edited(tmp_path / "edited", monkeypatch, generation)
     refused("w2_catalog:generation_census", lambda: cohort.build_catalog(world.catalog_documents()))
 
     def family(row: dict[str, Any]) -> None:
-        row["task"]["family"] = "direct_location_zero_graph_calls"
+        row["family"] = "direct_location_zero_graph_calls"
 
     world = _edited(tmp_path / "family", monkeypatch, family)
     refused("w2_catalog:generation_census", lambda: cohort.build_catalog(world.catalog_documents()))
@@ -148,16 +151,27 @@ def test_a_wrong_generation_census_is_refused(tmp_path: Path, monkeypatch: Any) 
 
 def test_a_row_outside_the_contract_is_refused_without_echoing_keys(tmp_path: Path, monkeypatch: Any) -> None:
     def edit(row: dict[str, Any]) -> None:
-        row["task"]["generated_unknown_key"] = "generated"
+        row["generated_unknown_key"] = "generated"
 
     world = _edited(tmp_path / "edited", monkeypatch, edit)
-    refused("w2_catalog:task:unknown_fields", lambda: cohort.build_catalog(world.catalog_documents()))
+    refused("w2_catalog:row:unknown_fields", lambda: cohort.build_catalog(world.catalog_documents()))
 
-    def graph(row: dict[str, Any]) -> None:
-        row["task"]["graph_id"] = "generated-graph"
+    def route(row: dict[str, Any]) -> None:
+        row["route_profile"] = "body_literal"
 
-    world = _edited(tmp_path / "graph", monkeypatch, graph)
-    refused("w2_catalog:graph", lambda: cohort.build_catalog(world.catalog_documents()))
+    world = _edited(tmp_path / "route", monkeypatch, route)
+    refused("w2_catalog:route_profile", lambda: cohort.build_catalog(world.catalog_documents()))
+
+
+def test_an_unselected_row_outside_the_contract_is_refused(tmp_path: Path, monkeypatch: Any) -> None:
+    rows = cohort_rows()
+    rows[OVERLAP_INDEX]["task"] = {"generated": "provisional task object"}
+    root = tmp_path.resolve() / "unselected"
+    root.mkdir()
+    world = CohortWorld(root, rows)
+    world.pin(monkeypatch)
+    assert world.sw.commitment(OVERLAP_INDEX) not in json.loads(world.documents["selection"])["selected"]
+    refused("w2_catalog:row:unknown_fields", lambda: cohort.build_catalog(world.catalog_documents()))
 
 
 @pytest.mark.parametrize(("name", "code"), [("overlap", "w2_cohort:overlap_mismatch"),

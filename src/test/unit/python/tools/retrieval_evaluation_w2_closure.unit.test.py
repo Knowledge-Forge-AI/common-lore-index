@@ -28,6 +28,7 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_bounded_cli.py",
     "tools/retrieval_evaluation_w2_closure.py",
     "tools/retrieval_evaluation_w2_cohort.py",
+    "tools/retrieval_evaluation_w2_cohort_rows.py",
     "tools/retrieval_evaluation_w2_cohort_tasks.py",
     "tools/retrieval_evaluation_w2_council_intake.py",
     "tools/retrieval_evaluation_w2_seal_inputs.py",
@@ -37,7 +38,8 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_source_screen.py",
 )
 COHORT_MODULES = (
-    "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_tasks.py",
+    "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
+    "tools/retrieval_evaluation_w2_cohort_tasks.py",
     "tools/retrieval_evaluation_w2_seal_inputs.py", "tools/retrieval_evaluation_w2_seal_records.py",
     "tools/retrieval_evaluation_matched_binding.py", "tools/retrieval_evaluation_matched_custody.py",
     "tools/retrieval_evaluation_mixed_request_projection.py",

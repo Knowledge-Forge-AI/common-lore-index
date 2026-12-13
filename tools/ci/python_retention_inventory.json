@@ -20219,6 +20219,7 @@
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build5.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_cohort.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_cohort_rows.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_w2_seal.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_w2_seal_inputs.unit.test.py"
       ],
@@ -20241,6 +20242,7 @@
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build5.tools",
       "members": [
         "tools/retrieval_evaluation_w2_cohort.py",
+        "tools/retrieval_evaluation_w2_cohort_rows.py",
         "tools/retrieval_evaluation_w2_cohort_tasks.py",
         "tools/retrieval_evaluation_w2_seal_inputs.py",
         "tools/retrieval_evaluation_w2_seal_records.py"
@@ -76326,6 +76328,15 @@
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_cohort_rows.unit.test.py",
+      "rationale": "ADR 0240 W2 catalog and sealer: inventory-to-catalog mapping, freeze, freshness, custody record and binding v2 authenticated before any write, with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_seal.unit.test.py",
       "rationale": "ADR 0240 W2 catalog and sealer: inventory-to-catalog mapping, freeze, freshness, custody record and binding v2 authenticated before any write, with digest-bound inputs and bounded output, verified with generated data.",
       "root": "test_owners",
@@ -76354,6 +76365,15 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_cohort.py",
+      "rationale": "ADR 0240 W2 catalog and sealer: inventory-to-catalog mapping, freeze, freshness, custody record and binding v2 authenticated before any write, with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_cohort_rows.py",
       "rationale": "ADR 0240 W2 catalog and sealer: inventory-to-catalog mapping, freeze, freshness, custody record and binding v2 authenticated before any write, with digest-bound inputs and bounded output, verified with generated data.",
       "root": "tools",
       "status": "active_tool"

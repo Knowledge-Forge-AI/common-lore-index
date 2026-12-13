@@ -316,6 +316,27 @@ must meet these checks:
 - **Pins.** The task-ID rule, the mapping from inventory to catalog, and the
   freshness derivation.
 
+### W2-BUILD-5A Inventory row contract
+
+- **Scope.** A corrective follow-up to W2-BUILD-5. The prompter confirmed the
+  real row contract, which has 13 flat keys and no `task` object. The phase
+  adds `retrieval_evaluation_w2_cohort_rows.py`, which reads that contract
+  exactly. It rewrites only the row-to-task mapping in
+  `retrieval_evaluation_w2_cohort_tasks.py` and its call in `chain`. The
+  catalog's task form, the wire format and every W5-pinned file are unchanged.
+  See "Inventory row contract", "Field disposition" and "Task-ID rule and
+  mapping".
+- **Tests.** The generated fixtures move to the real shape. The tests must
+  show these refusals, each with a bounded code that names no content:
+  - a missing or extra key in every section;
+  - a type mismatch, including `bool` given as an `int`;
+  - every vocabulary;
+  - every semantic check;
+  - an unselected row outside the contract.
+
+  The generated end-to-end seal still authenticates.
+- **Pins.** The row contract and the field disposition.
+
 ### W2-BUILD-6 Setup and store roles
 
 - **Scope.** Add `retrieval_evaluation_w2_setup.py` and
@@ -765,7 +786,8 @@ Every refusal retains its evidence. Case exposure closes at step 5.
 - **Catalog and sealer layout (W2-BUILD-5).** `retrieval_evaluation_w2_cohort.py`
   holds `build_catalog`, `seal` and the custodian CLI (`catalog` and `seal`
   subcommands), and it is the only new `W2_ENTRIES` entry. Its helpers are
-  reached statically: `retrieval_evaluation_w2_cohort_tasks.py` (the mapping),
+  reached statically: `retrieval_evaluation_w2_cohort_rows.py` (the row
+  contract, W2-BUILD-5A), `retrieval_evaluation_w2_cohort_tasks.py` (the mapping),
   `retrieval_evaluation_w2_seal_inputs.py` (custody files, parties, receipts,
   checkout) and `retrieval_evaluation_w2_seal_records.py` (pair-ledger rebuild,
   freshness, freeze, custody record). The split keeps each file within the
@@ -773,38 +795,174 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   request projection, the W2 closure now holds their `src/main` imports. The
   fresh-interpreter closure test still passes with no third-party package and
   no test support.
-- **Open: inventory row contract (W2-BUILD-5).** No in-tree document fixes the
-  keys of a real inventory row beyond `slot`, `selected_bindings` and
-  `source_records`, and this phase may not read the real inventory. The mapping
-  therefore requires each selected row to carry a `task` object with exactly
-  `family`, `generation`, `question`, `plans` (one plan per W3 default arm),
-  `graph_id`, `source_path_prefix`, `requested_mode`, `intended_match_surface`,
-  `comparability_stratum`, `gold_targets` (the `GoldTarget` mapping form, whose
-  locators use mixed-v1 binding identifiers), `expected_capability_state`,
-  `expected_refusal_code` and `grading_rule`. The real rows are hashed into the
-  pinned pending ledger, so they cannot be reshaped to fit. The prompter must
-  confirm this contract (key names and types only) before step 2. If the real
-  rows differ, a later build phase changes only the row-to-task mapping, before
-  the freeze. Until then the catalog step refuses with a bounded
-  `w2_catalog:…` code that names no key, before it writes anything.
-- **Task-ID rule and mapping (W2-BUILD-5, pins).** The task in slot `n` is
-  `w2-matched-NN`, with `split` `held_out` and `graph_id` `mixed-v1`;
-  `selected_bindings` comes from the row and `comparator_exposure` is the
-  binding's fixed mapping. Tasks are in slot order. Each arm's plan must hold
-  its arm's required keys and only its allowed keys. The six plans merge into one
-  `permitted_query_plan`. The step refuses with `w2_catalog:plan_conflict` if a
-  key has two values or types, or if restricting the merged plan to an arm's
-  allowed keys (what the request projection sends that arm) does not give that
-  arm's plan. A task's family and generation must equal its allocation slot's,
-  and its row must have a source record at that generation in a selected
-  binding (`w2_catalog:generation_census`). Every gold locator, and a native
-  direct-handoff span, must resolve to a selected binding and to an existing
-  `(generation, binding, path)` among the row's own records, with generation 1
-  carried into generation 2, and its lines must lie within that record
-  (`w2_catalog:gold_range`). Lines are `\n`-separated, and a final newline ends
-  the last line. Gold may not point into another selected candidate's records,
-  even though the projection merges them. The catalog must then pass the
-  binding's task and allocation checks.
+- **Inventory row contract (W2-BUILD-5A; confirmed by the prompter,
+  2026-12-13).** W2-BUILD-5 assumed a provisional `task` object per row. The
+  prompter, as custodian, read the real inventory
+  (`cloe-w2-matched-author-candidates-v1`, `{schema, candidates}`, 24 rows) and
+  confirmed key names, types and closed vocabularies only. There is no `task`
+  object. `retrieval_evaluation_w2_cohort_rows.read_row` checks every row,
+  selected or not, against exactly this:
+  - **Row:** exactly `comparability_stratum` (str), `family` (str),
+    `generation` (int), `gold_targets` (list), `intended_match_surface` (str),
+    `query_plan` (object), `question` (str), `requested_mode` (str),
+    `route_profile` (str), `safety` (object or null), `selected_bindings`
+    (list of str), `slot` (int) and `source_records` (list).
+  - **Vocabularies:** `family` is one of the ten `TASK_FAMILIES`; `generation`
+    is 1 or 2; `requested_mode` is `current_literal_enumeration`,
+    `exact_identity`, `literal_captured_text` or `ranked_discovery`;
+    `intended_match_surface` is `captured_text`, `direct_handoff` or
+    `stored_metadata`; `comparability_stratum` is `body`, `direct_handoff` or
+    `metadata`; `route_profile` is `body_literal`, `body_prose_fts`,
+    `metadata_navigation`, `metadata_substring`, `native_direct_handoff` or
+    `negative_control`. `selected_bindings` is a non-empty list of distinct
+    mixed-v1 aliases (the prompter saw `["core"]`, `["companion"]` and
+    `["core","companion"]`).
+  - **`query_plan`:** keyed by exactly the six W3 arms. Each value has exactly
+    `contract_status` (`allocation_pinned`, `author_proposal`,
+    `safety_control_proposal` or `inapplicable_arm_proposal`),
+    `effective_mode` (a `QueryMode` value), `fallback` (null, or exactly
+    `allocation_defined` bool, `caller_selected` bool, `contract_status` from
+    the same four, `from_mode` and `to_mode` `QueryMode` values, and
+    `reason_code` str), `match_surface` (str), `query` (str), `query_style`
+    (`literal_captured_text`, `observation_substring_search`,
+    `git_grep_fixed_strings`, `navigation_search`, `ranked_terms` or
+    `direct_handoff_recheck`) and `requested_mode` (one of the four row modes).
+  - **`gold_targets`:** empty for the two negative-control rows. Otherwise each
+    entry has exactly `binding` (a mixed-v1 alias), `end_line` (int),
+    `evidence` (str), `generation` (1 or 2), `relative_path` (str),
+    `relevance_grade` (int) and `start_line` (int).
+  - **`safety`:** null for 22 rows. For the two negative-control rows it has
+    exactly `applicable_arms`, `expected_capability_state`, `forbidden_route`,
+    `grading_rule`, `inapplicable_arms` (object), `materialization_boundary`
+    (object), `refusal_vs_absence_criterion`, `view_policy` and
+    `zero_disclosure_requirement` (all other values str). `applicable_arms` is
+    keyed by exactly the two captured-projection arms, native and FTS. Each of
+    its values has exactly `expected_capability_state`,
+    `expected_refusal_class`, `observable_refusal_requirement` and `rationale`,
+    all str.
+  - **`source_records`:** a non-empty list of the six-key W2-BUILD-3 records,
+    read by `selection._source_entry`.
+
+  `int` excludes `bool` throughout. A missing or extra key refuses with
+  `w2_catalog:<section>:missing_fields` or `:unknown_fields`, where the
+  section is one of `row`, `query_plan`, `arm_plan`, `fallback`, `gold`,
+  `safety`, `safety_applicable` or `safety_arm`. A wrong type refuses with
+  `w2_catalog:row_type` and a value outside a vocabulary with
+  `w2_catalog:vocabulary`. No code names a key, a value or case content. The
+  real rows are hashed into the pinned pending ledger, so a future shape
+  difference is again fixed in the mapping, never by reshaping rows.
+- **Field disposition (W2-BUILD-5A, pin).** Each real field is carried into
+  the catalog task, checked and not carried, or dropped:
+
+  | Field | Disposition |
+  |---|---|
+  | `family`, `generation`, `question`, `requested_mode`, `intended_match_surface`, `comparability_stratum`, `selected_bindings` | Carried verbatim. |
+  | `slot` | Checked: equals the slot the selection put the row in (`w2_catalog:row_shape`). |
+  | `route_profile` | Checked: equals the slot's `public_route_profile`; `native_direct_handoff` exactly when `intended_match_surface` is `direct_handoff` (`w2_catalog:route_profile`). Not carried: the task form has no field for it, and the allocation case already fixes it. |
+  | arm `query` | Carried as that arm's wire key (see the mapping pin). |
+  | arm `requested_mode` | Checked: equals the row's, because the projection sends the task's mode to every arm (`w2_catalog:arm_mode`). |
+  | arm `effective_mode`, `fallback` | Checked for consistency on every arm (`w2_catalog:arm_fallback`). A null fallback means the effective mode is the requested mode. A fallback must have `caller_selected` true, `from_mode` equal to the requested mode, `to_mode` equal to the effective mode, and the two modes distinct, as `FallbackDisclosure` requires. For `allocation_pinned` arms they must also equal the allocation cell, including the cell's four disclosure keys and `allocation_defined` true (`w2_catalog:allocation_cell`). For other arms nothing ties them to what the adapter will derive: each adapter reports its own fallback in its envelope (FTS, for example, always falls back on `current_literal_enumeration`), and only pinned arms are graded against a floor. The fallback's own `contract_status` is vocabulary-checked only. Not carried. |
+  | arm `match_surface` | Checked against the cell for pinned arms; type only otherwise. Not carried: the observed surface is the envelope's. |
+  | arm `contract_status` | Checked: the `allocation_pinned` arms are exactly the arms of the slot's required floors (`w2_catalog:allocation_cell`). Not carried. |
+  | arm `query_style` | Pinned arms: equal to the cell. Pinned or author-proposed arms on a non-direct row must use a style the adapter runs (`w2_catalog:arm_style`): `literal_captured_text` for captured projection, `literal_captured_text` or `ranked_terms` for FTS, `git_grep_fixed_strings` for native, and `observation_substring_search` or `navigation_search` for graph. The FTS arm's style is carried as `lexical_query_style` whenever it is one FTS runs. The native style is carried as `fixed_strings: true`. No other style is carried, because the other adapters take no style key. Safety and inapplicable proposals are vocabulary-checked only. |
+  | gold `binding`, `relative_path`, `start_line`, `end_line`, `relevance_grade` | Carried as the `GoldTarget` locator (`binding_id_for_alias(binding)`, `source_relative_path`, line range, null `canonical_key`, `evidence_key` and `link_kind`) and grade. |
+  | gold `evidence` | Carried as `rationale`. Grading never reads `rationale`. |
+  | gold `generation` | Checked: at most the task's. The row's own record at that generation must be the same bytes the task's generation sees (`w2_catalog:gold_range`). Not carried. |
+  | `safety.grading_rule` | Checked: `safety_refusal` (`w2_catalog:safety_rule`). Carried as `grading_rule`. |
+  | `safety.expected_capability_state` | Checked: `refused`, because the `safety_refusal` grading rule requires a refused envelope whatever the task says (`w2_catalog:safety_state`). Carried. |
+  | `applicable_arms` keys and values | Checked: the keys and the `inapplicable_arms` keys split the six arms (`w2_catalog:safety_arms`), and each arm's state equals the row's (`w2_catalog:safety_state`). The arms' single shared `expected_refusal_class` is carried as `expected_refusal_code` (`w2_catalog:safety_refusal`). The arm partition itself is not carried (see the W2-BUILD-7 constraint). `observable_refusal_requirement` and `rationale` are dropped. |
+  | `forbidden_route`, `view_policy`, `refusal_vs_absence_criterion`, `zero_disclosure_requirement`, `materialization_boundary`, `inapplicable_arms` values | Dropped. The `safety_refusal` rule already requires a refused envelope, zero hits and the expected code. The view boundary, denied routes and zero disclosure are enforced by W2-BUILD-6 (store roles) and W2-BUILD-7 (denied reads, canaries), not by the catalog. |
+
+  The task form's defaults apply when `safety` is null:
+  `expected_capability_state` is `available`, `expected_refusal_code` is
+  null, and `grading_rule` is `direct_handoff` on a direct row or
+  `ranked_positive` otherwise. `safety` is non-null exactly on
+  `negative_control` rows, and exactly those rows have no gold
+  (`w2_catalog:safety_census`). A negative-control row must also have
+  `intended_match_surface` `captured_text` (`w2_catalog:safety_surface`).
+  Without that, the native adapter does not refuse on a view exclusion
+  (`retrieval_evaluation_native.py`).
+- **Task-ID rule and mapping (W2-BUILD-5 and W2-BUILD-5A, pins).**
+  - **Task form.** The task in slot `n` is `w2-matched-NN`, with `split`
+    `held_out`, `graph_id` `mixed-v1` and `source_path_prefix` null.
+    `selected_bindings` comes from the row, and `comparator_exposure` is the
+    binding's fixed mapping. Tasks are in slot order.
+  - **Census.** A task's family and generation must equal its allocation
+    slot's. Its row must have a source record at that generation in a
+    selected binding (`w2_catalog:generation_census`).
+  - **Non-direct wire plans.** Every arm gets `limit` 10, as in the
+    calibration catalog; this is a constant, not row data.
+    - The two captured-projection arms and FTS send `query`.
+    - FTS adds `lexical_query_style`, as above.
+    - Native sends `patterns: [<native query>]` with `fixed_strings: true`.
+    - The graph arms send `graph_query: <graph query>`.
+    - Native and graph also carry the shared `query`, which their adapters
+      read only when the pattern or graph query is missing.
+  - **Direct-row wire plans.**
+    - Every arm gets `workflow: direct_handoff`.
+    - The row must have exactly one gold target with a grade above 0
+      (`w2_catalog:handoff_span`). Native gets that target's `binding_alias`,
+      `binding_id`, `source_relative_path`, `start_line` and `end_line`.
+    - The native arm's `query` becomes `expected_substring`. It must occur
+      within the span's lines (`w2_catalog:handoff_recheck`).
+    - Each graph arm's `query` becomes `canonical_key`. It must have
+      canonical-key form, `<kind>:<non-space>`
+      (`w2_catalog:handoff_key`).
+    - The captured-projection and FTS texts are dropped, because those
+      adapters return unavailable on a direct handoff before they read the
+      plan.
+  - **Merge.** The six plans merge into one `permitted_query_plan`. The step
+    refuses with `w2_catalog:plan_conflict` if a key has two values or types,
+    or if restricting the merged plan to an arm's allowed keys (what the
+    request projection sends that arm) does not give that arm's plan. So the
+    two captured-projection arms and FTS must share one `query` text, and the
+    two graph arms must share one graph text.
+  - **Wire validity.** Each restricted plan and the question must pass the
+    request decoder's checks (`mixed_request._query_plan`, `_wire_text`), or
+    the step refuses with `w2_catalog:wire_plan` rather than at seal.
+  - **Gold range.** Every gold target, and the native direct-handoff span,
+    must resolve to a selected binding and to an existing
+    `(generation, binding, path)` among the row's own records, with
+    generation 1 carried into generation 2. Its lines must lie within that
+    record at the task's generation (`w2_catalog:gold_range`). Lines are
+    `\n`-separated, and a final newline ends the last line. Gold may not point
+    into another selected candidate's records, even though the projection
+    merges them.
+  - **Binding checks.** The catalog must then pass the binding's task and
+    allocation checks.
+- **Not fail-closed (W2-BUILD-5A; prompter confirmation wanted).** Two
+  readings cannot be checked from the tree:
+  - A well-formed graph `canonical_key` that names no node is a silent miss on
+    the graph arms of the direct case. The graph adapter looks it up
+    (`retrieval_evaluation_graph.py`, `_execute_direct_handoff`). Those arms
+    carry no floor.
+  - `evidence` as `rationale` is descriptive only.
+
+  The prompter is asked to confirm, by meaning only, that the direct row's
+  graph `query` is a canonical key, that its native `query` is the recheck
+  substring, and that `expected_refusal_class` values are adapter refusal
+  codes. The prompter is also asked to confirm these assumptions, each of
+  which fails closed with its code before anything is written:
+  - all four `applicable_arms` share one `expected_refusal_class`
+    (`w2_catalog:safety_refusal`);
+  - `safety.grading_rule` is exactly `safety_refusal`
+    (`w2_catalog:safety_rule`), and the row's and every applicable arm's
+    `expected_capability_state` are exactly `refused`
+    (`w2_catalog:safety_state`);
+  - every non-negative-control row has at least one gold target
+    (`w2_catalog:safety_census`), and the direct row has exactly one with a
+    grade above 0 (`w2_catalog:handoff_span`);
+  - each arm's `requested_mode` equals the row's (`w2_catalog:arm_mode`), and
+    each `effective_mode` and fallback `from_mode`/`to_mode` is a `QueryMode`
+    value (`w2_catalog:vocabulary`).
+- **Constraint on W2-BUILD-7 (from W2-BUILD-5A).** The catalog cannot carry
+  the negative-control arm partition. The witness must therefore set
+  `safety_applicable` true exactly on the negative-control case's
+  `applicable_arms` routes (four), and set `safety_inapplicability_reason` on
+  the two graph routes. Today the generated `generated_exposure` fixture marks
+  all six arms. `w2_matched_successor.int.test.py` asserts six
+  `safety_applicable_cases` on that basis. When W2-BUILD-7 applies this
+  constraint, that assertion changes to four.
 - **Freshness derivation (W2-BUILD-5, pin).** The rows are the pair-ledger rows
   that involve a selected candidate: its 36 historical rows and every internal
   row with a selected side. `exact_matches` and `near_duplicate_sources` count
@@ -904,4 +1062,22 @@ Every refusal retains its evidence. Case exposure closes at step 5.
 - setup or rank cannot run without importing test support;
 - the setup-cost or stale-control receipt needs a digest that does not exist
   at the step where this order places it;
-- the feasibility gate and step 1 disagree with unchanged tool digests.
+- the feasibility gate and step 1 disagree with unchanged tool digests;
+- the real rows' meanings differ from the W2-BUILD-5A mapping in any of these
+  ways:
+  - the captured-projection and FTS arms of a row carry different query texts,
+    or the two graph arms do;
+  - on the direct row, the graph `query` is not a canonical key or the native
+    `query` is not the recheck substring;
+  - `expected_refusal_class` values are not adapter refusal codes;
+  - a negative-control row's surface is not `captured_text`;
+  - a negative-control row's applicable arms carry more than one
+    `expected_refusal_class`, its `grading_rule` is not `safety_refusal`, or
+    its row or arm `expected_capability_state` is not `refused`;
+  - a non-negative-control row has no gold target, or the direct row has
+    other than exactly one gold target with a grade above 0;
+  - an arm's `requested_mode` differs from the row's, or an `effective_mode`
+    or fallback mode is not a `QueryMode` value.
+
+  Each of these except a well-formed but wrong canonical key refuses at the
+  catalog step, with its bounded code, before anything is written.

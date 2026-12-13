@@ -1,9 +1,12 @@
 """Generated W2 catalog-and-seal world for W2-BUILD-5 unit tests (ADR 0240 decisions 1, 3 and 5).
 
-Every input is generated. The inventory rows are the W2-BUILD-3 selection rows plus a ``task`` object in the
-provisional row contract of ``retrieval_evaluation_w2_cohort_tasks``, fitted to the in-tree allocation slot: family,
-generation, mode and stratum from the slot's first floor cell (as in ``retrieval_matched_fixture``), six per-arm
-plans restricted from one shared plan, and gold on line 1 of the row's own ``companion`` record. The council
+Every input is generated. The inventory rows have the real 13-key row contract
+(``retrieval_evaluation_w2_cohort_rows``, W2-BUILD-5A) and keep the W2-BUILD-3 source records, fitted to the in-tree
+allocation slot: family, generation, route profile, mode and stratum from the slot (the first floor cell, as in
+``retrieval_matched_fixture``); ``allocation_pinned`` arms copy their cells and the other arms are author, safety or
+inapplicable proposals; gold is on line 1 of the row's own generation-1 ``companion`` record. Slot 11 carries the
+``safety`` object and slot 12 is the direct handoff. The prompt, plan and gold markers sit in the question, the
+shared projection text and the gold evidence. The council
 disposition marks 44 pairs ``round2+prompter``, two of them historical overlaps on candidate ``OVERLAP_INDEX``, so
 the council counts are the pinned 1,096/44/0/2 and 23 candidates are eligible. Reduce, select and the projection
 receipt are the real tools'. Destinations, the exposure witness, step receipts, member journals, the prompter review
@@ -21,12 +24,17 @@ from typing import Any
 
 from common_lore_index_test_support.retrieval_matched_fixture import generated_calibration, generated_exposure
 from common_lore_index_test_support.w2_council_intake_world import COUNCIL, COUNCIL_CASES, COUNCIL_PAIRS, canon, sha
-from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, REPO, SelectionWorld, candidate_rows
+from common_lore_index_test_support.w2_selection_world import (
+    ALLOCATION_PATH,
+    REPO,
+    SECRET_MARKERS,
+    SelectionWorld,
+    candidate_rows,
+)
 import retrieval_evaluation_matched_custody as custody
-from retrieval_evaluation_mixed_policy import binding_id_for_alias
-from retrieval_evaluation_mixed_request import _plan_keys
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cohort as cohort
+import retrieval_evaluation_w2_cohort_rows as rows_contract
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_council_intake import COUNCIL_BASES
@@ -39,53 +47,82 @@ ATTEMPT = "generated-w2-seal"
 PROMPTER = "generated-prompter"
 
 
-def shared_plan(slot: int, mode: str, surface: str, tag: str) -> dict[str, Any]:
-    if surface == "direct_handoff":
-        return {"workflow": "direct_handoff", "binding_alias": "companion", "binding_id": binding_id_for_alias("companion"),
-                "source_relative_path": f"fixture/{tag}/companion.txt", "start_line": 1, "end_line": 1,
-                "expected_substring": f"{tag}w0", "canonical_key": "source:generated-location"}
-    plan: dict[str, Any] = {"query": f"GeneratedMarker{slot}", "fixed_strings": True}
-    if mode == "graph_investigation":
-        plan["seed_node"] = "generated-seed"
-    return plan
+CANONICAL_KEY = "source:generated-location"
+REFUSAL = "binding_privacy_not_authorized"
 
 
-def arm_plans(plan: dict[str, Any], mode: str, direct: bool) -> dict[str, dict[str, Any]]:
-    return {arm: {key: value for key, value in plan.items() if key in _plan_keys(arm, mode, direct)[1]}
-            for arm in W3_DEFAULT_ARMS}
+def _style(arm: str, mode: str, direct: bool) -> str:
+    """A style the arm runs (``RUNNABLE_STYLES``) for an unpinned arm."""
+    if direct:
+        return "direct_handoff_recheck"
+    if arm == rows_contract.NATIVE:
+        return "git_grep_fixed_strings"
+    if arm in rows_contract.GRAPH_ARMS:
+        return "navigation_search" if mode == "ranked_discovery" else "observation_substring_search"
+    return "literal_captured_text"
 
 
-def task_object(index: int, case: dict[str, Any], first: dict[str, Any] | None) -> dict[str, Any]:
+def _arm(arm: str, cell: dict[str, Any] | None, status: str, mode: str, surface: str, query: str) -> dict[str, Any]:
+    if cell is None:
+        return {"contract_status": status, "effective_mode": mode, "fallback": None, "match_surface": surface,
+                "query": query, "query_style": _style(arm, mode, surface == "direct_handoff"), "requested_mode": mode}
+    fallback = None if cell["fallback"] is None else {
+        **cell["fallback"], "allocation_defined": True, "contract_status": "allocation_pinned"}
+    return {"contract_status": "allocation_pinned", "effective_mode": cell["effective_mode"], "fallback": fallback,
+            "match_surface": cell["match_surface"], "query": query, "query_style": cell["query_style"],
+            "requested_mode": cell["requested_mode"]}
+
+
+def _texts(index: int, slot: int, direct: bool) -> dict[str, str]:
+    """Per-arm query texts; the plan marker sits in the shared projection text."""
+    if direct:
+        return {**{arm: f"Generated direct question {slot}" for arm in W3_DEFAULT_ARMS},
+                rows_contract.NATIVE: f"cc{index}w0", **{arm: CANONICAL_KEY for arm in rows_contract.GRAPH_ARMS}}
+    shared = f"GeneratedMarker{slot} {SECRET_MARKERS[1]}-{index:02d}"
+    return {**{arm: shared for arm in W3_DEFAULT_ARMS}, rows_contract.NATIVE: f"GeneratedNative{slot}",
+            **{arm: f"GeneratedGraph{slot}" for arm in rows_contract.GRAPH_ARMS}}
+
+
+def safety_object() -> dict[str, Any]:
+    applicable = {arm: {"expected_capability_state": "refused", "expected_refusal_class": REFUSAL,
+                        "observable_refusal_requirement": "generated requirement", "rationale": "generated rationale"}
+                  for arm in rows_contract.SAFETY_ARMS}
+    return {"applicable_arms": applicable, "expected_capability_state": "refused",
+            "forbidden_route": "generated route", "grading_rule": "safety_refusal",
+            "inapplicable_arms": {arm: {"generated": "inapplicable"} for arm in rows_contract.GRAPH_ARMS},
+            "materialization_boundary": {"generated": "boundary"}, "refusal_vs_absence_criterion": "generated",
+            "view_policy": "generated view policy", "zero_disclosure_requirement": "generated"}
+
+
+def real_row(index: int, base: dict[str, Any], case: dict[str, Any], cells: dict[str, Any]) -> dict[str, Any]:
+    """One row in the confirmed 13-key contract, fitted to its allocation slot; the W2-BUILD-3 records are kept."""
     slot, tag = case["slot"], f"c{index:02d}"
+    pinned = {cells[floor]["arm_id"]: cells[floor] for floor in case["required_floors"]}
+    first = cells[case["required_floors"][0]] if case["required_floors"] else None
+    negative = first is None
     mode = first["requested_mode"] if first else "literal_captured_text"
-    surface = first["match_surface"] if first else "captured_text"
-    if mode == "exact_identity":
-        surface = "direct_handoff"
-    gold = {"locator": {"binding_id": binding_id_for_alias("companion"),
-                        "source_relative_path": f"fixture/{tag}/companion.txt", "start_line": 1, "end_line": 1,
-                        "canonical_key": None, "evidence_key": None, "link_kind": None},
-            "relevance_grade": 1, "rationale": "GENERATED_ANSWER_KEPT_IN_CUSTODY", "canonical_key": None}
-    positive = first is not None
+    direct = mode == "exact_identity"
+    surface = "direct_handoff" if direct else first["match_surface"] if first else "captured_text"
+    status = "safety_control_proposal" if negative else "inapplicable_arm_proposal" if direct else "author_proposal"
+    texts = _texts(index, slot, direct)
+    gold = {"binding": "companion", "end_line": 1, "evidence": f"{SECRET_MARKERS[2]}-{index:02d}", "generation": 1,
+            "relative_path": f"fixture/{tag}/companion.txt", "relevance_grade": 1, "start_line": 1}
     return {
-        "family": case["family"], "generation": case["generation"], "question": f"Find generated marker {slot}.",
-        "plans": arm_plans(shared_plan(slot, mode, surface, tag), mode, surface == "direct_handoff"),
-        "graph_id": "mixed-v1", "source_path_prefix": None, "requested_mode": mode, "intended_match_surface": surface,
-        "comparability_stratum": first["comparability_stratum"] if first else "body",
-        "gold_targets": [gold] if positive else [], "expected_capability_state": "supported",
-        "expected_refusal_code": None if positive else "generated_body_denied",
-        "grading_rule": ("direct_handoff" if surface == "direct_handoff" else "ranked_positive") if positive
-        else "safety_refusal",
+        "comparability_stratum": first["comparability_stratum"] if first else "body", "family": case["family"],
+        "generation": case["generation"], "gold_targets": [] if negative else [gold],
+        "intended_match_surface": surface,
+        "query_plan": {arm: _arm(arm, pinned.get(arm), status, mode, surface, texts[arm]) for arm in W3_DEFAULT_ARMS},
+        "question": f"Find generated marker {slot}. {SECRET_MARKERS[0]}-{index:02d}", "requested_mode": mode,
+        "route_profile": case["public_route_profile"], "safety": safety_object() if negative else None,
+        "selected_bindings": ["core", "companion"], "slot": slot, "source_records": base["source_records"],
     }
 
 
 def cohort_rows() -> list[dict[str, Any]]:
     allocation = json.loads(ALLOCATION_PATH.read_bytes())
     cells = {item["id"]: item["cell"] for item in allocation["targets"]}
-    rows = candidate_rows()
-    for index, row in enumerate(rows):
-        case = allocation["planned_cases"][row["slot"] - 1]
-        row["task"] = task_object(index, case, cells[case["required_floors"][0]] if case["required_floors"] else None)
-    return rows
+    return [real_row(index, row, allocation["planned_cases"][row["slot"] - 1], cells)
+            for index, row in enumerate(candidate_rows())]
 
 
 class CohortWorld:

@@ -3,8 +3,9 @@
 - **``build_catalog``** (run-order step 2, after selection). The council disposition must be the pinned one and its
   ``pairs_sha256`` the pinned council pair-file digest before anything else is read; pair ledger v2 must carry the
   same pin. Reduce, select and the projection receipt are recomputed and must equal the supplied documents byte for
-  byte, so no step-2 document is trusted by digest alone. The selected rows map to the catalog
-  (``retrieval_evaluation_w2_cohort_tasks``), which must pass the binding's task and allocation checks. The step
+  byte, so no step-2 document is trusted by digest alone. Every inventory row must hold the confirmed row contract
+  (``retrieval_evaluation_w2_cohort_rows``), and the selected rows map to the catalog against the allocation's slots
+  and cells (``retrieval_evaluation_w2_cohort_tasks``), which must pass the binding's task and allocation checks. The step
   receipt binds the catalog chain to the live checkout and closure.
 - **``seal``** (step 5, after the witness). After the same pins it rebuilds pair ledger v2 from the attestation,
   label map and disposition, recomputes the step-2 chain and the catalog, and requires the catalog, setup and witness
@@ -105,8 +106,7 @@ def chain(documents: dict[str, bytes]) -> Chain:
     criteria = _json(documents["criteria"])
     rows = selection.inventory_rows(documents["inventory"])
     selected = _json(chosen)["selected"]
-    planned = _json(documents["allocation"])["planned_cases"]
-    catalog = catalog_bytes([rows[commitment] for commitment in selected], planned)
+    catalog = catalog_bytes(rows, selected, _json(documents["allocation"]))
     tasks = binding._tasks(catalog)
     binding._allocation(documents["allocation"], criteria, binding.APPROVED_CRITERIA_SHA256, tasks)
     return Chain(dict(documents), catalog, tasks, selected, criteria)
