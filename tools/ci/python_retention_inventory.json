@@ -20519,6 +20519,27 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun1.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_cell_probe.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_cell_probe.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun1.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_cell_probe.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77074,6 +77095,33 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_rank_routes.py",
       "rationale": "ADR 0240 W2 custodian CLI and runbook (W2-BUILD-12): one bounded subcommand per run-order step from intake to grade, each gated by maintainer approval records naming exactly the digests the prior step printed, the stale-control approval required before the rank grant, the live store and native routes bound inside the rank role through a digest-pinned routes config, the anchor-guard hook around the sealed steps, and a generated rehearsal of steps 1 to 9 on disposable containers.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_cell_probe.int.test.py",
+      "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_cell_probe.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_cell_probe.py",
+      "rationale": "ADR 0241 W2-RERUN-1 cell probe: the step 4b nonce derived from the catalog and destinations digests and refused when present in projected sources or the catalog, the nonce substituted into the rank's own requests, all 72 routes probed through the witness's unwrapped live seam under the step's own refusal guard, the observed cell computed as matched_quality computes it and classified against the pinned and floor cells, and the nonce-versus-real-query equivalence gate, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

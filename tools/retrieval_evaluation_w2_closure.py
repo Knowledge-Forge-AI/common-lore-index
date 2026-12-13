@@ -22,6 +22,9 @@ schemas, the persisted rank inputs, the in-tree supervisor and the rank role ent
 W2-BUILD-12 appends the custodian CLI, ``retrieval_evaluation_w2_custody_main``, which reaches every run-order step,
 and the live rank role bootstrap, ``retrieval_evaluation_w2_rank_role_live``, which the grant's recipe runs by path
 and which reaches the live store and native routes.
+
+W2-RERUN-1 (ADR 0241) appends the cell probe, ``retrieval_evaluation_w2_cell_probe``, which reaches the witness's
+live seam, the mixed request projection and the slot-v2 cell reader.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_view_witness",
     "retrieval_evaluation_w2_custody_main",
     "retrieval_evaluation_w2_rank_role_live",
+    "retrieval_evaluation_w2_cell_probe",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 
