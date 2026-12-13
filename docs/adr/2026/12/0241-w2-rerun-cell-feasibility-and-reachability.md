@@ -84,6 +84,19 @@ Source facts that constrain this decision:
    (`_execute_navigation_or_locations_mode`,
    `tools/retrieval_evaluation_graph.py`). A hit is not limited to the file
    node.
+
+   *Amendment (W2-RERUN-2A, 2026-12-13):* this fact was overstated.
+   Navigation search returns only evidence whose role is `direct`. The SQL
+   computes that role with `_EVIDENCE_ROLE_SQL` (`node_location_queries`). In
+   practice it is the Python and Markdown producers' evidence on their own
+   node kind, so a node of any other kind, for example a plain text file node,
+   is never returned. The adapter reads only the location source's binding
+   and path, with no prefixed-path fallback. With exactly one selected
+   binding, the node must also pass the single-binding source-admission check
+   (`source_scope_admission` and `_Admission`). The graph arm's other query
+   paths differ: a direct handoff uses `node_locations` with
+   `evidence_role="direct"`, and the `current_literal_enumeration` and
+   `exact_identity` modes read the fenced current observations.
 6. **The grader credits overlap.** It credits a hit when binding and path
    match and either side has null lines or the spans overlap
    (`_locator_matches_gold`). The witness's `covering` instead uses ruling (a)
@@ -254,6 +267,25 @@ Source facts that constrain this decision:
    - **Classes.** The classes are `match_null_lines`, `match_overlap`,
      `path_no_overlap`, `path_absent` and `lookup_refused`. Only the first two
      are reachable.
+
+     *Amendment (W2-RERUN-2A, 2026-12-13):* being represented in an arm's
+     exposure is not enough for eligibility. A gold the arm's query path can
+     never return must not count as reachable, or a baseline arm is graded on
+     a gold it structurally cannot return.
+     - **The new class.** `not_returnable` is appended to the classes and is
+       not reachable. It means the gold is present in the exposure, but no
+       location the route's query path can return matches it.
+     - **The new function.** `reach_route(setup, arm, query_path, golds)`
+       classifies against the locations each (arm, query path) can return.
+       It derives that set from the adapters' own code and constants.
+     - **The query path.** It is derived from catalog descriptors only, by
+       the adapter's own dispatch order, never from query text.
+     - **`reach()`.** It stays exposure-only and unchanged.
+     - **The switch.** W2-RERUN-4 switches the eligibility caller to
+       `reach_route`.
+
+     The rule and its limits are in the spec's "Returnability per (arm, query
+     path)".
    - **How it avoids becoming a dry run.**
      - The reachability API accepts only a locator-only type (task ID,
        generation, bindings, prefix, gold locators), so it cannot receive a

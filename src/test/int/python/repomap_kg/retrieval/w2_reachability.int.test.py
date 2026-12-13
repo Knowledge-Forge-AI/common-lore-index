@@ -7,6 +7,12 @@ census then runs on all six arms: the generated catalog's golds are reachable, a
 a heading node's location is counted, partial overlaps and spans past the end classify as the grader would, scope
 filters drop unselected bindings and prefixes, publication-pin mismatches are ``lookup_refused``, and no search or
 execute entry point is called. Nothing here is custody data.
+
+W2-RERUN-2A adds route returnability on the same live setup: a generated ``.txt`` gold, which graph navigation can
+never return, is ``not_returnable`` on both graph arms' navigation path and returnable on every body arm; a
+markdown heading is returnable on navigation (with and without the single-binding admission) and on direct handoff;
+the observation path is classified from the raw-observation census; and ``query_path`` plus ``reach_route`` over
+every catalog route call no search or execute entry point.
 """
 
 from __future__ import annotations
@@ -28,9 +34,12 @@ from retrieval_evaluation_mixed_policy import binding_id_for_alias
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cohort as cohort
 from retrieval_evaluation_w2_cohort_rows import FTS, GRAPH_ARMS, NATIVE, PROJECTION_ARMS
+import retrieval_evaluation_w2_query_paths as query_paths
 import retrieval_evaluation_w2_reach_sql as reach_sql
 import retrieval_evaluation_w2_reachability as reachability
 from retrieval_evaluation_w2_reachability import GoldLocatorSet
+import retrieval_evaluation_w2_route_reach as route_reach
+import retrieval_evaluation_w2_route_sql as route_sql
 import retrieval_evaluation_w2_selection as selection
 import retrieval_evaluation_w2_setup as setup
 
@@ -235,3 +244,79 @@ def test_no_search_or_execute_entry_point_is_called_on_the_live_stores(live: Sim
             assert all(item.reach_class != "lookup_refused"
                        for item in reachability.reach(live.setup, arm, golds)), (arm, generation, path)
     assert calls == []
+
+
+def _routes(live: SimpleNamespace, arm: str, path: str, golds: GoldLocatorSet) -> list[str]:
+    return [item.reach_class for item in route_reach.reach_route(live.setup, arm, path, golds)]
+
+
+def _text_gold(live: SimpleNamespace) -> GoldLocatorSet:
+    """A generated catalog gold on a ``.txt`` body file in a body binding, with its task's scope."""
+    for task in live.chained.tasks:
+        golds = reachability.gold_locator_set(task)
+        for gold in golds.golds:
+            if gold.source_relative_path.endswith(".txt") and gold.binding_id in {CORE, COMPANION}:
+                return replace(golds, golds=(gold,))
+    raise AssertionError("the generated catalog holds no .txt body gold")
+
+
+def test_a_text_gold_is_not_returnable_on_graph_navigation_and_returnable_on_body_arms(live: SimpleNamespace) -> None:
+    golds = _text_gold(live)
+    for arm in GRAPH_ARMS:
+        # Represented in the graph's exposure, but navigation returns only direct (Python or Markdown) evidence.
+        assert _classes(live, arm, golds) == [reachability.reach(live.setup, arm, golds)[0].reach_class]
+        assert _classes(live, arm, golds)[0] in reachability.REACHABLE, arm
+        assert _routes(live, arm, query_paths.GRAPH_NAVIGATION, golds) == ["not_returnable"], arm
+        assert _routes(live, arm, query_paths.GRAPH_HANDOFF, golds) == ["not_returnable"], arm
+        assert _routes(live, arm, query_paths.NOT_APPLICABLE, golds) == ["not_returnable"], arm
+    for arm, path in ((NATIVE, query_paths.NATIVE_GREP), (NATIVE, query_paths.NATIVE_HANDOFF), (FTS, query_paths.FTS_LEXICAL),
+                      *((arm, query_paths.PROJECTION_LITERAL) for arm in PROJECTION_ARMS)):
+        assert _routes(live, arm, path, golds)[0] in reachability.REACHABLE, (arm, path)
+
+
+def test_a_markdown_heading_is_returnable_on_navigation_and_on_direct_handoff(live: SimpleNamespace) -> None:
+    path = _notes(live)
+    for arm in GRAPH_ARMS:
+        rows = route_sql.graph_route_rows(live.setup.store_routes[arm, 1], [(CORE, path)])
+        headings = [row for row in rows if row.role == "direct" and isinstance(row.start_line, int)
+                    and row.start_line >= 1]
+        assert headings, (arm, rows)
+        low = min(row.start_line for row in headings if isinstance(row.start_line, int))
+        gold = EvaluationLocator(CORE, path, low, low)
+        for bindings in (("core", "companion"), ("core",)):
+            golds = _set(gold, bindings=bindings)
+            # The page node's direct evidence has null lines, so the match may be either reachable class.
+            for path_kind in (query_paths.GRAPH_NAVIGATION, query_paths.GRAPH_HANDOFF):
+                assert _routes(live, arm, path_kind, golds)[0] in reachability.REACHABLE, (arm, bindings, path_kind)
+        # The census returns locator, role and identity columns only.
+        assert all(set(row.metadata) <= set(route_sql.METADATA_KEYS) for row in rows)
+
+
+def test_the_observation_path_is_classified_from_the_raw_observation_census(live: SimpleNamespace) -> None:
+    path = _notes(live)
+    for arm in GRAPH_ARMS:
+        vector, rows = route_sql.observation_rows(live.setup.store_routes[arm, 1], [(CORE, path)])
+        assert vector and rows, arm
+        assert all(isinstance(row.metadata, dict) and set(row.metadata) <= set(route_sql.OBSERVATION_KEYS)
+                   for row in rows), arm
+        golds = _set(EvaluationLocator(CORE, path))
+        assert _routes(live, arm, query_paths.GRAPH_OBSERVATIONS, golds)[0] in reachability.REACHABLE, arm
+
+
+def test_route_returnability_over_every_catalog_route_calls_no_search(live: SimpleNamespace,
+                                                                      monkeypatch: Any) -> None:
+    calls: list[str] = []
+    for module_name, attribute, method in SPY_TARGETS:
+        owner: Any = importlib.import_module(module_name)
+        if method is not None:
+            owner, attribute = getattr(owner, attribute), method
+        monkeypatch.setattr(owner, attribute, _spy(calls, f"{module_name}.{attribute}"))
+    seen: set[tuple[str, str]] = set()
+    for task in live.chained.tasks:
+        golds = reachability.gold_locator_set(task)
+        for arm in W3_DEFAULT_ARMS:
+            path = query_paths.query_path(live.setup, query_paths.route_descriptor(task, arm))
+            result = route_reach.reach_route(live.setup, arm, path, golds)
+            assert len(result) == len(golds.golds) and all(item.reach_class != "lookup_refused" for item in result)
+            seen.add((arm, path))
+    assert calls == [] and {arm for arm, _ in seen} == set(W3_DEFAULT_ARMS)

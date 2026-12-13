@@ -310,12 +310,102 @@ adapter's own selected-binding and prefix filters.
 | PostgreSQL FTS | The published lexical generation's `cloe_lexical.documents` and `cloe_lexical.chunks` rows for the destination's generation, with chunk line ranges |
 | Native | Membership of the gold's view path in the adapter's scoped set. Lines are null, because a native file is wholly visible. |
 
+#### Returnability per (arm, query path) (W2-RERUN-2A amendment)
+
+`reach()` is exposure-only. It proves a gold is represented, not that the
+arm can return it, so it is not an eligibility test. Eligibility uses
+`reach_route(setup, arm, query_path, golds)`
+(`tools/retrieval_evaluation_w2_route_reach.py`). W2-RERUN-4 switches the
+eligibility caller to it. `reach()`, `classify()`, `GoldLocatorSet` and
+`Reach` are unchanged.
+
+**New class.** `not_returnable` is appended to `CLASSES`: the gold matches
+the exposure, but no location the route's query path can return. It is not
+reachable. Only `reach_route` emits it. The precedence is:
+
+1. `lookup_refused`: any read, pin or destination failure, for every gold;
+2. `match_null_lines` or `match_overlap` against the *returnable* locations;
+3. `not_returnable`;
+4. the exposure's `path_no_overlap` or `path_absent`.
+
+`locations_at_path` counts the scoped exposure. On graph observation routes,
+the exposure also includes every raw observation at the gold pair.
+
+**Query path.** `query_path(setup, descriptor)`
+(`tools/retrieval_evaluation_w2_query_paths.py`) takes a `RouteDescriptor`.
+The descriptor holds the route identity, its scope, `requested_mode`,
+`intended_match_surface` and the plan's direct-handoff `workflow` flag. It
+holds no question, query, pattern or other plan text. Only the W2 requested
+modes and match surfaces are accepted; anything else refuses
+`w2_reachability:input`, so `graph_investigation` and `semantic_discovery`
+never reach a path. No new refusal code is added. The path follows each
+adapter's own dispatch order:
+
+| Arm | Query path |
+|---|---|
+| Graph (both backends) | Body-safety refusal (`_evaluate_graph_body_safety_refusal` on the live config) or `literal_captured_text`: `not_applicable`. Direct handoff: `graph_handoff`. `ranked_discovery`: `graph_navigation`. `current_literal_enumeration` and `exact_identity`: `graph_observations`. |
+| Native | Every selected binding unauthorized in the view and the surface `captured_text`: `not_applicable`. Direct handoff: `native_handoff`. Otherwise `native_grep`, including a scope with no files. |
+| Projection (both backends) | Direct handoff, a feeds- or mailbox-only scope off `captured_text`, or every selected binding excluded or unresolved in the projection: `not_applicable`. Otherwise `projection_literal`. |
+| FTS | The same descriptor cases, or every selected binding excluded by `_evaluate_resolved_binding`: `not_applicable`. Otherwise `fts_lexical`. |
+
+The adapters are not edited. A unit test runs each real adapter with its
+downstream entry points stubbed and requires the path it reaches to equal
+`query_path`. It covers every arm, W2 mode, W2 surface, workflow flag, and
+binding sets that include feeds, mailbox and partial exclusions.
+
+**Returnable locations.** Each rule comes from the code the arm runs:
+
+| Query path | Returnable |
+|---|---|
+| `graph_navigation` | Rows whose role, computed in SQL by the product's `_EVIDENCE_ROLE_SQL`, is `direct`. Navigation returns only direct-role evidence: the Python definition and Markdown document, heading, ADR and skill producers on their own node kind. The identity is the location source's `binding_id` and `source_relative_path`, read as `_execute_navigation_or_locations_mode` reads a location built by the product's `_location_from_vector`, with no prefixed-path fallback. With exactly one selected binding, the node also needs one direct row that the product's own `_Admission` over `source_scope_admission` admits for that binding. That is navigation's single-binding source check. With several bindings, no admission applies. |
+| `graph_handoff` | Direct rows of any node, identified as `_execute_direct_handoff` identifies them: the source fields, else the prefixed graph path. |
+| `graph_observations` | `raw_observations` of the accepted run that pass `_validate_metadata` against the accepted snapshot vector, located by `_locator_from_observation_row`. A row the reader would reject is `not_returnable`. If a selected binding is absent from the vector, the reader refuses every query, so nothing is returnable. |
+| `native_grep` | Scoped view files whose materialization witness `byte_length` (`retrieval_evaluation_views` file records, reached through `setup.native_stores`) is above 0. An empty file yields no `git grep` line. |
+| `native_handoff` | Those files whose surface is `captured_text`, because the handoff opens the raw body at `alias/path`. |
+| `projection_literal` | Chunk ranges of projected files that `_find_file_matches` can match. It skips a file with no chunks or whose first chunk is the empty-file record. |
+| `fts_lexical` | Chunks in bindings that `_evaluate_resolved_binding` admits, with a positive start line. The empty-file chunk (lines 0 to 0) is never returned. Phrase and literal styles cannot match empty text. A ranked match on its path alias tokens fails `EvaluationLocator.validate` in the lexical envelope. |
+| `not_applicable` | Nothing. |
+
+**What the classes cover.**
+
+- `not_returnable` covers two cases: "this arm has no query path for the
+  route" (`not_applicable`) and "this evidence kind cannot be returned on
+  this path". The caller passes the path, so it records the path beside the
+  class.
+- On handoff paths, returnable means *kind-returnable*, not *returnable for
+  this task*. The graph handoff reads one canonical key from the plan, with
+  `limit=5`. The native handoff returns exactly the plan's own locator, and
+  refuses `direct_handoff_scope_mismatch` when that locator is out of scope.
+  `RouteDescriptor` carries neither.
+
+**Allowed columns per census.** These replace the blanket `kind` ban (ruling
+(e)). The role SQL reads `link.link_kind`, `e.raw_kind` and `subject.kind`,
+but no census selects them.
+
+| Census | Selected columns |
+|---|---|
+| RERUN-2 graph census | Evidence metadata `binding_id` and `source_relative_path`, `path`, `start_line`, `end_line`, plus `has_accepted` and `expected_publication_matches` on PostgreSQL |
+| RERUN-2 FTS census | `repository_id`, `binding_id`, `source_relative_path`, `start_line`, `end_line` |
+| Graph route census | `node_id`, `run_id`, `evidence_role`, `path`, `start_line`, `end_line`, the evidence-metadata keys `binding_id`, `binding_alias`, `binding_revision`, `snapshot_id` and `source_relative_path` (type-preserved; on SQLite as `json_type` and `json_extract` pairs), and `runs.snapshot_vector_json` |
+| Observation census | `path`, the JSON type of the payload `metadata`, and the metadata keys `binding_id`, `binding_revision`, `snapshot_id`, `source_relative_path`, `start_line`, `line` and `end_line` (type-preserved), plus the accepted publication's snapshot vector |
+
+The route censuses read `canonical_nodes`, `canonical_node_evidence`,
+`canonical_evidence`, `runs` and `raw_observations`, under the same
+accepted-publication pins as the RERUN-2 census. `runs.snapshot_vector_json`
+is the input of navigation's admission (ruling (d)), and `raw_observations`
+is allowed by ruling (c). Neither census reads a whole payload, `kind`,
+`source_id`, chunk or document text, or a node name or key.
+
 ### Reach diagnosis v1
 
 `cloe-w2-reach-diagnosis-v1` is private to the custodian. It holds a row for
 each named task, arm and positive gold, with these fields:
 
 - `class`;
+- `query_path`, the `query_path` value passed to `reach_route` for that
+  task and arm (W2-RERUN-2A amendment). `not_returnable` alone does not say
+  whether the arm has no path for the route (`not_applicable`) or cannot
+  return the gold's evidence kind on its path; this field separates them;
 - `locations_at_path`, a count;
 - on graph arms only, `file_node`: one of `covering_span`, `null_lines`,
   `other_lines`, `absent` or `refused`.
@@ -513,7 +603,10 @@ also these checks:
     - `match_overlap` on a partial overlap that containment would reject;
     - `match_null_lines`;
     - `path_no_overlap`;
-    - a non-file node's location at the gold path, counted as `match_*`;
+    - a non-file node's location at the gold path. It counts as `match_*`
+      under `reach()` (exposure). Under `reach_route` it counts as `match_*`
+      only if its evidence is returnable on that route, and as
+      `not_returnable` otherwise (W2-RERUN-2A amendment, ruling (e));
     - FTS and projection, present and absent;
     - a location outside the selected bindings or prefix, which is not
       counted.
@@ -522,7 +615,51 @@ also these checks:
     unchanged.
 - **Acceptance.** If the graph or FTS census needs a `src/main` change, a
   search API, or a table outside the named ones, the phase stops and returns
-  to design.
+  to design. W2-RERUN-2A adds two named tables: `raw_observations` (ruling
+  (c)) and `runs`, which is read only for `snapshot_vector_json`, the input
+  of navigation's admission check (ruling (d)).
+
+### W2-RERUN-2A Per-route returnability (correction to W2-RERUN-2)
+
+- **Files.**
+  - `tools/retrieval_evaluation_w2_query_paths.py`: the `RouteDescriptor`
+    and `query_path`.
+  - `tools/retrieval_evaluation_w2_route_sql.py`: the read-only graph route
+    and observation censuses.
+  - `tools/retrieval_evaluation_w2_route_reach.py`: `reach_route` and the
+    per-path returnable filters.
+  - `not_returnable` is appended to `CLASSES` in
+    `tools/retrieval_evaluation_w2_reachability.py`.
+  - The three modules are appended to `W2_ENTRIES` and the retention
+    inventory.
+  - Unit tests: `retrieval_evaluation_w2_query_paths.unit.test.py` and
+    `retrieval_evaluation_w2_route_reach.unit.test.py`. Integration cases go
+    in the existing `w2_reachability.int.test.py`.
+- **Rule.** The rule is in "Returnability per (arm, query path)" above.
+- **Tests.**
+  - **Adapter agreement.** The query path agrees with each real adapter's
+    dispatch for every arm, W2 mode, W2 surface, workflow flag and binding
+    set.
+  - **Text gold on graph routes.** On generated destinations, a `.txt` gold
+    is `not_returnable` on both graph arms, under navigation, handoff and
+    `not_applicable`. It is reachable on native, FTS and both projection
+    arms.
+  - **Markdown heading.** A Markdown heading gold is reachable under
+    navigation, including the single-binding admission case, and under
+    handoff.
+  - **Observation census.** It is locator-only.
+  - **No search.** No search call occurs for any route.
+  - **Unit-only cases.** These cases are tested only over fake rows:
+    - empty files on projection, FTS and native, because generated setup
+      rejects empty sources;
+    - rejected observation rows;
+    - failed admission.
+  - **Amended tests.** Two `reachability` unit tests are amended under
+    ruling (e):
+    - the `CLASSES` order assertion now expects `not_returnable` last;
+    - the column ban no longer lists `kind`.
+- **Unchanged API.** `reach()`, `classify()`, `GoldLocatorSet` and `Reach`
+  are unchanged.
 
 ### W2-RERUN-3 Feasibility record, attribution, exclusions and selection v2
 
@@ -828,7 +965,27 @@ final iteration's roots and databases, as before.
 - **Representation is assumed to mean searchability.** If a reader takes
   "represented" to mean "searchable", the spec is misread. A represented gold
   that navigation search cannot match by any query is a genuine baseline
-  retrieval miss, and this spec does not exclude it.
+  retrieval miss, and this spec does not exclude it. *W2-RERUN-2A amendment:*
+  the census also misleads when the arm's query path can never return the
+  gold's evidence kind. `reach_route` classifies that case `not_returnable`.
+- **Returnable is taken as retrievable** (W2-RERUN-2A). `reach_route` gives
+  a necessary condition, not a sufficient one. It is wrong to read
+  "returnable" as "retrievable for this task" if any of these matters:
+  - **Query-dependent bounds.** Navigation's scan and page limits, the
+    lexical and grep bounds, and the canonical-key ordering depend on query
+    text, so they are not modelled.
+  - **Handoff locators.** The graph handoff reads one canonical key from the
+    plan, with a limit of 5. The native handoff returns only the plan's own
+    locator. Both are modelled as kind-returnable.
+  - **Binary files.** A text-surface native file that `git grep -I` treats as
+    binary is not detected.
+  - **One malformed observation.** It fails the whole observations read for
+    any query that matches it, not just its own row.
+  - **Observation type checks.** The PostgreSQL observation reader's `kind`
+    and `source_id` type checks are not reproduced, because the census does
+    not select those columns.
+  - **Adapter drift.** The query-path derivation disagrees with an adapter's
+    dispatch. The agreement unit test exists to catch this.
 - **Attribution is wrong.** This fails if either holds:
   - a route's cell or reachability depends on candidates outside its scope's
     contributors, for example graph node merging across bindings;

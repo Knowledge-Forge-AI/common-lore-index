@@ -29,6 +29,10 @@ W2-RERUN-2 appends the gold reachability census, ``retrieval_evaluation_w2_reach
 read-only graph and FTS census SQL and the product's accepted-publication helpers.
 W2-RERUN-3 appends the cell feasibility record, ``retrieval_evaluation_w2_cell_feasibility``, which reaches the
 cell probe and the reachability census, and selection v2, ``retrieval_evaluation_w2_reselect``.
+W2-RERUN-2A appends the route returnability census, ``retrieval_evaluation_w2_route_reach``, its read-only route
+census SQL, ``retrieval_evaluation_w2_route_sql``, and the descriptor-only query paths,
+``retrieval_evaluation_w2_query_paths``, which reach the arm adapters' dispatch helpers and the product's
+navigation admission and location readers.
 """
 
 from __future__ import annotations
@@ -57,6 +61,9 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_reachability",
     "retrieval_evaluation_w2_cell_feasibility",
     "retrieval_evaluation_w2_reselect",
+    "retrieval_evaluation_w2_query_paths",
+    "retrieval_evaluation_w2_route_sql",
+    "retrieval_evaluation_w2_route_reach",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

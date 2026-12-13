@@ -159,10 +159,14 @@ WHERE e.graph_key_version = 1
 
 def graph_payload_rows(payload: object) -> list[GraphRow]:
     """The PostgreSQL census rows, refusing unless the accepted run exists and matches the expected publication."""
-    require(isinstance(payload, Mapping) and payload.get("has_accepted") is True
-            and payload.get("expected_publication_matches") is True and isinstance(payload.get("rows"), list), REFUSED)
+    if not isinstance(payload, Mapping):
+        fail(REFUSED)
+    found = payload.get("rows")
+    if not isinstance(found, list):
+        fail(REFUSED)
+    require(payload.get("has_accepted") is True and payload.get("expected_publication_matches") is True, REFUSED)
     rows: list[GraphRow] = []
-    for row in payload["rows"]:  # type: ignore[index]
+    for row in found:
         require(isinstance(row, Mapping), REFUSED)
         rows.append((row.get("binding_id"), row.get("source_relative_path"), row.get("path"), row.get("start_line"),
                      row.get("end_line")))
@@ -204,8 +208,9 @@ def sqlite_graph_rows(route: Any, pairs: Sequence[Pair]) -> list[GraphRow]:
     gold = _gold_rows(pairs)
     with read_transaction(sqlite_graph_database_path(config, graph), local_graph_binding(graph)) as connection:
         accepted = accepted_identity(connection)
-        require(accepted is not None and sqlite_publication_matches(connection, pin), REFUSED)
-        parameters = [accepted.run_id, *(value for row in gold for value in row)]  # type: ignore[union-attr]
+        if accepted is None or not sqlite_publication_matches(connection, pin):
+            fail(REFUSED)
+        parameters = [accepted.run_id, *(value for row in gold for value in row)]
         return [tuple(row) for row in connection.execute(sqlite_graph_sql(len(gold)), parameters).fetchall()]
 
 

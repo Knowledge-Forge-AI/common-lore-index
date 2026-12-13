@@ -110,13 +110,16 @@ def test_reach_refuses_anything_that_is_not_a_gold_locator_set(monkeypatch: Any)
         destination_sha256="d")
     look_alike = SimpleNamespace(task_id="generated-task", generation=1, bindings=("core",), prefix=None,
                                  golds=(gold(),))
-    for value in (request, {"task_id": "generated-task", "golds": [gold()]}, look_alike, (gold(),)):
+    # Typed ``Any`` on purpose: each value is the wrong type, and the call must refuse it at run time.
+    wrong: tuple[Any, ...] = (request, {"task_id": "generated-task", "golds": [gold()]}, look_alike, (gold(),))
+    for value in wrong:
         with refused(reachability.INPUT):
-            reachability.reach(setup, NATIVE, value)  # type: ignore[arg-type]
+            reachability.reach(setup, NATIVE, value)
     with refused(reachability.INPUT):
         reachability.reach(setup, "native", golds(gold()))
+    not_a_setup: Any = SimpleNamespace(destinations={})
     with refused(reachability.INPUT):
-        reachability.reach(SimpleNamespace(**{"destinations": {}}), NATIVE, golds(gold()))  # type: ignore[arg-type]
+        reachability.reach(not_a_setup, NATIVE, golds(gold()))
 
 
 def test_each_class_follows_the_grader_rule_and_its_precedence() -> None:
@@ -138,7 +141,9 @@ def test_each_class_follows_the_grader_rule_and_its_precedence() -> None:
     assert reachability.classify([at(CORE, PATH, 9)], gold(5, 9)).reach_class == "match_overlap"
     assert reachability.classify([at(CORE, PATH, 10)], gold(5, 9)).reach_class == "path_no_overlap"
     assert set(reachability.REACHABLE) == {"match_null_lines", "match_overlap"}
-    assert reachability.CLASSES[-1] == "lookup_refused"
+    # W2-RERUN-2A ruling (e): ``not_returnable`` is appended; ``reach`` itself never emits it.
+    assert reachability.CLASSES == ("match_null_lines", "match_overlap", "path_no_overlap", "path_absent",
+                                    "lookup_refused", "not_returnable")
 
 
 class FakeDestination:
@@ -267,8 +272,10 @@ PIN = ExpectedPublicationPin(
     extraction_receipt_id="receipt", job_id="11111111-1111-1111-1111-111111111111", attempt=1)
 _SQL_WORD = re.compile(r"\b(insert|update|delete|create|drop|alter|truncate|grant|copy|merge|call|do|vacuum|lock|"
                        r"set|nextval|setval|pg_sleep|dblink)\b", re.IGNORECASE)
+# W2-RERUN-2A ruling (e): the blanket ``kind`` ban is replaced by each census's allowed columns. These RERUN-2
+# censuses select no kind column, and the route censuses' allowed columns are checked in the route-reach unit test.
 _BODY_COLUMNS = ("chunk_text", "normalized_text", "alias_tokens_text", "ranked_vector", "phrase_vector",
-                 "display_name", "raw_observations", "payload", "content", "kind", "canonical_key", "evidence_key")
+                 "display_name", "raw_observations", "payload", "content", "canonical_key", "evidence_key")
 
 
 def _tables(sql: str) -> set[str]:

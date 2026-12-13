@@ -20562,6 +20562,29 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun2a.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_query_paths.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_route_reach.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun2a.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_query_paths.py",
+        "tools/retrieval_evaluation_w2_route_reach.py",
+        "tools/retrieval_evaluation_w2_route_sql.py"
+      ],
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun3.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_cell_exclusions.unit.test.py",
@@ -77248,6 +77271,51 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_reselect.py",
       "rationale": "ADR 0241 W2-RERUN-3 cell feasibility and selection v2: the step 4b record assembled from the cell probe rows and the gold reachability census, contributors under each arm adapter's own prefix filter, attribution to excluded candidates and incompatible sets, the cumulative sticky exclusions document, selection v2 that skips excluded candidates and completes no incompatible set, and the projection reader accepting selection v2, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_query_paths.unit.test.py",
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_route_reach.unit.test.py",
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_query_paths.py",
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_route_reach.py",
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_route_sql.py",
+      "rationale": "ADR 0241 W2 route returnability (W2-RERUN-2A): each arm's query path derived from catalog descriptors only, in the arm adapter's own dispatch order and tested against the adapters, and per (arm, query path) the gold locations that path can return, from the product's navigation role, single-binding admission, location and observation readers and the body arms' empty-file and binding rules, classified with not_returnable apart from absent, read-only and without any search call, verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

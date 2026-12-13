@@ -1,5 +1,10 @@
 """W2 gold reachability: a locator-only census of each arm's exposure (W2-RERUN-2; ADR 0241 decision C).
 
+**Exposure only.** ``reach`` proves a gold is *represented* in the arm's exposure, not that the arm can
+return it, so it is not an eligibility test. Eligibility uses ``reach_route``
+(``retrieval_evaluation_w2_route_reach``, W2-RERUN-2A), which keys returnability by (arm, query path) and adds
+``not_returnable``; ``reach``'s signature and classes are unchanged.
+
 **Input.** ``GoldLocatorSet`` holds a task ID, its generation, its selected binding aliases, its path prefix and its
 positive gold locators stripped to binding, path and lines, and nothing else: no question, query, plan or text.
 ``gold_locator_set`` builds one from a catalog task; ``reach`` refuses anything else (``w2_reachability:input``).
@@ -12,6 +17,9 @@ first class that applies wins:
 - ``path_no_overlap``: locations at the gold's binding and path exist, but none matches;
 - ``path_absent``: no location at the gold's binding and path;
 - ``lookup_refused``: the read failed, or a publication pin did not match.
+
+``CLASSES`` also ends with ``not_returnable`` (W2-RERUN-2A), which only ``reach_route`` emits: the gold matches the
+exposure, but no location the route's query path can return.
 
 Null lines follow the grader: a side whose ``start_line`` is null. ``locations_at_path`` counts the scoped locations
 at the gold's binding and path.
@@ -56,7 +64,8 @@ from retrieval_evaluation_w2_setup import SetupResult
 from retrieval_evaluation_w2_view_probes import location_identity
 from retrieval_supplement_primitives import fail, require
 
-CLASSES: tuple[str, ...] = ("match_null_lines", "match_overlap", "path_no_overlap", "path_absent", "lookup_refused")
+CLASSES: tuple[str, ...] = ("match_null_lines", "match_overlap", "path_no_overlap", "path_absent", "lookup_refused",
+                            "not_returnable")
 REACHABLE: tuple[str, ...] = CLASSES[:2]
 INPUT = "w2_reachability:input"
 Location = EvaluationLocator
@@ -137,9 +146,10 @@ def _native(setup: SetupResult, arm: str, golds: GoldLocatorSet, _destination: A
 
 def _projection(setup: SetupResult, arm: str, golds: GoldLocatorSet, _destination: Any) -> list[Location]:
     projection = setup.store_routes[arm, golds.generation].projection
-    require(projection is not None, reach_sql.REFUSED)
+    if projection is None:
+        fail(reach_sql.REFUSED)
     found: list[Location | None] = []
-    for item in projection.projected_files:  # type: ignore[union-attr]
+    for item in projection.projected_files:
         spans = [_location(item.binding_id, item.source_relative_path, chunk.start_line, chunk.end_line)
                  for chunk in item.chunks]
         lined = [span for span in spans if span is not None and span.start_line is not None]
@@ -206,6 +216,7 @@ def reach(setup: SetupResult, arm: str, golds: GoldLocatorSet) -> tuple[Reach, .
         matches_prefix = _prefix(arm, golds.prefix)
         scoped = [location for location in found
                   if location.binding_id in selected and matches_prefix(location.source_relative_path)]
-    except Exception:  # noqa: BLE001 - any read or pin failure is a bounded lookup_refused, never an exclusion
+    except Exception:
+        # Any read or pin failure is a bounded lookup_refused, never an exclusion.
         return tuple(Reach("lookup_refused", 0) for _ in golds.golds)
     return tuple(classify(scoped, gold) for gold in golds.golds)
