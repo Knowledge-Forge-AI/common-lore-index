@@ -1,5 +1,22 @@
 # ADR 0237 W2 matched successor study binding
 
+## Status
+
+Accepted. Adopted locally in `c1e3908d` (`CLOE-RC010-W2MATCHED: Authenticate
+the successor study and exact floor membership`). That commit's message
+records that an independent corrective review passed. `7fb10f12` added the
+acceptance scorecard section. Git history holds no separate maintainer
+acceptance record.
+
+Later decisions build on it:
+
+- [ADR 0238](0238-w2-scoped-successor-overlap-review.md) amends its
+  cohort-construction step.
+- [ADR 0239](0239-w2-council-overlap-review.md) supersedes ADR 0238's judging
+  procedure.
+- [ADR 0240](0240-w2-successor-build-custody-and-binding.md), which is
+  proposed, would extend the binding with a custody record.
+
 ## Decision
 
 Retain the comparative quality gate and the exact accepted calibration criteria.

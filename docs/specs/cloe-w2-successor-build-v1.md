@@ -1,0 +1,446 @@
+# W2 matched successor build
+
+Status: proposed under
+[ADR 0240](../adr/2026/12/0240-w2-successor-build-custody-and-binding.md).
+This spec closes the gaps between the accepted council disposition
+([ADR 0239](../adr/2026/12/0239-w2-council-overlap-review.md)) and one W2
+successor rank and grade
+([ADR 0237](../adr/2026/12/0237-w2-matched-successor-study-binding.md)). The
+rank and grade run on the candidate frozen with W4 and W5. Building the tools
+authorizes no custody step. Each custody step needs the maintainer approval
+listed under "Run order".
+
+## Scope
+
+**In scope:**
+
+- in-tree producers and consumers for every document from the council
+  disposition to the scorecard;
+- the custody record and binding v2;
+- the run order and approvals;
+- the re-pins that W4 and W5 need afterwards.
+
+**Out of scope:**
+
+- changes to the criteria, allocation, schedule, floors, cost rules or
+  invariants;
+- any product source under `src/main` and `pyproject.toml`;
+- W5-pinned files;
+- hosted qualification.
+
+## Inputs pinned by digest
+
+| Input | Digest |
+|---|---|
+| Allocation `docs/specs/cloe-v010-w2-matched-allocation-v1.json` | `sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93` |
+| Accepted calibration criteria v2 | `sha256:5611c07d946263f55fa017015bd47d41a473d76cbcd5874d077fa20c459e56e4` |
+| Frozen construction protocol | `sha256:01650a1917e07da32f5c3e84c2ed8da3a466c17ab957cf3f038fff8152f89383` |
+| Pending overlap ledger (`cloe-w2-local-pending-overlap-ledger-v1`) | `sha256:dcf19d0eb7a688004c303369e7ae2624b1fb4cf893c5899e4bef640484277d39` |
+| Council disposition (`cloe-w2-council-overlap-disposition-v1`) | `sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1` |
+| Council pair file (`council_pairs_sha256`) | `sha256:c41690cc1efc780a55f67594f2b7ddce76ba22e46972193d315d1dd59ddb7600` |
+| Council case file (`council_cases_sha256`) | `sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128` |
+
+The binding module already pins the calibration terminal and the delivery rule
+and calibration (`APPROVED_*` in
+`tools/retrieval_evaluation_matched_binding.py`).
+
+The custodian supplies the inventory, history, label map, body-screen inputs
+and member journals at run time. They are checked by digest, and their digests
+enter the custody record.
+
+## Schemas
+
+### Pair ledger v2
+
+`cloe-w2-matched-pair-ledger-v2` has the following fields:
+
+- `inventory_sha256`, `history_sha256`, `pending_ledger_sha256`,
+  `protocol_sha256`, `council_disposition_sha256` and
+  `source_attestation_sha256`;
+- `historic_pairs`, keyed by candidate commitment, then historical commitment;
+- `internal_pairs`, keyed by `left/right` in ledger order.
+
+Each pair has three statuses: `semantic` (the council's `final`), `exact`
+and `near_source`. Each status is one of `distinct`, `overlap` or
+`unresolved`. A candidate is eligible only if every pair that involves it is
+`distinct` on all three statuses (ADR 0240 decisions 4 to 6).
+
+### Source attestation v2
+
+`cloe-w2-source-overlap-attestation-v2` gives each `pair_id` an `exact`
+status, a `near_source` status and a `basis`. The basis is one of
+`body_screen`, `identity_screen` or `no_source_records`. Its census must show
+exactly 825 `body_screen` pairs, the count the prior screen measured. The
+record also carries the screen tool's source digest and threshold.
+
+### Custody record v1
+
+`cloe-w2-matched-custody-record-v1` is canonical ASCII JSON with these
+sections. It contains no case text, labels, paths or pair rows.
+
+| Section | Fields |
+|---|---|
+| `construction` | `protocol_sha256`, `allocation_sha256`, `inventory_sha256`, `history_sha256`, `pending_ledger_sha256`, `council_disposition_sha256`, `label_map_sha256`, `source_attestation_sha256`, `pair_ledger_sha256`, `overlap_receipt_sha256`, `selection_sha256`, `source_projection_sha256`, and `census` with `candidates` 24, `historical` 36, `historical_pairs` 864, `internal_pairs` 276, `pairs` 1,140, `eligible` and `selected` 12 |
+| `screen` | exact-intent, trigram and body parameters with tool digests; `body_measured` 825; `identity_screened` and `no_source_records` summing to 315; `procedure: "council_exhaustive"`; `audit: null` (the ADR 0238 audit was superseded) |
+| `council` | `members` (model identifier, effort, `journal_sha256`), `settle_confidence` 0.95, `referral_threshold` 0.05, `round1_settled` 1,096, `round2_settled` 44, `referred` 0, `overlap_pairs` 2, `council_pairs_sha256`, `council_cases_sha256`, `prompter_review_sha256` |
+| `case_exposure` | `parties` (role, kind, identifier or dispatch-run digest, `tunes_retrieval: false`), `implementation_dispatch_access: false`, `closed_at: "seal"` |
+| `cohort` | `catalog_sha256`, `cases_sha256` (the freeze's ordered digest), `freshness_sha256` |
+
+**Who is exposed.** `case_exposure` lists:
+
+- the three council members;
+- the prompter;
+- the authoring dispatches, `cohort-author` and `direct-author`, including the
+  work reviews that read the inventory.
+
+The custodian identifies the authoring dispatches from their dispatcher run
+records.
+
+**Checks.** The authenticator checks the following:
+
+- every value has its declared shape;
+- `24 × 36 = 864`, `C(24, 2) = 276` and `864 + 276 = 1,140`;
+- the screen counts satisfy `825 + identity_screened + no_source_records =
+  1,140`;
+- `12 ≤ eligible ≤ 24`;
+- the `cohort` digests equal the pinned catalog, the freeze's `cases_sha256`
+  and the pinned freshness document.
+
+### Binding v2
+
+`cloe-w2-matched-study-binding-v2` has `documents` with exactly these keys:
+`criteria`, `calibration`, `allocation`, `catalog`, `freeze`, `freshness`,
+`exposure` and `custody`.
+
+Binding v1 is refused. `SOURCE_MEMBER` and the rank admission semantics are
+unchanged: the admission still carries the binding digest as one source
+member.
+
+## Draft to in-tree mapping
+
+The drafts are in the prompter's out-of-tree tools directory. A port adopts
+the exact draft named by digest. "Non-mechanical" changes are listed for each
+row, following the W5 host move ([W5 host draft
+mapping](../ops/w5-native-qualification-host.md#draft-to-in-tree-mapping)).
+
+| Draft file | Draft sha256 | In-tree module | Change |
+|---|---|---|---|
+| `assemble-w2-local-pair-review.py` | `e7be0277…` | `retrieval_evaluation_w2_council_intake.py` | Non-mechanical. It reads the council disposition instead of worksheet files, with one `semantic` flag. The `_pair_id` rule is kept. |
+| `w2-source-pair-screen.py` and `w2-screen-local-internal-source.py` | `2d172a74…`, `308ee664…` | `retrieval_evaluation_w2_source_attestation.py` | Non-mechanical. It adds the identity screen and the no-source rule, and emits attestation v2. |
+| `reduce-w2-matched-custody-ledger-v2-draft.py` | `a60b55f5…` | `retrieval_evaluation_w2_selection.py` | Non-mechanical. It reduces pair ledger v2. |
+| `select-w2-matched-eligible-authority-bound.py` | `d8d57a96…` (the draft entry's `REVIEWED_SELECTOR`) | `retrieval_evaluation_w2_selection.py` | Non-mechanical. It applies ADR 0239 rule 6 over all candidates. |
+| `project-w2-matched-source-inputs.py` | `c746afc6…` | `retrieval_evaluation_w2_selection.py` | Mechanical. |
+| `stage-w2-custody-authorized-source-v4-draft.py` | `1b0a63c3…` | `retrieval_evaluation_w2_custody_main.py` | Static imports replace the `exec` loader. |
+| `w2-custody-view-witness-draft.py` | `283a45a2…` | `retrieval_evaluation_w2_view_witness.py` | Non-mechanical. It observes live destinations and emits `cloe-w2-matched-exposure-v1`. |
+| Setup draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_setup.py` | To be decided when the prompter names the draft. The module must meet W2-BUILD-6. |
+| Store-role draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_store_roles.py` | To be decided when the prompter names the draft. The module must meet W2-BUILD-6. |
+| Stale-control draft, named by the prompter | Named by the prompter | `retrieval_evaluation_w2_stale_controls.py` | To be decided when the prompter names the draft. The module must emit `cloe-w2-matched-stale-controls-v1` after admission (W2-BUILD-8). |
+| `draft-w2-owned-study-engine.py`, `draft-w2-owned-live-study-adapters.py` and `draft-w2-owned-live-rank-operation.py` | `cfb1846d…`, `2c27d98c…`, `284e5deb…` | `retrieval_evaluation_w2_rank_engine.py` | Mechanical. |
+| `draft-w2-owned-rank-launch.py` and `supervise-rc010-w2-rank-pipe.py` | `3c458198…`, `fcbfe591…` | `retrieval_evaluation_w2_rank_launch.py` | Non-mechanical. It drops the context helpers and adds an in-tree supervisor. |
+| `draft-w2-owned-rank-teardown.py` | `bfea787d…` | `retrieval_evaluation_w2_heldout_grade.py` | Non-mechanical. It moves to the matched rank exit. |
+| `draft-rc010-w2-owned-grade-release-direct.py` | `cf43a191…` | `retrieval_evaluation_w2_heldout_grade.py` | Non-mechanical. It emits `cloe-w2-matched-grade-release-v1` with `matched_binding_sha256`. |
+| `draft-w2-owned-post-rank-grade.py` and `draft-w2-owned-grade-and-assess.py` | `02e03a6c…`, `57d8dff9…` | `retrieval_evaluation_w2_heldout_grade.py` | Non-mechanical. It calls `grade_matched_attempt` and `assess_matched_release`. |
+| `draft-w2-execution-controller.py` | `f523a9b9…` | `retrieval_evaluation_w2_custody_main.py` | Mechanical. |
+
+The rank and grade role payloads that the launch drafts stage are pinned by
+the role manifest `sha256:3a629d07…`. The phases that port them must name
+each payload's digest from that manifest in their exit record. Superseded
+variants are not ported. These include the earlier public-setup drafts, the
+store-role variants other than the one the prompter names, and the non-direct
+grade release.
+
+**Drafts this design did not read.** The design dispatch was told not to read
+any path whose name contains `sealed`, and the setup, store-role and
+stale-control drafts have such names. A design read of those three files broke
+that rule, so this spec does not rely on it: their rows hold no filename, digest
+or content claim. For W2-BUILD-6 and W2-BUILD-8, the prompter either names the
+exact draft and digest and authorizes the implementation dispatch to read it,
+or the phase is built from this spec alone.
+
+## Common acceptance for every phase
+
+Each phase is one implementation dispatch of at most four hours. Every phase
+must meet these checks:
+
+- **Fixtures.** Tests use generated fixtures only. No custody path, label,
+  case text or `private/` path appears in code, tests or output.
+- **Scoped checks.** Scoped unit tests, plus any integration test the phase
+  names, pass. Ruff and mypy pass on the changed files.
+- **Retention.** Retention-inventory entries are added, and the retention
+  `--check` passes.
+- **Protected files.** `git diff --name-only` shows no `src/main` path, no
+  `pyproject.toml` and no path pinned by either W5 pin file.
+- **Closure.** After W2-BUILD-1, the closure guard tests pass with the
+  phase's new entry points registered.
+
+## Phases
+
+### W2-BUILD-1 Closure foundation
+
+- **Scope.** Move `candidate_source_files` and `source_digests` unchanged into
+  `tools/retrieval_evaluation_source_closure.py`.
+  `tools/retrieval_evaluation_admission.py` re-exports both. Add
+  `tools/retrieval_evaluation_w2_closure.py`, which provides the following:
+  - `W2_ENTRIES`, the registry of W2 held-out entry modules;
+  - `matched_closure(repo)`, which returns `candidate_source_files(repo)`
+    together with
+    `static_closure(repo, ("tools", "src/main/python",
+    "src/test/support/python"), W2_ENTRIES)`.
+- **Tests.**
+  - The new modules import no test support.
+  - No module statically reachable from `W2_ENTRIES` resolves under
+    `src/test/support/python`.
+  - A fresh-interpreter import of each entry loads only modules in
+    `matched_closure`.
+  - The existing harness keeps its `candidate_source_files` behavior.
+- **W5 coupling.** `static_closure` lives in `tools/w5_static_import_closure.py`,
+  which imports the W5-pinned `tools/retrieval_w5_matched_inputs.py`. The W2
+  closure therefore contains W5-owned modules (ADR 0240, Consequences). This
+  phase must not edit the W5 walker. If W2 needs a different walk, it adds its
+  own module.
+- **Pins.** The W2 matched closure definition and the entry registry.
+
+### W2-BUILD-2 Council intake and source attestation
+
+- **Scope.** Add `retrieval_evaluation_w2_council_intake.py` and
+  `retrieval_evaluation_w2_source_attestation.py`, producing pair ledger v2
+  and attestation v2 (ADR 0240 decisions 4 and 5).
+- **Tests.** A generated 24-candidate, 36-case census with all 1,140 pairs.
+  The tools must refuse each of these:
+  - a missing, extra or substituted `pair_id`;
+  - a wrong ledger digest;
+  - a label mapped to two commitments, or two labels to one;
+  - a body-screen census other than 825;
+  - a pair marked other than `unresolved` when a check that applies to its
+    basis cannot be computed (an unreadable record or a missing gold
+    locator);
+  - a `no_source_records` pair marked `distinct` despite a content-digest,
+    `(binding, path)` or gold-locator match, with one test for each check.
+- **Feasibility gate.** After review and commit, the prompter runs both tools
+  once on the real inputs, as run-order step F. Only aggregates are reported
+  (pairs, basis census, eligible count), together with the tools' source
+  digests. W2 stops if fewer than 12 candidates remain eligible.
+- **Pins.** Disposition v1 reader, attestation v2, pair ledger v2, and the
+  pair-ID rule.
+
+### W2-BUILD-3 Reduce, select and project
+
+- **Scope.** Add `retrieval_evaluation_w2_selection.py`: reduce, select and
+  source-project, as in the mapping table.
+- **Tests.**
+  - A generated internal overlap makes both candidates ineligible.
+  - An internal `unresolved` does the same.
+  - An unfilled slot holds the cohort.
+  - Descriptor order is lowercase SHA-256 with a canonical-bytes tie-break.
+  - The projection receipt omits prompts, plans and gold.
+  - Generation 2 overlays generation 1.
+  - Escaping source paths are refused.
+- **Pins.** The overlap receipt (successor of
+  `cloe-w2-matched-semantic-overlap-v1`), `cloe-w2-matched-selection-v1` and
+  the ordering rule.
+
+### W2-BUILD-4 Binding v2 and custody record
+
+- **Scope.** Edit these files:
+  - `retrieval_evaluation_matched_binding.py`: the schema, `_DOCUMENTS`, and
+    custody authentication;
+  - `retrieval_evaluation_matched_grade.py`: the document census;
+  - `retrieval_evaluation_matched_acceptance.py`: the scorecard reprints
+    `custody_sha256` and `case_exposure`;
+  - `retrieval_matched_fixture.py`, the matched-binding and acceptance unit
+    tests, and `w2_matched_successor.int.test.py`.
+- **Tests.** The authenticator must refuse each of these:
+  - binding v1;
+  - a missing or extra document;
+  - census arithmetic errors;
+  - a cross-bind mismatch for the catalog, `cases_sha256` or freshness;
+  - `council_cases_sha256` swapped with `cases_sha256`;
+  - `implementation_dispatch_access` that is not `false`.
+
+  The generated integration test passes on v2.
+- **Pins.** `BINDING_SCHEMA` v2, the eight-document set and custody record
+  v1.
+
+### W2-BUILD-5 Catalog and sealer
+
+- **Scope.** Add `retrieval_evaluation_w2_cohort.py`, with two functions:
+  - `build_catalog`, which runs after selection;
+  - `seal`, which runs after the witness. It writes the freeze, freshness,
+    custody and binding documents, authenticates them with
+    `authenticate_matched_study`, and only then writes anything.
+
+  Freshness counts come from the pair-ledger rows that involve a selected
+  candidate, as ADR 0240 decision 5 derives them. Both `paraphrased_intents`
+  and `equivalent_gold_targets` count the single `semantic` flag, so neither
+  field records a separate judgment.
+- **Tests.** A generated end-to-end run, from selection to binding. The
+  sealer must refuse each of these:
+  - a per-arm plan conflict;
+  - a gold range outside the source;
+  - a wrong generation census;
+  - a closure mismatch with `matched_closure`;
+  - prior receipts that name different commits or closures;
+  - a selected candidate with a non-`distinct` `semantic` flag. Both
+    semantic freshness counts must be non-zero in the refused freshness
+    record.
+- **Pins.** The task-ID rule, the mapping from inventory to catalog, and the
+  freshness derivation.
+
+### W2-BUILD-6 Setup and store roles
+
+- **Scope.** Add `retrieval_evaluation_w2_setup.py` and
+  `retrieval_evaluation_w2_store_roles.py`. Together they build the 12
+  destinations, the six byte measurements and the role epochs. A separate
+  function emits the setup-cost receipt and needs the admission inputs
+  (ADR 0240 decision 7).
+- **Tests.**
+  - Unit tests.
+  - One disposable PostgreSQL integration test on generated projected
+    sources.
+  - The receipt is refused without an admission digest.
+- **Pins.** The destination census digest rule and the setup-cost producer.
+
+### W2-BUILD-7 View witness
+
+- **Scope.** Add `retrieval_evaluation_w2_view_witness.py`. It produces live
+  `cloe-w2-matched-exposure-v1` across 72 routes, with canaries and denied
+  reads at the view boundary.
+- **Tests.** An integration test on generated destinations. The witness must
+  refuse each of these:
+  - a canary leak;
+  - an unverified denied read;
+  - a reused destination;
+  - a planned-floor cell mismatch.
+- **Pins.** The exposure producer.
+
+### W2-BUILD-8 Stale controls
+
+- **Scope.** Add `retrieval_evaluation_w2_stale_controls.py`. It covers the
+  six routes that the acceptance census requires: the two captured-projection
+  arms and the PostgreSQL FTS arm, in both generations. It needs the binding,
+  admission and ordered destination digests.
+- **Tests.** An integration test in which a generated silent acceptance is
+  recorded as `silent_acceptance`. Reused stale pins are refused, as is a
+  role epoch that differs from the setup's.
+- **Pins.** The stale-controls producer.
+
+### W2-BUILD-9 Rank engine and live adapters
+
+- **Scope.** Add `retrieval_evaluation_w2_rank_engine.py`, which uses
+  `project_matched_admission` and `run_bound_mixed_attempt`.
+- **Tests.** A generated run with 216 slots and 36 frames through the engine
+  with in-process adapters.
+- **Pins.** Engine contracts.
+
+### W2-BUILD-10 Rank launch and supervisor
+
+- **Scope.** Add `retrieval_evaluation_w2_rank_launch.py`: the one-use rank
+  grant, the launch, the rank-pipe supervisor and the rank exit receipt.
+- **Tests.**
+  - A generated rank on disposable roles.
+  - Grant replay is refused.
+  - The rank exit proves role cleanup.
+- **Pins.** The rank grant and exit schemas.
+
+### W2-BUILD-11 Teardown, grade release, grade and score
+
+- **Scope.** Add `retrieval_evaluation_w2_heldout_grade.py`, covering
+  teardown, the matched grade release, `grade_matched_attempt` and
+  `assess_matched_release`.
+- **Tests.** A generated release, grade and scorecard. The tool must refuse a
+  wrong binding, a wrong release, a replay, and the legacy release schema.
+- **Pins.** The release producer.
+
+### W2-BUILD-12 Custodian CLI and runbook
+
+- **Scope.** Add `retrieval_evaluation_w2_custody_main.py`, with one
+  subcommand per run-order step, and the runbook
+  `docs/ops/w2-successor-heldout.md`. Register every entry in `W2_ENTRIES`.
+- **Tests.** Fresh-interpreter imports and bounded refusal output with no
+  paths. A full generated rehearsal of steps 1 to 9.
+- **Pins.** The entry-point set.
+
+**Dependencies.**
+
+- 1 precedes every other phase.
+- 2 → 3 → 5, and 4 → 5.
+- 6 → 7 and 6 → 8. Phase 8 also needs 4.
+- 5, 7 and 8 → 9 → 10 → 11 → 12.
+- After phase 1, phases 2, 4 and 6 can run in parallel.
+
+## Run order
+
+The prompter runs every step as custodian from a clean checkout of the frozen
+candidate. Every receipt records the commit, the tree and the
+`matched_closure` digest, and the sealer requires all of them to be equal.
+
+Step F is the exception. It runs before the freeze, from a clean checkout of
+the reviewed W2-BUILD-2 commit.
+
+| Step | Action | Approves |
+|---|---|---|
+| F | Feasibility gate (W2-BUILD-2): intake and attestation on the real inputs. Output is aggregates only (pairs, basis census, eligible count) plus the tools' source digests and the commit. Outputs stay in the custodian's private root and are retained. No new party is exposed. | Maintainer approves the run beforehand and then the aggregate. Fewer than 12 eligible stops W2. |
+| 0 | All W2-BUILD phases are reviewed and committed. The W4 and W5 re-pins are done. The frozen candidate commit and tree are named once for W2, W4 and W5. | Maintainer |
+| 0b | Generated rehearsal of steps 1 to 9 on the frozen candidate | Maintainer |
+| 1 | Intake and attestation: 1,140 pairs, basis census and eligible count. These must equal the feasibility-gate aggregates, or any difference must be explained by changed tool digests. | Maintainer approves the aggregate, which requires at least 12 eligible |
+| 2 | Reduce, select, project sources, build the catalog | Maintainer approves the selection digest |
+| 3 | Setup: 12 destinations, measurements and role epochs | Maintainer |
+| 4 | View witness: 72 routes | Maintainer |
+| 5 | Seal: freeze, freshness, custody, binding v2. The binding digest becomes the external pin. | Maintainer pins the binding digest |
+| 6 | Project the admission; emit the setup-cost receipt; run stale controls | Maintainer |
+| 7 | One-use rank grant, rank (216 slots, 36 frames), rank exit | Maintainer issues the grant |
+| 8 | Teardown and matched grade release | Maintainer approves the release digest |
+| 9 | One-use grade and scorecard | A separate docs phase records the result. The maintainer accepts the outcome. |
+
+Every refusal retains its evidence. Case exposure closes at step 5.
+
+## Re-pins after the build
+
+- **W2.** `matched_closure` is taken at the frozen candidate. Nothing before
+  step 1 is pinned to an earlier commit, except the feasibility-gate
+  aggregates. Those are advisory and must be reproduced at step 1.
+- **W4.** `context_candidate_source_files` covers all of `tools/*.py` and test
+  support. Recompute any W4 admission, freeze, capsule or plan made before the
+  last W2-BUILD commit at the frozen candidate.
+- **W5.** Re-render and review the exact review's `host_source_sha256s`, the
+  operational caller's reviewed envelope (commit and tree) and the activation
+  records for the frozen candidate. The host import census and role-source
+  map stay unchanged because no W2-BUILD phase touches a pinned file. The
+  reverse holds too: the W2 closure contains the W5-pinned
+  `retrieval_w5_matched_inputs.py` and its imports, so a W5 change to them
+  before the freeze changes the W2 `matched_closure`.
+  Regenerate both (`--write`) only if that turns out to be false, and record
+  why. The CI176 wheel and the PRIOR-REFRESH1 set stay valid because
+  `src/main` and `pyproject.toml` are untouched.
+- **Hosted.** The frozen candidate belongs to the later hosted campaign.
+  CI176 is not rebound.
+
+## Discrepancies recorded
+
+- **Selector vs. ADR 0239 rule 6.** The selector draft (`d8d57a96…`) compares
+  internal pairs only among eligible candidates and skips only the later case.
+  W2-BUILD-3 applies the rule. No internal overlaps exist, so the outcome is
+  unaffected.
+- **Exposure scope.** ADR 0239 records the council and the prompter as
+  exposed. The authoring dispatches and their reviews also saw case material,
+  which contradicts the earlier single-contributor statement that no case
+  material goes to a provider. The custody record lists all of them.
+- **Grade release schema.** `draft-rc010-w2-owned-grade-release-direct.py`
+  emits the legacy mixed release schema.
+- **View witness.** The witness draft checks only generated receipts in its
+  own schema (`generated_only: true`).
+- **Missing producers.** No in-tree module produces the setup-cost or
+  stale-control receipts.
+- **Test support in tools.** The W5 host doc's "Tools no longer import test
+  support" holds for the W5 owner closure. However, 10
+  `tools/retrieval_evaluation*.py` modules still import test support,
+  including the module that holds `candidate_source_files`.
+
+## This spec would be wrong if
+
+- a phase cannot fit within four hours without touching `src/main`,
+  `pyproject.toml` or a W5-pinned file;
+- setup or rank cannot run without importing test support;
+- the setup-cost or stale-control receipt needs a digest that does not exist
+  at the step where this order places it;
+- the feasibility gate and step 1 disagree with unchanged tool digests.
