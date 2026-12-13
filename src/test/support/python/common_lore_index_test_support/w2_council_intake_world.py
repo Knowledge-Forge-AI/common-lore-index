@@ -73,17 +73,26 @@ class World:
     """A generated custody world; edit its documents or bodies, then build or take intake."""
 
     def __init__(self, root: Path, *, history_extra: str | None = None,
-                 spell: Callable[[str], str] = prefixed) -> None:
+                 spell: Callable[[str], str] = prefixed, rows: list[dict[str, Any]] | None = None,
+                 inventory_schema: str | None = None) -> None:
+        """``rows`` replaces the 24 generated inventory rows and ``inventory_schema`` adds an inventory ``schema``.
+
+        Supplied rows must keep the census: eligible ``core`` bodies on exactly the first 22 rows.
+        """
         self.bodies = root / "bodies"
         self.bodies.mkdir()
-        rows: list[dict[str, Any]] = []
-        for index in range(24):
-            records = [{"binding": "feeds", "role": "context", "content": words(f"cf{index}")}]
-            if index < 22:
-                records.insert(0, {"binding": "core", "role": "eligible", "content": words(f"ce{index}")})
-            rows.append({"slot": index % 12, "task": f"generated-candidate-{index:02d}",
-                         "selected_bindings": ["companion", "core"], "source_records": records})
-        self.inventory_raw = canon({"candidates": rows})
+        if rows is None:
+            rows = []
+            for index in range(24):
+                records = [{"binding": "feeds", "role": "context", "content": words(f"cf{index}")}]
+                if index < 22:
+                    records.insert(0, {"binding": "core", "role": "eligible", "content": words(f"ce{index}")})
+                rows.append({"slot": index % 12, "task": f"generated-candidate-{index:02d}",
+                             "selected_bindings": ["companion", "core"], "source_records": records})
+        inventory: dict[str, Any] = {"candidates": rows}
+        if inventory_schema is not None:
+            inventory["schema"] = inventory_schema
+        self.inventory_raw = canon(inventory)
         self.cands = [descriptor(row) for row in rows]
         hist = [spell(hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest())
                 for index in range(36)]

@@ -578,6 +578,99 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   an eligible `core` or `companion` body fails closed with
   `w2_attestation:candidate_bodies`, because that body stays in the
   candidate's expected screened bodies.
+- **Draft evidence (W2-BUILD-3).** The planning dispatch had no hashing tool,
+  so it read the three drafts before checking their digests. The
+  implementation dispatch then checked them before any edit, and all three
+  match the mapping table: `a60b55f5…`, `d8d57a96…` and `c746afc6…`. The
+  drafts import only the in-tree `retrieval_supplement_primitives`, so there
+  is no out-of-tree helper gap.
+- **Overlap receipt (W2-BUILD-3).** `cloe-w2-matched-overlap-v2` succeeds the
+  reduce draft's `cloe-w2-matched-semantic-overlap-v1`. The word "semantic"
+  is dropped because the receipt carries all three statuses. Its keys are
+  exactly these:
+  - `schema` and `pair_ledger_sha256`;
+  - the seven digests of pair ledger v2: `inventory_sha256`,
+    `history_sha256`, `pending_ledger_sha256`, `protocol_sha256`,
+    `council_disposition_sha256`, `council_pairs_sha256` and
+    `source_attestation_sha256`;
+  - `candidate_comparisons`: per candidate, `calibration_checked` 24,
+    `prior_heldout_checked` 12, and the worst `semantic`, `exact` and
+    `near_source` over its 36 historical pairs, where `unresolved` is worse
+    than `overlap` and `overlap` is worse than `distinct`. The draft's five
+    booleans become these three statuses;
+  - `internal_comparisons`: all 276 internal pairs with their three statuses.
+    The draft kept only pairs between eligible candidates;
+  - `eligible`: the sorted ADR 0239 rule 6 set.
+- **Binding the reduce (W2-BUILD-3).** The pair ledger itself has no pin.
+  The reduce therefore re-reads the pinned pending ledger and requires the
+  following:
+  - the pair ledger names the pending ledger's digest, protocol, inventory
+    and history;
+  - the pair ledger carries exactly the pending ledger's 24 × 36 + 276 pair
+    census;
+  - its `council_disposition_sha256` equals `APPROVED_DISPOSITION_SHA256`;
+  - the inventory and history match the pending ledger.
+
+  The statuses are trusted through the pair ledger's digest. The reduce does
+  not rebuild the intake or re-read the label map and disposition. The CLI
+  prints `pair_ledger_sha256`, and the custody record pins it.
+- **Inventory shape (W2-BUILD-3).** All three drafts require the inventory
+  to be exactly `{schema, candidates}` with schema
+  `cloe-w2-matched-author-candidates-v1`. The projection draft requires each
+  source record to be exactly `binding`, `relative_path`, `generation`,
+  `format`, `role` and `content`. The port keeps both rules. Step F did not
+  exercise them, because the attestation reads only `candidates`. If the real
+  inventory does not follow them, the custodian run refuses during the reduce
+  (`w2_selection:inventory…`), before it writes anything, or during the
+  projection (`w2_projection:source_row…`). Unlike the reduce draft, the port
+  does not check the history's `schema` or `catalog_sha256`, because the
+  pinned pending ledger already binds the history by digest. The inventory is
+  parsed under the W2 CLIs' 32 MiB limit, not the drafts' 2 MiB limit. The
+  2 MiB projection limit on total source bytes is unchanged. The port
+  requires exactly 24 candidates; the drafts accepted 12 to 24.
+- **Hold (W2-BUILD-3).** The selector draft refuses an unfilled slot
+  (`matched_selection:unfilled_slot`) and emits no hold document. The port
+  does the same (`w2_selection:unfilled_slot`). The CLI writes the overlap
+  receipt before it selects, so a hold keeps the overlap receipt as evidence
+  and writes no selection or projection. Fewer than 12 eligible candidates is
+  refused first, as `w2_selection:eligible_census`.
+- **Output paths (W2-BUILD-3).** Before it reads any input, the CLI requires
+  that no output exists. The four outputs must also be pairwise distinct and
+  must not be nested in one another after resolution
+  (`w2_selection:output_overlap`). This way a misdirected path is refused
+  before any write, instead of failing after the overlap receipt has been
+  written.
+- **Standalone select (W2-BUILD-3, deferred).** `select` authenticates the
+  overlap receipt by its digest and the inventory's digest only. It does not
+  re-check the receipt's `pending_ledger_sha256`, `protocol_sha256` or
+  `council_disposition_sha256` against the pins. This is sound while the CLI
+  produces the receipt in the same process. If W2-BUILD-12 exposes select as
+  a separate custodian step, that step must re-check those three fields.
+- **Selection document (W2-BUILD-3).** `cloe-w2-matched-selection-v1` adds
+  `overlap_receipt_sha256` and `allocation_sha256` to the draft's `schema`,
+  `inventory_sha256`, `verdict` and `selected`. The slots come from the
+  pinned allocation's `planned_cases` and must be exactly 1 to 12 in order.
+  Eligibility is applied over all candidates before any slot is filled, so
+  the draft's check against earlier selections is not needed.
+- **Ordering tie-break (W2-BUILD-3).** Descriptor order is the lowercase hex
+  descriptor commitment, then canonical ASCII bytes. Two rows share a
+  commitment only if their canonical bytes are equal, and the inventory
+  reader refuses duplicates. The tie-break therefore cannot be reached in
+  practice and is tested by forcing a collision.
+- **Projection (W2-BUILD-3).** The port follows the draft's rules exactly,
+  with three changes:
+  - files are written with mode 0600, `O_EXCL` and `O_NOFOLLOW`;
+  - each directory level is created with mode 0700;
+  - the receipt is returned as canonical ASCII bytes.
+
+  A candidate's records under a `generated` path component get no special
+  treatment, because the 2026-12-13 amendment says that candidates have
+  none.
+- **Allocation pin (W2-BUILD-3).** The module keeps its own copy of
+  `APPROVED_ALLOCATION_SHA256`. Importing `retrieval_evaluation_matched_binding`
+  would pull `src/main` modules into the W2 entry closure. A unit test checks
+  that the copy equals the binding module's constant, read from source, and
+  the digest of the in-tree allocation file.
 
 ## This spec would be wrong if
 
