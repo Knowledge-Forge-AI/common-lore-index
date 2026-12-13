@@ -946,6 +946,67 @@ also these checks:
     - the iteration cap.
   - **Teardown census.** It still prints nothing after the retired
     iterations' databases are dropped.
+- **Outcome (W2-RERUN-5).**
+  - **New module.** `retrieval_evaluation_w2_custody_cells.py` (new
+    `W2_ENTRIES` entry) holds `cells`. It checks every consumed document
+    against the `select`, `setup` and `witness` approvals, and the criteria
+    and allocation against the binding pins, before `open_setup` or
+    `probe_routes` (the W2-RERUN-1 carry).
+  - **Approvals.** `APPROVAL_FIELDS` and `PREREQUISITES` gain `cells`. The
+    seal also consumes `cells`. `ITERATED_PREREQUISITES` gives `select` at
+    k > 1 the prerequisites `intake` and `cells`. `diagnose` stays out of all
+    three tables.
+  - **Deviations.**
+    - `select` also refuses `w2_cell_feasibility:iteration` when
+      `--iteration` does not follow the consumed document or is above 4.
+    - `--cell-exclusions` is optional on `select`, `cells` and `seal`. When
+      absent it means the canonical empty document, so an omitted document at
+      k > 1 refuses `w2_approval:digests`.
+    - The refusal-code table's `w2_selection:exclusions` row covers only a
+      malformed document. At k > 1, `select` checks the consumed document
+      against the previous `cells` approval first, so a document whose
+      digest is not approved refuses `w2_approval:digests`.
+    - `cells` maps only `open_setup`'s `w2_setup:reopen_destinations`, and
+      the recompute check, to `w2_cell_feasibility:setup`. Other reopen
+      refusals keep their codes, as in `witness`. A criteria or allocation
+      pin mismatch refuses `w2_approval:digests`. A consumed document that
+      the selection does not name refuses `w2_selection:exclusions`.
+    - `cells` prints `iteration` as well as the digests, verdict and census.
+    - **Pinning earlier records.** The seal takes a new repeatable option,
+      `--prior-cells-approval`, one per `--prior-cells` and in the same
+      order. Approval j must name record j's digest and the exclusions
+      document record j handed on. This closes the W2-RERUN-4 handoff gap.
+    - Outcome runs use the custody CLI's `--outcome-run ROLE=PATH` form,
+      like `--dispatch-run`, not `ROLE PATH`.
+    - **Approval paths.** The runbook keeps every iteration's approvals as
+      `approvals/iter-k/<step>.json`, not one `approvals/cells.json`. Each
+      iteration has its own setup databases, `w2_i<k>_setup_*`.
+    - **RD placement.** The prompter's assignment placed RD "before attempt
+      2's step 1". The runbook keeps this spec's order (after R4.1, before
+      R4b.1), because `diagnose` needs iteration 1's approvals and live
+      setup. The runbook records the discrepancy.
+  - **Generated feasible world.** The W2-BUILD-12 rehearsal rows cannot be
+    feasible. The native floors of slots 1 and 10 see captured text, and the
+    `.txt` gold of the navigation floors of slots 4, 6 and 7 is not
+    returnable. The new test-support module `w2_feasible_world.py` changes
+    generated data only:
+    - `companion` files are unrendered `.dat`;
+    - body gold moves to `core` text files;
+    - slot 1 and slot 10's candidate B select only `companion` and `feeds`;
+    - slot 10's candidate A sees only co-selected `core` text.
+    The witness's per-generation `core` probe and the 825 body-screen pairs
+    still hold. Iteration 1 is infeasible only on A's native route, with
+    eleven `native_surface` pairs and no exclusion. Selection v2 picks B, and
+    iteration 2 is feasible. `w2_cell_feasibility.int.test.py` asserts both
+    verdicts.
+  - **Files beyond the list.**
+    - `retrieval_evaluation_w2_closure.py` and its unit test register the new
+      entry.
+    - Test support: `w2_feasible_world.py` and `w2_custody_rehearsal.py`
+      (new).
+    - Tests: `retrieval_evaluation_w2_custody_cells.unit.test.py` and
+      `w2_cell_feasibility.int.test.py` (new).
+    - `tools/ci/python_retention_inventory.json`.
 
 ### W2-RERUN-6 Diagnosis subcommand
 

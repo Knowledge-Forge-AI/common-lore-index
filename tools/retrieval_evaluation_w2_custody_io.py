@@ -7,6 +7,9 @@
 - **Options.** Every option is explicit; a parse error is the bounded ``usage`` refusal. Outputs must not exist and
   must be pairwise distinct and not nested before any input is read (``w2_custody:output_{exists,overlap}``). A root
   must be absolute, resolved, ASCII and free of ``,``, ``:`` and newlines (``w2_custody:roots``).
+- **Iteration (W2-RERUN-5).** ``--iteration`` is a positive decimal (``w2_cell_feasibility:iteration`` otherwise); the
+  consumed exclusions are ``--cell-exclusions`` when given and the canonical empty document otherwise, and the step
+  then requires the iteration to follow that document (``cell_feasibility.check_iteration``).
 - **PostgreSQL.** The password is read from a mode-0600 regular file, never from argv (``w2_custody:password_file``);
   ``--psql`` must be an absolute executable. The bound database census runs ``psql -XAt`` against the custodian's
   endpoint and returns the database names, so the teardown's ``absent_databases`` is observed, not asserted.
@@ -32,10 +35,12 @@ import subprocess
 import sys
 from typing import Any, NoReturn
 
+from retrieval_evaluation_w2_bounded_cli import read_input
 import retrieval_evaluation_w2_closure as w2_closure
 from retrieval_evaluation_w2_rank_adapters import SEALED_DATABASE_LABEL
 from retrieval_evaluation_w2_rank_launch import Checkout
 from retrieval_evaluation_w2_rank_supervisor import DockerCli, bounded_run
+from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 from retrieval_evaluation_w2_setup import DATABASE_KEYS, SetupPostgres
 from retrieval_supplement_primitives import SupplementError, digest_bytes, fail, require, strict_json
@@ -71,8 +76,9 @@ class _Parser(argparse.ArgumentParser):
 
 
 def step_parser(*, paths: Sequence[str] = (), texts: Sequence[str] = (), many_paths: Sequence[str] = (),
-                many_texts: Sequence[str] = ()) -> argparse.ArgumentParser:
-    """Required single path and text options, repeatable ones, and the repeatable ``--approval``."""
+                many_texts: Sequence[str] = (), optional_paths: Sequence[str] = (),
+                optional_many_paths: Sequence[str] = ()) -> argparse.ArgumentParser:
+    """Required single path and text options, repeatable ones, optional ones, and the repeatable ``--approval``."""
     parser = _Parser(prog=PROGRAM, add_help=False, allow_abbrev=False)
     for name in paths:
         parser.add_argument(f"--{name}", required=True, type=Path)
@@ -82,8 +88,24 @@ def step_parser(*, paths: Sequence[str] = (), texts: Sequence[str] = (), many_pa
         parser.add_argument(f"--{name}", action="append", required=True, type=Path)
     for name in many_texts:
         parser.add_argument(f"--{name}", action="append", required=True)
+    for name in optional_paths:
+        parser.add_argument(f"--{name}", type=Path)
+    for name in optional_many_paths:
+        parser.add_argument(f"--{name}", action="append", default=[], type=Path)
     parser.add_argument("--approval", action="append", default=[], type=Path)
     return parser
+
+
+def iteration(text: str) -> int:
+    """``--iteration``: a positive decimal; the range and the exclusions document are checked by the step."""
+    require(type(text) is str and text.isascii() and text.isdigit() and not text.startswith("0") and len(text) < 4,
+            "w2_cell_feasibility:iteration")
+    return int(text)
+
+
+def consumed_exclusions(path: Path | None) -> bytes:
+    """The consumed exclusions: the ``--cell-exclusions`` bytes, or the canonical empty document when absent."""
+    return EMPTY_EXCLUSIONS if path is None else read_input(path)
 
 
 def outputs_absent(paths: Sequence[Path]) -> None:

@@ -20640,6 +20640,38 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun5.test_owners",
+      "members": [
+        "src/test/int/python/repomap_kg/retrieval/w2_cell_feasibility.int.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_custody_cells.unit.test.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun5.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w2_custody_rehearsal.py",
+        "src/test/support/python/common_lore_index_test_support/w2_feasible_world.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun5.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_custody_cells.py"
+      ],
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_rerun6.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/retrieval/w2_reach_diagnosis.int.test.py",
@@ -77443,6 +77475,51 @@
       "rationale": "ADR 0241 W2-RERUN-6 custodian reach diagnosis: the read-only diagnose subcommand at RD, gated by the select, setup and witness approvals and by attempt 1's selection, projection-receipt and catalog digests, reporting per named task, arm and positive gold the route returnability class, the query path passed to it and the scoped location count, and on graph arms the witness's pinned file-node read, so absent, present but not returnable and returnable golds stay distinct, written mode 0600 with a digest-and-counts line, without any search call, verified with generated data.",
       "root": "test_owners",
       "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_custody_cells.py",
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_custody_rehearsal.py",
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_feasible_world.py",
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/repomap_kg/retrieval/w2_cell_feasibility.int.test.py",
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_int_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_custody_cells.unit.test.py",
+      "rationale": "ADR 0241 W2-RERUN-5 custodian step 4b and iteration: the cells subcommand after witness, gated by the select, setup and witness approvals with every consumed document, the criteria and allocation pins and the consumed exclusions checked before the setup is reopened or any route probed, writing the feasibility record and, only when infeasible, the next cumulative exclusions; select at a later iteration consuming the previous cells approval; the seal consuming the final cells approval with every earlier record pinned by its own approval, prior attempt files and outcome runs; and a generated world infeasible at iteration 1 and feasible at iteration 2 through the full custody rehearsal, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

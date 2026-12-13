@@ -148,6 +148,7 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_cell_record",
         "retrieval_evaluation_w2_seal_cells",
         "retrieval_evaluation_w2_reach_diagnosis",
+        "retrieval_evaluation_w2_custody_cells",
     )
     assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)

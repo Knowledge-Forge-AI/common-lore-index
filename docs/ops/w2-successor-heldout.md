@@ -6,7 +6,10 @@ with the custodian CLI `tools/retrieval_evaluation_w2_custody_main.py`
 (W2-BUILD-12). The prompter runs every step as custodian; the maintainer
 approves between steps. Step F (feasibility), step 0 (freeze) and step 0b
 (generated rehearsal, `src/test/int/python/tools/retrieval_evaluation_w2_custody_main.int.test.py`)
-come first.
+come first. Attempt 2 (the [W2 rerun](../specs/cloe-w2-rerun-v1.md), ADR 0241)
+adds step 4b (`cells`), the iteration loop and step RD. It uses the steps
+below as amended by "Attempt 2" further down; read that section before
+starting attempt 2.
 
 For step 0b, prefer the host diagnostic form of the rehearsal over the
 `tools/run_tests.py --suite int` form. Outside an admitted test run the
@@ -73,6 +76,9 @@ custody() {
   env -u PYTHONOPTIMIZE PYTHONPATH="$CK/tools:$CK/src/main/python" \
     "$PY" -B "$CK/tools/retrieval_evaluation_w2_custody_main.py" "$@"
 }
+PSQL=$(realpath "$(command -v psql)")   # the CLI refuses a linked path
+DOCKER=/resolved/real/docker            # see "Host form" below
+"$DOCKER" version --format '{{.Client.Version}}'   # must print a version
 SDK_REF='sha256:575e0004d8be9a5a8fa73e3301d1e7033280208b9020c1a3155b5d4866598c42'   # SDK_IMAGE
 POSTGRES_IMAGE='postgres:16-alpine@sha256:e013e867e712fec275706a6c51c966f0bb0c93cfa8f51000f85a15f9865a28cb'
 SDK_ID=$(docker image inspect "$SDK_REF" --format '{{.Id}}')
@@ -82,6 +88,25 @@ docker image inspect "$SDK_ID" "$POSTGRES_ID" --format '{{.Id}} {{.Architecture}
 
 `SDK_REF` must equal `SDK_IMAGE` in `tools/offline_qualification_values.py`
 of the frozen candidate.
+
+**Host form.** Every `custody` call runs the virtual environment's Python
+with `-B`, `PYTHONPATH` set to exactly `$CK/tools:$CK/src/main/python`, and
+`PYTHONOPTIMIZE` unset, as the function above does. Run it from `$W`, never
+from inside the checkout. Every `--psql` and `--docker` path must be
+absolute, free of links, and a regular executable file (`w2_custody:psql`,
+`w2_custody:docker`):
+
+- **psql.** Pass `"$PSQL"`, the resolved path. A package manager's linked
+  `psql` (for example a Nix profile link) is refused as given.
+- **docker.** `"$DOCKER"` must be a real docker CLI binary that still runs
+  when called by its resolved path. Some engines install `docker` as a link
+  to a multi-call binary that chooses its tool by the name it was called by.
+  OrbStack's `xbin/docker -> docker-tools` is one: called by the resolved
+  path it exits with `unsupported argv0 "docker-tools"`. On such a host, use
+  a standalone docker CLI. If none is available, use a two-line wrapper
+  script in a private mode-0700 directory outside the checkout
+  (`#!/bin/sh` and `exec /usr/local/bin/docker "$@"`); that is how the
+  rehearsal runs. Check it with `"$DOCKER" version` before step 1.
 
 The CLI refuses an optimized interpreter, bytecode writing, a working
 directory inside the checkout, or a product imported from anywhere other than
@@ -108,9 +133,10 @@ The `approved` keys must be exactly that step's fields:
 | Step | Approved fields | Consumed by |
 |---|---|---|
 | `intake` | `pair_ledger_sha256`, `source_attestation_sha256` | `select`, `seal` |
-| `select` | `selection_sha256`, `catalog_sha256` | `setup`, `witness`, `seal` |
-| `setup` | `setup_record_sha256`, `destinations_sha256` | `witness`, `seal`, `admit` |
-| `witness` | `exposure_sha256`, `witness_evidence_sha256` | `seal` |
+| `select` | `selection_sha256`, `catalog_sha256` | `setup`, `witness`, `cells`, `seal` |
+| `setup` | `setup_record_sha256`, `destinations_sha256` | `witness`, `cells`, `seal`, `admit` |
+| `witness` | `exposure_sha256`, `witness_evidence_sha256` | `cells`, `seal` |
+| `cells` | `cell_feasibility_sha256`, `cell_exclusions_sha256` | `infeasible`: the next iteration's `select`; `feasible`: `seal` (attempt 2) |
 | `seal` | `binding_sha256` | `admit`, `grant`, `release` |
 | `admit` | `admission_sha256`, `setup_cost_sha256`, `stale_controls_sha256` | `grant`, `release` |
 | `grant` | `grant_sha256` | `rank` |
@@ -119,10 +145,15 @@ The `approved` keys must be exactly that step's fields:
 | `grade` | `grade_exit_sha256`, `scorecard_sha256` | the maintainer's acceptance |
 
 From step 3 on, a step prints exactly the digests its approval names, so the
-maintainer approves the printed line. Pass a step exactly the approvals the
-"Consumed by" column lists for it, each with `--approval`. A missing, extra,
-malformed or mismatching record refuses (`w2_approval:{missing,unexpected,
-encoding,step,digests}`).
+maintainer approves the printed line. `cells` is the exception: it also
+prints `iteration`, `verdict` and the census, and its approval names only
+the two digests. Pass a step exactly the approvals the "Consumed by" column
+lists for it, each with `--approval`. `select` at iteration k > 1 takes
+`intake` and iteration k-1's `cells`. In attempt 2, `seal` takes `intake` and
+the final iteration's `select`, `setup`, `witness` and `cells`. A missing,
+extra, malformed or mismatching record refuses (`w2_approval:{missing,
+unexpected,encoding,step,digests}`). `diagnose` (step RD) is read-only and has
+no row.
 
 ## Preparation: database
 
@@ -140,7 +171,7 @@ docker run -d --platform linux/arm64 --name w2-custody-db \
   -e POSTGRES_PASSWORD -p "127.0.0.1:$PGPORT:$PGPORT" "$POSTGRES_IMAGE" postgres -p "$PGPORT"
 unset POSTGRES_PASSWORD
 DB=$(docker inspect --format '{{.Id}}' w2-custody-db)
-PG="--pg-host 127.0.0.1 --pg-port $PGPORT --pg-user postgres --pg-password-file $W/pg-password --psql $(command -v psql)"
+PG="--pg-host 127.0.0.1 --pg-port $PGPORT --pg-user postgres --pg-password-file $W/pg-password --psql $PSQL"
 for name in setup_graph_gen1 setup_lexical_gen1 setup_graph_gen2 setup_lexical_gen2 \
             control_graph_gen1 control_lexical_gen1 control_graph_gen2 control_lexical_gen2; do
   PGPASSWORD="$(head -n1 "$W/pg-password")" psql -X -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
@@ -211,7 +242,7 @@ custody witness --approval approvals/select.json --approval approvals/setup.json
   --destinations out/destinations.json --setup-record out/setup-record.json --catalog out/catalog.json \
   --criteria "$CK/docs/specs/cloe-v010-w2-accepted-calibration-criteria-v2.json" \
   --allocation "$CK/docs/specs/cloe-v010-w2-matched-allocation-v1.json" \
-  --projection out/projection.json --work-root "$W/work" --source-root "$W/sources" --psql "$(command -v psql)" \
+  --projection out/projection.json --work-root "$W/work" --source-root "$W/sources" --psql "$PSQL" \
   --exposure-output out/exposure.json --evidence-output out/evidence.json \
   --witness-receipt-output out/witness-receipt.json | tee printed/witness.json
 ```
@@ -224,13 +255,17 @@ It prints `exposure_sha256` and `witness_evidence_sha256`. Write
 Run order RD of [the W2 rerun spec](../specs/cloe-w2-rerun-v1.md) (ADR 0241
 decision 4). Run it once, after step 4 of attempt 2's iteration 1 and before
 `cells`. Name the attempt-1 held graph task or tasks with one `--task` each.
+The command below uses the attempt-1 layout; in attempt 2, run it from
+`$W/iter-1` (so `out/` is that iteration's) with
+`--approval ../approvals/iter-1/<step>.json`, `--work-root "$W/iter-1/work"`
+and `--report-output out/reach-diagnosis.json`.
 
 ```sh
 custody diagnose --approval approvals/select.json --approval approvals/setup.json \
   --approval approvals/witness.json \
   --destinations out/destinations.json --setup-record out/setup-record.json --catalog out/catalog.json \
   --selection out/selection.json --projection out/projection.json --work-root "$W/work" \
-  --psql "$(command -v psql)" \
+  --psql "$PSQL" \
   --attempt-selection-sha256 <attempt-1 selection_sha256> \
   --attempt-projection-receipt-sha256 <attempt-1 source_projection_sha256> \
   --attempt-catalog-sha256 <attempt-1 catalog_sha256> \
@@ -310,7 +345,9 @@ custody seal --approval approvals/intake.json --approval approvals/select.json \
 ```
 
 The custody root receives the eight bound documents as `<name>.json` and then
-`binding.json`. The step prints only `binding_sha256`, which becomes the
+`binding.json`. In attempt 2 the seal binds ten (binding v3: also
+`cell_feasibility` and `cell_exclusions`); use the attempt-2 seal command
+below. The step prints only `binding_sha256`, which becomes the
 external pin. Write `approvals/seal.json`. Case exposure closes here. The rank
 must use the same `--attempt-id`; a different attempt needs a new seal.
 
@@ -358,7 +395,7 @@ mkdir -m 700 "$W/attempts" "$W/ledger" "$W/rank-exits"
 custody grant --approval approvals/seal.json --approval approvals/admit.json \
   --inputs-root "$W/rank-inputs" --request-root "$W/request" --attempts-root "$W/attempts" \
   --ledger-root "$W/ledger" --work-root "$W/work" --setup-cost out/setup-cost.json \
-  --stale-controls out/stale-controls.json --docker "$(command -v docker)" --sdk-image "$SDK_ID" \
+  --stale-controls out/stale-controls.json --docker "$DOCKER" --sdk-image "$SDK_ID" \
   --postgres-image "$POSTGRES_ID" --database-container "$DB" --grant-serial <serial> \
   --grant-output out/grant-<serial>.json | tee printed/grant.json
 ```
@@ -372,7 +409,7 @@ grant by writing `approvals/grant.json`, which names the printed
 custody rank --approval approvals/grant.json --grant out/grant-<serial>.json \
   --inputs-root "$W/rank-inputs" --request-root "$W/request" --attempts-root "$W/attempts" \
   --ledger-root "$W/ledger" --work-root "$W/work" --exit-root "$W/rank-exits" \
-  --docker "$(command -v docker)" --postgres-image "$POSTGRES_ID" --database-container "$DB" \
+  --docker "$DOCKER" --postgres-image "$POSTGRES_ID" --database-container "$DB" \
   --anchor-guard /resolved/anchor-guard | tee printed/rank.json
 ```
 
@@ -405,7 +442,7 @@ mkdir -m 700 "$W/release" "$W/grade"
 custody release --approval approvals/seal.json --approval approvals/admit.json --approval approvals/rank.json \
   --custody-root "$W/custody" --inputs-root "$W/rank-inputs" --attempts-root "$W/attempts" \
   --release-root "$W/release" --grade-root "$W/grade" --rank-exit "$W/rank-exits/<attempt>.json" \
-  --setup-cost out/setup-cost.json --stale-controls out/stale-controls.json --docker "$(command -v docker)" \
+  --setup-cost out/setup-cost.json --stale-controls out/stale-controls.json --docker "$DOCKER" \
   $PG --census-database postgres \
   --removed-root "$W/work" --removed-root "$W/control" --removed-root "$W/request" \
   --dropped-database w2_setup_graph_gen1 --dropped-database w2_setup_lexical_gen1 \
@@ -434,7 +471,7 @@ whose teardown census needs the server. Only then remove it
 mkdir -m 700 "$W/grade-exits"
 custody grade --approval approvals/release.json --custody-root "$W/custody" --inputs-root "$W/rank-inputs" \
   --attempts-root "$W/attempts" --release-root "$W/release" --grade-root "$W/grade" \
-  --exit-root "$W/grade-exits" --docker "$(command -v docker)" --anchor-guard /resolved/anchor-guard \
+  --exit-root "$W/grade-exits" --docker "$DOCKER" --anchor-guard /resolved/anchor-guard \
   | tee printed/grade.json
 ```
 
@@ -444,6 +481,294 @@ also when the grade refuses. The
 step prints `grade_exit_sha256` and `scorecard_sha256`. A separate docs phase
 records the result, and the maintainer accepts the outcome by writing
 `approvals/grade.json`.
+
+## Attempt 2 (W2 rerun)
+
+Attempt 2 follows the run order of [the W2 rerun
+spec](../specs/cloe-w2-rerun-v1.md#run-order-attempt-2) under ADR 0241. It
+uses the steps above, with the changes in this section. The attempt
+identifier is `rc010-w2-heldout-2`. Attempt 1's retained custody root,
+scorecard and printed lines are read only where a step below names them.
+
+### Run order and approvers
+
+| Step | What the custodian runs | Who approves |
+|---|---|---|
+| R0 | Nothing: W2-RERUN-1 to 6 are committed, W4 and W5 are re-pinned, and one new frozen candidate is named for W2, W4 and W5. | Maintainer |
+| R0b | The generated rehearsal (host form below). It covers steps 1 to 9, step 4b with one exclusion iteration, the unfilled-slot stop, the iteration cap and `diagnose`. | Maintainer |
+| R1 | Step 1 `intake`, same inputs. Its aggregates, `pair_ledger_sha256` and `source_attestation_sha256` must equal attempt 1's, or W2 stops. | Maintainer approves the aggregate (`approvals/intake.json`) |
+| R2.k | `select --iteration k`. At k = 1, `selection_sha256`, `source_projection_sha256` and `catalog_sha256` must equal attempt 1's, or W2 stops. | Maintainer approves the selection digest (`approvals/iter-k/select.json`) |
+| R3.k | Step 3 `setup` into iteration k's roots and databases. | Maintainer (`approvals/iter-k/setup.json`) |
+| R4.k | Step 4 `witness`. | Maintainer (`approvals/iter-k/witness.json`) |
+| RD | k = 1 only, after R4.1 and before R4b.1: step RD `diagnose`. | Maintainer approves the run by the R2.1 digests; only the disposition category leaves the custodian |
+| R4b.k | Step 4b `cells`. `feasible`: go to R5. `infeasible` with k < 4: iteration recovery, then R2.k+1. `infeasible` at k = 4: W2 stops before the seal. | Maintainer (`approvals/iter-k/cells.json`) |
+| R5 | The custodian attests `outcome_exposure`, then runs the attempt-2 `seal`. | Maintainer pins `binding_sha256` (`approvals/seal.json`) |
+| R6 | Step 6 `admit`. | Maintainer (`approvals/admit.json`) |
+| R7 | The custodian states the anchor guard's digest, then step 7 `grant` and `rank`. The guard runs before and after the rank. | Maintainer issues the grant (`approvals/grant.json`), then approves `approvals/rank.json` |
+| R8 | Step 8 teardown and `release`. Every retired iteration's databases are already gone. | Maintainer approves the release digest (`approvals/release.json`) |
+| R9 | Step 9 `grade`. The guard runs before and after the grade. | A separate docs phase records the result and RD's category; the maintainer accepts the outcome (`approvals/grade.json`) |
+
+Case exposure closes at R5. After the seal, any exposure, or any change to a
+tool or a document, stops W2 (ADR 0240).
+
+**RD placement.** The prompter's W2-RERUN-5 assignment asked for RD "before
+attempt 2's step 1". This runbook follows the spec instead: RD runs after
+R4.1 and before R4b.1. `diagnose` needs iteration 1's `select`, `setup` and
+`witness` approvals, and iteration 1's live setup, and neither exists before
+R1. The two sources disagree; the spec's order is the one that can run.
+
+### Iteration layout
+
+Iteration k (1 to 4) keeps everything it writes apart from every other
+iteration:
+
+```sh
+K=1                                    # the iteration being run
+I="$W/iter-$K"                         # iteration root
+mkdir -p "$I/out" "$I/printed" "$W/approvals/iter-$K"
+A="$W/approvals/iter-$K"               # this iteration's approvals
+for name in graph_gen1 lexical_gen1 graph_gen2 lexical_gen2; do
+  PGPASSWORD="$(head -n1 "$W/pg-password")" psql -X -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
+    -c "CREATE DATABASE w2_i${K}_setup_$name"
+done
+```
+
+- Iteration k's source root is `$I/sources` and its work root is `$I/work`.
+  Its outputs go to `$I/out`, its printed lines to `$I/printed`, and its
+  approvals to `approvals/iter-k/<step>.json`. This departs from the spec's
+  single `approvals/cells.json`, so that every iteration's `select`,
+  `setup`, `witness` and `cells` record is kept.
+- Its four setup databases are `w2_i<k>_setup_{graph,lexical}_gen{1,2}`.
+  Create the four `control_*` databases of "Preparation: database" once, for
+  step 6. Do not create the unsuffixed `setup_*` databases in attempt 2.
+- `intake` runs once (R1). Its outputs stay in `$W/out`, and its approval
+  stays `approvals/intake.json`.
+
+### R2.k: select
+
+```sh
+cd "$I"
+custody select --approval ../approvals/intake.json \
+  ${PREV:+--approval ../approvals/iter-$PREV/cells.json --cell-exclusions ../iter-$PREV/out/cell-exclusions.json} \
+  --iteration "$K" \
+  --pending-ledger "$W/in/pending-ledger.json" --pair-ledger "$W/out/pair-ledger.json" \
+  --disposition "$W/in/disposition.json" --inventory "$W/in/inventory.json" --history "$W/in/history.json" \
+  --allocation "$CK/docs/specs/cloe-v010-w2-matched-allocation-v1.json" \
+  --criteria "$CK/docs/specs/cloe-v010-w2-accepted-calibration-criteria-v2.json" \
+  --overlap-output out/overlap.json --selection-output out/selection.json \
+  --projection-output out/projection.json --source-root "$I/sources" \
+  --catalog-output out/catalog.json --catalog-receipt-output out/catalog-receipt.json | tee printed/select.json
+```
+
+Leave `PREV` unset at k = 1 (the consumed exclusions are then the canonical
+empty document) and set `PREV=$((K - 1))` after. The step also prints
+`iteration` and `cell_exclusions_sha256`. At k = 1 the printed digests must
+equal attempt 1's (R2 row above).
+
+Before the first write, `select` refuses with these codes:
+
+- `w2_approval:digests`: the exclusions document is not the one the previous
+  `cells` approval names, including an omitted `--cell-exclusions` at
+  k > 1.
+- `w2_cell_feasibility:iteration`: `--iteration` is not exactly one more than
+  the document's `iterations`, or is 5 or more.
+- `w2_selection:exclusions`: the document is malformed.
+- `w2_selection:unfilled_slot`: the exclusions leave a slot with no
+  candidate.
+- `w2_custody:eligible_census`: fewer than 12 eligible candidates.
+
+Each of these stops W2 before the seal. Record it and report it; do not
+retry with another document.
+
+### R3.k and R4.k: setup and witness
+
+Run steps 3 and 4 as written above, from `$I`, with these changes:
+
+- the approvals are `../approvals/iter-$K/select.json` (and
+  `../approvals/iter-$K/setup.json` for `witness`);
+- `--source-root "$I/sources"` and `--work-root "$I/work"`;
+- the databases are `--database graph_gen1=w2_i${K}_setup_graph_gen1`, and
+  so on for the other three.
+
+### R4b.k: step 4b, cells
+
+```sh
+custody cells --approval "$A/select.json" --approval "$A/setup.json" --approval "$A/witness.json" \
+  --iteration "$K" ${PREV:+--cell-exclusions ../iter-$PREV/out/cell-exclusions.json} \
+  --destinations out/destinations.json --setup-record out/setup-record.json --catalog out/catalog.json \
+  --criteria "$CK/docs/specs/cloe-v010-w2-accepted-calibration-criteria-v2.json" \
+  --allocation "$CK/docs/specs/cloe-v010-w2-matched-allocation-v1.json" \
+  --projection out/projection.json --selection out/selection.json --inventory "$W/in/inventory.json" \
+  --exposure out/exposure.json --work-root "$I/work" --source-root "$I/sources" --psql "$PSQL" \
+  --record-output out/cell-feasibility.json --exclusions-output out/cell-exclusions.json | tee printed/cells.json
+```
+
+- **Before any live read.** The step checks every document against its
+  approval: the setup record and destinations against `setup`, the
+  selection and catalog against `select`, and the exposure against
+  `witness`. It checks that the projection receipt names the approved
+  selection and is the receipt the setup record names, that the inventory is
+  the one the selection names, and that the criteria and allocation are the
+  binding's pins. Any mismatch refuses `w2_approval:digests`. The consumed
+  exclusions must follow `--iteration` (`w2_cell_feasibility:iteration`) and
+  must be the document the selection names (`w2_selection:exclusions`).
+- **Then.** It reopens the setup and recomputes every destination; one that
+  differs from the approved value refuses `w2_cell_feasibility:setup`. Then
+  it runs the nonce check, the 72-route probe, reachability and attribution.
+- **Writes.** It writes the record. Only an `infeasible` verdict also writes
+  `out/cell-exclusions.json`.
+- **Prints.** One line: `cell_exclusions_sha256`, `cell_feasibility_sha256`,
+  `census`, `iteration` and `verdict`. `cell_exclusions_sha256` names the next
+  document when `infeasible` and the consumed one when `feasible`.
+- **Approval.** The maintainer writes `approvals/iter-k/cells.json` naming
+  the two digests. A `feasible` approval is consumed by the seal; an
+  `infeasible` one by `select` at k+1.
+- **Refusals.** `w2_cell_feasibility:{setup,nonce,probe,reachability}` and
+  `w2_cell_exclusions:{not_sticky,no_progress,shape}` stop W2 before the
+  seal. Record and report the code; do not rerun `cells` to get a different
+  answer.
+
+### Iteration recovery (infeasible k < 4)
+
+After the maintainer has written `approvals/iter-k/cells.json`:
+
+1. Record the printed line (`$I/printed/cells.json`).
+2. Keep `$I/out`, `$I/printed` and the iteration's approvals as evidence.
+   They hold no stores.
+3. Retire the stores:
+
+   ```sh
+   rm -rf "$I/work" "$I/sources"
+   for name in graph_gen1 lexical_gen1 graph_gen2 lexical_gen2; do
+     PGPASSWORD="$(head -n1 "$W/pg-password")" psql -X -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
+       -c "DROP DATABASE w2_i${K}_setup_$name"
+   done
+   ```
+
+4. Check the census. It must print nothing:
+
+   ```sh
+   PGPASSWORD="$(head -n1 "$W/pg-password")" psql -XAt -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
+     -c "SELECT datname FROM pg_database WHERE datname LIKE 'w2\_i${K}\_%'"
+   ls -d "$I/work" "$I/sources" 2>/dev/null
+   ```
+
+5. Set `PREV=$K` and `K=$((K + 1))`, create the new iteration's layout and
+   databases, and continue at R2.k+1.
+
+No retired iteration's stores may survive into step 8.
+
+### R5: attempt-2 seal
+
+Let `F` be the feasible iteration and `O="$W/iter-$F/out"`. Attest
+`outcome_exposure` first, then:
+
+```sh
+cd "$W"
+custody seal --approval approvals/intake.json --approval "approvals/iter-$F/select.json" \
+  --approval "approvals/iter-$F/setup.json" --approval "approvals/iter-$F/witness.json" \
+  --approval "approvals/iter-$F/cells.json" \
+  --pending-ledger in/pending-ledger.json --pair-ledger out/pair-ledger.json \
+  --disposition in/disposition.json --inventory in/inventory.json --history in/history.json \
+  --overlap "$O/overlap.json" --selection "$O/selection.json" --projection "$O/projection.json" \
+  --allocation "$CK/docs/specs/cloe-v010-w2-matched-allocation-v1.json" \
+  --criteria "$CK/docs/specs/cloe-v010-w2-accepted-calibration-criteria-v2.json" \
+  --label-map in/label-map.json --attestation out/attestation.json --calibration in/calibration.json \
+  --catalog "$O/catalog.json" --catalog-receipt "$O/catalog-receipt.json" --destinations "$O/destinations.json" \
+  --setup-receipt "$O/setup-receipt.json" --exposure "$O/exposure.json" --witness-receipt "$O/witness-receipt.json" \
+  --cell-feasibility "$O/cell-feasibility.json" \
+  ${PREV:+--cell-exclusions "$W/iter-$PREV/out/cell-exclusions.json"} \
+  --prior-cells "$W/iter-1/out/cell-feasibility.json" --prior-cells-approval approvals/iter-1/cells.json ... \
+  --prior-binding <attempt-1 custody root>/binding.json --prior-scorecard <attempt-1 scorecard> \
+  --outcome-run design-planner=in/<run record> --outcome-run design-plan-reviewer=in/<run record> \
+  --outcome-run design-producer=in/<run record> --outcome-run design-work-reviewer=in/<run record> \
+  --outcome-run design-closeout=in/<run record> \
+  --member-journal <member>=in/<journal> ... --dispatch-run <role>=in/<run record> ... \
+  --prompter-review in/prompter-review --prompter <prompter> --attempt-id rc010-w2-heldout-2 \
+  --custody-root "$W/custody" | tee printed/seal.json
+```
+
+- **Consumed exclusions.** `--cell-exclusions` is the document iteration F
+  consumed. Omit it at F = 1; absent means the canonical empty document.
+- **Earlier iterations.** Pass `--prior-cells` and `--prior-cells-approval`
+  once for each earlier iteration j = 1 to F-1, in order. At F = 1 pass
+  neither. Approval j must name record j's digest and the exclusions
+  document that iteration j handed on (`w2_approval:{missing,unexpected,
+  digests}`).
+- **Attempt 1.** `--prior-binding` and `--prior-scorecard` are attempt 1's
+  retained `binding.json` and scorecard, read as files only. A missing
+  argument, or both files with the same bytes, refuses `w2_seal:prior_attempt`.
+- **Outcome runs.** Pass `--outcome-run ROLE=PATH` once for each
+  design-dispatch role, at least once each, as `--dispatch-run` takes its
+  runs. The spec writes this pair as `ROLE PATH`. A missing or unknown role,
+  or a repeated run, refuses `w2_seal:outcome_parties`.
+- **Output.** The custody root receives ten documents and then
+  `binding.json` (binding v3, custody record v2). The step prints only
+  `binding_sha256`. Write `approvals/seal.json`.
+- **Seal refusals.** `w2_seal:{cell_feasibility,gold_reachability,
+  binding_version,outcome_parties,prior_attempt}` and
+  `matched_custody:*` stop W2. Record the code and move a partial custody root
+  aside, as in "Partial seal output". Seal again only for a missing or wrong
+  custodian argument (`prior_attempt`, `outcome_parties`, `w2_approval:*`).
+
+### R6 to R9 in attempt 2
+
+Run steps 6 to 9 as written above, with the final iteration's paths:
+
+- **Step 6.** `--approval "approvals/iter-$F/setup.json"`,
+  `--setup-record "$O/setup-record.json"`, `--destinations
+  "$O/destinations.json"`, `--projection "$O/projection.json"`,
+  `--work-root "$W/iter-$F/work"`, `--source-root "$W/iter-$F/sources"` and
+  `--attempt-id rc010-w2-heldout-2`.
+- **Step 7.** `--work-root "$W/iter-$F/work"` for both `grant` and `rank`.
+  The receipt directory is `$W/iter-$F/work/rank-native-receipts`.
+- **Step 8.** Remove `"$W/iter-$F/work"`, `"$W/control"` and
+  `"$W/request"`. Drop the four `w2_i${F}_setup_*` and the four
+  `w2_control_*` databases. Pass the same names to `release`:
+  `--removed-root "$W/iter-$F/work"` and
+  `--dropped-database w2_i${F}_setup_graph_gen1` and so on. Retired
+  iterations are already gone, so the `w2\_%` census must print nothing.
+  After `release`, retire `$W/iter-$F/sources`.
+- **Step 9.** Unchanged.
+
+### Anchor guard
+
+At R7, before `grant`, the custodian states the guard's digest to the
+maintainer:
+
+```sh
+shasum -a 256 /resolved/anchor-guard
+```
+
+The same file must be passed to `rank` and to `grade`. Each runs it twice:
+`before rank` and `after rank`, then `before grade` and `after grade`. The
+after run happens even when the step refuses. A failing before run refuses
+`w2_custody:anchor_guard_before`, and nothing is launched. A failing after run
+refuses `w2_custody:anchor_guard_after`; see the recovery entry below. If the
+digest changes between R7 and R9, stop and report.
+
+### Host form for the rehearsal (R0b)
+
+Run the rehearsal on the host, from a directory outside the checkout, with
+the same interpreter rules as `custody`. Add the test-support root, and put a
+directory first on `PATH` whose `docker` is a real binary (see "Host form"):
+
+```sh
+cd "$(mktemp -d)"
+env -u PYTHONOPTIMIZE \
+  PYTHONPATH="$CK/tools:$CK/src/main/python:$CK/src/test/support/python" \
+  PATH="/resolved/dir-with-real-docker:$(dirname "$PSQL"):$PATH" \
+  "$PY" -B -m pytest --noconftest --import-mode=importlib -c /dev/null -p no:cacheprovider -q \
+  "$CK/src/test/int/python/tools/retrieval_evaluation_w2_custody_main.int.test.py"
+```
+
+`$PY` needs `pytest` and the `psycopg` extra. The rehearsal starts its own
+disposable PostgreSQL service from the server binaries that `pg_config
+--bindir` names, or else from the directory of the `initdb` on `PATH`.
+Its rows are `w2_feasible_world.feasible_rows`: generated data whose
+iteration 1 is infeasible through slot 10's candidate A and whose iteration 2
+is feasible. It ends by checking that no `w2c_` database and no study-label
+container remain.
 
 ## Recovery
 
@@ -492,6 +817,11 @@ Record every refusal code with the printed lines before you recover.
 - **Witness refusal at step 4.** Read the code against the W2-BUILD-7 entries
   in the spec before treating it as a defect. A graph-destination route that
   selects `mailbox` is refused for v0.1.0 by design (prompter ruling (c)).
+- **Attempt-2 refusals** (`select` at k > 1, `cells`, the attempt-2 seal).
+  See "Attempt 2". A step 4b or iteration refusal stops W2 before the seal.
+  Record it and report it; do not rerun `cells`, or `select` with another
+  exclusions document. After an `infeasible` verdict, follow "Iteration
+  recovery (infeasible k < 4)", not a retry.
 - **After-guard failure** (`w2_custody:anchor_guard_after`, step 7 or 9). The
   guard runs after the launch whether it succeeded or refused, so the exit may
   or may not be published, and the launch's own refusal code (if any) is not

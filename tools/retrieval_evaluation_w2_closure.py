@@ -37,6 +37,8 @@ W2-RERUN-4 appends the feasibility record reader that binding v3 uses,
 ``retrieval_evaluation_w2_cell_record``, and the seal's step 4b checks, ``retrieval_evaluation_w2_seal_cells``.
 W2-RERUN-6 appends the custodian reach diagnosis, ``retrieval_evaluation_w2_reach_diagnosis``, which reaches route
 returnability, the query paths and the witness's pinned file-node read.
+W2-RERUN-5 appends the custodian's step 4b, ``retrieval_evaluation_w2_custody_cells``, which reaches the feasibility
+record and the custody build step helpers.
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_cell_record",
     "retrieval_evaluation_w2_seal_cells",
     "retrieval_evaluation_w2_reach_diagnosis",
+    "retrieval_evaluation_w2_custody_cells",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

@@ -18,6 +18,7 @@ import pytest
 
 import retrieval_evaluation_w2_custody_approvals as approvals
 import retrieval_evaluation_w2_custody_build as custody_build
+import retrieval_evaluation_w2_custody_cells as custody_cells
 import retrieval_evaluation_w2_custody_io as custody_io
 import retrieval_evaluation_w2_custody_main as custody_main
 from retrieval_supplement_primitives import SupplementError, canonical_bytes, digest_bytes
@@ -28,13 +29,15 @@ PG = ("pg-host", "pg-port", "pg-user", "pg-password-file", "psql")
 OPTIONS: dict[str, tuple[str, ...]] = {
     "intake": ("pending-ledger", "inventory", "history", "screen-inputs", "body-root", "disposition", "label-map",
                "attestation-output", "pair-ledger-output"),
-    "select": (*custody_build.SELECT_INPUTS, *custody_build.SELECT_OUTPUTS),
+    "select": (*custody_build.SELECT_INPUTS, "iteration", *custody_build.SELECT_OUTPUTS),
     "setup": ("source-root", "projection", "work-root", *PG, "database", "destinations-output",
               "setup-record-output", "setup-receipt-output"),
     "witness": (*custody_build.WITNESS_INPUTS, "work-root", "source-root", "psql", "exposure-output",
                 "evidence-output", "witness-receipt-output"),
+    "cells": (*custody_cells.CELLS_INPUTS, "work-root", "source-root", "psql", "iteration",
+              *custody_cells.CELLS_OUTPUTS),
     "seal": (*custody_build.SEAL_INPUTS, "prompter-review", "prompter", "attempt-id", "member-journal",
-             "dispatch-run", "custody-root"),
+             "dispatch-run", "outcome-run", "custody-root"),
     "admit": ("setup-record", "destinations", "projection", "custody-root", "work-root", "source-root", "request-root",
               "inputs-root", "control-root", *PG, "attempt-id", "control-database", "setup-cost-output",
               "stale-controls-output"),
@@ -53,7 +56,7 @@ TEXTS = {"pg-host": "127.0.0.1", "pg-port": "5432", "pg-user": "postgres", "data
          "control-database": "graph_gen1=w2_control", "prompter": "generated", "attempt-id": "generated-attempt",
          "member-journal": "m=/nonexistent", "dispatch-run": "r=/nonexistent", "sdk-image": "sha256:" + "a" * 64,
          "postgres-image": "sha256:" + "b" * 64, "database-container": "c" * 64, "grant-serial": "generated-grant",
-         "census-database": "postgres", "dropped-database": "w2_db"}
+         "census-database": "postgres", "dropped-database": "w2_db", "iteration": "1", "outcome-run": "o=/nonexistent"}
 DIGEST = "sha256:" + "d" * 64
 
 
@@ -97,8 +100,12 @@ def run(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp
 
 
 def test_every_step_has_an_approval_row_and_a_prerequisite_row() -> None:
-    steps = ("intake", "select", "setup", "witness", "seal", "admit", "grant", "rank", "release", "grade")
+    steps = ("intake", "select", "setup", "witness", "cells", "seal", "admit", "grant", "rank", "release", "grade")
     assert tuple(custody_main.STEPS) == steps == tuple(approvals.APPROVAL_FIELDS) == tuple(approvals.PREREQUISITES)
+    assert approvals.APPROVAL_FIELDS["cells"] == ("cell_feasibility_sha256", "cell_exclusions_sha256")
+    assert approvals.PREREQUISITES["cells"] == ("select", "setup", "witness")
+    assert approvals.PREREQUISITES["seal"] == ("intake", "select", "setup", "witness", "cells")
+    assert dict(approvals.ITERATED_PREREQUISITES) == {"select": ("intake", "cells")}
     assert approvals.APPROVAL_FIELDS["admit"] == ("admission_sha256", "setup_cost_sha256", "stale_controls_sha256")
     assert approvals.APPROVAL_FIELDS["release"] == ("release_sha256", "teardown_sha256", "setup_cost_sha256",
                                                      "stale_controls_sha256")
