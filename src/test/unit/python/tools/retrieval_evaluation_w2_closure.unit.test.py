@@ -23,7 +23,14 @@ import retrieval_evaluation_w2_closure as w2
 from w5_static_import_closure import ModuleResolver, import_names
 
 REPO = Path(w2.__file__).resolve().parents[1]
-NEW_MODULES = ("tools/retrieval_evaluation_source_closure.py", "tools/retrieval_evaluation_w2_closure.py")
+NEW_MODULES = (
+    "tools/retrieval_evaluation_source_closure.py",
+    "tools/retrieval_evaluation_w2_bounded_cli.py",
+    "tools/retrieval_evaluation_w2_closure.py",
+    "tools/retrieval_evaluation_w2_council_intake.py",
+    "tools/retrieval_evaluation_w2_source_attestation.py",
+    "tools/retrieval_evaluation_w2_source_screen.py",
+)
 TEST_SUPPORT = "src/test/support/python/"
 
 
@@ -45,7 +52,11 @@ def _required_paths() -> tuple[str, ...]:
 
 def test_the_registry_and_roots_are_pinned() -> None:
     assert w2.W2_ROOTS == ("tools", "src/main/python", "src/test/support/python")
-    assert w2.W2_ENTRIES == ("retrieval_evaluation_w2_closure",)
+    assert w2.W2_ENTRIES == (
+        "retrieval_evaluation_w2_closure",
+        "retrieval_evaluation_w2_council_intake",
+        "retrieval_evaluation_w2_source_attestation",
+    )
     assert list(w2.W2_ENTRIES) == sorted(set(w2.W2_ENTRIES))
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)
     for entry in w2.W2_ENTRIES:
@@ -65,8 +76,10 @@ def test_the_new_modules_import_no_test_support_and_use_no_assert() -> None:
 
 def test_no_module_reachable_from_the_entries_resolves_under_test_support() -> None:
     files = w2.entry_closure(REPO)
-    assert "tools/retrieval_evaluation_w2_closure.py" in files
-    assert "tools/retrieval_evaluation_source_closure.py" in files
+    assert {"tools/retrieval_evaluation_w2_closure.py", "tools/retrieval_evaluation_source_closure.py",
+            "tools/retrieval_evaluation_w2_council_intake.py", "tools/retrieval_evaluation_w2_source_attestation.py",
+            "tools/retrieval_evaluation_w2_source_screen.py", "tools/retrieval_evaluation_w2_bounded_cli.py",
+            "tools/retrieval_supplement_primitives.py"} <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 
@@ -117,7 +130,10 @@ def test_a_fresh_interpreter_import_of_each_entry_loads_only_matched_closure_mem
         assert repository <= matched
         assert not any(name.split(".")[0] == "common_lore_index_test_support" for name in loaded["names"])
         seen |= repository
-    assert {"tools/retrieval_evaluation_w2_closure.py", "tools/w5_static_import_closure.py"} <= seen
+    assert {"tools/retrieval_evaluation_w2_closure.py", "tools/w5_static_import_closure.py",
+            "tools/retrieval_evaluation_w2_council_intake.py", "tools/retrieval_evaluation_w2_source_attestation.py",
+            "tools/retrieval_evaluation_w2_source_screen.py", "tools/retrieval_evaluation_w2_bounded_cli.py",
+            "tools/retrieval_supplement_primitives.py"} <= seen
 
 
 def test_the_harness_keeps_the_moved_candidate_source_functions() -> None:

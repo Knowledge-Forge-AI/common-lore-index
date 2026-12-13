@@ -1,0 +1,178 @@
+"""Generated W2 council-intake world for W2-BUILD-2 unit tests (ADR 0240 decisions 4 and 5).
+
+Every input is generated: a 24-candidate inventory, a 36-case history, a pending ledger over all 1,140 pairs, body
+files under a temporary root, a label map and a council disposition. The census mirrors the real shape: 22 candidates
+and 27 historical cases have screened bodies (22 x 27 + C(22, 2) = 825 measured pairs), 4 historical cases have
+eligible records without a screenable body (88 identity-screen pairs), and the rest have no eligible records (227
+no-source pairs). Nothing here is custody data.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from itertools import combinations
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+import retrieval_evaluation_w2_council_intake as intake_module
+import retrieval_evaluation_w2_source_attestation as attestation
+import retrieval_evaluation_w2_source_screen as source_screen
+from retrieval_supplement_primitives import SupplementError
+
+PROTOCOL = attestation.APPROVED_PROTOCOL_SHA256
+COUNCIL_CASES = "sha256:" + hashlib.sha256(b"generated council case file").hexdigest()
+BODY_HISTORICAL = range(0, 27)
+IDENTITY_HISTORICAL = range(27, 31)
+NO_SOURCE_HISTORICAL = range(31, 36)
+
+
+def canon(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def sha(raw: bytes) -> str:
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def words(tag: str, count: int = 12) -> str:
+    return " ".join(f"{tag}w{index}" for index in range(count)) + "\n"
+
+
+def module_set_sha256(*modules: Any) -> str:
+    """Independent recomputation of a tool digest: SHA-256 of the canonical ``{file name: sha256}`` map."""
+    files = {Path(module.__file__).name: sha(Path(module.__file__).read_bytes()) for module in modules}
+    return sha(canon(files))
+
+
+def descriptor(row: Any) -> str:
+    raw = canon(row)
+    return hashlib.sha256(len(raw).to_bytes(8, "big") + raw).hexdigest()
+
+
+def expected_pair_id(ledger: str, kind: str, left: str, right: str) -> str:
+    raw = json.dumps({"ledger": ledger, "pair": [kind, left, right]}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("ascii")).hexdigest()
+
+
+class World:
+    """A generated custody world; edit its documents or bodies, then build or take intake."""
+
+    def __init__(self, root: Path, *, history_extra: str | None = None) -> None:
+        self.bodies = root / "bodies"
+        self.bodies.mkdir()
+        rows: list[dict[str, Any]] = []
+        for index in range(24):
+            records = [{"binding": "feeds", "role": "context", "content": words(f"cf{index}")}]
+            if index < 22:
+                records.insert(0, {"binding": "core", "role": "eligible", "content": words(f"ce{index}")})
+            rows.append({"slot": index % 12, "task": f"generated-candidate-{index:02d}",
+                         "selected_bindings": ["companion", "core"], "source_records": records})
+        self.inventory_raw = canon({"candidates": rows})
+        self.cands = [descriptor(row) for row in rows]
+        hist = [hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest() for index in range(36)]
+        self.hists = hist
+        history = {"calibration": hist[:24], "exposed_heldout": hist[24:]}
+        if history_extra is not None:
+            history["exposed_heldout"] = hist[24:35] + [history_extra]
+        self.history_raw = canon(history)
+        self.candidates = sorted(self.cands)
+        self.historical = sorted(hist)
+        pending = {
+            "schema": attestation.PENDING_LEDGER_SCHEMA, "status": attestation.PENDING_LEDGER_STATUS,
+            "protocol_sha256": PROTOCOL, "inventory_sha256": sha(self.inventory_raw),
+            "history_sha256": sha(self.history_raw),
+            "historic_pairs": {left: {right: "pending" for right in self.historical} for left in self.candidates},
+            "internal_pairs": {f"{left}/{right}": "pending" for left, right in combinations(self.candidates, 2)},
+        }
+        self.pending_raw = canon(pending)
+        self.ledger = sha(self.pending_raw)
+        cases: dict[str, Any] = {}
+        for index, row in enumerate(rows):
+            cases[self.cands[index]] = {
+                "records": [self._record(f"c{index:02d}", number, record["binding"], record["content"].encode(),
+                                         record["role"] == "eligible")
+                            for number, record in enumerate(row["source_records"])],
+                "gold_locators": [{"binding": "core", "path": f"generated/c{index:02d}/gold.txt"}],
+            }
+        for index, commitment in enumerate(hist):
+            tag = f"h{index:02d}"
+            records = [self._record(tag, 1, "feeds", words(f"hf{index}").encode(), False)]
+            if index in BODY_HISTORICAL:
+                records.insert(0, self._record(tag, 0, "core", words(f"he{index}").encode(), True))
+            elif index in IDENTITY_HISTORICAL:
+                records.insert(0, self._record(tag, 0, "companion", b"", True))
+            cases[commitment] = {"records": records,
+                                 "gold_locators": [{"binding": "companion", "path": f"generated/{tag}/gold.txt"}]}
+        self.screen: dict[str, Any] = {"schema": source_screen.SCREEN_INPUTS_SCHEMA,
+                                       "pending_ledger_sha256": self.ledger, "cases": cases}
+        order = sorted(self.cands + hist, key=lambda value: hashlib.sha256(value.encode()).hexdigest())
+        self.labels = {commitment: f"label-{number:03d}" for number, commitment in enumerate(order)}
+        self.label_map: dict[str, Any] = {
+            "schema": intake_module.LABEL_MAP_SCHEMA, "pending_ledger_sha256": self.ledger,
+            "council_cases_sha256": COUNCIL_CASES,
+            "entries": [{"label": label, "commitment": commitment} for commitment, label in self.labels.items()],
+        }
+        self.disposition: dict[str, Any] = {
+            "schema": intake_module.DISPOSITION_SCHEMA, "ledger": self.ledger,
+            "pairs": [{"pair_id": self.pid(kind, left, right), "kind": kind, "left": self.labels[left],
+                       "right": self.labels[right], "final": "distinct", "basis": "round1"}
+                      for kind, left, right in self.pairs()],
+        }
+
+    def _record(self, tag: str, number: int, binding: str, data: bytes, eligible: bool) -> dict[str, Any]:
+        name = f"{tag}-{number}.txt"
+        (self.bodies / name).write_bytes(data)
+        return {"binding": binding, "path": f"generated/{tag}/{number}.txt", "eligible": eligible, "body": name}
+
+    def pairs(self) -> list[tuple[str, str, str]]:
+        historic = [("historical", left, right) for left in self.candidates for right in self.historical]
+        return historic + [("internal", left, right) for left, right in combinations(self.candidates, 2)]
+
+    def pid(self, kind: str, left: str, right: str) -> str:
+        return expected_pair_id(self.ledger, kind, left, right)
+
+    def hpid(self, candidate: int, historical: int) -> str:
+        return self.pid("historical", self.cands[candidate], self.hists[historical])
+
+    def ipid(self, first: int, second: int) -> str:
+        left, right = sorted((self.cands[first], self.cands[second]))
+        return self.pid("internal", left, right)
+
+    def case(self, commitment: str) -> dict[str, Any]:
+        return self.screen["cases"][commitment]
+
+    def inputs(self, *, expected_ledger: str | None = None) -> attestation.AttestationInputs:
+        return attestation.AttestationInputs(self.pending_raw, self.inventory_raw, self.history_raw,
+                                             canon(self.screen), self.bodies, expected_ledger or self.ledger,
+                                             PROTOCOL)
+
+    def attest(self) -> attestation.Attestation:
+        return attestation.attest(self.inputs())
+
+    def statuses(self) -> dict[str, dict[str, str]]:
+        return json.loads(self.attest().raw)["pairs"]
+
+    def intake(self, *, attestation_raw: bytes | None = None,
+               disposition_sha256: str | None = None) -> intake_module.Intake:
+        raw = canon(self.disposition)
+        return intake_module.intake(
+            self.inputs(), attestation=attestation_raw if attestation_raw is not None else self.attest().raw,
+            disposition=raw, label_map=canon(self.label_map),
+            expected_disposition_sha256=disposition_sha256 or sha(raw),
+            expected_council_cases_sha256=COUNCIL_CASES)
+
+
+def refused(code: str, action: Any) -> None:
+    with pytest.raises(SupplementError) as caught:
+        action()
+    assert str(caught.value) == code
+
+
+def tampered(raw: bytes, pair: str, field: str, value: str) -> bytes:
+    document = json.loads(raw)
+    assert document["pairs"][pair][field] != value
+    document["pairs"][pair][field] = value
+    return canon(document)

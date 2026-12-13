@@ -20151,6 +20151,40 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build2.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_council_intake.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_source_attestation.unit.test.py"
+      ],
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build2.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w2_council_intake_world.py"
+      ],
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_build2.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_bounded_cli.py",
+        "tools/retrieval_evaluation_w2_council_intake.py",
+        "tools/retrieval_evaluation_w2_source_attestation.py",
+        "tools/retrieval_evaluation_w2_source_screen.py"
+      ],
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_matched_acceptance.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_matched_acceptance.unit.test.py"
@@ -76103,6 +76137,69 @@
       "rationale": "ADR 0240 W2 matched closure foundation: test-support-free closure functions, W2 entry registry and matched closure, verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_council_intake.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_source_attestation.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_council_intake.unit.test.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_source_attestation.unit.test.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_council_intake_world.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_bounded_cli.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_source_screen.py",
+      "rationale": "ADR 0240 W2 council intake and source attestation v2: pair-ledger v2 and per-pair exact and near-source statuses with digest-bound inputs and bounded output, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
     }
   ],
   "historical_revise10_counts": {

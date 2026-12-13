@@ -15,7 +15,7 @@ Later decisions build on it:
 - [ADR 0239](0239-w2-council-overlap-review.md) supersedes ADR 0238's judging
   procedure.
 - [ADR 0240](0240-w2-successor-build-custody-and-binding.md), which is
-  proposed, would extend the binding with a custody record.
+  accepted, extends the binding with a custody record.
 
 ## Decision
 

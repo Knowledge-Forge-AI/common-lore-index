@@ -1,6 +1,6 @@
 # W2 matched successor build
 
-Status: proposed under
+Status: accepted under
 [ADR 0240](../adr/2026/12/0240-w2-successor-build-custody-and-binding.md).
 This spec closes the gaps between the accepted council disposition
 ([ADR 0239](../adr/2026/12/0239-w2-council-overlap-review.md)) and one W2
@@ -222,6 +222,14 @@ must meet these checks:
   digests. W2 stops if fewer than 12 candidates remain eligible.
 - **Pins.** Disposition v1 reader, attestation v2, pair ledger v2, and the
   pair-ID rule.
+- **Custodian input formats.** The body-screen inputs
+  (`cloe-w2-body-screen-inputs-v1`) and the label map
+  (`cloe-w2-council-label-map-v1`) are defined in the module docstrings of
+  `retrieval_evaluation_w2_source_screen.py` and
+  `retrieval_evaluation_w2_council_intake.py`. The intake prints
+  `label_map_sha256` and `screen_inputs_sha256`, so the step F output carries
+  the digests the custody record needs. The open points of this phase are
+  listed under "Discrepancies recorded".
 
 ### W2-BUILD-3 Reduce, select and project
 
@@ -435,6 +443,36 @@ Every refusal retains its evidence. Case exposure closes at step 5.
   support" holds for the W5 owner closure. However, 10
   `tools/retrieval_evaluation*.py` modules still import test support,
   including the module that holds `candidate_source_files`.
+- **Disposition v1 field names (W2-BUILD-2).** ADR 0240 names the contents of
+  a disposition row but not its keys. The reader assumes the top-level keys
+  `schema`, `ledger` and `pairs`, and the row keys `pair_id`, `kind`, `left`,
+  `right`, `final` and `basis`. If the real file differs, step F refuses with
+  a `w2_intake:disposition_*` code, and the reader needs a reviewed amendment.
+- **Trigram measure (W2-BUILD-2).** The screen drafts call a helper that the
+  implementation dispatch was not authorized to read. The in-tree measure is
+  therefore new rather than ported: word trigrams after NFKC case folding,
+  compared by Jaccard index at the drafts' 0.8 threshold. The 825 census does
+  not depend on the measure, but `near_source` on body-screen pairs may
+  differ from the prior screen. Before step F, the prompter either authorizes
+  the helper by digest for a port or accepts this rule.
+- **Body gate on internal pairs (W2-BUILD-2).** The internal-pair draft
+  (`308ee664…`) counted every eligible body. The in-tree screen applies the
+  historical draft's body gate (non-empty, at most 256 KiB, NUL-free UTF-8)
+  to both kinds of pair. A body that fails the gate changes the census, and
+  step F then refuses with `w2_attestation:body_screen_census`.
+- **Historical sources are asserted by the custodian (W2-BUILD-2).** The
+  draft's historical resolver is not ported. That resolver used gold targets,
+  generation-2 manifest overrides and a cross-bind to the catalog. The
+  custodian assembles the historical records in the body-screen inputs, and
+  each candidate's non-eligible records as well. Only the candidates'
+  screened bodies are checked against the inventory, so on the historical
+  side the 825 census is the only guard. Like the draft, a body-screen pair
+  ignores an eligible record that cannot be read.
+- **Label-map binding (W2-BUILD-2).** ADR 0240 decision 5 says the label map
+  is digest-checked against `council_cases_sha256`. The intake only checks
+  that the map declares that digest; it does not read the council case file.
+  The labels are still protected, because every `pair_id` is recomputed from
+  the mapped commitments.
 
 ## This spec would be wrong if
 

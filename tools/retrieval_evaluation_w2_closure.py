@@ -7,9 +7,9 @@ walk is the unmodified W5 walker in ``w5_static_import_closure``, so the closure
 Consequences). No W2 held-out entry may reach ``common_lore_index_test_support``; a walk that does is refused rather
 than recorded. Both functions read the registry at call time and take no entry override.
 
-W2-BUILD-1 registers no held-out entry module yet. Until a later phase registers one, ``W2_ENTRIES`` holds this
-closure module itself as a placeholder, because ``static_closure`` refuses an empty entry tuple; each phase that adds
-a held-out entry point registers it here and updates the pinned registry test.
+``W2_ENTRIES`` holds this closure module, which every W2 role imports to recompute ``matched_closure``, and the
+held-out entry modules registered so far: the council intake and the source attestation (W2-BUILD-2). Each phase
+that adds a held-out entry point registers it here and updates the pinned registry test.
 """
 
 from __future__ import annotations
@@ -20,7 +20,11 @@ from retrieval_evaluation_source_closure import candidate_source_files
 from w5_static_import_closure import static_closure
 
 W2_ROOTS: tuple[str, ...] = ("tools", "src/main/python", "src/test/support/python")
-W2_ENTRIES: tuple[str, ...] = ("retrieval_evaluation_w2_closure",)
+W2_ENTRIES: tuple[str, ...] = (
+    "retrieval_evaluation_w2_closure",
+    "retrieval_evaluation_w2_council_intake",
+    "retrieval_evaluation_w2_source_attestation",
+)
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 
 
