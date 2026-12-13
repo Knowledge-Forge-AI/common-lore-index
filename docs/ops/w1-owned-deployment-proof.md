@@ -131,7 +131,7 @@ every point that matters before anything changes.
 | U9 | Which visible graph and which term should the useful read at step 7.4 use? Choose a known symbol so that at least one hit is expected. | Step 7.4 |
 | U10 | Was a launchd coordinator ever meant to exist? Only an empty lock file remains. | None |
 | U11 | When will the configuration migration be finalized? Its retained backups may contain credentials. | After this proof |
-| U12 | Which database role may the candidate MCP use for readback? On the `configured` route, the candidate connects as the configuration's `[postgres].user` with the password from `[postgres].password_env` (step 1.2), not as the incumbent's read-status role. Accept that role for MCP readback, or decide on a separate, reviewed way to keep the read-status role. Either way, record the choice. | [Contract](#site-launcher-contract) item 3, phases 6–7 |
+| U12 | Decided 2026-12-13: the candidate MCP reads as the read-status role. The launcher exports only `REPOMAP_READ_STATUS_PASSWORD`, which `load_mcp_ops_config` projects onto that role on the `configured` route; the configured `[postgres].user` is the bootstrap superuser and its password is never exported. Phases 6–7 must still prove the role exists with the grants readback needs. | [Contract](#site-launcher-contract) item 3, phases 6–7 |
 
 ## Site launcher contract
 
@@ -144,22 +144,24 @@ not this one. The reviewed launcher must:
 2. Pass the home path string exactly as the runtime was created (`W1_HOME`
    below). Never resolve symlinks: the candidate derives container names
    from that string.
-3. Supply the readback credential the candidate will actually use, decided
-   under U12. Host port publishing is disabled in this home, so the
-   candidate selects the `configured` PostgreSQL route. That route never
-   uses the read-status projection, which requires the `local-native` route
-   (`runtime/postgres_route.py`). Readback therefore connects as the
-   configuration's `[postgres].user` and takes the password from the
-   environment variable named by `[postgres].password_env`, both recorded in
-   step 1.2. Exporting only `REPOMAP_READ_STATUS_PASSWORD` leaves no
-   password, so the phase 7 readback would fail authentication. Exporting
-   the configured variable reads as that role, which may be broader than
-   the incumbent's read-status role. Editing the converted configuration to
-   name the read-status role would break the byte-equality check at 8.3.
-   Whatever U12 decides, the launcher reads the value from `runtime/.env`
-   with the current regular-file, owner and `0600` checks, exports it only
-   under the configured variable name, never places it on argv, and drops
-   every other credential in that file.
+3. Supply only the read-status credential (U12, decided 2026-12-13).
+   Host port publishing is disabled in this home, so the candidate selects
+   the `configured` PostgreSQL route. When `REPOMAP_READ_STATUS_PASSWORD`
+   is set in the MCP process, `server/_ops_records.py`
+   (`load_mcp_ops_config`) projects the configuration onto the read-status
+   role (`runtime/database_role_contract.py`,
+   `project_read_status_config`), and `runtime/postgres_route.py`
+   (`readback_postgres_authority`) then reads that variable as the
+   read-status role. This is the same role the incumbent uses. The
+   configuration's `[postgres].user` is the bootstrap superuser, so the
+   launcher must never export the configured `[postgres].password_env`
+   value or any other credential. The launcher reads the value from
+   `runtime/.env` with the current regular-file, owner and `0600` checks,
+   exports it only as `REPOMAP_READ_STATUS_PASSWORD`, never places it on
+   argv, and drops every other credential in that file. The reviewed
+   launcher is agent-central `bin/cloe-mcp` (commit `7c3697f`,
+   `docs/ops/cloe-mcp-site-launcher.md`). The first live readback (6.2 and
+   7.1) must prove the role exists and has the grants readback needs.
 4. Set `CLOE_STORAGE_READBACK_DRIVER=psql` and `CLOE_PSQL_COMMAND` to the
    adapter. The adapter's file name must be `psql`, and its path must
    contain no whitespace.
@@ -884,7 +886,7 @@ Use counts and digests only:
 
 ```text
 W1 owned deployment, MCP role only (<date>): wheel sha256 <64-hex>; readback
-role <U12 decision>; installed MCP readback
+role repomap_read_status; installed MCP readback
 common-lore-index 0.1.0, <n> cloe_* tools, <g> graphs, 0 graph errors,
 useful read <k> hits; real client <name> smoke passed; rollback restored the
 legacy configuration bytes, incumbent readback equal to baseline
