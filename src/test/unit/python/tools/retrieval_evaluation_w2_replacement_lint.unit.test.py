@@ -30,6 +30,7 @@ from retrieval_evaluation_mixed_policy import binding_id_for_alias, build_mixed_
 import retrieval_evaluation_w2_replacement as cli
 import retrieval_evaluation_w2_replacement_lint as lint
 import retrieval_evaluation_w2_setup as setup
+from retrieval_evaluation_w2_selection import INVENTORY_SCHEMA
 
 
 @pytest.fixture
@@ -110,9 +111,21 @@ def test_a_malformed_draft_reports_shape_and_identity_only(world: ReplacementWor
 
 def test_a_set_without_exactly_the_replaced_slots_is_refused(world: ReplacementWorld) -> None:
     rows = world.sets["A"][:2]
-    refused("w2_replacement:draft_set", lambda: run(world, drafts=draft_set("A", rows)))
-    refused("w2_replacement:draft_set", lambda: run(world, other_drafts=draft_set("B", rows)))
+    refused("w2_replacement:drafts", lambda: run(world, drafts=draft_set("A", rows)))
+    refused("w2_replacement:drafts", lambda: run(world, other_drafts=draft_set("B", rows)))
+    reordered = [world.sets["A"][1], world.sets["A"][0], world.sets["A"][2]]
+    refused("w2_replacement:drafts", lambda: run(world, drafts=draft_set("A", reordered)))
     refused("usage", lambda: run(world, set_name="C"))
+
+
+def test_lint_reads_the_probes_draft_set_format_with_each_sets_own_label(world: ReplacementWorld) -> None:
+    # Ruling (d): the set is read under its own label and the other set under the other label.
+    refused("w2_replacement:drafts", lambda: run(world, drafts=draft_set("B", world.sets["A"])))
+    refused("w2_replacement:drafts", lambda: run(world, other_drafts=draft_set("A", world.sets["B"])))
+    refused("w2_replacement:drafts", lambda: run(world, drafts=draft_set("A", world.sets["A"], schema="other")))
+    inventory = canon({"schema": INVENTORY_SCHEMA, "candidates": world.sets["A"]})
+    refused("w2_replacement:drafts:unknown_fields", lambda: run(world, drafts=inventory))
+    assert run(world, "B")["verdict"] == "pass"
 
 
 # --- identity ------------------------------------------------------------------------------------------------

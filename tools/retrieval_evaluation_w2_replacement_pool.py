@@ -13,17 +13,20 @@ it names (``excluded`` and ``incompatible``) must be a base candidate, and the `
 base rows of slots 1, 4 and 10 (``w2_replacement:withdrawn``). ``incompatible`` rows withdraw nothing and are not
 carried: attempt 3 starts from the canonical empty exclusions.
 
-**Draft set.** A set uses the inventory schema ``cloe-w2-matched-author-candidates-v1`` and holds exactly three
-rows, one per slot 1, 4 and 10 (``w2_replacement:draft_set``). Which set it is comes from the option that names it.
+**Draft set.** A set is the probe's ``cloe-w2-replacement-draft-set-v1`` (``{schema, set, drafts}``, three rows in
+slot order 1, 4 and 10), read by ``probe_inputs.read_draft_set`` against the set label of the option that names it
+(``w2_replacement:drafts``). It is the single draft-set format (prompter ruling (d), W2-SUPP-3); this module keeps
+no reader of its own.
 
-**Ledger.** Each draft must hold the row contract (``cohort_rows.read_row``, its own ``w2_catalog:*`` code) and
-carry no ``generated`` path component (``w2_replacement:generated``). Its commitment must be new: not a base
+**Ledger.** Each draft must hold the row contract (``cohort_rows.read_row``, its own ``w2_catalog:*`` code, applied by
+the draft-set reader) and carry no ``generated`` path component (``w2_replacement:generated``). Its commitment must be new: not a base
 candidate or historical case, not another draft's, and not a hex alias of any of them
 (``w2_replacement:commitment``). **Inventory order (I4, ruling R5):** withdrawn rows are replaced in place: walking
 the base inventory order, slot s's first withdrawn position takes A_s and its second B_s; every other position must
 keep the base row's descriptor commitment (``w2_replacement:inventory_order``). The new inventory is canonical ASCII
 ``{schema, candidates}``. After it is serialized, ``read_back_order`` re-derives the expected order from the raw base
-inventory and draft sets, without ``in_place``, ``check_order`` or ``draft_rows``, and compares it with the written
+inventory and draft sets (their ``drafts`` lists, parsed directly), without ``in_place``, ``check_order``,
+``draft_rows`` or the draft-set reader, and compares it with the written
 bytes (W2-SUPP-1 review finding 3), so a wrong placement refuses ``w2_replacement:inventory_order`` even if both of
 those were wrong. The new pending ledger carries every base key verbatim except ``inventory_sha256`` and the
 two pair maps, which are rebuilt over the new candidates with the base pair value; ``read_pending_ledger`` sorts, so
@@ -40,7 +43,7 @@ from itertools import combinations
 from typing import Any
 
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES
-from retrieval_evaluation_w2_cohort_rows import read_row
+from retrieval_evaluation_w2_replacement_probe_inputs import read_draft_set
 from retrieval_evaluation_w2_reselect import parse_exclusions
 from retrieval_evaluation_w2_selection import INVENTORY_SCHEMA, inventory_rows
 from retrieval_evaluation_w2_source_attestation import (
@@ -52,7 +55,7 @@ from retrieval_evaluation_w2_source_attestation import (
     read_pending_ledger,
 )
 from retrieval_evaluation_w2_source_screen import is_generated_path
-from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_bytes, fail, require, strict_json
+from retrieval_supplement_primitives import canonical_bytes, digest_bytes, fail, require, strict_json
 
 # Attempt 2's approved pending ledger: the base of the replacement. P1 moves the attestation and custody pins, never
 # this one.
@@ -62,7 +65,6 @@ SETS: tuple[str, ...] = ("A", "B")
 LEDGER_FIELDS: tuple[str, ...] = ("schema", "status", "protocol_sha256", "inventory_sha256", "history_sha256",
                                   "historic_pairs", "internal_pairs")
 WITHDRAWN = "w2_replacement:withdrawn"
-DRAFT_SET = "w2_replacement:draft_set"
 
 
 @dataclass(frozen=True)
@@ -104,17 +106,6 @@ def withdrawn_commitments(base: Base, exclusions_raw: bytes) -> frozenset[str]:
     return frozenset(expected)
 
 
-def read_draft_set(raw: bytes) -> tuple[Any, ...]:
-    """A draft set's three rows in slot order; each row is checked by its caller, not here."""
-    document = check_keys(strict_json(raw, maximum_bytes=MAX_JSON_BYTES), ("schema", "candidates"), DRAFT_SET)
-    rows = document["candidates"]
-    if not (document["schema"] == INVENTORY_SCHEMA and isinstance(rows, list)
-            and all(isinstance(row, dict) and type(row.get("slot")) is int for row in rows)):
-        fail(DRAFT_SET)
-    require(sorted(row["slot"] for row in rows) == list(REPLACED_SLOTS), DRAFT_SET)
-    return tuple(sorted(rows, key=lambda row: row["slot"]))
-
-
 def has_generated_path(row: Mapping[str, Any]) -> bool:
     """True when a source record's path has a component exactly equal to ``generated`` (brief rule 1)."""
     records = row.get("source_records")
@@ -140,10 +131,9 @@ class Replacement:
 
 def draft_rows(sets: Mapping[str, bytes]) -> dict[str, tuple[dict[str, Any], ...]]:
     """Each set's three drafts in slot order, each under the row contract and free of generated paths."""
-    by_set = {name: read_draft_set(sets[name]) for name in SETS}
+    by_set = {name: read_draft_set(sets[name], name).rows for name in SETS}
     for rows in by_set.values():
         for row in rows:
-            read_row(row)
             require(not has_generated_path(row), "w2_replacement:generated")
     return by_set
 
@@ -176,7 +166,7 @@ def read_back_order(base_inventory_raw: bytes, withdrawn: frozenset[str], set_a_
     """
     try:
         drafts = {name: {row["slot"]: descriptor_commitment(row)
-                         for row in strict_json(raw, maximum_bytes=MAX_JSON_BYTES)["candidates"]}
+                         for row in strict_json(raw, maximum_bytes=MAX_JSON_BYTES)["drafts"]}
                   for name, raw in zip(SETS, (set_a_raw, set_b_raw), strict=True)}
         taken: dict[int, int] = {}
         expected = []

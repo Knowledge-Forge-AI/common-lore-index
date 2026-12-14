@@ -81,6 +81,7 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_replacement_probe.py",
     "tools/retrieval_evaluation_w2_replacement_probe_inputs.py",
     "tools/retrieval_evaluation_w2_replacement_receipt.py",
+    "tools/retrieval_evaluation_w2_supplement_compose.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -120,6 +121,7 @@ SUPPLEMENT_MODULES = (
     "tools/retrieval_evaluation_views.py", "tools/retrieval_evaluation_w2_cohort_tasks.py",
     "tools/retrieval_evaluation_w2_replacement_receipt.py", "tools/retrieval_evaluation_w2_replacement_echo.py",
     "tools/retrieval_evaluation_w2_replacement_sources.py", "tools/retrieval_evaluation_w2_replacement_council.py",
+    "tools/retrieval_evaluation_w2_supplement_compose.py",
 )
 
 

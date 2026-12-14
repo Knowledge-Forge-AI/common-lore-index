@@ -511,7 +511,8 @@ number, an outcome, or a reason why these slots need new cases.
 
 `lint` is static. The custodian runs it over these inputs:
 
-- a draft set;
+- a draft set, in the probe's `cloe-w2-replacement-draft-set-v1` format
+  (prompter ruling (d), W2-SUPP-3; see "Draft-set format" under "Probe");
 - the retained rows, the history, the withdrawn rows and the other set;
 - the allocation, read through `selection.read_allocation` against
   `selection.APPROVED_ALLOCATION_SHA256` at call time (R9);
@@ -704,9 +705,22 @@ ASCII JSON, at `probe-receipt-<set>-<round>.json`.
   `probe_tool_sha256`, `allocation_sha256`, `census`, `verdict`, `cohort`
   and `drafts`. The file name must match `set` and `round`.
 - `cohort` lists the nine other commitments, in slot order.
-- `drafts` lists `{slot, commitment, verdict}` for slots 1, 4 and 10, in
-  that order. `commitment` is the draft row's `descriptor_commitment`. The
-  three commitments are distinct and none is in `cohort`.
+- `drafts` lists `{slot, commitment, verdict, routes}` for slots 1, 4 and
+  10, in that order. `commitment` is the draft row's `descriptor_commitment`.
+  The three commitments are distinct and none is in `cohort`.
+- **Route ownership (prompter ruling (b), W2-SUPP-3).** `routes` lists
+  `{index, arm, planned_floor}` for every step 4b record route whose `own`
+  is the draft's commitment, in record order. The probe cohort puts the
+  draft of slot s at task s, so `classify` requires the draft to own exactly
+  routes 6(s − 1) to 6s − 1, and otherwise refuses `w2_replacement:record`
+  before any receipt is written, so no round is used. The reader checks only
+  the shape: `index` an integer from 0 to 71, `arm` one of the scope's
+  `W3_DEFAULT_ARMS` (a literal copy, `ARMS`, bound by a unit test),
+  `planned_floor` a non-empty string or null, indices strictly increasing
+  within a draft and disjoint across drafts. The exact rule is `ledger`'s
+  (below). The schema name stays `-v1`: no receipt has been written yet (S2
+  has not run), as for F3. The probe's printed `drafts` carry `routes` for
+  the custodian; `authors_view` is unchanged.
 - `census` and `verdict` are the step 4b record's (prompter ruling F3,
   W2-SUPP-12). `census` has exactly the record's census fields, each a
   non-negative integer, and `routes` is 72. `verdict` is `feasible` exactly
@@ -739,6 +753,20 @@ ASCII JSON, at `probe-receipt-<set>-<round>.json`.
   so a crash cannot leave partial bytes under a receipt name. A leftover
   partial name refuses the next round as `w2_custody:roots`.
 
+**Draft-set format (prompter ruling (d), W2-SUPP-3).** There is one
+draft-set format, `cloe-w2-replacement-draft-set-v1`: `{schema, set,
+drafts}`, where `drafts` is three inventory rows in slot order 1, 4 and 10.
+`probe`, `lint` and `ledger` all read it through
+`retrieval_evaluation_w2_replacement_probe_inputs`, under the set label of
+the option that names the file; any other shape refuses
+`w2_replacement:drafts` (with `check_keys`' suffix on a key-set mismatch).
+`lint` uses the lenient `draft_set_rows`, which checks the envelope, the
+label and the slot order but not the row contract, so a row that fails the
+contract is still reported as `shape` for its draft. `probe` and `ledger`
+use `read_draft_set`, which adds the row contract and distinct commitments.
+The inventory-envelope reader and its `w2_replacement:draft_set` code are
+removed.
+
 **`probe_tool_sha256`.** W2-SUPP-1 was to define it, so that the receipt
 reader could be built before the probe exists. W2-SUPP-1 and W2-SUPP-2B were
 built in parallel, and each defined it beside its own receipt code.
@@ -762,6 +790,10 @@ copy to its source. The recipe is unchanged:
   copy.
 - The set covers `lint`, `probe` and `ledger` together. So `probe` and
   `ledger` must run at the same commit, which S2 and S3 do (W2-SUPP-4).
+- The set does not cover `retrieval_evaluation_w2_supplement_compose`
+  (W2-SUPP-3), which holds the P1 pin `BASE_SOURCE_ATTESTATION_SHA256`. A
+  pin commit therefore leaves `probe_tool_sha256` unchanged. No step after
+  S3 compares a receipt with the live digest.
 - The set does not cover `retrieval_evaluation_w2_cell_record`, although
   `read_receipt` and `check_finals` use its `CENSUS_FIELDS`, `ROUTES` and
   `allocation_census`. A change to it between S2 and S3 does not change
@@ -783,6 +815,15 @@ copy to its source. The recipe is unchanged:
   final set, even when all three drafts are `feasible`.
 - **Drafts.** The final receipt's three commitments, by slot, equal the
   `descriptor_commitment`s of the drafts `ledger` is given for that set.
+- **Routes (prompter ruling (b), W2-SUPP-3).** Each final draft of slot s
+  owns exactly its slot's six planned routes: `routes` equals
+  `[{index: 6(s − 1) + k, arm: ARMS[k], planned_floor: f(ARMS[k])}]` for k
+  from 0 to 5. `f(arm)` is the floor among the slot's `required_floors`
+  whose allocation target cell has that `arm_id`, or null. The slot's
+  allocation row is found by its `slot` field, and the allocation is parsed
+  only after its digest check. So a final set is refused unless, for every
+  draft, the record held exactly that draft's planned routes attributed to
+  its commitment.
 - **Allocation.** `allocation_sha256` equals
   `selection.APPROVED_ALLOCATION_SHA256` at the running commit, and so do
   the allocation bytes `ledger` is given.
@@ -826,7 +867,9 @@ These subcommands run at a named build commit, in this order: `ledger`, then
     a literal in the replacement module equal to today's
     `APPROVED_PENDING_LEDGER_SHA256` (`sha256:dcf19d0e…`);
   - the withdrawn commitments;
-  - the six passing drafts;
+  - the six passing drafts, as the A and B draft sets in the probe's
+    `cloe-w2-replacement-draft-set-v1` format, the same files `lint` and
+    `probe` read (prompter ruling (d), W2-SUPP-3);
   - every probe receipt of sets A and B, from which it picks the final
     ones ("Probe", What `ledger` requires);
   - lint's other inputs.
@@ -845,7 +888,9 @@ These subcommands run at a named build commit, in this order: `ledger`, then
     inventory is serialized, `ledger` re-derives the expected order a second
     time from the raw base inventory, the withdrawn set and the raw A and B
     draft sets. It does not use the placement or order-check code. It then
-    compares that order with the written bytes' commitments. A wrong
+    compares that order with the written bytes' commitments. It parses the
+    draft sets' `drafts` lists directly, not through the draft-set reader. A
+    wrong
     inventory therefore refuses `w2_replacement:inventory_order` even if the
     placement and its first check were both wrong.
 - **Pending ledger.** It writes `cloe-w2-local-pending-overlap-ledger-v1`
@@ -885,7 +930,9 @@ and in their test-support copies:
 - `APPROVED_SCREEN_INPUTS_SHA256`.
 
 P1 also pins `BASE_SOURCE_ATTESTATION_SHA256` in the module that holds
-`compose`, and in its test-support copy ("Compose", Base attestation).
+`compose`, `retrieval_evaluation_w2_supplement_compose`, and updates the
+unit test that asserts it is `None`. There is no test-support copy of this
+pin ("Compose", Base attestation).
 
 The P1 commit message names the step, the build commit and tree that
 `ledger`, `screen-inputs` and `census` ran on, and every input and output
@@ -904,14 +951,21 @@ digest (R7).
     questions with confidence of at least 0.95 (ADR 0239 rule 2). Its
     `basis` is `round1_unanimous_ge_0.95`.
   - Otherwise the pair goes to a second, deliberative round.
-- **Second-round review.**
-  - **A pair that involves a retained candidate** goes to the maintainer.
-    The packet holds the two cases, the votes and the reasons, and no marker
-    of cohort membership or outcome. Its `basis` is `round2+maintainer`.
-  - **Every other pair** goes to the prompter, who may consult the product
-    source. Its `basis` is `round2+prompter`.
-  - **Referral.** A residual uncertainty of 5 % or more is referred to the
-    maintainer. Its `basis` is `referred+maintainer`.
+- **Second-round review (prompter ruling, W2-SUPP-3).**
+  - **The prompter referees every second-round pair**, including pairs
+    that involve a retained candidate, and may consult the product source.
+    Its `basis` is `round2+prompter`.
+  - **Referral.** Only a pair whose residual uncertainty is 5 % or more is
+    referred to the maintainer. The packet holds the two cases, the votes
+    and the reasons, and no marker of cohort membership or outcome. Its
+    `basis` is `referred+maintainer`.
+  - So a maintainer basis occurs only on referral. `round2+maintainer`
+    stays one of the four values the intake reads, as ADR 0242 decision 3
+    records it, but under this ruling no pair is expected to carry it.
+  - This ruling replaces the earlier rule here, which sent every
+    second-round pair that involves a retained candidate to the maintainer.
+    That rule is ADR 0242 decision 3's review rule; the ADR is not edited in
+    W2-SUPP-3 ("Discrepancies recorded", Second-round referee).
 
 The supplement council writes its own pairs file. Its digest becomes
 `SUPPLEMENT_COUNCIL_PAIRS_SHA256`.
@@ -1050,7 +1104,9 @@ hashed, never parsed.
 The custodian assembles it from the members' journals, as the base council's
 exporter did. The rows' `(pair_id, kind, a, b)` must equal `judged_pairs`.
 `final` is `distinct` or `overlap`, and `basis` is one of the four judged
-values ("Compose").
+values ("Compose"). `instructions_sha256` is checked for digest form only,
+because `compose` holds no instructions file; custody record v3 binds it
+(`supplement.instructions_sha256`, W2-SUPP-4).
 
 ## Compose
 
@@ -1130,7 +1186,78 @@ Different members refuse `w2_replacement:members`.
 `round1_settled`, `round2_settled`, `referred` and `overlap_pairs`. They are
 counted by `basis`: `round2_settled` covers both `round2+` values, and
 `referred` counts `referred+maintainer`. `carried` plus `judged` must equal
-the 1,140-pair census.
+the 1,140-pair census. Each also carries `by_basis` (a count per basis value)
+and `pairs` (801 and 339).
+
+**As built (W2-SUPP-3).**
+
+- **Module.** `compose`, its readers and the precheck live in
+  `retrieval_evaluation_w2_supplement_compose`. The module is deliberately
+  outside the probe tool set (`retrieval_evaluation_w2_replacement*.py`), so
+  P1's edit of `BASE_SOURCE_ATTESTATION_SHA256` does not change
+  `probe_tool_sha256` after S2 and S3 (W2-SUPP-3 plan-review finding 1). The
+  CLI is `retrieval_evaluation_w2_replacement`'s `precheck` and `compose`
+  subcommands; neither adds a `W2_ENTRIES` entry, because the CLI already
+  reaches the module.
+- **Pins.** `BASE_DISPOSITION_SHA256` (`sha256:5c29069f…`) and
+  `BASE_COUNCIL_CASES_SHA256` (`sha256:3a80ed95…`) are literals in that
+  module, equal to today's intake values. P2 moves the intake's `APPROVED_*`
+  pins, never these. The functions take every pin from their caller
+  (`PrecheckInputs`, `ComposeInputs`); the CLI reads them, and
+  `pool.BASE_PENDING_LEDGER_SHA256`, at call time.
+- **`precheck` (S4).** Its inputs are the attestation inputs
+  (`pending-ledger`, `inventory`, `history`, `screen-inputs`, `body-root`),
+  the new `attestation`, `base-pending-ledger` and `base-attestation`, and no
+  council input, because S4 runs before the council. It checks the
+  `BASE_SOURCE_ATTESTATION_SHA256` pin, then the screen-inputs pin
+  (`w2_replacement:screen_inputs_unpinned`), before it reads any input. It
+  verifies the new attestation by rebuilding it (`verify_attestation`, under
+  the attestation module's pins). The new ledger must keep the base
+  history, historical cases and exactly 18 base candidates
+  (`w2_replacement:compose_census`), and then the carried check runs. It
+  prints `carried`, `added` and the two ledger and two attestation digests.
+- **`compose` (S5)** takes `precheck`'s inputs and `base-disposition`,
+  `base-label-map`, `council-cases`, `label-map` and `supplement-pairs`, and
+  writes `disposition-output` and `pairs-index-output` exclusively (mode
+  0600). Outputs must not exist before the pins are checked. It runs in this
+  order: the base ledger, base label map and base disposition, through the
+  intake's own readers at the `BASE_*` pins; the precheck; the new label map,
+  against the new ledger and the given case file's digest; the case file;
+  the supplement pairs file.
+- **Case file.** Its keys must be exactly the case-file keys, its schema
+  `cloe-w2-supplement-council-cases-v1`, and its ledger, inventory, history
+  and screen-inputs digests the new ones that `compose` already holds;
+  `catalog_sha256` and `historical_index_sha256` must be digests
+  (`w2_replacement:council_cases`). Its `judged_pairs` must equal the list
+  that `compose` re-derives from the two ledgers and the new labels
+  (`w2_replacement:judged_pairs`). Re-rendering the cases stays the
+  `label-map` verifier's job.
+- **Supplement pairs.** Exact keys, schema, the three bound digests, an
+  `instructions_sha256` of digest form, exact row keys, `final` and `basis`
+  in their vocabularies, and rows strictly sorted by `pair_id`
+  (`w2_replacement:supplement_pairs`); then members
+  (`w2_replacement:members`); then the judged rows
+  (`w2_replacement:judged_pairs`).
+- **Rows.** One row per new-ledger pair, in ledger orientation (the
+  candidate before the historical case; two candidates in sorted order),
+  labelled with the new labels, sorted by `pair_id`. `eligible` and
+  `ineligible` are sorted label lists. The disposition is canonical ASCII.
+- **Pairs index.** `cloe-w2-council-pairs-index-v1` is canonical ASCII
+  `{schema, pending_ledger_sha256, pairs_files}`, where `pairs_files` is
+  `[base pairs-file digest, supplement pairs-file digest]`. The base digest
+  is the base disposition's `pairs_sha256`. W2-SUPP-4 adds its reader.
+- **Read-back.** Before it returns, `compose` reads its own output with the
+  intake's `read_disposition` against the new ledger, labels and case file,
+  and requires every carried verdict and basis to be the base's
+  (`w2_replacement:compose_readback`).
+- **Intake.** `Disposition` gains `bases` (each pair's `basis`) and
+  `council` (the member map), so that `compose` can carry `basis` and
+  compare members. Otherwise the intake reads the composed disposition
+  unchanged (S6), and a unit test runs it end to end.
+- **Printed.** Digests and counts only: the two ledgers, both attestations,
+  the base disposition and label map, the case file, the new label map, the
+  supplement pairs file, the pairs index and the disposition; `carried`,
+  `judged`, `pairs` and `semantic_eligible`.
 
 P2 then pins:
 
@@ -1204,7 +1331,7 @@ Every phase meets the following:
 | W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint`; `ledger` consumes the probe receipts through `retrieval_evaluation_w2_replacement_receipt` (`final_receipts`, `check_finals`); the screen-inputs pin with `APPROVED_SCREEN_INPUTS_SHA256 = None`; the `feeds_metadata_route`, echo-template and `overlay`-agreement unit tests |
 | W2-SUPP-2 | `probe`, with the call-identity test, teardown census and receipt writer; W2-SUPP-2B adds `retrieval_evaluation_w2_replacement_receipt` (`probe_tool_files()`, `probe_tool_sha256()`, writer bytes and reader), the single receipt owner after W2-SUPP-12 |
 | W2-SUPP-12 | Reconciles W2-SUPP-1 with W2-SUPP-2 and W2-SUPP-2B: one receipt module used by `probe` and `ledger`, both test suites' coverage, and the registries with every entry of both sides. Also: the receipt binds the step 4b record's census and verdict, and `check_finals` requires `feasible` (F3); D1 and open question 11 are marked ratified; `ledger` reads back the inventory order independently (W2-SUPP-1 review finding 3); council and screen-inputs share one eligibility predicate (W2-SUPP-1 review finding 4) |
-| W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition |
+| W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition. Also prompter rulings (b), each draft owning its six planned routes in the receipt and in `check_finals`, and (d), the single draft-set format; and the prompter's second-round referee ruling ("Supplement council") |
 | W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section. That section must note that a refused `screen-inputs` run can leave a partial `--body-root-output` root, which the custodian removes before rerunning (W2-SUPP-1 review finding 5, assigned here by W2-SUPP-12) |
 | W2-SUPP-P1 | Ledger, `BODY_SCREEN_PAIRS` and `APPROVED_SCREEN_INPUTS_SHA256` pins, from the `ledger`, `screen-inputs` and `census` output; `BASE_SOURCE_ATTESTATION_SHA256`, from attempt 2's `intake` approval record; and their test-support copies |
 | W2-SUPP-P2 | Composed-disposition, council-case, supplement-council and prior-selection pins |
@@ -1441,7 +1568,22 @@ under delegation:
   module. The module and its test belong to the W2-SUPP-2B closure and
   retention entries, the only registry place each path appears. The
   W2-SUPP-1 retention groups keep their other members.
-- **Two draft-set file formats (W2-SUPP-12, open).** `lint` and `ledger`
+- **Second-round referee (W2-SUPP-3).** ADR 0242 decision 3's review rule
+  (which amends ADR 0239 rule 4) sends every second-round pair that involves
+  a retained candidate to the maintainer. Its reason is that the prompter
+  can link the nine retained attempt-1 cohort cases to their outcomes, and
+  an internal overlap would make such a case ineligible. The prompter's
+  ruling for W2-SUPP-3 has the prompter referee every second-round pair and
+  refer only pairs with a residual of 5 % or more to the maintainer. This
+  spec now follows the ruling ("Supplement council"). The ADR is not edited
+  here, because W2-SUPP-3's scope is the tools, tests, runbook and W2 specs.
+  A docs phase must add a status note to ADR 0242 decision 3, and settle
+  open question 2 and custody record v3's `maintainer` exposure role (now
+  needed only when a pair is referred). The code does not enforce routing:
+  the intake reads all four bases either way. The ADR's reason is recorded
+  under "This spec would be wrong if".
+- **Two draft-set file formats (W2-SUPP-12; resolved in W2-SUPP-3 by
+  prompter ruling (d)).** `lint` and `ledger`
   read a draft set as the inventory schema
   (`cloe-w2-matched-author-candidates-v1`, `{schema, candidates}`), and
   `probe` reads `cloe-w2-replacement-draft-set-v1` (`{schema, set, drafts}`,
@@ -1451,7 +1593,10 @@ under delegation:
   commitments of the set `ledger` is given. W2-SUPP-12 leaves both formats
   unchanged, because unifying them would change the runbook's probe input
   and drop or move the in-document set binding. That is a prompter
-  decision.
+  decision. **Resolved (W2-SUPP-3):** the prompter chose the probe's format.
+  `lint` and `ledger` now read `cloe-w2-replacement-draft-set-v1` under the
+  set label of the option that names the file, and the inventory-envelope
+  reader is removed ("Probe", Draft-set format).
 
 ## This spec would be wrong if
 
@@ -1519,6 +1664,16 @@ under delegation:
   attempt 3's floor counts with attempt 1's.
 - **Compose changes something it should not.** It changes a carried `final`
   or `basis`, or the re-derived `pair_id` set differs from the new ledger's.
+  Or the composed disposition passes `compose`'s read-back but not the
+  intake at S6.
+- **A draft's routes are misattributed.** `ledger` accepts a final set
+  where some draft's record routes are not exactly its slot's six planned
+  routes, or the probe's task order stops matching slot order, so that
+  `classify`'s ownership rule refuses a sound record.
+- **The second-round ruling is unsafe.** The prompter's refereeing of
+  pairs that involve a retained candidate lets knowledge of attempt-1
+  outcomes change an eligibility, which is the risk ADR 0242 decision 3's
+  review rule was written to prevent.
 - **The council record misstates a route.**
   - A maintainer or referral decision is recorded under
     `round2+prompter`.

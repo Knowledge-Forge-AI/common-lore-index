@@ -219,17 +219,24 @@ def test_incompatible_rows_withdraw_nothing_but_must_name_candidates(world: Repl
 # --- draft sets ----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("slots", [(1, 4), (1, 4, 10, 10), (1, 4, 11), (4, 4, 10)])
-def test_a_set_needs_exactly_one_draft_per_replaced_slot(world: ReplacementWorld, slots: tuple[int, ...]) -> None:
+@pytest.mark.parametrize("slots", [(1, 4), (1, 4, 10, 10), (1, 4, 11), (4, 4, 10), (1, 10, 4), (10, 4, 1)])
+def test_a_set_needs_exactly_one_draft_per_replaced_slot_in_slot_order(world: ReplacementWorld,
+                                                                        slots: tuple[int, ...]) -> None:
     rows = [dict(world.sets["A"][SLOTS.index(slot) if slot in SLOTS else 0], slot=slot) for slot in slots]
-    refused("w2_replacement:draft_set", lambda: build(world, set_a_raw=draft_set("A", rows)))
+    refused("w2_replacement:drafts", lambda: build(world, set_a_raw=draft_set("A", rows)))
 
 
-def test_a_set_must_use_the_inventory_schema_and_rows(world: ReplacementWorld) -> None:
-    wrong = canon({"schema": "other", "candidates": world.sets["A"]})
-    refused("w2_replacement:draft_set", lambda: build(world, set_a_raw=wrong))
-    refused("w2_replacement:draft_set:unknown_fields",
-            lambda: build(world, set_a_raw=canon({"schema": INVENTORY_SCHEMA, "candidates": [], "extra": 1})))
+def test_a_set_is_the_probes_draft_set_format_under_its_own_label(world: ReplacementWorld) -> None:
+    # Ruling (d): one format, ``cloe-w2-replacement-draft-set-v1``; the inventory envelope is no longer read.
+    rows = world.sets["A"]
+    refused("w2_replacement:drafts", lambda: build(world, set_a_raw=draft_set("A", rows, schema="other")))
+    refused("w2_replacement:drafts", lambda: build(world, set_a_raw=draft_set("B", rows)))
+    refused("w2_replacement:drafts", lambda: build(world, set_b_raw=draft_set("A", world.sets["B"])))
+    refused("w2_replacement:drafts:unknown_fields", lambda: build(world, set_a_raw=draft_set("A", rows, extra=1)))
+    refused("w2_replacement:drafts:unknown_fields",
+            lambda: build(world, set_a_raw=canon({"schema": INVENTORY_SCHEMA, "candidates": rows})))
+    refused("w2_replacement:drafts:missing_fields",
+            lambda: build(world, set_a_raw=canon({"schema": INVENTORY_SCHEMA, "set": "A"})))
 
 
 def test_each_draft_must_hold_the_row_contract_and_no_generated_path(world: ReplacementWorld) -> None:

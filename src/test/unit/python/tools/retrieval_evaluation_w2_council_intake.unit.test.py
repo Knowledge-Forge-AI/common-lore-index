@@ -204,6 +204,31 @@ def test_council_member_values_need_not_be_distinct(world: World) -> None:
     assert json.loads(world.intake().raw)["schema"] == "cloe-w2-matched-pair-ledger-v2"
 
 
+def test_the_four_council_bases_are_accepted_and_carried_on_the_disposition(world: World) -> None:
+    # W2-SUPP-3: the supplement council's maintainer and referral bases are appended, so earlier indices keep their
+    # meaning; the reader returns each pair's basis and the member map for ``compose``.
+    assert intake_module.COUNCIL_BASES == ("round1_unanimous_ge_0.95", "round2+prompter", "round2+maintainer",
+                                           "referred+maintainer")
+    marked = {world.hpid(0, 0): "round2+prompter", world.hpid(1, 2): "round2+maintainer",
+              world.ipid(3, 4): "referred+maintainer"}
+    for pair, basis in marked.items():
+        world.mark(pair, "overlap" if basis == "referred+maintainer" else "distinct", basis)
+    assert json.loads(world.intake().raw)["schema"] == "cloe-w2-matched-pair-ledger-v2"
+    ledger = attestation.read_pending_ledger(world.pending_raw, expected_sha256=world.ledger,
+                                             expected_protocol_sha256=PROTOCOL)
+    labels = {label: commitment for commitment, label in world.labels.items()}
+    raw = canon(world.disposition)
+    read = intake_module.read_disposition(raw, ledger, labels, expected_sha256=sha(raw),
+                                          expected_council_cases_sha256=COUNCIL_CASES)
+    by_id = {attestation.pair_id(world.ledger, *pair): basis for pair, basis in read.bases.items()}
+    assert len(by_id) == 1140 and read.council == COUNCIL
+    assert {pair: by_id[pair] for pair in marked} == marked
+    assert sum(basis == "round1_unanimous_ge_0.95" for basis in by_id.values()) == 1137
+    assert set(read.verdicts) == set(read.bases)
+    world.mark(world.hpid(0, 0), "distinct", "maintainer")
+    refused("w2_intake:disposition_basis", world.intake)
+
+
 def _overlap(world: World, mutate: Any) -> None:
     world.mark(world.hpid(1, 1), "overlap")
     world.mark(world.ipid(3, 4), "overlap")

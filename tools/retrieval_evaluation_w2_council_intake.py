@@ -9,7 +9,10 @@ The intake joins three things, and trusts none of them on its own:
   ``pairs`` (the integer 1140, equal to the length of ``dispositions``), ``dispositions``, ``overlap_pairs``,
   ``eligible``, ``ineligible``, ``eligible_count``, ``pairs_sha256`` and ``cases_sha256``. Every row of
   ``dispositions`` and ``overlap_pairs`` is exactly ``{"pair_id", "a", "b", "kind", "final", "basis"}``, with
-  ``final`` in ``distinct``/``overlap`` and ``basis`` in ``round1_unanimous_ge_0.95``/``round2+prompter``.
+  ``final`` in ``distinct``/``overlap`` and ``basis`` one of ``COUNCIL_BASES``: ``round1_unanimous_ge_0.95``,
+  ``round2+prompter``, ``round2+maintainer`` or ``referred+maintainer`` (the last two added by W2-SUPP-3 for the
+  supplement council's maintainer and referral routes, ADR 0242 decision 3; appended, so earlier indices keep their
+  meaning). The same reader takes the composed disposition of attempt 3 (W2 supplement spec, "Compose").
   ``overlap_pairs``, keyed by ``pair_id`` and compared without regard to order, must equal the ``dispositions`` rows
   whose ``final`` is ``overlap``. ``pairs_sha256`` digests the council's pairs file, which the intake does not read:
   only its form is checked, and it is carried into pair ledger v2 as ``council_pairs_sha256``;
@@ -87,7 +90,8 @@ DISPOSITION_FIELDS: tuple[str, ...] = ("schema", "ledger", "council", "pairs", "
                                        "eligible", "eligible_count", "pairs_sha256", "cases_sha256", "dispositions")
 ROW_FIELDS: tuple[str, ...] = ("pair_id", "a", "b", "kind", "final", "basis")
 COUNCIL_FINALS: tuple[str, ...] = ("distinct", "overlap")
-COUNCIL_BASES: tuple[str, ...] = ("round1_unanimous_ge_0.95", "round2+prompter")
+COUNCIL_BASES: tuple[str, ...] = ("round1_unanimous_ge_0.95", "round2+prompter", "round2+maintainer",
+                                  "referred+maintainer")
 COUNCIL_MEMBERS = 3
 CANDIDATE_LABEL_PREFIX = "N"
 HISTORICAL_LABEL_PREFIX = "H"
@@ -140,11 +144,14 @@ def _ledger_order(kind: str, first: str, second: str, ledger: PendingLedger) -> 
 
 @dataclass(frozen=True)
 class Disposition:
-    """The council's ``final`` verdict per ledger pair, its pairs-file digest and its semantic-only eligible set."""
+    """The council's ``final`` verdict and ``basis`` per ledger pair, its pairs-file digest, its semantic-only
+    eligible set and its member map (``compose`` carries ``basis`` and compares members; W2-SUPP-3)."""
 
     verdicts: dict[tuple[str, str, str], str]
     pairs_sha256: str
     semantic_eligible: tuple[str, ...]
+    bases: dict[tuple[str, str, str], str]
+    council: dict[str, str]
 
 
 def _row(value: object, label: str) -> dict[str, Any]:
@@ -201,8 +208,9 @@ def read_disposition(raw: bytes, ledger: PendingLedger, labels: dict[str, str], 
     require(len(set(claimed)) == len(claimed), "w2_intake:duplicate_pair_id")
     require(set(claimed) == {pair_id(ledger.sha256, *pair) for pair in ledger.pairs()}, "w2_intake:pair_id_census")
     names = {commitment: label for label, commitment in labels.items()}
-    verdicts = {_pair(row, ledger, labels, names): row["final"] for row in checked}
-    require(len(verdicts) == PAIRS, "w2_intake:pair_id_census")
+    keyed_rows = {_pair(row, ledger, labels, names): row for row in checked}
+    require(len(keyed_rows) == PAIRS, "w2_intake:pair_id_census")
+    verdicts = {pair: row["final"] for pair, row in keyed_rows.items()}
     overlaps = document["overlap_pairs"]
     if not isinstance(overlaps, list):
         fail("w2_intake:overlap_pairs_shape")
@@ -225,7 +233,8 @@ def read_disposition(raw: bytes, ledger: PendingLedger, labels: dict[str, str], 
             == {names[commitment] for commitment in ledger.candidates} - eligible, "w2_intake:disposition_ineligible")
     eligible_count = document["eligible_count"]
     require(type(eligible_count) is int and eligible_count == len(semantic), "w2_intake:disposition_eligible_count")
-    return Disposition(verdicts, document["pairs_sha256"], semantic)
+    return Disposition(verdicts, document["pairs_sha256"], semantic,
+                       {pair: row["basis"] for pair, row in keyed_rows.items()}, dict(council))
 
 
 @dataclass(frozen=True)

@@ -5,10 +5,13 @@ This module holds the probe's checks that read no live state; ``retrieval_evalua
 custody chain and the teardown. Nothing here writes or prints.
 
 - **Draft set.** ``cloe-w2-replacement-draft-set-v1`` is ``{schema, set, drafts}``: ``set`` is ``A`` or ``B`` and
-  ``drafts`` is exactly three inventory rows in slot order 1, 4 and 10. Each row holds the confirmed row contract
-  (``cohort_rows.read_row``), and the three descriptor commitments are distinct (``w2_replacement:drafts``; a
-  key-set mismatch carries ``check_keys``' ``:{object_required,unknown_fields,missing_fields}`` suffix, as does
-  ``w2_replacement:base_selection``).
+  ``drafts`` is exactly three inventory rows in slot order 1, 4 and 10. It is the only draft-set format: ``probe``,
+  ``lint`` and ``ledger`` all read it here (prompter ruling (d), W2-SUPP-3). ``draft_set_rows`` is the lenient reader
+  ``lint`` uses, so a row that fails the row contract is still reported per draft: exact keys, the schema, the set
+  label and three objects whose integer ``slot`` fields are 1, 4 and 10 in order. ``read_draft_set`` adds the confirmed
+  row contract (``cohort_rows.read_row``) and requires the three descriptor commitments to be distinct
+  (``w2_replacement:drafts``; a key-set mismatch carries ``check_keys``' ``:{object_required,unknown_fields,
+  missing_fields}`` suffix, as does ``w2_replacement:base_selection``).
 - **Allocation.** The allocation must be the bound allocation v2: its digest must equal the binding's pin and the
   selection's pin, both read at call time (``matched_binding.APPROVED_ALLOCATION_SHA256`` and
   ``selection.APPROVED_ALLOCATION_SHA256``; this module keeps no copy of either). Its planned census is
@@ -34,6 +37,11 @@ custody chain and the teardown. Nothing here writes or prints.
   status, and otherwise unreachable gold on a baseline arm gives ``gold_reachability``. Every other route follows, in
   record order: a route whose attribution places the draft in an incompatible set gives that route's status. A
   record whose planned census is not the bound allocation's refuses ``w2_replacement:census``.
+- **Owned routes (prompter ruling (b), W2-SUPP-3).** Each row also lists ``routes``: ``{index, arm, planned_floor}``
+  for every record route whose ``own`` is the draft's commitment, in record order. The probe cohort puts the draft of
+  slot s at task s, so the draft must own exactly the six routes ``6(s - 1)`` to ``6s - 1``; anything else refuses
+  ``w2_replacement:record`` before a receipt is written, so no round is used. The receipt carries the list, and
+  ``ledger``'s ``check_finals`` binds it to the allocation's planned floors.
 - **Probe checks (W2-SUPP-DESIGN3 R6).** Extraction and graph-04 returnability are not lint checks; they surface
   here, on slot 10's own routes. Empty extracted metadata leaves the native route off its ``NATIVE-05`` cell
   (``pinned_mismatch``) or its gold unreachable (``gold_reachability:native_*``); graph-04 gold that is not
@@ -50,6 +58,7 @@ from typing import Any
 
 import retrieval_evaluation_matched_binding as binding
 import retrieval_evaluation_w2_cell_record as cell_record
+from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_w2_cohort_rows import read_row
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_source_attestation import descriptor_commitment
@@ -119,14 +128,23 @@ class ProbeCohort:
     description_sha256: str
 
 
-def read_draft_set(raw: bytes, label: str) -> DraftSet:
-    """The draft set for ``label``: three distinct rows of the confirmed contract in slot order 1, 4 and 10."""
+def draft_set_rows(raw: bytes, label: str) -> tuple[dict[str, Any], ...]:
+    """The draft set for ``label`` read leniently: three objects with integer slots 1, 4 and 10, in that order.
+
+    The rows themselves are not checked against the row contract here; ``lint`` reports that per draft.
+    """
     document = check_keys(strict_json(raw, maximum_bytes=MAX_JSON_BYTES), ("schema", "set", "drafts"), _DRAFTS)
     rows = document["drafts"]
     require(document["schema"] == DRAFT_SET_SCHEMA and label in SETS and document["set"] == label
-            and isinstance(rows, list) and len(rows) == len(REPLACED_SLOTS), _DRAFTS)
-    checked = tuple(read_row(row) for row in rows)
-    require(tuple(row["slot"] for row in checked) == REPLACED_SLOTS, _DRAFTS)
+            and isinstance(rows, list) and len(rows) == len(REPLACED_SLOTS)
+            and all(isinstance(row, dict) and type(row.get("slot")) is int for row in rows)
+            and tuple(row["slot"] for row in rows) == REPLACED_SLOTS, _DRAFTS)
+    return tuple(rows)
+
+
+def read_draft_set(raw: bytes, label: str) -> DraftSet:
+    """The draft set for ``label``: three distinct rows of the confirmed contract in slot order 1, 4 and 10."""
+    checked = tuple(read_row(row) for row in draft_set_rows(raw, label))
     commitments = tuple(descriptor_commitment(row) for row in checked)
     require(len(set(commitments)) == len(commitments), _DRAFTS)
     return DraftSet(label, checked, commitments)
@@ -220,9 +238,19 @@ def _set_class(route: Mapping[str, Any], commitment: str) -> str | None:
     return None
 
 
+def _owned(routes: Sequence[Mapping[str, Any]], slot: int, commitment: str) -> list[dict[str, Any]]:
+    """The draft's owned routes, in record order; they must be exactly its slot's six (ruling (b))."""
+    owned = [{"index": index, "arm": route["arm"], "planned_floor": route["planned_floor"]}
+             for index, route in enumerate(routes) if route["own"] == commitment]
+    first = len(W3_DEFAULT_ARMS) * (slot - 1)
+    require([route["index"] for route in owned] == list(range(first, first + len(W3_DEFAULT_ARMS))),
+            "w2_replacement:record")
+    return owned
+
+
 def classify(record_raw: bytes, commitments: Sequence[str],
              planned: int) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The record's census and verdict, and one ``{slot, commitment, class}`` row per draft (slot order).
+    """The record's census and verdict, and one ``{slot, commitment, class, routes}`` row per draft (slot order).
 
     ``planned`` is the bound allocation's census (``ProbeAllocation.census``); the record must carry exactly it.
     """
@@ -240,9 +268,10 @@ def classify(record_raw: bytes, commitments: Sequence[str],
             own = (_own_class(route) for route in routes if route["own"] == commitment)
             other = (_set_class(route, commitment) for route in routes if route["own"] != commitment)
             found = next((name for name in (*own, *other) if name is not None), FEASIBLE)
+            owned = _owned(routes, slot, commitment)
         except (KeyError, TypeError):
             fail("w2_replacement:record")
-        rows.append({"slot": slot, "commitment": commitment, "class": found})
+        rows.append({"slot": slot, "commitment": commitment, "class": found, "routes": owned})
     return {"census": census, "verdict": verdict}, rows
 
 

@@ -1,4 +1,4 @@
-"""W2-SUPP-2 replacement ``probe``: inputs, draft classes, call identity with the custody CLI, teardown, receipts and CLI.
+"""W2-SUPP-2 replacement ``probe``: inputs, draft classes, teardown, receipts and CLI.
 
 Every input is generated. The base cohort is the generated ``CohortWorld`` over the in-tree allocation v2, which the
 binding, selection and cell-record pins already name; the drafts are copies of its selected slot 1, 4 and 10 rows
@@ -6,34 +6,34 @@ with a changed question, so they carry new commitments and project identically. 
 functions, the database census and the SQL runner are replaced by recording fakes, while the allocation checks, the
 projection, the catalog, the projected-source read and the receipt run for real on a temporary directory.
 
-An altered allocation is tested under its own digest by setting all three pins to it, so every shape check runs. The
-planned census is always derived from the allocation (``cells_fixture.planned_census``); no test fixes it.
+The allocation shape checks and the static call identity with the custody CLI live in
+``retrieval_evaluation_w2_replacement_probe_static.unit.test.py`` (split in W2-SUPP-3 to keep this file within the
+file-length profile). The planned census is always derived from the allocation (``cells_fixture.planned_census``);
+no test fixes it.
 """
 
 from __future__ import annotations
 
-import ast
 import copy
 from itertools import product
 import json
 import os
 from pathlib import Path
 import stat
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
-from collections.abc import Callable, Iterator, Mapping
 
 import pytest
 
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.w2_cohort_world import CRITERIA_PATH, CohortWorld
 from common_lore_index_test_support.w2_council_intake_world import sha
+from common_lore_index_test_support.w2_replacement_world import allocation_v2_bytes, pin_allocation
 import retrieval_evaluation_matched_binding as binding
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cell_feasibility as cell_feasibility
 import retrieval_evaluation_w2_cell_record as cell_record
 import retrieval_evaluation_w2_cohort as cohort
-import retrieval_evaluation_w2_custody_build as custody_build
 import retrieval_evaluation_w2_custody_cells as custody_cells
 import retrieval_evaluation_w2_custody_io as custody_io
 import retrieval_evaluation_w2_replacement_probe as probe
@@ -47,7 +47,6 @@ from retrieval_supplement_primitives import SupplementError, canonical_bytes, di
 
 REPO = Path(probe.__file__).resolve().parents[1]
 ALLOCATION_V2 = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v2.json"
-ALLOCATION_V1 = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v1.json"
 PREFIX = "retrieval_evaluation_w2_replacement_probe refused: "
 GRAPH = "current_graph_baseline:sqlite"
 PROJECTION = "captured_projection_reference:sqlite"
@@ -69,121 +68,12 @@ def _refused(code: str, action: Any, *args: Any, **kwargs: Any) -> None:
 # --- allocation ---------------------------------------------------------------------------------------------------
 
 
-def _v2(edit: Any = None) -> bytes:
-    document = json.loads(ALLOCATION_V2.read_bytes())
-    if edit is not None:
-        edit(document)
-    return _canon(document)
-
-
-PINS = ((binding, "APPROVED_ALLOCATION_SHA256"), (selection, "APPROVED_ALLOCATION_SHA256"),
-        (cell_record, "ALLOCATION_SHA256"))
-
-
-def _pin_all(monkeypatch: pytest.MonkeyPatch, raw: bytes) -> None:
-    for module, name in PINS:
-        monkeypatch.setattr(module, name, sha(raw))
-
-
-def _case(document: dict[str, Any], slot: int) -> dict[str, Any]:
-    return next(case for case in document["planned_cases"] if case["slot"] == slot)
-
-
-def test_allocation_v2_passes_under_both_pins_read_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    raw = ALLOCATION_V2.read_bytes()
-    bound = probe_inputs.require_allocation(raw)
-    assert (bound.sha256, bound.census, bound.document) == (sha(raw), PLANNED, json.loads(raw))
-    assert PLANNED == 46
-    for module, name in PINS[:2]:
-        with monkeypatch.context() as patched:
-            patched.setattr(module, name, sha(b"generated other pin"))
-            _refused("w2_replacement:allocation", probe_inputs.require_allocation, raw)
-
-
-def test_allocation_v1_refuses_even_under_its_own_pins(monkeypatch: pytest.MonkeyPatch) -> None:
-    raw = ALLOCATION_V1.read_bytes()
-    _pin_all(monkeypatch, raw)
-    _refused("w2_replacement:allocation", probe_inputs.require_allocation, raw)
-
-
-def _graph_floor(document: dict[str, Any]) -> None:
-    _case(document, 1)["required_floors"].append("QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-05")
-
-
-def _drop_floor(document: dict[str, Any]) -> None:
-    _case(document, 1)["required_floors"].pop()
-
-
-def _family(document: dict[str, Any]) -> None:
-    _case(document, 1)["family"] = "exact_symbol_and_partial_name"
-
-
-def _profile(document: dict[str, Any]) -> None:
-    _case(document, 1)["public_route_profile"] = "metadata_navigation"
-
-
-def _generation(document: dict[str, Any]) -> None:
-    _case(document, 1)["generation"] = 2
-
-
-def _no_targets(document: dict[str, Any]) -> None:
-    del document["targets"]
-
-
-def _slot_10_projection_floor(document: dict[str, Any]) -> None:
-    _case(document, 10)["required_floors"].append("QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-07")
-
-
-def _slot_10_fts_floor(document: dict[str, Any]) -> None:
-    _case(document, 10)["required_floors"].append("QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-08")
-
-
-def _slot_10_no_graph_04(document: dict[str, Any]) -> None:
-    _case(document, 10)["required_floors"].remove("QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-04")
-
-
-def _slot_10_native(document: dict[str, Any]) -> None:
-    floors = _case(document, 10)["required_floors"]
-    floors[floors.index("QUAL-V2-NATIVE_TOOLS_BASELINE-05")] = "QUAL-V2-NATIVE_TOOLS_BASELINE-07"
-
-
-def _slot_10_family(document: dict[str, Any]) -> None:
-    _case(document, 10)["family"] = "cross_source_shell_nix_investigation"
-
-
-def _slot_10_generation(document: dict[str, Any]) -> None:
-    _case(document, 10)["generation"] = 1
-
-
-def _slot_10_profile(document: dict[str, Any]) -> None:
-    _case(document, 10)["public_route_profile"] = "metadata_navigation"
-
-
-def _slot_10_twice(document: dict[str, Any]) -> None:
-    document["planned_cases"].append(copy.deepcopy(_case(document, 10)))
-
-
-def _no_slot_1(document: dict[str, Any]) -> None:
-    document["planned_cases"].remove(_case(document, 1))
-
-
-@pytest.mark.parametrize("edit", [
-    _graph_floor, _drop_floor, _family, _profile, _generation, _no_targets, _slot_10_projection_floor,
-    _slot_10_fts_floor, _slot_10_no_graph_04, _slot_10_native, _slot_10_family, _slot_10_generation, _slot_10_profile,
-    _slot_10_twice, _no_slot_1,
-])
-def test_an_altered_allocation_refuses_under_its_own_pins(monkeypatch: pytest.MonkeyPatch, edit: Any) -> None:
-    raw = _v2(edit)
-    _pin_all(monkeypatch, raw)
-    _refused("w2_replacement:allocation", probe_inputs.require_allocation, raw)
-
-
 def test_the_census_is_the_bound_allocations_and_the_record_must_carry_it(monkeypatch: pytest.MonkeyPatch) -> None:
     def lower(document: dict[str, Any]) -> None:
         document["targets"][0]["planned_distinct_positives"] -= 1
 
-    raw = _v2(lower)
-    _pin_all(monkeypatch, raw)
+    raw = allocation_v2_bytes(lower)
+    pin_allocation(monkeypatch, raw)
     bound = probe_inputs.require_allocation(raw)
     assert bound.census == sum(target["planned_distinct_positives"] for target in json.loads(raw)["targets"])
     assert bound.census == PLANNED - 1
@@ -317,15 +207,31 @@ def test_cohort_refusals(world: CohortWorld) -> None:
 D1, D4, D10, KEPT = "d1" * 32, "d4" * 32, "da" * 32, "cc" * 32
 
 
+# Each slot's planned floor per arm under allocation v2, in ``W3_DEFAULT_ARMS`` order (the record's ``planned_floor``).
+FLOORS = {slot: [route["planned_floor"] for route in receipts.planned_routes(json.loads(ALLOCATION_V2.read_bytes()),
+                                                                             slot)]
+          for slot in selection.SLOTS}
+# The record's task owners in slot order: the drafts in slots 1, 4 and 10, KEPT in slot 2, generated owners elsewhere.
+OWNERS = [{1: D1, 2: KEPT, 4: D4, 10: D10}.get(slot, f"{slot:02x}" * 32) for slot in selection.SLOTS]
+
+
 def _route(own: str, arm: str, status: str = "pinned_match", gold: list[str] | None = None,
-           path: str = "native_grep", incompatible: tuple[tuple[str, ...], ...] = ()) -> dict[str, Any]:
-    return {"own": own, "arm": arm, "cell_status": status, "gold": gold, "query_path": path,
+           path: str = "native_grep", incompatible: tuple[tuple[str, ...], ...] = (),
+           floor: str | None = None) -> dict[str, Any]:
+    return {"own": own, "arm": arm, "planned_floor": floor, "cell_status": status, "gold": gold, "query_path": path,
             "attribution": {"excluded": [], "incompatible": [{"members": sorted(members), "reason": "native_surface"}
                                                              for members in incompatible]}}
 
 
+def _layout(owners: list[str]) -> list[dict[str, Any]]:
+    """72 clear routes, six per task in arm order, task s owned by ``owners[s - 1]``, each with its planned floor."""
+    return [_route(own, arm, "unplanned_clear", floor=FLOORS[slot][position])
+            for slot, own in zip(selection.SLOTS, owners, strict=True)
+            for position, arm in enumerate(W3_DEFAULT_ARMS)]
+
+
 def _clear_routes() -> list[dict[str, Any]]:
-    return [_route(own, arm, "unplanned_clear") for own, arm in product((D1, KEPT, D4, D10), W3_DEFAULT_ARMS)]
+    return _layout(OWNERS)
 
 
 def _census(planned: int = PLANNED, **counts: int) -> dict[str, int]:
@@ -364,10 +270,10 @@ def test_a_failing_status_on_a_drafts_own_route_is_its_class(status: str) -> Non
 
 def test_unreachable_baseline_gold_gives_gold_reachability_with_its_query_path() -> None:
     routes = _clear_routes()
-    index = 18 + W3_DEFAULT_ARMS.index(GRAPH)
+    index = _slot_10(GRAPH)
     routes[index] = _route(D10, GRAPH, gold=["match_overlap", "not_returnable"], path="graph_observations")
     assert _classes(routes) == ["feasible", "feasible", "gold_reachability:graph_observations"]
-    projection = 18 + W3_DEFAULT_ARMS.index(PROJECTION)
+    projection = _slot_10(PROJECTION)
     routes[index] = _route(D10, PROJECTION, gold=["path_absent"], path="not_applicable")
     routes[projection] = routes[index]
     assert _classes(routes) == ["feasible"] * 3
@@ -375,10 +281,10 @@ def test_unreachable_baseline_gold_gives_gold_reachability_with_its_query_path()
 
 def test_the_first_failure_in_arm_order_wins_and_a_status_beats_gold_on_one_route() -> None:
     routes = _clear_routes()
-    routes[12] = _route(D4, W3_DEFAULT_ARMS[0], "not_completed", gold=["path_absent"], path="native_grep")
-    routes[13] = _route(D4, W3_DEFAULT_ARMS[1], "pinned_mismatch")
+    routes[18] = _route(D4, W3_DEFAULT_ARMS[0], "not_completed", gold=["path_absent"], path="native_grep")
+    routes[19] = _route(D4, W3_DEFAULT_ARMS[1], "pinned_mismatch")
     assert _classes(routes)[1] == "not_completed"
-    routes[12] = _route(D4, W3_DEFAULT_ARMS[0], gold=["path_absent"], path="native_grep")
+    routes[18] = _route(D4, W3_DEFAULT_ARMS[0], gold=["path_absent"], path="native_grep")
     assert _classes(routes)[1] == "gold_reachability:native_grep"
 
 
@@ -386,7 +292,7 @@ def test_an_incompatible_set_on_another_route_charges_the_draft_after_its_own_ro
     routes = _clear_routes()
     routes[6] = _route(KEPT, W3_DEFAULT_ARMS[0], "pinned_mismatch", incompatible=((KEPT, D4),))
     assert _classes(routes) == ["feasible", "pinned_mismatch", "feasible"]
-    routes[12] = _route(D4, W3_DEFAULT_ARMS[0], "unplanned_floor_hit")
+    routes[18] = _route(D4, W3_DEFAULT_ARMS[0], "unplanned_floor_hit")
     assert _classes(routes)[1] == "unplanned_floor_hit"
 
 
@@ -411,7 +317,7 @@ def test_a_record_with_another_planned_census_or_shape_refuses() -> None:
 
 
 def _slot_10(arm: str) -> int:
-    return 18 + W3_DEFAULT_ARMS.index(arm)
+    return 54 + W3_DEFAULT_ARMS.index(arm)
 
 
 def test_slot_10_probe_checks_surface_as_classes_on_its_own_routes() -> None:
@@ -453,302 +359,44 @@ def test_the_authors_view_carries_slot_verdict_and_class_only() -> None:
         {"slot": 4, "verdict": "pass", "class": "feasible"}, {"slot": 10, "verdict": "pass", "class": "feasible"}]
 
 
-# --- static call identity ------------------------------------------------------------------------------------------
-
-_W2 = "retrieval_evaluation_w2_"
-CHAIN_MODULES = tuple(f"{_W2}{name}" for name in (
-    "selection", "cohort_tasks", "cohort", "reselect", "setup", "view_witness", "rank_routes", "cell_feasibility",
-    "custody_cells", "custody_approvals", "custody_build", "seal_inputs", "cell_probe", "route_reach",
-    "reachability")) + ("retrieval_evaluation_matched_binding",)
-# The spec's chain functions ("Probe", items 1 to 5) and the setup endpoint helpers both sides call.
-CHAIN = frozenset({
-    f"{_W2}selection.projection_receipt", f"{_W2}selection.project", f"{_W2}selection.inventory_rows",
-    f"{_W2}cohort_tasks.catalog_bytes", "retrieval_evaluation_matched_binding._tasks",
-    "retrieval_evaluation_matched_binding._allocation", f"{_W2}cohort.consumed_exclusions",
-    f"{_W2}cohort.live_checkout", f"{_W2}setup.build_setup", f"{_W2}setup.open_setup",
-    f"{_W2}setup.read_projected_sources", f"{_W2}view_witness.witness", f"{_W2}rank_routes.export_store_password",
-    f"{_W2}custody_io.postgres", f"{_W2}custody_io.export_password", f"{_W2}custody_cells.reopen",
-    f"{_W2}cell_feasibility.assess",
-})
-# The spec's bypass list: the ledger, disposition and attestation gates, approval records and selection.
-BYPASSED = frozenset({
-    f"{_W2}cohort.council_pairs_pin", f"{_W2}selection.reduce", f"{_W2}reselect.select_v2",
-    f"{_W2}custody_approvals.approved_bytes", f"{_W2}custody_approvals.approved_value",
-    f"{_W2}custody_build.approved_setup", f"{_W2}custody_cells.approved_documents",
-    f"{_W2}custody_build.consumed_exclusions",
-})
-# Plumbing the probe does not need because it reads no approval-gated option and writes no document: option and
-# input parsing, step receipts and their checkout pin, and the two wrappers whose bodies are compared above.
-NO_DOCUMENT = frozenset({
-    f"{_W2}custody_build.step_arguments", f"{_W2}custody_build._inputs", f"{_W2}custody_build.field_of",
-    f"{_W2}cohort._json", f"{_W2}custody_build._checkout_pin", f"{_W2}seal_inputs.step_receipt",
-    f"{_W2}setup.setup_receipt", f"{_W2}view_witness.witness_receipt", f"{_W2}cohort._catalog_outputs",
-    f"{_W2}cohort.chain", f"{_W2}cohort.build_catalog",
-})
-Call = tuple[str, int, tuple[str, ...]]
+def _planned(slot: int) -> list[dict[str, Any]]:
+    return receipts.planned_routes(json.loads(ALLOCATION_V2.read_bytes()), slot)
 
 
-def _tree(module: ModuleType) -> ast.Module:
-    return ast.parse(Path(str(module.__file__)).read_bytes())
+def test_each_row_lists_the_routes_its_draft_owns_with_their_planned_floors() -> None:
+    # Ruling (b): the draft of slot s owns the six routes of task s; the receipt carries them.
+    _, rows = probe_inputs.classify(_record(_clear_routes()), (D1, D4, D10), PLANNED)
+    assert [row["routes"] for row in rows] == [_planned(1), _planned(4), _planned(10)]
+    assert [route["index"] for route in rows[2]["routes"]] == list(range(54, 60))
+    assert [route["planned_floor"] for route in rows[0]["routes"]] == FLOORS[1]
+    assert sum(route["planned_floor"] is not None for route in rows[0]["routes"]) == 4
+    assert all(set(row) == {"slot", "verdict", "class"} for row in probe_inputs.authors_view(rows))
 
 
-def _resolver(module: ModuleType, tree: ast.Module) -> Callable[[ast.Call], str | None]:
-    """A call's target, resolved through the module's import aliases and its own top-level functions."""
-    aliases: dict[str, str] = {}
-    for node in tree.body:
-        if isinstance(node, ast.Import):
-            aliases.update({alias.asname or alias.name: alias.name for alias in node.names})
-        elif isinstance(node, ast.ImportFrom):
-            aliases.update({alias.asname or alias.name: f"{node.module}.{alias.name}" for alias in node.names})
-    local = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-
-    def resolve(call: ast.Call) -> str | None:
-        if isinstance(call.func, ast.Name):
-            return aliases.get(call.func.id) or (f"{module.__name__}.{call.func.id}" if call.func.id in local else None)
-        if isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Name):
-            owner = aliases.get(call.func.value.id)
-            return None if owner is None else f"{owner}.{call.func.attr}"
-        return None
-
-    return resolve
-
-
-def _function(tree: ast.Module, name: str) -> ast.FunctionDef:
-    return next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name)
+@pytest.mark.parametrize("case", ["unowned", "other_slot", "extra", "missing", "swapped"])
+def test_a_draft_that_does_not_own_exactly_its_slots_six_routes_refuses(case: str) -> None:
+    owners = list(OWNERS)
+    routes = _clear_routes()
+    if case == "unowned":
+        owners[3] = "dd" * 32
+        routes = _layout(owners)
+    elif case == "other_slot":
+        owners[0], owners[1] = owners[1], owners[0]
+        routes = _layout(owners)
+    elif case == "extra":
+        routes[6] = {**routes[6], "own": D1}
+    elif case == "missing":
+        routes[5] = {**routes[5], "own": KEPT}
+    else:
+        owners[3], owners[9] = owners[9], owners[3]
+        routes = _layout(owners)
+    _refused("w2_replacement:record", probe_inputs.classify, _record(routes), (D1, D4, D10), PLANNED)
 
 
-def _calls(module: ModuleType, functions: tuple[str, ...] | None = None) -> set[Call]:
-    """Every call in the named top-level functions, its target resolved through the module's import aliases."""
-    tree = _tree(module)
-    resolve = _resolver(module, tree)
-    found: set[Call] = set()
-    for function in tree.body:
-        if not isinstance(function, ast.FunctionDef) or (functions is not None and function.name not in functions):
-            continue
-        for call in ast.walk(function):
-            if isinstance(call, ast.Call) and (target := resolve(call)) is not None:
-                found.add((target, len(call.args), tuple(sorted(str(item.arg) for item in call.keywords))))
-    return found
-
-
-def _custody_calls() -> set[Call]:
-    return (_calls(custody_build, ("select", "setup", "witness_step")) | _calls(cohort, ("build_catalog", "chain"))
-            | _calls(custody_cells, ("cells_step", "reopen")))
-
-
-def _probe_calls() -> set[Call]:
-    return _calls(probe) | _calls(probe_inputs)
-
-
-def _in_chain_modules(calls: set[Call]) -> set[str]:
-    return {target for target, _, _ in calls if target.rpartition(".")[0] in CHAIN_MODULES}
-
-
-def test_the_probe_calls_each_chain_function_exactly_as_the_custody_cli_does() -> None:
-    custody, probed = _custody_calls(), _probe_calls()
-    for target in sorted(CHAIN):
-        expected = {call for call in custody if call[0] == target}
-        assert expected, target
-        assert {call for call in probed if call[0] == target} == expected, target
-
-
-def test_the_custody_calls_the_probe_omits_are_exactly_the_bypass_and_no_document_lists() -> None:
-    custody, probed = _in_chain_modules(_custody_calls()), _in_chain_modules(_probe_calls())
-    assert probed <= custody
-    assert custody - probed == BYPASSED | NO_DOCUMENT
-    assert not BYPASSED & NO_DOCUMENT and not (BYPASSED | NO_DOCUMENT) & CHAIN
-
-
-def _evaluation_order(node: ast.AST) -> Iterator[ast.Call]:
-    """Calls in evaluation order: a call's function expression and arguments before the call itself."""
-    if isinstance(node, ast.Call):
-        for child in (node.func, *node.args, *(keyword.value for keyword in node.keywords)):
-            yield from _evaluation_order(child)
-        yield node
-        return
-    for nested in ast.iter_child_nodes(node):
-        yield from _evaluation_order(nested)
-
-
-_STRICT = "retrieval_supplement_primitives.strict_json"
-# The one normalization the sentinel allows: ``cohort._json`` is ``strict_json`` at its default bound
-# (``MAX_JSON_BYTES``), and the probe calls ``strict_json`` because ``cohort._json`` is outside its call graph
-# (``NO_DOCUMENT``). Nothing else is mapped or dropped implicitly.
-NORMALIZED = {f"{_W2}cohort._json": _STRICT}
-
-
-def _walk(module: ModuleType, function: str) -> list[tuple[str, ast.Call]]:
-    """Every resolved call and every ``require``/``fail`` code in one function, in evaluation order, with its node."""
-    tree = _tree(module)
-    resolve = _resolver(module, tree)
-    events: list[tuple[str, ast.Call]] = []
-    for call in _evaluation_order(_function(tree, function)):
-        if isinstance(call.func, ast.Name) and call.func.id in {"require", "fail"}:
-            code = call.args[-1] if call.args else None
-            assert isinstance(code, ast.Constant) and isinstance(code.value, str), (function, ast.unparse(call))
-            events.append((f"code:{code.value}", call))
-        elif (target := resolve(call)) is not None:
-            events.append((NORMALIZED.get(target, target), call))
-    return events
-
-
-def _events(module: ModuleType, function: str) -> list[str]:
-    return [event for event, _ in _walk(module, function)]
-
-
-# The operand substitutions the sentinel allows, each named here and nothing else: ``chain`` reads its stored step
-# documents by key where the probe holds the corresponding value (attempt 2's inventory, its own probe selection, the
-# canonical empty exclusions of iteration 1, the allocation and criteria bytes), ``_json`` is ``NORMALIZED``'s, and
-# ``chain`` binds ``selected`` and ``catalog`` to names that the probe inlines or calls ``raw``.
-OPERANDS: dict[str, str] = {
-    "documents['inventory']": "inventory", "documents['selection']": "chosen",
-    "documents['cell_exclusions']": "EMPTY_EXCLUSIONS", "documents['criteria']": "criteria_raw",
-    "documents['allocation']": "allocation_raw", "_json": "strict_json",
-    "selected": "strict_json(chosen)['selected']", "catalog": "raw",
-}
-
-
-class _Substitute(ast.NodeTransformer):
-    """Replace each loaded name or subscript whose source text is a key of ``table`` with the parsed value."""
-
-    def __init__(self, table: Mapping[str, str]) -> None:
-        self.table = {key: ast.parse(value, mode="eval").body for key, value in table.items()}
-
-    def _replace(self, node: ast.Name | ast.Subscript) -> ast.AST:
-        if isinstance(node.ctx, ast.Load) and (value := self.table.get(ast.unparse(node))) is not None:
-            return copy.deepcopy(value)
-        return self.generic_visit(node)
-
-    def visit_Name(self, node: ast.Name) -> ast.AST:
-        return self._replace(node)
-
-    def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
-        return self._replace(node)
-
-
-def _operands(module: ModuleType, function: str, table: Mapping[str, str] | None = None) -> list[str]:
-    """Each event's arguments and keywords as source text, after ``table``'s substitutions, in evaluation order."""
-    texts: list[str] = []
-    for _, call in _walk(module, function):
-        node = _Substitute(table or {}).visit(copy.deepcopy(call))
-        assert isinstance(node, ast.Call)
-        texts.append(", ".join([*(ast.unparse(item) for item in node.args),
-                                *(f"{item.arg}={ast.unparse(item.value)}" for item in node.keywords)]))
-    return texts
-
-
-# ``cohort.chain`` in evaluation order, each event marked with whether ``probe.catalog`` must repeat it. The dropped
-# events are the bypassed calls (``council_pairs_pin``, ``reduce`` and ``select_v2`` with the overlap digest it is
-# given) and the checks that compare stored step documents, which the probe does not have. The allocation pin that
-# ``select_v2`` checks is ``require_allocation``'s.
-CHAIN_EVENTS: tuple[tuple[str, bool], ...] = (
-    ("code:w2_cohort:inputs", False),
-    (f"{_W2}cohort.council_pairs_pin", False),
-    (f"{_W2}selection.reduce", False),
-    ("code:w2_cohort:overlap_mismatch", False),
-    ("retrieval_supplement_primitives.digest_bytes", False),
-    (f"{_W2}cohort.consumed_exclusions", True),
-    (f"{_W2}reselect.select_v2", False),
-    ("code:w2_cohort:selection_mismatch", False),
-    ("retrieval_supplement_primitives.digest_bytes", True),
-    (f"{_W2}selection.projection_receipt", True),
-    ("code:w2_cohort:projection_mismatch", False),
-    ("retrieval_supplement_primitives.digest_bytes", True),
-    ("code:w2_cohort:criteria_pin", True),
-    (_STRICT, True),
-    (f"{_W2}selection.inventory_rows", True),
-    (_STRICT, True),
-    (_STRICT, True),
-    (f"{_W2}cohort_tasks.catalog_bytes", True),
-    ("retrieval_evaluation_matched_binding._tasks", True),
-    ("retrieval_evaluation_matched_binding._allocation", True),
-)
-
-
-def test_the_catalog_copy_repeats_the_tail_of_chain_event_for_event() -> None:
-    # ``probe.catalog`` re-derives the tail of ``cohort.chain`` (the probe has no stored documents to compare). Any
-    # change to ``chain`` (a call, a check code, their order) fails the literal pin until the copy is reviewed
-    # against it; any divergence of the copy from the kept events fails the second assertion.
-    assert _events(cohort, "chain") == [event for event, _ in CHAIN_EVENTS]
-    assert _events(probe, "catalog") == [event for event, kept in CHAIN_EVENTS if kept]
-
-
-def test_the_catalog_copy_passes_chains_operands_to_every_kept_event() -> None:
-    # Operands too: another pin constant, subscript, argument or keyword in a kept event of either function fails,
-    # unless it is one of ``OPERANDS``' named substitutions.
-    chain_operands = _operands(cohort, "chain", OPERANDS)
-    kept = [text for text, (_, keep) in zip(chain_operands, CHAIN_EVENTS, strict=True) if keep]
-    assert _operands(probe, "catalog") == kept
-
-
-def test_the_operand_sentinel_sees_a_changed_pin_or_argument(tmp_path: Path) -> None:
-    def operands(body: str) -> list[str]:
-        source = tmp_path / "generated_operand_module.py"
-        source.write_text(f"def checked(documents, value):\n    {body}\n")
-        module = ModuleType("generated_operand_module")
-        module.__file__ = str(source)
-        return _operands(module, "checked", OPERANDS)
-
-    base = operands("require(digest_bytes(documents['criteria']) == PIN_A, 'generated')")
-    assert base == ["digest_bytes(criteria_raw) == PIN_A, 'generated'"]
-    assert operands("require(digest_bytes(documents['criteria']) == PIN_B, 'generated')") != base
-    assert operands("require(digest_bytes(documents['history']) == PIN_A, 'generated')") != base
-
-
-def test_the_sentinel_refuses_a_non_literal_code(tmp_path: Path) -> None:
-    source = tmp_path / "generated_sentinel_module.py"
-    source.write_text("CODE = 'generated'\n\n\ndef checked(value):\n    require(value, CODE)\n")
-    module = ModuleType("generated_sentinel_module")
-    module.__file__ = str(source)
-    with pytest.raises(AssertionError):
-        _events(module, "checked")
-
-
-def _module_codes(module: ModuleType, forwarding: str | None = None) -> set[str]:
-    """Every ``require``/``fail`` code in the module, a module-level string constant resolved to its value.
-
-    ``forwarding`` names the one function that refuses with a ``code`` parameter; the codes its callers pass count.
-    """
-    def value_of(node: ast.expr) -> object:
-        return node.value if isinstance(node, ast.Constant) else getattr(module, getattr(node, "id", ""), None)
-
-    codes: set[str] = set()
-    for call in ast.walk(_tree(module)):
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
-            continue
-        if call.func.id in {"require", "fail"}:
-            node = call.args[-1]
-            if forwarding is not None and isinstance(node, ast.Name) and node.id == "code":
-                continue
-            values = [value_of(node)]
-        elif call.func.id == forwarding:
-            values = [value_of(call.args[-1])]
-        else:
-            continue
-        assert all(type(value) is str for value in values), ast.unparse(call)
-        codes.update(str(value) for value in values)
-    return codes
-
-
-def test_the_refusal_codes_of_the_probe_modules_are_pinned() -> None:
-    assert _module_codes(probe, "probe_names") == {
-        "usage", "w2_cohort:criteria_pin", "w2_custody:projection", "w2_custody:roots", "w2_replacement:databases",
-        "w2_replacement:endpoint", "w2_replacement:probe_receipt", "w2_replacement:psql",
-        "w2_replacement:receipt_round", "w2_replacement:teardown"}
-    assert _module_codes(probe_inputs) == {
-        "w2_replacement:allocation", "w2_replacement:base_selection", "w2_replacement:census",
-        "w2_replacement:drafts", "w2_replacement:record"}
-    assert _module_codes(receipts) == {"w2_replacement:probe_receipt"}
-
-
-def test_the_probe_reaches_the_step_4b_core_only_through_assess() -> None:
-    for module in (probe, probe_inputs):
-        tree = ast.parse(Path(str(module.__file__)).read_bytes())
-        names = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names}
-        names |= {str(node.module) for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-        assert not names & {f"{_W2}{name}" for name in ("cell_probe", "route_reach", "reachability",
-                                                         "custody_approvals", "custody_build")}
-        assert not any(isinstance(node, ast.Assert) for node in ast.walk(tree))
+def test_a_route_without_a_planned_floor_field_refuses() -> None:
+    routes = _clear_routes()
+    del routes[0]["planned_floor"]
+    _refused("w2_replacement:record", probe_inputs.classify, _record(routes), (D1, D4, D10), PLANNED)
 
 
 # --- the live chain with recording fakes ---------------------------------------------------------------------------
@@ -851,9 +499,10 @@ def cli(tmp_path: Path, world: CohortWorld, monkeypatch: pytest.MonkeyPatch,
         return SimpleNamespace(exposure=exposure, evidence=b"generated evidence")
 
     def record_routes(selected: list[str]) -> list[dict[str, Any]]:
-        routes = [_route(own, arm, "unplanned_clear") for own, arm in product(selected, W3_DEFAULT_ARMS)]
-        routes[18 + W3_DEFAULT_ARMS.index(GRAPH)] = _route(selected[3], GRAPH, gold=["path_absent"],
-                                                            path="graph_observations")
+        routes = _layout(selected)
+        graph = 18 + W3_DEFAULT_ARMS.index(GRAPH)
+        routes[graph] = _route(selected[3], GRAPH, gold=["path_absent"], path="graph_observations",
+                               floor=routes[graph]["planned_floor"])
         return routes
 
     def assess(**kwargs: Any) -> SimpleNamespace:
@@ -910,9 +559,10 @@ def test_the_probe_runs_the_chain_in_the_custody_order_and_tears_everything_down
     assert (line["set"], line["round"], line["teardown"]) == ("A", 1, {"databases": 0, "roots": 0})
     assert line["census"] == _census(baseline_unreachable_gold=1) and line["verdict"] == "infeasible"
     assert line["drafts"] == [
-        {"slot": 1, "commitment": cli.drafts[0], "class": "feasible"},
-        {"slot": 4, "commitment": cli.drafts[1], "class": "gold_reachability:graph_observations"},
-        {"slot": 10, "commitment": cli.drafts[2], "class": "feasible"}]
+        {"slot": 1, "commitment": cli.drafts[0], "class": "feasible", "routes": _planned(1)},
+        {"slot": 4, "commitment": cli.drafts[1], "class": "gold_reachability:graph_observations",
+         "routes": _planned(4)},
+        {"slot": 10, "commitment": cli.drafts[2], "class": "feasible", "routes": _planned(10)}]
     assert line["authors"] == [{"slot": 1, "verdict": "pass", "class": "feasible"},
                                {"slot": 4, "verdict": "fail", "class": "gold_reachability:graph_observations"},
                                {"slot": 10, "verdict": "pass", "class": "feasible"}]
@@ -946,8 +596,8 @@ def test_a_successful_round_writes_its_receipt_exclusively_and_keeps_it(cli: Sim
     expected = {"schema": receipts.RECEIPT_SCHEMA, "set": "A", "round": 1,
                 "probe_tool_sha256": receipts.probe_tool_sha256(), "allocation_sha256": sha(ALLOCATION_V2.read_bytes()),
                 "census": line["census"], "verdict": line["verdict"], "cohort": _kept(cli),
-                "drafts": [{"slot": row["slot"], "commitment": row["commitment"], "verdict": row["class"]}
-                           for row in line["drafts"]]}
+                "drafts": [{"slot": row["slot"], "commitment": row["commitment"], "verdict": row["class"],
+                            "routes": _planned(row["slot"])} for row in line["drafts"]]}
     assert raw == _canon(expected)
     assert expected["allocation_sha256"] == selection.APPROVED_ALLOCATION_SHA256
     named = (path.name, raw)
@@ -960,8 +610,8 @@ def test_a_round_failing_only_on_retained_rows_is_infeasible_and_cannot_be_final
         cli: SimpleNamespace, monkeypatch: pytest.MonkeyPatch) -> None:
     def assess(**kwargs: Any) -> SimpleNamespace:
         selected = json.loads(kwargs["selection_raw"])["selected"]
-        routes = [_route(own, arm, "unplanned_clear") for own, arm in product(selected, W3_DEFAULT_ARMS)]
-        routes[6] = _route(selected[1], W3_DEFAULT_ARMS[0], "not_completed")
+        routes = _layout(selected)
+        routes[6] = _route(selected[1], W3_DEFAULT_ARMS[0], "not_completed", floor=routes[6]["planned_floor"])
         return SimpleNamespace(record=_record(routes, planned_feasible=PLANNED - 1, not_completed=1))
 
     monkeypatch.setattr(cell_feasibility, "assess", assess)

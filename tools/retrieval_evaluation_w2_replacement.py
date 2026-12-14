@@ -12,14 +12,25 @@ Usage: ``retrieval_evaluation_w2_replacement.py <subcommand> --option VALUE ...`
   root bound to the new ledger, and the basis counts of its 1,140 pairs with the ledger, inventory and screen-inputs
   digests. ``census`` requires the ledger to match ``--pending-ledger-sha256`` (the one ``ledger`` printed);
 - ``council-cases`` and ``label-map`` (``retrieval_evaluation_w2_replacement_council``): the council case file and
-  label map, and their verifier.
+  label map, and their verifier;
+- ``precheck`` and ``compose`` (``retrieval_evaluation_w2_supplement_compose``, W2-SUPP-3): the S4 carried-status
+  precheck over the new attestation inputs, the new attestation, the base pending ledger and attempt 2's attestation;
+  and the composed council disposition and its pairs index, which also take the base disposition and label map, the
+  new case file and label map and the supplement council's pairs file. Both refuse
+  ``w2_replacement:base_attestation_unpinned`` while ``BASE_SOURCE_ATTESTATION_SHA256`` is ``None`` (until
+  W2-SUPP-P1), and ``w2_replacement:screen_inputs_unpinned`` while the screen-inputs pin is, before reading any input.
+
+Every draft set, for ``lint`` and ``ledger`` as for ``probe``, is the probe's ``cloe-w2-replacement-draft-set-v1``
+(prompter ruling (d), W2-SUPP-3), read under the set label its option names.
 
 Any other word is ``usage``. Every subcommand runs under the custody interpreter guard (``custody_io.check_interpreter``)
 and takes explicit paths. Every pin is read from its module at call time (ruling R9): the base pending ledger against
 ``pool.BASE_PENDING_LEDGER_SHA256``, the allocation against ``selection.APPROVED_ALLOCATION_SHA256``, the echo catalog
 against ``ECHO_CATALOG_SHA256`` (below), and the council inputs against the attestation's
-``APPROVED_PENDING_LEDGER_SHA256`` and ``APPROVED_SCREEN_INPUTS_SHA256``; while the screen-inputs pin is ``None``
-(until W2-SUPP-P1) ``council-cases`` and ``label-map`` refuse ``w2_replacement:screen_inputs_unpinned``. Outputs must
+``APPROVED_PENDING_LEDGER_SHA256`` and ``APPROVED_SCREEN_INPUTS_SHA256``, and the base council against
+``compose.BASE_SOURCE_ATTESTATION_SHA256``, ``BASE_DISPOSITION_SHA256`` and ``BASE_COUNCIL_CASES_SHA256``; while the
+screen-inputs pin is ``None`` (until W2-SUPP-P1) ``council-cases``, ``label-map``, ``precheck`` and ``compose`` refuse
+``w2_replacement:screen_inputs_unpinned``. Outputs must
 not exist and must not overlap before any input is read; files are written exclusively (0600) and the body root with
 mode 0700. The CLI prints one canonical ASCII line of digests and counts (``lint``: its result, which names checks and
 slots only), or one bounded refusal on standard error with exit status 2. ``lint`` prints its result and then refuses
@@ -41,11 +52,12 @@ import retrieval_evaluation_w2_custody_io as custody_io
 import retrieval_evaluation_w2_replacement_council as council
 import retrieval_evaluation_w2_replacement_lint as replacement_lint
 import retrieval_evaluation_w2_replacement_pool as pool
+from retrieval_evaluation_w2_replacement_probe_inputs import read_draft_set
 import retrieval_evaluation_w2_replacement_receipt as receipt
 import retrieval_evaluation_w2_replacement_screen as screen
 import retrieval_evaluation_w2_selection as selection
 import retrieval_evaluation_w2_source_attestation as attestation
-from retrieval_evaluation_w2_source_attestation import descriptor_commitment
+import retrieval_evaluation_w2_supplement_compose as compose
 from retrieval_supplement_primitives import SupplementError, canonical_bytes, digest_bytes, fail, is_digest, require
 
 PROGRAM = "retrieval_evaluation_w2_replacement"
@@ -56,6 +68,10 @@ LINT_PATHS: tuple[str, ...] = ("base-pending-ledger", "base-inventory", "exclusi
                                "allocation", "echo-catalog")
 COUNCIL_PATHS: tuple[str, ...] = ("pending-ledger", "base-pending-ledger", "inventory", "history", "screen-inputs",
                                   "catalog", "historical-index")
+PRECHECK_PATHS: tuple[str, ...] = (*attestation.ATTESTATION_OPTIONS, "attestation", "base-pending-ledger",
+                                   "base-attestation")
+COMPOSE_PATHS: tuple[str, ...] = (*PRECHECK_PATHS, "base-disposition", "base-label-map", "council-cases", "label-map",
+                                  "supplement-pairs")
 
 
 class _Parser(argparse.ArgumentParser):
@@ -112,7 +128,7 @@ def checked_ledger(inputs: LedgerInputs) -> tuple[pool.Replacement, dict[str, di
                           expected_ledger_sha256=pool.BASE_PENDING_LEDGER_SHA256)
     withdrawn = pool.withdrawn_commitments(base, raws["exclusions"])
     finals = receipt.final_receipts(inputs.receipts)
-    drafts = {name: [descriptor_commitment(row) for row in pool.read_draft_set(raw)] for name, raw in sets.items()}
+    drafts = {name: list(read_draft_set(raw, name).commitments) for name, raw in sets.items()}
     receipt.check_finals(
         finals["A"], finals["B"], drafts_a=drafts["A"], drafts_b=drafts["B"],
         retained={commitment: row for commitment, row in base.rows.items() if commitment not in withdrawn},
@@ -210,9 +226,53 @@ def label_map_step(argv: Sequence[str]) -> dict[str, Any]:
     return council.verify_label_map(_council_inputs(arguments), case_raw, map_raw)
 
 
+def _precheck_inputs(arguments: argparse.Namespace) -> compose.PrecheckInputs:
+    """The pins first (base attestation, then screen inputs), at call time; then the inputs, read once each."""
+    base_pin = compose.BASE_SOURCE_ATTESTATION_SHA256
+    if base_pin is None:
+        fail(compose.UNPINNED)
+    if attestation.APPROVED_SCREEN_INPUTS_SHA256 is None:
+        fail("w2_replacement:screen_inputs_unpinned")
+    new_attestation, base_ledger, base_attestation = _read(arguments, "attestation", "base-pending-ledger",
+                                                           "base-attestation")
+    return compose.PrecheckInputs(
+        attestation_inputs=attestation.inputs_from(arguments), attestation=new_attestation,
+        base_pending_ledger=base_ledger, base_attestation=base_attestation,
+        expected_base_ledger_sha256=pool.BASE_PENDING_LEDGER_SHA256, expected_base_attestation_sha256=base_pin)
+
+
+def precheck_step(argv: Sequence[str]) -> dict[str, Any]:
+    """S4: the carried-status precheck; aggregates and digests only."""
+    arguments = _arguments(argv, PRECHECK_PATHS)
+    carried = compose.carried_pairs(_precheck_inputs(arguments))
+    return {"carried": len(carried.pairs), "added": len(carried.added),
+            "base_pending_ledger_sha256": carried.base.sha256, "pending_ledger_sha256": carried.ledger.sha256,
+            "base_source_attestation_sha256": carried.base_attestation_sha256,
+            "source_attestation_sha256": carried.attestation_sha256}
+
+
+def compose_step(argv: Sequence[str]) -> dict[str, Any]:
+    """S5: the composed disposition and pairs index, written exclusively; digests and counts only."""
+    arguments = _arguments(argv, (*COMPOSE_PATHS, "disposition-output", "pairs-index-output"))
+    custody_io.outputs_absent([arguments.disposition_output, arguments.pairs_index_output])
+    precheck = _precheck_inputs(arguments)
+    base_disposition, base_label_map, cases, label_map, supplement = _read(
+        arguments, "base-disposition", "base-label-map", "council-cases", "label-map", "supplement-pairs")
+    result = compose.compose(compose.ComposeInputs(
+        precheck=precheck, base_disposition=base_disposition, base_label_map=base_label_map, council_cases=cases,
+        label_map=label_map, supplement_pairs=supplement,
+        expected_base_disposition_sha256=compose.BASE_DISPOSITION_SHA256,
+        expected_base_council_cases_sha256=compose.BASE_COUNCIL_CASES_SHA256))
+    write_exclusive(arguments.disposition_output, result.raw)
+    write_exclusive(arguments.pairs_index_output, result.index_raw)
+    return {**result.digests, **result.counts, "pairs": attestation.PAIRS,
+            "semantic_eligible": result.semantic_eligible}
+
+
 STEPS: Mapping[str, Callable[[Sequence[str]], dict[str, Any]]] = {
     "lint": lint_step, "ledger": ledger_step, "screen-inputs": screen_inputs_step, "census": census_step,
-    "council-cases": council_cases_step, "label-map": label_map_step,
+    "council-cases": council_cases_step, "label-map": label_map_step, "precheck": precheck_step,
+    "compose": compose_step,
 }
 
 

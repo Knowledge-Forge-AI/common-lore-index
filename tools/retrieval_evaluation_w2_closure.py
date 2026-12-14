@@ -49,6 +49,8 @@ functions, and its static inputs and draft classes, ``retrieval_evaluation_w2_re
 W2-SUPP-2B appends the probe receipt format, writer bytes, reader and tool digest,
 ``retrieval_evaluation_w2_replacement_receipt``, the single receipt owner that ``probe`` writes with and W2-SUPP-1's
 ``ledger`` reads with. W2-SUPP-12 adds no entry.
+W2-SUPP-3 adds no entry: the supplement CLI's ``precheck`` and ``compose`` steps reach the compose module,
+``retrieval_evaluation_w2_supplement_compose``, which reaches the council intake's readers.
 """
 
 from __future__ import annotations

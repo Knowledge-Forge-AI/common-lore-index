@@ -786,7 +786,12 @@ plans must be as the spec states; anything else refuses
 The inputs are the draft set (`cloe-w2-replacement-draft-set-v1`:
 `{schema, set, drafts}`, with one row each for slots 1, 4 and 10 in that
 order), attempt 2's inventory and final selection, allocation v2 and the
-criteria. Each set has one persistent probe root, a mode-0700 directory
+criteria. This is the only draft-set format (prompter ruling (d),
+W2-SUPP-3): `lint` and `ledger` take the same file for each set, under the
+set label of the option that names it (`--drafts`/`--other-drafts` with
+`--set` for `lint`, `--set-a`/`--set-b` for `ledger`). Write each set once and
+give that file to all three; the earlier inventory envelope
+(`{schema, candidates}`) is refused (`w2_replacement:drafts`). Each set has one persistent probe root, a mode-0700 directory
 outside the checkout that does not overlap the custody root. The custody root
 is compared but never read. The probe root holds only that set's receipts:
 before round n it must hold exactly `probe-receipt-<set>-1.json` to
@@ -827,8 +832,15 @@ classified, the probe writes `probe-receipt-<set>-<round>.json` (mode 0600,
 exclusive) in the probe root: `cloe-w2-replacement-probe-receipt-v1` with
 `schema`, `set`, `round`, `probe_tool_sha256`, `allocation_sha256`, `census`
 and `verdict` (the step 4b record's), `cohort` (the nine kept commitments)
-and `drafts` (`{slot, commitment, verdict}` for slots 1, 4 and 10). The
-printed line names its `receipt_sha256`. A round whose record `verdict` is
+and `drafts` (`{slot, commitment, verdict, routes}` for slots 1, 4 and 10).
+`routes` lists the step 4b record routes each draft owns, as
+`{index, arm, planned_floor}` (prompter ruling (b), W2-SUPP-3): the draft of
+slot s must own exactly routes 6(s − 1) to 6s − 1, or the probe refuses
+`w2_replacement:record` without writing a receipt, so no round is used.
+`ledger` refuses a final set unless every draft's `routes` are exactly its
+slot's six planned routes with the allocation's floors
+(`w2_replacement:probe_receipt`). The printed line names its
+`receipt_sha256`. A round whose record `verdict` is
 `infeasible` cannot be final for `ledger`, even when every draft is
 `feasible` (the record failed only on retained rows). Record the line and
 report it to the prompter before another round of that set. The probe
@@ -842,8 +854,12 @@ final.
 - **What to keep.** Keep every printed line, refusals included. A slot has at
   most three rounds per set.
 - **What authors see.** Forward only the line's `authors` field to authors
-  (slot, `pass` or `fail`, class). The other fields (`drafts`, `census`,
-  `verdict`) are for the custodian only.
+  (slot, `pass` or `fail`, class). The other fields (`drafts`, with their
+  `routes`, `census` and `verdict`) are for the custodian only.
+- **`w2_replacement:record` from route ownership.** The record's task order
+  does not match the probe cohort's slot order. This is a tool fault, not a
+  draft failure: no round was used. Keep the line, do not rerun, and report
+  the code to the prompter.
 - **A refusal other than teardown.** The line carries no per-draft class.
   Record the code. The prompter decides what, if anything, goes to the
   authors.

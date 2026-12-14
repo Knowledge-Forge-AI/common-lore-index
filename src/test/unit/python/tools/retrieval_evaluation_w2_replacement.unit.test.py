@@ -293,12 +293,14 @@ def test_council_cases_then_label_map_run_on_the_screen_inputs(world: Replacemen
 
 
 @pytest.mark.parametrize("argv, code", [([], "usage"), (["probe"], "usage"), (["compose"], "usage"),
+                                        (["precheck"], "usage"),
                                         (["council-cases"], "usage"), (["label-map", "--anything", "x"], "usage"),
                                         (["ledger", "--unknown", "x"], "usage")])
 def test_unknown_and_malformed_subcommands_are_refused(world: ReplacementWorld, capsys: pytest.CaptureFixture[str],
                                                        argv: list[str], code: str) -> None:
     assert call(capsys, argv) == (2, "", REFUSED + code + "\n")
-    assert set(cli.STEPS) == {"lint", "ledger", "screen-inputs", "census", "council-cases", "label-map"}
+    assert set(cli.STEPS) == {"lint", "ledger", "screen-inputs", "census", "council-cases", "label-map", "precheck",
+                              "compose"}
 
 
 def test_the_interpreter_guard_runs_before_anything_is_read(world: ReplacementWorld,

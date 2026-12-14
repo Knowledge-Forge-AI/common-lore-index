@@ -18,26 +18,35 @@ pin) and then to each slot's brief; each question quotes one of its queries once
   generation-2 overlay, with a whole-record gold (null lines) on its generation-2 version.
 
 Paths live under ``fixture/d<set><slot>/`` and contents carry the draft's tag, so the two passing sets share nothing
-with each other, the base rows or the history. ``receipt`` builds a probe receipt whose census and record verdict
-(``record_census``) agree with its draft verdicts. Nothing here is custody data.
+with each other, the base rows or the history. A draft set is written in the probe's
+``cloe-w2-replacement-draft-set-v1`` format, the only one (prompter ruling (d), W2-SUPP-3). ``receipt`` builds a probe
+receipt whose census and record verdict (``record_census``) agree with its draft verdicts, and whose drafts own their
+slots' six planned routes under allocation v2 (``planned_routes``, prompter ruling (b)). Nothing here is custody data.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import copy
 import json
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from common_lore_index_test_support.w2_cohort_world import cohort_rows, real_row
 from common_lore_index_test_support.w2_council_intake_world import World, canon, descriptor, sha, words
 from common_lore_index_test_support.w2_selection_world import REPO, SECRET_MARKERS, source
+import retrieval_evaluation_matched_binding as binding
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
 import retrieval_evaluation_w2_cell_record as cell_record
 from retrieval_evaluation_w2_cohort_rows import FTS, NATIVE, PROJECTION_ARMS
+from retrieval_evaluation_w2_replacement_probe_inputs import DRAFT_SET_SCHEMA
 import retrieval_evaluation_w2_replacement_receipt as receipt_module
 from retrieval_evaluation_w2_reselect import EXCLUSIONS_SCHEMA
+import retrieval_evaluation_w2_selection as selection_module
 from retrieval_evaluation_w2_selection import INVENTORY_SCHEMA
+from retrieval_supplement_primitives import canonical_bytes
 
 ALLOCATION_V2_PATH = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v2.json"
 ALLOCATION_V2_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
@@ -52,6 +61,25 @@ def allocation_v2() -> tuple[bytes, dict[int, dict[str, Any]], dict[str, dict[st
     document = json.loads(raw)
     return (raw, {case["slot"]: case for case in document["planned_cases"]},
             {target["id"]: target["cell"] for target in document["targets"]})
+
+
+# The three allocation pins the probe's allocation check reads at call time (binding, selection, cell record).
+ALLOCATION_PINS = ((binding, "APPROVED_ALLOCATION_SHA256"), (selection_module, "APPROVED_ALLOCATION_SHA256"),
+                   (cell_record, "ALLOCATION_SHA256"))
+
+
+def allocation_v2_bytes(edit: Callable[[dict[str, Any]], None] | None = None) -> bytes:
+    """Allocation v2 as canonical ASCII JSON, after ``edit`` changes the parsed document in place."""
+    document = json.loads(ALLOCATION_V2_PATH.read_bytes())
+    if edit is not None:
+        edit(document)
+    return canonical_bytes(document, ascii_only=True)
+
+
+def pin_allocation(monkeypatch: pytest.MonkeyPatch, raw: bytes) -> None:
+    """Point all three allocation pins at ``raw``, so an altered allocation is checked under its own digest."""
+    for module, name in ALLOCATION_PINS:
+        monkeypatch.setattr(module, name, sha(raw))
 
 
 def _question(query: str, index: int) -> str:
@@ -94,9 +122,15 @@ def draft_row(set_name: str, slot: int) -> dict[str, Any]:
     return row
 
 
-def draft_set(set_name: str, rows: list[dict[str, Any]] | None = None) -> bytes:
-    return canon({"schema": INVENTORY_SCHEMA,
-                  "candidates": rows if rows is not None else [draft_row(set_name, slot) for slot in SLOTS]})
+def draft_set(set_name: str, rows: list[dict[str, Any]] | None = None, **fields: Any) -> bytes:
+    """The probe's draft-set document; ``fields`` replaces or adds top-level keys."""
+    return canon({"schema": DRAFT_SET_SCHEMA, "set": set_name,
+                  "drafts": rows if rows is not None else [draft_row(set_name, slot) for slot in SLOTS], **fields})
+
+
+def planned_routes(slot: int) -> list[dict[str, Any]]:
+    """Slot ``slot``'s six planned routes under allocation v2, as the receipt lists the routes a draft owns."""
+    return receipt_module.planned_routes(json.loads(ALLOCATION_V2_PATH.read_bytes()), slot)
 
 
 def exclusions_bytes(commitments: list[str], *, incompatible: list[list[str]] | None = None) -> bytes:
@@ -190,7 +224,8 @@ class ReplacementWorld:
             "probe_tool_sha256": receipt_module.probe_tool_sha256(), "allocation_sha256": ALLOCATION_V2_SHA256,
             "census": record_census(feasible=feasible), "verdict": "feasible" if feasible else "infeasible",
             "cohort": self.cohort(),
-            "drafts": [{"slot": slot, "commitment": descriptor(row), "verdict": verdict}
+            "drafts": [{"slot": slot, "commitment": descriptor(row), "verdict": verdict,
+                        "routes": planned_routes(slot)}
                        for slot, row, verdict in zip(SLOTS, self.sets[set_name], verdicts, strict=True)],
             **fields,
         }

@@ -7,7 +7,10 @@ ledger and inventory (authenticated as ``ledger`` does), attempt 2's exclusions 
 inputs and body root (the only in-tree source of the 36 historical cases' records and gold locators; the history
 itself holds only commitments), the allocation (``selection.read_allocation`` against the caller's pin, which the CLI
 reads from ``selection.APPROVED_ALLOCATION_SHA256`` at call time), the echo catalog against the caller's
-``ECHO_CATALOG_SHA256`` and the two sets.
+``ECHO_CATALOG_SHA256`` and the two sets. Both sets are the probe's ``cloe-w2-replacement-draft-set-v1``, read by
+``probe_inputs.draft_set_rows``: the set under its own label and the other set under the other label
+(``w2_replacement:drafts``; prompter ruling (d), W2-SUPP-3). That reader does not apply the row contract, so a row
+that fails it is reported as ``shape`` for its draft.
 
 **Body materializability** is the views module's own ``_can_materialize_raw_body`` (imported, not copied) under the
 setup's policy, ``build_mixed_v1_projection_policy()``, on a manifest binding and artifact that mirror what capture
@@ -70,6 +73,7 @@ from retrieval_evaluation_w2_cohort_rows import FTS, NATIVE, PROJECTION_ARMS, re
 from retrieval_evaluation_w2_cohort_tasks import map_task, row_documents
 import retrieval_evaluation_w2_replacement_echo as echo
 import retrieval_evaluation_w2_replacement_pool as pool
+from retrieval_evaluation_w2_replacement_probe_inputs import draft_set_rows
 from retrieval_evaluation_w2_replacement_sources import defines, defining_token, overlay_codes, own_collisions
 from retrieval_evaluation_w2_selection import read_allocation
 from retrieval_evaluation_w2_source_screen import BODY_BINDINGS, SourceCase, _normalized_digest, read_screen_inputs
@@ -330,8 +334,9 @@ def lint(inputs: LintInputs) -> dict[str, Any]:
                                body_root=inputs.base_body_root)
     planned, cells = _allocation(inputs.allocation, inputs.expected_allocation_sha256)
     echo.read_echo_catalog(inputs.echo_catalog, expected_sha256=inputs.expected_echo_sha256)
-    drafts = pool.read_draft_set(inputs.drafts)
-    others = pool.read_draft_set(inputs.other_drafts)
+    other_name = next(name for name in pool.SETS if name != inputs.set_name)
+    drafts = draft_set_rows(inputs.drafts, inputs.set_name)
+    others = draft_set_rows(inputs.other_drafts, other_name)
     retained = tuple(row for commitment, row in base.rows.items() if commitment not in withdrawn)
     context = Context(
         others=(*(row_fingerprint(row) for row in base.rows.values()),

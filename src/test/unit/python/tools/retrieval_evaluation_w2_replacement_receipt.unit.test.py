@@ -6,7 +6,9 @@ Two kinds of generated receipt are used. Part one builds receipts from generated
 two from ``ReplacementWorld.receipt`` for the world's current drafts and nine retained cohort rows, whose default
 history is set A in two rounds (round 1 infeasible on one draft) and set B in one. The writer's own receipt from a
 full ``probe`` run is checked in the probe's unit test. The tool digest is exercised on generated copies under
-``tmp_path``. Every reader rule refuses ``w2_replacement:probe_receipt``.
+``tmp_path``. Every reader rule refuses ``w2_replacement:probe_receipt``. Each generated draft owns its slot's six
+planned routes under allocation v2 (``planned_routes``); ``check_finals`` requires exactly those (prompter ruling (b),
+W2-SUPP-3).
 """
 
 from __future__ import annotations
@@ -26,10 +28,12 @@ from common_lore_index_test_support.w2_replacement_world import (
     ALLOCATION_V2_SHA256,
     WITHDRAWN_INDICES,
     ReplacementWorld,
+    planned_routes,
     record_census,
 )
 import retrieval_evaluation_w2_bounded_cli as bounded_cli
 import retrieval_evaluation_w2_cell_record as cell_record
+import retrieval_evaluation_scope as scope
 import retrieval_evaluation_w2_query_paths as query_paths
 import retrieval_evaluation_w2_replacement_pool as pool
 import retrieval_evaluation_w2_replacement_probe_inputs as probe_inputs
@@ -62,7 +66,7 @@ def _document(label: str = "A", round_number: int = 1, verdicts: tuple[str, ...]
     return {"schema": receipts.RECEIPT_SCHEMA, "set": label, "round": round_number, "probe_tool_sha256": TOOL,
             "allocation_sha256": selection.APPROVED_ALLOCATION_SHA256, "census": record_census(feasible=feasible),
             "verdict": "feasible" if feasible else "infeasible", "cohort": list(KEPT),
-            "drafts": [{"slot": slot, "commitment": commitment, "verdict": verdict}
+            "drafts": [{"slot": slot, "commitment": commitment, "verdict": verdict, "routes": planned_routes(slot)}
                        for slot, commitment, verdict in zip((1, 4, 10), DRAFTS[label], verdicts, strict=True)],
             **override}
 
@@ -96,6 +100,9 @@ def test_the_literal_vocabularies_are_their_sources() -> None:
     assert receipts.QUERY_PATHS == tuple(path for path in query_paths.QUERY_PATHS if path != query_paths.NOT_APPLICABLE)
     arm_paths = {path for paths in cell_record.PATHS_BY_ARM.values() for path in paths} - {query_paths.NOT_APPLICABLE}
     assert arm_paths == set(receipts.QUERY_PATHS)
+    assert receipts.ARMS == scope.W3_DEFAULT_ARMS == tuple(cell_record.PATHS_BY_ARM)
+    assert receipts.DRAFT_FIELDS == ("slot", "commitment", "verdict", "routes")
+    assert receipts.ROUTE_FIELDS == ("index", "arm", "planned_floor")
 
 
 def test_the_verdict_vocabulary_is_the_probes() -> None:
@@ -122,6 +129,10 @@ def test_the_tool_files_are_every_replacement_module_and_the_two_shared_modules_
     assert set(names) == {path.name for path in receipts.TOOLS.glob(receipts.TOOL_GLOB)} | set(
         receipts.SHARED_TOOL_FILES)
     assert all(Path(path).parent == receipts.TOOLS for path in files)
+    # ``compose`` holds the P1 pin ``BASE_SOURCE_ATTESTATION_SHA256``; it is outside the set, so P1 cannot move the
+    # probe tool digest between S2/S3 and later steps (W2-SUPP-3).
+    assert "retrieval_evaluation_w2_supplement_compose.py" not in names
+    assert (receipts.TOOLS / "retrieval_evaluation_w2_supplement_compose.py").is_file()
     assert Path(bounded_cli.__file__).resolve() == receipts.TOOLS / "retrieval_evaluation_w2_bounded_cli.py"
     assert Path(primitives.__file__).resolve() == receipts.TOOLS / "retrieval_supplement_primitives.py"
     assert receipts.probe_tool_sha256() == bounded_cli.source_set_sha256(*files)
@@ -151,7 +162,7 @@ def test_the_tool_digest_changes_with_any_listed_file_and_only_with_one(tmp_path
 
 
 def test_the_writer_emits_canonical_bytes_the_reader_accepts(tool: None) -> None:
-    rows = [{"slot": slot, "commitment": commitment, "class": "feasible"}
+    rows = [{"slot": slot, "commitment": commitment, "class": "feasible", "routes": planned_routes(slot)}
             for slot, commitment in zip((1, 4, 10), DRAFTS["A"], strict=True)]
     arguments: dict[str, Any] = {"label": "A", "allocation_sha256": selection.APPROVED_ALLOCATION_SHA256,
                                  "census": record_census(), "verdict": "feasible", "cohort": KEPT, "rows": rows}
@@ -200,9 +211,9 @@ def _edit(path: tuple[Any, ...], value: Any) -> Callable[[dict[str, Any]], None]
     return apply
 
 
-def _drop(*path: str) -> Callable[[dict[str, Any]], None]:
+def _drop(*path: str | int) -> Callable[[dict[str, Any]], None]:
     def apply(document: dict[str, Any]) -> None:
-        target = document
+        target: Any = document
         for key in path[:-1]:
             target = target[key]
         target.pop(path[-1])
@@ -224,6 +235,12 @@ def _drop(*path: str) -> Callable[[dict[str, Any]], None]:
     _edit(("census", "routes"), 71), _edit(("census", "not_completed"), -1), _edit(("census", "unattributed"), True),
     _edit(("census", "unplanned_unreachable"), 1.0), _edit(("census",), []), _edit(("verdict",), "eligible"),
     _edit(("verdict",), "infeasible"),
+    _drop("drafts", 0, "routes"), _edit(("drafts", 0, "routes"), {}), _edit(("drafts", 0, "routes", 0), []),
+    _drop("drafts", 0, "routes", 0, "arm"), _edit(("drafts", 0, "routes", 0, "extra"), 1),
+    _edit(("drafts", 0, "routes", 0, "index"), -1), _edit(("drafts", 0, "routes", 0, "index"), 72),
+    _edit(("drafts", 0, "routes", 0, "index"), True), _edit(("drafts", 0, "routes", 0, "index"), 1),
+    _edit(("drafts", 0, "routes", 0, "arm"), "other_arm"), _edit(("drafts", 0, "routes", 0, "planned_floor"), ""),
+    _edit(("drafts", 0, "routes", 0, "planned_floor"), 1), _edit(("drafts", 1, "routes"), planned_routes(1)),
 ])
 def test_a_malformed_receipt_refuses(edit: Callable[[dict[str, Any]], None]) -> None:
     document = _document()
@@ -318,6 +335,56 @@ def _not_feasible(final: dict[str, Any]) -> dict[str, Any]:
 
 def _infeasible_record(final: dict[str, Any]) -> dict[str, Any]:
     return {**final, "census": record_census(feasible=False), "verdict": "infeasible"}
+
+
+def test_a_receipt_whose_drafts_own_no_routes_reads_but_is_never_final(tool: None) -> None:
+    # The reader checks the shape only, so an empty list reads; ``check_finals`` requires the six planned routes.
+    document = _document()
+    for row in document["drafts"]:
+        row["routes"] = []
+    final = _read(_canon(document))
+    _refused(_check, final, _finals()[1])
+
+
+def _routes(final: dict[str, Any], position: int, routes: list[dict[str, Any]]) -> dict[str, Any]:
+    changed = copy.deepcopy(final)
+    changed["drafts"][position]["routes"] = routes
+    return changed
+
+
+@pytest.mark.parametrize("case", ["missing", "extra", "other_slot", "wrong_floor", "dropped_floor", "wrong_index",
+                                  "wrong_arm"])
+def test_check_finals_requires_each_draft_to_own_exactly_its_slots_planned_routes(tool: None, case: str) -> None:
+    # Ruling (b): every final draft owns exactly the six routes of its slot, with the allocation's planned floors.
+    final_a, final_b = _finals()
+    _check(final_a, final_b)
+    slot_4 = planned_routes(4)
+    edited = {
+        "missing": slot_4[:5],
+        "extra": [*slot_4, {"index": 24, "arm": receipts.ARMS[0], "planned_floor": None}],
+        "other_slot": planned_routes(5),
+        "wrong_floor": [*slot_4[:1], {**slot_4[1], "planned_floor": slot_4[0]["planned_floor"]}, *slot_4[2:]],
+        "dropped_floor": [{**slot_4[0], "planned_floor": None}, *slot_4[1:]],
+        "wrong_index": [{**route, "index": route["index"] + 1} for route in slot_4],
+        "wrong_arm": [{**slot_4[0], "arm": receipts.ARMS[1]}, *slot_4[1:]],
+    }[case]
+    assert edited != slot_4 and slot_4[0]["planned_floor"] is not None
+    _refused(_check, _routes(final_a, 1, edited), final_b)
+    _refused(_check, final_a, _routes(final_b, 1, edited))
+
+
+def test_the_planned_routes_are_the_allocations_floors_by_slot_field_and_arm() -> None:
+    allocation = json.loads(ALLOCATION)
+    arms = {target["id"]: target["cell"]["arm_id"] for target in allocation["targets"]}
+    for case in allocation["planned_cases"]:
+        routes = receipts.planned_routes(allocation, case["slot"])
+        assert [route["index"] for route in routes] == list(range(6 * (case["slot"] - 1), 6 * case["slot"]))
+        assert [route["arm"] for route in routes] == list(scope.W3_DEFAULT_ARMS)
+        assert {route["planned_floor"]: route["arm"] for route in routes if route["planned_floor"]} == {
+            floor: arms[floor] for floor in case["required_floors"]}
+    reordered = {**allocation, "planned_cases": list(reversed(allocation["planned_cases"]))}
+    assert receipts.planned_routes(reordered, 10) == receipts.planned_routes(allocation, 10)
+    _refused(receipts.planned_routes, {**allocation, "planned_cases": allocation["planned_cases"][1:]}, 1)
 
 
 @pytest.mark.parametrize("case", ["verdict_a", "verdict_b", "record_a", "record_b", "planned", "drafts_order",

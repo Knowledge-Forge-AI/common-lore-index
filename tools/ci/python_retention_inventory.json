@@ -20775,6 +20775,37 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp3.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_static.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_compose.unit.test.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp3.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w2_compose_world.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp3.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_supplement_compose.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77773,6 +77804,42 @@
       "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2B replacement probe receipts: the receipt format cloe-w2-replacement-probe-receipt-v1 at probe-receipt-<set>-<round>.json, the probe's canonical writer bytes checked by the reader, the probe tool file set and probe_tool_sha256 recipe, the step 4b record's census and verdict bound in every receipt (W2-SUPP-12 ruling F3), and the final-receipt reader and final A and B checks (file name bound to set and round, contiguous rounds, feasible record and draft verdicts, drafts by slot, allocation pin and census and tool digest read at call time, one cohort of retained rows in slot order); the single receipt owner that the probe writes with and W2-SUPP-1's ledger reads with, reconciled with W2-SUPP-1's reader in W2-SUPP-12, verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_static.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-3: the W2-SUPP-2 probe unit test's world-free static checks, moved unchanged so the probe unit test stays within the file-length profile: allocation v2 passes under its pins read at call time while allocation v1 or an altered v2 refuses under its own digest, and the probe calls each chain function exactly as the custody CLI does, repeats the catalog tail event for event, reaches the step 4b core only through assess and pins its modules' refusal codes; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_compose.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_compose_world.py",
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_supplement_compose.py",
+      "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
     }
   ],
   "historical_revise10_counts": {

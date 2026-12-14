@@ -36,14 +36,17 @@ per draft set and round. The fixed cohort, the allocation checks and the draft c
    ``.probe-receipt-<set>-<round>.json.partial`` first, hard-links it to the receipt name (which never replaces an
    existing file) and removes the partial name, so the receipt name never holds partial bytes. A refused run writes
    none, so it uses no round. The receipt carries the step 4b record's census and verdict (prompter ruling F3), so
-   a round that fails only on retained rows is ``infeasible`` and cannot be final. The receipt is kept for ``ledger``.
+   a round that fails only on retained rows is ``infeasible`` and cannot be final. Each draft row also carries the
+   record routes it owns (prompter ruling (b), W2-SUPP-3); ``classify`` refuses ``w2_replacement:record``, before
+   any receipt is written, unless the draft of slot s owns exactly the routes of task s. The receipt is kept for
+   ``ledger``.
 
 **Bypassed** (spec "Probe"): the pending-ledger, disposition and attestation gates (``council_pairs_pin``, ``reduce``),
 the approval records, and selection (``select_v2``), which the fixed cohort replaces. Because the probe writes no
 document, it also writes no step receipt and checks no output path.
 
 **Output.** One line: ``set``, ``round``, ``drafts_sha256``, ``commit``, ``tree``, ``closure_sha256``, ``drafts``
-(slot, commitment and class), ``census`` and ``verdict`` (the step 4b record's), ``cell_feasibility_sha256``,
+(slot, commitment, class and owned routes), ``census`` and ``verdict`` (the step 4b record's), ``cell_feasibility_sha256``,
 ``teardown`` (live ``w2probe`` databases and probe-root entries other than the kept receipts; both 0, since anything
 else refuses), ``receipt_sha256`` and ``authors``. Only ``authors`` (slot, ``pass`` or ``fail``, class) is forwarded to authors. Nothing
 printed names a path, a query or case text. A refusal prints only its bounded code.
