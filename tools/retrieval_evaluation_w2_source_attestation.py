@@ -65,10 +65,10 @@ from retrieval_supplement_primitives import canonical_bytes, digest_bytes, fail,
 ATTESTATION_SCHEMA = "cloe-w2-source-overlap-attestation-v2"
 PENDING_LEDGER_SCHEMA = "cloe-w2-local-pending-overlap-ledger-v1"
 PENDING_LEDGER_STATUS = "semantic_judgment_pending"
-APPROVED_PENDING_LEDGER_SHA256 = "sha256:dcf19d0eb7a688004c303369e7ae2624b1fb4cf893c5899e4bef640484277d39"
+APPROVED_PENDING_LEDGER_SHA256 = "sha256:714532d46fab5fa8453dd0134d8335ffb41d721bfd57047842d13ead04c1894e"
 APPROVED_PROTOCOL_SHA256 = "sha256:01650a1917e07da32f5c3e84c2ed8da3a466c17ab957cf3f038fff8152f89383"
 # The body-screen inputs digest; W2-SUPP-P1 pins it from the ``screen-inputs`` output (W2 supplement spec, R8).
-APPROVED_SCREEN_INPUTS_SHA256: str | None = None
+APPROVED_SCREEN_INPUTS_SHA256: str | None = "sha256:7a8d18fffcea6c0f107251accc4fc58c26776833684925d6a5914d36c9686648"
 TOOL_FILES: tuple[str, ...] = (__file__, source_screen.__file__, bounded_cli.__file__, primitives.__file__)
 
 CANDIDATES = 24
@@ -78,7 +78,7 @@ HISTORICAL = CALIBRATION + EXPOSED_HELDOUT
 HISTORICAL_PAIRS = CANDIDATES * HISTORICAL
 INTERNAL_PAIRS = CANDIDATES * (CANDIDATES - 1) // 2
 PAIRS = HISTORICAL_PAIRS + INTERNAL_PAIRS
-BODY_SCREEN_PAIRS = 825
+BODY_SCREEN_PAIRS = 730
 KINDS: tuple[str, ...] = ("historical", "internal")
 
 COMMITMENT_PREFIX = "sha256:"

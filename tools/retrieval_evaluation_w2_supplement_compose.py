@@ -112,7 +112,7 @@ PAIRS_INDEX_SCHEMA = "cloe-w2-council-pairs-index-v1"
 BASE_DISPOSITION_SHA256 = "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1"
 BASE_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
 # Attempt 2's source attestation v2: the ``source_attestation_sha256`` of its ``intake`` approval record, set at P1.
-BASE_SOURCE_ATTESTATION_SHA256: str | None = None
+BASE_SOURCE_ATTESTATION_SHA256: str | None = "sha256:cdc03681533c1bea8050afef1e7222d802be75d77085a9e7f27c64aeaddc39f9"
 RETAINED = 18
 CARRIED_PAIRS = 801
 CASES_FIELDS: tuple[str, ...] = (

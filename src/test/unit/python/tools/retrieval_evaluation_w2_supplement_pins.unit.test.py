@@ -35,14 +35,20 @@ ATTEMPT_2_BODY_SCREEN = 825
 # P1 (after S3): the new pending ledger, the screen-inputs digest and the body-screen census from ``ledger``,
 # ``screen-inputs`` and ``census``; the base attestation digest from attempt 2's ``intake`` approval record.
 P1: tuple[tuple[Any, str, Any], ...] = (
-    (attestation, "APPROVED_PENDING_LEDGER_SHA256", ATTEMPT_2_LEDGER),
-    (attestation, "APPROVED_SCREEN_INPUTS_SHA256", None),
-    (attestation, "BODY_SCREEN_PAIRS", ATTEMPT_2_BODY_SCREEN),
-    (custody, "APPROVED_PENDING_LEDGER_SHA256", ATTEMPT_2_LEDGER),
-    (custody, "APPROVED_SCREEN_INPUTS_SHA256", None),
-    (custody, "BODY_SCREEN_PAIRS", ATTEMPT_2_BODY_SCREEN),
-    (custody, "BASE_SOURCE_ATTESTATION_SHA256", None),
-    (compose, "BASE_SOURCE_ATTESTATION_SHA256", None),
+    (attestation, "APPROVED_PENDING_LEDGER_SHA256",
+     "sha256:714532d46fab5fa8453dd0134d8335ffb41d721bfd57047842d13ead04c1894e"),
+    (attestation, "APPROVED_SCREEN_INPUTS_SHA256",
+     "sha256:7a8d18fffcea6c0f107251accc4fc58c26776833684925d6a5914d36c9686648"),
+    (attestation, "BODY_SCREEN_PAIRS", 730),
+    (custody, "APPROVED_PENDING_LEDGER_SHA256",
+     "sha256:714532d46fab5fa8453dd0134d8335ffb41d721bfd57047842d13ead04c1894e"),
+    (custody, "APPROVED_SCREEN_INPUTS_SHA256",
+     "sha256:7a8d18fffcea6c0f107251accc4fc58c26776833684925d6a5914d36c9686648"),
+    (custody, "BODY_SCREEN_PAIRS", 730),
+    (custody, "BASE_SOURCE_ATTESTATION_SHA256",
+     "sha256:cdc03681533c1bea8050afef1e7222d802be75d77085a9e7f27c64aeaddc39f9"),
+    (compose, "BASE_SOURCE_ATTESTATION_SHA256",
+     "sha256:cdc03681533c1bea8050afef1e7222d802be75d77085a9e7f27c64aeaddc39f9"),
 )
 # P2 (after S5): the composed disposition, the new case file, the pairs index, the supplement pairs file, the
 # supplement counts (``compose``'s printed ``carried`` and ``judged``) and attempt 1's selection document.
