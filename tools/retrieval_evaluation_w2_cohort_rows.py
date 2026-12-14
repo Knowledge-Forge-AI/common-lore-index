@@ -14,6 +14,9 @@ pinned or author-proposed arm on a non-direct row names a query style its adapte
 row names its ``DIRECT_STYLES`` style (W2-BUILD-5B). ``_disclosure`` is the one projection of either fallback form;
 no other W2 tool reads a fallback, and the task carries none.
 
+A gold target's ``start_line`` and ``end_line`` are both integers or both null (a whole-record gold, W2-SUPP-1; the
+catalog's ``GoldTarget`` and ``cohort_tasks._span`` already accept null lines).
+
 Refusal codes are bounded: ``w2_catalog:<section>:{object_required,unknown_fields,missing_fields}`` for a key set,
 ``w2_catalog:row_type`` for a type, ``w2_catalog:vocabulary`` for a value, ``w2_catalog:fallback_status`` for a
 proposal fallback that claims allocation definition or a status other than ``author_proposal``, and one fixed code
@@ -133,8 +136,12 @@ def _arm_plan(value: object) -> None:
 def _gold(value: object) -> None:
     gold = check_keys(value, GOLD_FIELDS, "w2_catalog:gold")
     _word(gold["binding"], ALIASES)
-    for name in ("end_line", "relevance_grade", "start_line"):
-        _typed(gold[name], int)
+    _typed(gold["relevance_grade"], int)
+    # A whole-record gold carries null lines as a pair, as the catalog's own feeds-metadata golds do (W2 supplement
+    # spec, slot 10 ``feeds_gold``); one null line alone is refused.
+    if gold["start_line"] is not None or gold["end_line"] is not None:
+        for name in ("end_line", "start_line"):
+            _typed(gold[name], int)
     require(_typed(gold["generation"], int) in GENERATIONS, "w2_catalog:vocabulary")
     _typed(gold["evidence"], str)
     _typed(gold["relative_path"], str)

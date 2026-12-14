@@ -1,0 +1,195 @@
+"""Generated W2 supplement world for W2-SUPP-1 unit tests (ADR 0242; W2 supplement spec).
+
+Every input is generated, except the public mixed-v1 calibration catalog, which ``lint`` reads only for its echo
+thresholds. The base is ``w2_council_intake_world.World`` over the 24 real-contract rows of
+``w2_cohort_world.cohort_rows`` (allocation v2, two rows per slot, ``slot = index // 2 + 1``), so the base pending
+ledger, inventory, history, screen inputs and body root are the council-intake world's. The history also names the
+``catalog_sha256`` of a generated 36-task council catalog (``council_catalog``) whose gold sets equal the historical
+cases' screen gold locators. The withdrawn rows are the six of slots 1, 4 and 10 (indices 0, 1, 6, 7, 18 and 19),
+named by a generated canonical exclusions document.
+
+Drafts are ``w2_cohort_world.real_row`` rows fitted to allocation v2 (passed explicitly, never through the selection
+pin) and then to each slot's brief; each question quotes one of its queries once and no gold path (echo q = 1, p = 0):
+
+- slot 1 (XS, ``body_literal``): the four pinned arms share the literal Q, which sits on line 1 of the gold, a new
+  ``core`` ``.sh`` record; Q's token is defined (``cross_source``) in a ``companion`` ``.nix`` record;
+- slot 4 (ES, ``metadata_navigation``): a gold on a Python definition in a new ``core`` ``.py`` record;
+- slot 10 (AB, ``metadata_substring``, generation 2): only ``feeds`` selected, one ``feeds`` record changed by the
+  generation-2 overlay, with a whole-record gold (null lines) on its generation-2 version.
+
+Paths live under ``fixture/d<set><slot>/`` and contents carry the draft's tag, so the two passing sets share nothing
+with each other, the base rows or the history. ``receipt`` builds a probe receipt. Nothing here is custody data.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+from common_lore_index_test_support.w2_cohort_world import cohort_rows, real_row
+from common_lore_index_test_support.w2_council_intake_world import World, canon, descriptor, sha, words
+from common_lore_index_test_support.w2_selection_world import REPO, SECRET_MARKERS, source
+from retrieval_evaluation_mixed_policy import binding_id_for_alias
+from retrieval_evaluation_w2_cohort_rows import FTS, NATIVE, PROJECTION_ARMS
+import retrieval_evaluation_w2_replacement_receipt as receipt_module
+from retrieval_evaluation_w2_reselect import EXCLUSIONS_SCHEMA
+from retrieval_evaluation_w2_selection import INVENTORY_SCHEMA
+
+ALLOCATION_V2_PATH = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v2.json"
+ALLOCATION_V2_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
+ECHO_CATALOG_PATH = REPO / "src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json"
+WITHDRAWN_INDICES = (0, 1, 6, 7, 18, 19)
+SLOTS = (1, 4, 10)
+CONTENT_MARKER = "generatedcontentmarker"
+
+
+def allocation_v2() -> tuple[bytes, dict[int, dict[str, Any]], dict[str, dict[str, Any]]]:
+    raw = ALLOCATION_V2_PATH.read_bytes()
+    document = json.loads(raw)
+    return (raw, {case["slot"]: case for case in document["planned_cases"]},
+            {target["id"]: target["cell"] for target in document["targets"]})
+
+
+def _question(query: str, index: int) -> str:
+    return f"Where does {query} appear? {SECRET_MARKERS[0]}-{index:02d}"
+
+
+def draft_row(set_name: str, slot: int) -> dict[str, Any]:
+    """One passing draft for ``slot`` of set ``set_name``."""
+    _, planned, cells = allocation_v2()
+    tag = f"d{set_name.lower()}{slot:02d}"
+    index = 50 + 20 * ("AB".index(set_name)) + slot
+    row = real_row(index, {"source_records": []}, planned[slot], cells)
+    base = f"fixture/{tag}"
+    lines: tuple[int | None, int | None] = (1, 1)
+    if slot == 1:
+        token = f"{tag}_build_target"
+        for arm in (*PROJECTION_ARMS, NATIVE, FTS):
+            row["query_plan"][arm]["query"] = token
+        records = [source("core", f"{base}/run.sh", 1, "eligible",
+                          f"echo {token}\n{words(tag + CONTENT_MARKER)}"),
+                   source("companion", f"{base}/defs.nix", 1, "distractor", f"{{\n  {token} = \"{tag}\";\n}}\n")]
+        gold = {"binding": "core", "relative_path": f"{base}/run.sh", "generation": 1}
+        query = token
+    elif slot == 4:
+        records = [source("core", f"{base}/module.py", 1, "eligible",
+                          f"def generated_{tag}_symbol():\n    return '{tag}{CONTENT_MARKER}'\n"),
+                   source("companion", f"{base}/notes.txt", 1, "distractor", words(f"{tag}note"))]
+        gold = {"binding": "core", "relative_path": f"{base}/module.py", "generation": 1}
+        query = row["query_plan"][NATIVE]["query"]
+    else:
+        records = [source("feeds", f"{base}/feed.txt", 1, "eligible", words(f"{tag}old")),
+                   source("feeds", f"{base}/feed.txt", 2, "eligible", words(f"{tag}new{CONTENT_MARKER}"))]
+        gold = {"binding": "feeds", "relative_path": f"{base}/feed.txt", "generation": 2}
+        row["selected_bindings"] = ["feeds"]
+        lines = (None, None)
+        query = row["query_plan"][NATIVE]["query"]
+    row["source_records"] = records
+    row["gold_targets"] = [{**row["gold_targets"][0], **gold, "start_line": lines[0], "end_line": lines[1]}]
+    row["question"] = _question(query, index)
+    return row
+
+
+def draft_set(set_name: str, rows: list[dict[str, Any]] | None = None) -> bytes:
+    return canon({"schema": INVENTORY_SCHEMA,
+                  "candidates": rows if rows is not None else [draft_row(set_name, slot) for slot in SLOTS]})
+
+
+def exclusions_bytes(commitments: list[str], *, incompatible: list[list[str]] | None = None) -> bytes:
+    excluded = sorted(({"commitment": commitment, "reason": "pinned_mismatch", "iteration": 1}
+                       for commitment in commitments), key=lambda row: (row["commitment"], row["reason"]))
+    return canon({"schema": EXCLUSIONS_SCHEMA, "previous_sha256": sha(b"generated previous exclusions"),
+                  "excluded": excluded,
+                  "incompatible": [{"members": sorted(members), "reason": "unattributed", "iteration": 1}
+                                   for members in (incompatible or [])],
+                  "iterations": 1})
+
+
+def council_catalog() -> dict[str, Any]:
+    """36 generated catalog tasks; task ``gen-NN`` (split by NN < 24) carries historical case NN's screen gold."""
+    tasks = []
+    for index in range(36):
+        tag = f"h{index:02d}"
+        tasks.append({
+            "task_id": f"gen-{index:02d}", "split": "calibration" if index < 24 else "held_out",
+            "family": "exact_symbol_and_partial_name", "generation": 1, "requested_mode": "literal_captured_text",
+            "comparability_stratum": "body", "question": f"Generated historical question {tag}?",
+            "permitted_query_plan": {"query": f"generated_{tag}_query", "limit": 10},
+            "selected_bindings": ["core", "companion"],
+            "gold_targets": [{"locator": {"binding_id": binding_id_for_alias("companion"),
+                                          "source_relative_path": f"fixture/{tag}/gold.txt", "start_line": 1,
+                                          "end_line": 1, "canonical_key": None, "evidence_key": None,
+                                          "link_kind": None},
+                              "relevance_grade": 1, "rationale": f"generated rationale {tag}", "canonical_key": None}],
+        })
+    return {"fixture_id": "generated-council-catalog", "schema_version": 1, "tasks": tasks}
+
+
+class ReplacementWorld:
+    """The base council-intake world, its withdrawn rows and two passing draft sets; edit, then call the tools."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.rows = cohort_rows()
+        self.catalog_raw = canon(council_catalog())
+        self.world = World(root, rows=copy.deepcopy(self.rows), inventory_schema=INVENTORY_SCHEMA,
+                           history_fields={"catalog_sha256": sha(self.catalog_raw)})
+        self.withdrawn = [descriptor(self.rows[index]) for index in WITHDRAWN_INDICES]
+        self.exclusions = exclusions_bytes(self.withdrawn)
+        self.sets = {name: [draft_row(name, slot) for slot in SLOTS] for name in "AB"}
+        self.allocation_raw, self.planned, self.cells = allocation_v2()
+        self.echo_raw = ECHO_CATALOG_PATH.read_bytes()
+
+    @property
+    def screen_raw(self) -> bytes:
+        return canon(self.world.screen)
+
+    def set_raw(self, name: str) -> bytes:
+        return draft_set(name, self.sets[name])
+
+    def retained(self) -> list[str]:
+        return sorted(descriptor(row) for index, row in enumerate(self.rows) if index not in WITHDRAWN_INDICES)
+
+    def cohort(self) -> list[str]:
+        """Nine retained commitments in slot order: the first retained row of every other slot."""
+        firsts: dict[int, str] = {}
+        for index, row in enumerate(self.rows):
+            if index not in WITHDRAWN_INDICES:
+                firsts.setdefault(row["slot"], descriptor(row))
+        return [firsts[slot] for slot in receipt_module.COHORT_SLOTS]
+
+    def historical_index(self, entries: list[dict[str, str]] | None = None, **fields: Any) -> bytes:
+        """The custodian's index: historical case NN maps to task ``gen-NN``."""
+        default = [{"commitment": commitment, "task_id": f"gen-{index:02d}"}
+                   for index, commitment in enumerate(self.world.hists)]
+        return canon({"schema": "cloe-w2-council-historical-index-v1", "history_sha256": sha(self.world.history_raw),
+                      "catalog_sha256": sha(self.catalog_raw), "entries": default if entries is None else entries,
+                      **fields})
+
+    def receipt(self, set_name: str, round_: int, *, verdicts: tuple[str, str, str] = ("feasible",) * 3,
+                **fields: Any) -> tuple[str, bytes]:
+        """A probe receipt for the set's current drafts, named as the probe writes it."""
+        document = {
+            "schema": receipt_module.RECEIPT_SCHEMA, "set": set_name, "round": round_,
+            "probe_tool_sha256": receipt_module.probe_tool_sha256(), "allocation_sha256": ALLOCATION_V2_SHA256,
+            "cohort": self.cohort(),
+            "drafts": [{"slot": slot, "commitment": descriptor(row), "verdict": verdict}
+                       for slot, row, verdict in zip(SLOTS, self.sets[set_name], verdicts, strict=True)],
+            **fields,
+        }
+        return f"probe-receipt-{set_name}-{round_}.json", canon(document)
+
+    def receipts(self) -> list[tuple[str, bytes]]:
+        return [self.receipt("A", 1, verdicts=("feasible", "pinned_mismatch", "feasible")), self.receipt("A", 2),
+                self.receipt("B", 1)]
+
+    def write(self, documents: dict[str, bytes]) -> dict[str, Path]:
+        """Write ``documents`` under ``root/inputs`` and return the option-to-path map."""
+        inputs = self.root / "inputs"
+        inputs.mkdir(exist_ok=True)
+        paths = {name: inputs / f"{name}.json" for name in documents}
+        for name, raw in documents.items():
+            paths[name].write_bytes(raw)
+        return paths

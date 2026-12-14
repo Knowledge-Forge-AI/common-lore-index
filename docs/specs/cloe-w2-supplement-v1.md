@@ -711,7 +711,9 @@ can be built before the probe exists:
 - `probe_tool_sha256()` is the existing
   `source_set_sha256(*probe_tool_files())`.
 - W2-SUPP-2's receipt writer imports these two functions and defines no
-  copy.
+  copy. W2-SUPP-1B puts them in `retrieval_evaluation_w2_replacement_receipt`,
+  beside the reader, the `RECEIPT_SCHEMA` constant and the verdict
+  predicate `is_verdict`.
 - The set covers `lint`, `probe` and `ledger` together. So `probe` and
   `ledger` must run at the same commit, which S2 and S3 do (W2-SUPP-4).
 
@@ -1328,6 +1330,21 @@ under delegation:
 - **Echo and cal-02/03.** The DESIGN2 brief gave cal-01/02/03 as slot 4's
   template without narrowing their question forms. Brief rule 5 rejects
   cal-02's and cal-03's forms. The slot 4 brief now says so.
+- **Whole-record gold versus the row contract (W2-SUPP-1B).** Slot 10's
+  brief and `feeds_gold` require a gold whose `start_line` and `end_line`
+  are null. The confirmed row contract
+  (`retrieval_evaluation_w2_cohort_rows._gold`) required integer lines, so
+  no slot-10 draft could pass `lint`'s `shape` check. `_span`, the rerun
+  spec's gold matching and `GoldTarget` already accept null lines.
+  **Implemented, pending prompter ratification (W2-SUPP-1B):** no DESIGN3
+  ruling covers this. The row contract now also accepts the lines as a
+  null pair, never half null (`w2_catalog:row_type`). This widens the
+  prompter-confirmed row contract, which is also the R2 catalog's: a
+  slot-10 row with a whole-record gold passes `map_task` and
+  `catalog_bytes`. Integer-line rows read exactly as before. A
+  `native_direct_handoff` row still requires integer lines
+  (`w2_catalog:handoff_locator`). The prompter must ratify or reverse the
+  widening before S2.
 
 ## This spec would be wrong if
 

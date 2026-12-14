@@ -5,8 +5,9 @@ consumed document matches its approved digest, writes each output exclusively, a
 aggregates.
 
 - **Pins.** Every step uses the custody pins in ``retrieval_evaluation_matched_custody`` (pending ledger, protocol,
-  disposition and council cases) and the binding's allocation and criteria pins, the same pins the seal checks. The
-  W2-BUILD-2 and W2-BUILD-3 CLIs carry copies of the same values.
+  disposition, council cases and screen inputs) and the binding's allocation and criteria pins, the same pins the
+  seal checks. The W2-BUILD-2 and W2-BUILD-3 CLIs carry copies of the same values. While the screen-inputs pin is
+  ``None`` (until W2-SUPP-P1), ``intake`` refuses ``w2_attestation:screen_inputs_unpinned``.
 - **Step 1, ``intake``.** Attestation and intake in one process. It refuses fewer than 12 eligible candidates
   (``w2_custody:eligible_census``) before writing, then writes the attestation and the pair ledger. It prints the
   feasibility-gate aggregates and tool digests, which the custodian compares with the retained step-F aggregates.
@@ -61,7 +62,7 @@ from retrieval_evaluation_w2_rank_routes import export_store_password
 from retrieval_evaluation_w2_reselect import parse_exclusions, select_v2
 from retrieval_evaluation_w2_setup import build_setup, open_setup, setup_receipt
 from retrieval_evaluation_w2_view_witness import witness, witness_receipt
-from retrieval_supplement_primitives import MAX_JSON_BYTES, SupplementError, digest_bytes, require, strict_json
+from retrieval_supplement_primitives import MAX_JSON_BYTES, SupplementError, digest_bytes, fail, require, strict_json
 
 ELIGIBLE_FLOOR = len(selection.SLOTS)
 CUSTODY_DOCUMENTS = ("criteria", "calibration", "allocation", "catalog", "freeze", "freshness", "exposure", "custody",
@@ -123,10 +124,13 @@ def _checkout_pin() -> tuple[str, str, str]:
 
 
 def _attestation_inputs(arguments: Any) -> source_attestation.AttestationInputs:
+    screen_pin = custody.APPROVED_SCREEN_INPUTS_SHA256
+    if screen_pin is None:
+        fail("w2_attestation:screen_inputs_unpinned")
     return source_attestation.AttestationInputs(
         read_input(arguments.pending_ledger), read_input(arguments.inventory), read_input(arguments.history),
         read_input(arguments.screen_inputs), directory(arguments.body_root),
-        custody.APPROVED_PENDING_LEDGER_SHA256, custody.APPROVED_PROTOCOL_SHA256)
+        custody.APPROVED_PENDING_LEDGER_SHA256, custody.APPROVED_PROTOCOL_SHA256, screen_pin)
 
 
 def intake(argv: Sequence[str]) -> dict[str, Any]:

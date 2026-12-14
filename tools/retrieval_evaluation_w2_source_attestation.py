@@ -16,6 +16,10 @@ A commitment is bare lowercase 64-hex or ``sha256:`` plus lowercase 64-hex (W2-B
 and into every pair identifier and output; two commitments with the same hex are refused as aliases. Pair
 identifiers are always bare hex.
 
+The screen inputs must hash to the caller's ``expected_screen_inputs_sha256`` (``w2_attestation:screen_inputs_digest``;
+W2 supplement spec, "Screen-inputs pin"). The CLI pin ``APPROVED_SCREEN_INPUTS_SHA256`` is ``None`` until W2-SUPP-P1
+sets it, and while it is ``None`` ``inputs_from`` refuses ``w2_attestation:screen_inputs_unpinned``.
+
 The ``body_screen`` census must be exactly 825. The attestation records the screen parameters and ``tool_sha256``,
 the digest of the module set the rules live in. The CLI writes it exclusively (mode 0600) and prints one canonical
 JSON line of commitments and counts. A refusal prints a bounded code to standard error and exits 2.
@@ -63,6 +67,8 @@ PENDING_LEDGER_SCHEMA = "cloe-w2-local-pending-overlap-ledger-v1"
 PENDING_LEDGER_STATUS = "semantic_judgment_pending"
 APPROVED_PENDING_LEDGER_SHA256 = "sha256:dcf19d0eb7a688004c303369e7ae2624b1fb4cf893c5899e4bef640484277d39"
 APPROVED_PROTOCOL_SHA256 = "sha256:01650a1917e07da32f5c3e84c2ed8da3a466c17ab957cf3f038fff8152f89383"
+# The body-screen inputs digest; W2-SUPP-P1 pins it from the ``screen-inputs`` output (W2 supplement spec, R8).
+APPROVED_SCREEN_INPUTS_SHA256: str | None = None
 TOOL_FILES: tuple[str, ...] = (__file__, source_screen.__file__, bounded_cli.__file__, primitives.__file__)
 
 CANDIDATES = 24
@@ -228,6 +234,7 @@ class AttestationInputs:
     body_root: Path
     expected_pending_ledger_sha256: str
     expected_protocol_sha256: str
+    expected_screen_inputs_sha256: str
 
 
 @dataclass(frozen=True)
@@ -246,6 +253,8 @@ def attest(inputs: AttestationInputs) -> Attestation:
                                  expected_protocol_sha256=inputs.expected_protocol_sha256)
     inventory = read_inventory(inputs.inventory, ledger)
     read_history(inputs.history, ledger)
+    require(digest_bytes(inputs.screen_inputs) == inputs.expected_screen_inputs_sha256,
+            "w2_attestation:screen_inputs_digest")
     cases = read_screen_inputs(inputs.screen_inputs, ledger_sha256=ledger.sha256,
                                commitments=frozenset(ledger.candidates + ledger.historical),
                                body_root=inputs.body_root)
@@ -306,11 +315,14 @@ ATTESTATION_OPTIONS = ("pending-ledger", "inventory", "history", "screen-inputs"
 
 
 def inputs_from(arguments: argparse.Namespace) -> AttestationInputs:
-    """Read the attestation inputs the CLI names, against this module's pinned ledger and protocol digests."""
+    """Read the attestation inputs the CLI names, against this module's pinned ledger, protocol and screen digests."""
+    screen_pin = APPROVED_SCREEN_INPUTS_SHA256
+    if screen_pin is None:
+        fail("w2_attestation:screen_inputs_unpinned")
     return AttestationInputs(
         read_input(arguments.pending_ledger), read_input(arguments.inventory), read_input(arguments.history),
         read_input(arguments.screen_inputs), directory(arguments.body_root),
-        APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256,
+        APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, screen_pin,
     )
 
 

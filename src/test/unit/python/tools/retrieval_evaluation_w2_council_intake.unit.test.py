@@ -321,6 +321,7 @@ def test_the_clis_print_only_commitments_and_counts(world: World, tmp_path: Path
     out = tmp_path / "out"
     out.mkdir()
     monkeypatch.setattr(attestation, "APPROVED_PENDING_LEDGER_SHA256", world.ledger)
+    monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", sha(paths["screen-inputs"].read_bytes()))
     monkeypatch.setattr(intake_module, "APPROVED_DISPOSITION_SHA256", sha(paths["disposition"].read_bytes()))
     monkeypatch.setattr(intake_module, "APPROVED_COUNCIL_CASES_SHA256", COUNCIL_CASES)
     names = ("pending-ledger", "inventory", "history", "screen-inputs")
@@ -361,10 +362,17 @@ def test_the_clis_print_only_commitments_and_counts(world: World, tmp_path: Path
         assert secret not in emitted
 
 
-def test_cli_refusals_are_bounded_and_echo_no_path(world: World, tmp_path: Path, capsys: Any) -> None:
+def test_cli_refusals_are_bounded_and_echo_no_path(world: World, tmp_path: Path, monkeypatch: Any,
+                                                   capsys: Any) -> None:
     paths = _files(world, tmp_path)
     names = ("pending-ledger", "inventory", "history", "screen-inputs")
     output = tmp_path / "attestation.json"
+    assert attestation.APPROVED_SCREEN_INPUTS_SHA256 is None  # unpinned until W2-SUPP-P1
+    assert attestation.main(_argv(paths, names, body_root=world.bodies, output=output)) == 2
+    refused = capsys.readouterr()
+    assert (refused.out, refused.err) == (
+        "", "retrieval_evaluation_w2_source_attestation refused: w2_attestation:screen_inputs_unpinned\n")
+    monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", sha(paths["screen-inputs"].read_bytes()))
     assert attestation.main(_argv(paths, names, body_root=world.bodies, output=output)) == 2
     refused = capsys.readouterr()
     assert refused.out == ""

@@ -236,6 +236,12 @@ def _texts(arm: str, value: str) -> Edit:
     return _set(("query_plan", arm, "query"), value)
 
 
+def _whole_record_handoff(row: dict[str, Any]) -> None:
+    """A null-pair gold passes the row contract; its locator text matches, but there is no span to hand off."""
+    row["gold_targets"][0].update(start_line=None, end_line=None)
+    row["query_plan"][NATIVE]["query"] = "companion:fixture/c22/companion.txt:None-None"
+
+
 def _tokens(value: str) -> Edit:
     """Every direct-row arm except native carries ``value``."""
     def edit(row: dict[str, Any]) -> None:
@@ -289,6 +295,8 @@ SEMANTIC = [
     (DIRECT, _texts(NATIVE, "companion:fixture/c22/companion.txt:1-2"), "w2_catalog:handoff_locator"),
     (DIRECT, _texts(NATIVE, "companion:fixture/c22/companion.txt"), "w2_catalog:handoff_locator"),
     (DIRECT, _texts(NATIVE, "cc22w0"), "w2_catalog:handoff_locator"),
+    # A whole-record gold passes the row contract but cannot back a direct handoff, even when the locator text matches.
+    (DIRECT, _whole_record_handoff, "w2_catalog:handoff_locator"),
     (DIRECT, _texts(GRAPH_ARMS[1], "cc22w1"), "w2_catalog:handoff_recheck"),
     (DIRECT, _texts(FTS, "file:companion/fixture/c22/companion.txt"), "w2_catalog:handoff_recheck"),
     (DIRECT, _tokens("cc22w99"), "w2_catalog:handoff_recheck"),

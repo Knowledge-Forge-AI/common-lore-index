@@ -179,7 +179,9 @@ def _direct_plans(row: Mapping[str, Any], generation: int, documents: Documents)
     require(len(positive) == 1, "w2_catalog:handoff_span")
     gold = positive[0]
     alias, path, start, end = gold["binding"], gold["relative_path"], gold["start_line"], gold["end_line"]
-    require(texts[NATIVE] == f"{alias}:{path}:{start}-{end}", "w2_catalog:handoff_locator")
+    # A whole-record (null-line) gold has no span to hand off to.
+    require(type(start) is int and type(end) is int and texts[NATIVE] == f"{alias}:{path}:{start}-{end}",
+            "w2_catalog:handoff_locator")
     tokens = {texts[arm] for arm in _HANDOFF_TOKEN_ARMS}
     raw = documents.get((generation, alias, path))
     if raw is None or len(tokens) != 1:

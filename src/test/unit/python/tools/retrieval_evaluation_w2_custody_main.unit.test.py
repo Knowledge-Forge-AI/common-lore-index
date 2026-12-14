@@ -269,7 +269,11 @@ def test_fewer_than_twelve_eligible_candidates_refuse_before_writing(run: Any, t
     monkeypatch.setattr(custody_build.source_attestation, "attest", lambda inputs: type("A", (), {"raw": b"{}"})())
     monkeypatch.setattr(custody_build.council_intake, "intake",
                         lambda *args, **kwargs: type("I", (), {"eligible": 11, "raw": b"{}"})())
-    run(argv("intake", tmp_path, **files, **{"body-root": str(tmp_path / "bodies")}), "w2_custody:eligible_census")
+    intake = argv("intake", tmp_path, **files, **{"body-root": str(tmp_path / "bodies")})
+    assert custody_build.custody.APPROVED_SCREEN_INPUTS_SHA256 is None  # unpinned until W2-SUPP-P1
+    run(intake, "w2_attestation:screen_inputs_unpinned")
+    monkeypatch.setattr(custody_build.custody, "APPROVED_SCREEN_INPUTS_SHA256", digest_bytes(b"screen inputs"))
+    run(intake, "w2_custody:eligible_census")
     assert not (tmp_path / "x").exists()
 
 

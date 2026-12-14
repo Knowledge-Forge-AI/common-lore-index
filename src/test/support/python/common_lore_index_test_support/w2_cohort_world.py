@@ -17,8 +17,9 @@ the council counts are the pinned 1,096/44/0/2 and 23 candidates are eligible. R
 receipt are the real tools'. Destinations, the exposure witness, step receipts, member journals, the prompter review
 and dispatch run records are generated files under the world root. W2-RERUN-4: the consumed exclusions are the
 canonical empty document, ``seal_documents`` adds a generated feasible cell feasibility record over the chain's tasks
-and selection, and the custodian supplies generated prior-attempt files and design-dispatch run records. ``pin`` points the custody pins at this world and
-replaces the checkout identity and closure with generated values. Nothing here is custody data.
+and selection, and the custodian supplies generated prior-attempt files and design-dispatch run records. ``pin``
+points the custody pins (the screen-inputs pin included, W2-SUPP-1) at this world and replaces the checkout identity
+and closure with generated values. Nothing here is custody data.
 """
 
 from __future__ import annotations
@@ -214,6 +215,7 @@ class CohortWorld:
                             ("APPROVED_COUNCIL_PAIRS_SHA256", COUNCIL_PAIRS),
                             ("APPROVED_COUNCIL_CASES_SHA256", COUNCIL_CASES)):
             monkeypatch.setattr(custody, name, value)
+        monkeypatch.setattr(custody, "APPROVED_SCREEN_INPUTS_SHA256", sha(canon(world.screen)))
         monkeypatch.setattr(seal_inputs, "checkout_identity", lambda repo: (commit, TREE))
         monkeypatch.setattr(seal_inputs, "closure_digests", lambda repo: dict(closure or CLOSURE))
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
@@ -272,6 +273,15 @@ def test_screen_inputs_must_match_the_ledger_and_the_inventory(world: World) -> 
     world.screen["cases"][world.hists[5]] = removed
     (world.bodies / "c03-0.txt").write_bytes(words("other3").encode())
     refused("w2_attestation:candidate_bodies", world.attest)
+
+
+def test_screen_inputs_must_be_the_pinned_bytes(world: World) -> None:
+    """W2-SUPP-1 (R8): the screen inputs are digest-bound like the ledger; the CLI pin is ``None`` until P1."""
+    other = dataclasses.replace(world.inputs(), expected_screen_inputs_sha256="sha256:" + "0" * 64)
+    refused("w2_attestation:screen_inputs_digest", lambda: attestation.attest(other))
+    pretty = dataclasses.replace(world.inputs(), screen_inputs=json.dumps(world.screen, indent=1).encode())
+    refused("w2_attestation:screen_inputs_digest", lambda: attestation.attest(pretty))
+    assert attestation.APPROVED_SCREEN_INPUTS_SHA256 is None
 
 
 def test_inventory_content_is_read_only_for_selected_eligible_body_records() -> None:

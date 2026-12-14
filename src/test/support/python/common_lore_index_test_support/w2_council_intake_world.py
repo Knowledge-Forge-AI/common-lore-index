@@ -74,8 +74,9 @@ class World:
 
     def __init__(self, root: Path, *, history_extra: str | None = None,
                  spell: Callable[[str], str] = prefixed, rows: list[dict[str, Any]] | None = None,
-                 inventory_schema: str | None = None) -> None:
-        """``rows`` replaces the 24 generated inventory rows and ``inventory_schema`` adds an inventory ``schema``.
+                 inventory_schema: str | None = None, history_fields: dict[str, Any] | None = None) -> None:
+        """``rows`` replaces the 24 generated inventory rows and ``inventory_schema`` adds an inventory ``schema``;
+        ``history_fields`` adds keys to the history (the real one also names its ``catalog_sha256``, W2-SUPP-1).
 
         Supplied rows must keep the census: eligible ``core`` bodies on exactly the first 22 rows.
         """
@@ -100,6 +101,7 @@ class World:
         history = {"calibration": hist[:24], "exposed_heldout": hist[24:]}
         if history_extra is not None:
             history["exposed_heldout"] = hist[24:35] + [history_extra]
+        history.update(history_fields or {})
         self.history_raw = canon(history)
         self.candidates = sorted(self.cands)
         self.historical = sorted(hist)
@@ -195,7 +197,7 @@ class World:
     def inputs(self, *, expected_ledger: str | None = None) -> attestation.AttestationInputs:
         return attestation.AttestationInputs(self.pending_raw, self.inventory_raw, self.history_raw,
                                              canon(self.screen), self.bodies, expected_ledger or self.ledger,
-                                             PROTOCOL)
+                                             PROTOCOL, sha(canon(self.screen)))
 
     def attest(self) -> attestation.Attestation:
         return attestation.attest(self.inputs())

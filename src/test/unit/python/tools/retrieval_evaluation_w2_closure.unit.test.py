@@ -71,6 +71,14 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_cell_record.py",
     "tools/retrieval_evaluation_w2_seal_cells.py",
     "tools/retrieval_evaluation_w2_reach_diagnosis.py",
+    "tools/retrieval_evaluation_w2_replacement.py",
+    "tools/retrieval_evaluation_w2_replacement_pool.py",
+    "tools/retrieval_evaluation_w2_replacement_screen.py",
+    "tools/retrieval_evaluation_w2_replacement_lint.py",
+    "tools/retrieval_evaluation_w2_replacement_receipt.py",
+    "tools/retrieval_evaluation_w2_replacement_echo.py",
+    "tools/retrieval_evaluation_w2_replacement_sources.py",
+    "tools/retrieval_evaluation_w2_replacement_council.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -103,6 +111,13 @@ CUSTODY_MODULES = (
     "tools/retrieval_evaluation_w2_custody_rank.py", "tools/retrieval_evaluation_w2_custody_grade.py",
     "tools/retrieval_evaluation_w2_rank_role_live.py", "tools/retrieval_evaluation_w2_rank_routes.py",
     "tools/retrieval_evaluation_w2_rank_role.py", "tools/retrieval_evaluation_mixed_native_worker.py",
+)
+SUPPLEMENT_MODULES = (
+    "tools/retrieval_evaluation_w2_replacement.py", "tools/retrieval_evaluation_w2_replacement_pool.py",
+    "tools/retrieval_evaluation_w2_replacement_screen.py", "tools/retrieval_evaluation_w2_replacement_lint.py",
+    "tools/retrieval_evaluation_views.py", "tools/retrieval_evaluation_w2_cohort_tasks.py",
+    "tools/retrieval_evaluation_w2_replacement_receipt.py", "tools/retrieval_evaluation_w2_replacement_echo.py",
+    "tools/retrieval_evaluation_w2_replacement_sources.py", "tools/retrieval_evaluation_w2_replacement_council.py",
 )
 
 
@@ -149,6 +164,7 @@ def test_the_registry_and_roots_are_pinned() -> None:
         "retrieval_evaluation_w2_seal_cells",
         "retrieval_evaluation_w2_reach_diagnosis",
         "retrieval_evaluation_w2_custody_cells",
+        "retrieval_evaluation_w2_replacement",
     )
     assert len(set(w2.W2_ENTRIES)) == len(w2.W2_ENTRIES)
     resolver = ModuleResolver(REPO, w2.W2_ROOTS)
@@ -198,6 +214,12 @@ def test_the_heldout_grade_entry_reaches_the_release_role_schemas_grade_and_acce
 def test_the_custody_entries_reach_every_step_the_live_routes_and_the_native_worker() -> None:
     files = w2.entry_closure(REPO)
     assert set(CUSTODY_MODULES) <= set(files)
+    assert not any(name.startswith(TEST_SUPPORT) for name in files)
+
+
+def test_the_supplement_entry_reaches_its_producers_lint_and_the_views_rule() -> None:
+    files = w2.entry_closure(REPO)
+    assert set(SUPPLEMENT_MODULES) <= set(files)
     assert not any(name.startswith(TEST_SUPPORT) for name in files)
 
 

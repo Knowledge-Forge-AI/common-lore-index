@@ -39,6 +39,10 @@ W2-RERUN-6 appends the custodian reach diagnosis, ``retrieval_evaluation_w2_reac
 returnability, the query paths and the witness's pinned file-node read.
 W2-RERUN-5 appends the custodian's step 4b, ``retrieval_evaluation_w2_custody_cells``, which reaches the feasibility
 record and the custody build step helpers.
+W2-SUPP-1 (ADR 0242) appends the supplement custodian CLI, ``retrieval_evaluation_w2_replacement``, which reaches the
+replacement pool, screen and lint modules, the views module's body-materializability rule and the catalog mapping.
+W2-SUPP-1B adds no entry: the same CLI also reaches the probe-receipt reader, the echo and source-overlay checks and
+the council case-file module.
 """
 
 from __future__ import annotations
@@ -74,6 +78,7 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_seal_cells",
     "retrieval_evaluation_w2_reach_diagnosis",
     "retrieval_evaluation_w2_custody_cells",
+    "retrieval_evaluation_w2_replacement",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

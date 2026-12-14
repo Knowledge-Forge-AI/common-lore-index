@@ -161,6 +161,7 @@ def test_binding_v2_pins_eight_documents_and_custody_carries_no_case_material() 
 def test_custody_pins_equal_the_w2_construction_constants() -> None:
     assert (custody_module.APPROVED_PROTOCOL_SHA256, custody_module.APPROVED_PENDING_LEDGER_SHA256) == (
         source_attestation.APPROVED_PROTOCOL_SHA256, source_attestation.APPROVED_PENDING_LEDGER_SHA256)
+    assert custody_module.APPROVED_SCREEN_INPUTS_SHA256 == source_attestation.APPROVED_SCREEN_INPUTS_SHA256
     assert (custody_module.APPROVED_DISPOSITION_SHA256, custody_module.APPROVED_COUNCIL_CASES_SHA256) == (
         council_intake.APPROVED_DISPOSITION_SHA256, council_intake.APPROVED_COUNCIL_CASES_SHA256)
     assert (custody_module.CANDIDATES, custody_module.HISTORICAL, custody_module.BODY_SCREEN_PAIRS) == (
