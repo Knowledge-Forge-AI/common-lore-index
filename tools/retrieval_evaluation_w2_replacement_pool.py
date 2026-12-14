@@ -4,9 +4,14 @@ decision 1; W2 supplement spec, "Inventory, ledger and census").
 **Base.** The base pending ledger ``cloe-w2-local-pending-overlap-ledger-v1`` is authenticated by an explicit digest
 (``BASE_PENDING_LEDGER_SHA256`` on the CLI; P1 never moves this constant) and the attestation's own reader and
 protocol pin. Its top-level keys must be exactly ``LEDGER_FIELDS`` (``w2_replacement:ledger_keys``), so no unknown key
-is carried into the new ledger, and every pair value in both pair maps must be the same value
-(``w2_replacement:ledger_values``), which the new pairs then take. The base inventory must be the selection's
-``{schema, candidates}`` document and the ledger's inventory.
+is carried into the new ledger. The base inventory must be the selection's ``{schema, candidates}`` document and the
+ledger's inventory, and the history must be the ledger's. **Pair values (W2-SUPP-6).** Only after the ledger, the
+inventory and the history are authenticated, every value in both pair maps must have exactly the four keys
+``comparison.VALUE_KEYS`` with ``paraphrase`` and ``equivalent_gold`` ``"pending"``, and its canonical ASCII bytes must
+be those of ``comparison.pair_value`` over the two questions: a candidate's from its base inventory row, a historical
+case's from its task in the history's catalog (``comparison.historical_questions``, ``w2_replacement:ledger_catalog``).
+Any difference refuses ``w2_replacement:ledger_values``. The values are not required to be uniform: the real ones are
+not (the W2-SUPP-6 defect).
 
 **Withdrawn.** Attempt 2's cumulative exclusions document is read with ``reselect.parse_exclusions``. Every commitment
 it names (``excluded`` and ``incompatible``) must be a base candidate, and the ``excluded`` set must be exactly the six
@@ -29,10 +34,13 @@ inventory and draft sets (their ``drafts`` lists, parsed directly), without ``in
 ``draft_rows`` or the draft-set reader, and compares it with the written
 bytes (W2-SUPP-1 review finding 3), so a wrong placement refuses ``w2_replacement:inventory_order`` even if both of
 those were wrong. The new pending ledger carries every base key verbatim except ``inventory_sha256`` and the
-two pair maps, which are rebuilt over the new candidates with the base pair value; ``read_pending_ledger`` sorts, so
-the ledger has no order choice. Both outputs are read back through the attestation and selection readers, and every
-retained row must keep its commitment and canonical bytes (``w2_replacement:retained``). The ``ledger`` step's lint
-re-run and probe-receipt checks (ruling R7) run before this build, in the CLI.
+two pair maps, which are rebuilt over the new candidates: a pair of retained candidates, or of a retained candidate
+and a historical case, keeps its base value byte for byte, and every pair with a new candidate (new x historical, new
+x retained, new x new) takes ``comparison.pair_value`` over its two questions. ``read_pending_ledger`` sorts, so the
+ledger has no order choice. Both outputs are read back through the attestation and selection readers, the new
+ledger's values are re-checked as the base's are (``w2_replacement:ledger_values``), and every retained row must keep
+its commitment and canonical bytes (``w2_replacement:retained``). The ``ledger`` step's lint re-run and
+probe-receipt checks (ruling R7) run before this build, in the CLI.
 """
 
 from __future__ import annotations
@@ -43,6 +51,7 @@ from itertools import combinations
 from typing import Any
 
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES
+from retrieval_evaluation_w2_replacement_comparison import historical_questions, pair_value, same_value
 from retrieval_evaluation_w2_replacement_probe_inputs import read_draft_set
 from retrieval_evaluation_w2_reselect import parse_exclusions
 from retrieval_evaluation_w2_selection import INVENTORY_SCHEMA, inventory_rows
@@ -65,34 +74,56 @@ SETS: tuple[str, ...] = ("A", "B")
 LEDGER_FIELDS: tuple[str, ...] = ("schema", "status", "protocol_sha256", "inventory_sha256", "history_sha256",
                                   "historic_pairs", "internal_pairs")
 WITHDRAWN = "w2_replacement:withdrawn"
+VALUES = "w2_replacement:ledger_values"
 
 
 @dataclass(frozen=True)
 class Base:
-    """The authenticated base: its ledger, ledger document, rows by commitment, inventory order and pair value."""
+    """The authenticated base: its ledger, ledger document, rows by commitment, inventory order and the question of
+    every candidate and historical commitment."""
 
     ledger: PendingLedger
     document: dict[str, Any]
     rows: dict[str, dict[str, Any]]
     order: tuple[str, ...]
-    pair_value: object
+    questions: dict[str, str]
 
 
-def read_base(ledger_raw: bytes, inventory_raw: bytes, *, expected_ledger_sha256: str) -> Base:
-    """The base pending ledger and inventory, each through the attestation's and the selection's own readers."""
+def stored_value(document: Mapping[str, Any], kind: str, left: str, right: str) -> object:
+    """A pair's value in a pending ledger document, in ledger orientation."""
+    if kind == "historical":
+        return document["historic_pairs"][left][right]
+    return document["internal_pairs"][f"{left}/{right}"]
+
+
+def check_values(document: Mapping[str, Any], ledger: PendingLedger, questions: Mapping[str, str]) -> None:
+    """Every pair value is ``pair_value`` over its two questions, in canonical ASCII bytes (W2-SUPP-6)."""
+    for kind, left, right in ledger.pairs():
+        require(same_value(stored_value(document, kind, left, right), pair_value(questions[left], questions[right])),
+                VALUES)
+
+
+def _questions(rows: Mapping[str, Mapping[str, Any]], historical: Mapping[str, str]) -> dict[str, str]:
+    """Candidate questions from their rows, then the historical questions; a non-string question refuses."""
+    questions = {commitment: row.get("question") for commitment, row in rows.items()}
+    require(all(type(question) is str for question in questions.values()), VALUES)
+    return {**{commitment: str(question) for commitment, question in questions.items()}, **historical}
+
+
+def read_base(ledger_raw: bytes, inventory_raw: bytes, *, history_raw: bytes, catalog_raw: bytes,
+              expected_ledger_sha256: str) -> Base:
+    """The base pending ledger, inventory and history, each through its own reader, then every pair value."""
     ledger = read_pending_ledger(ledger_raw, expected_sha256=expected_ledger_sha256,
                                  expected_protocol_sha256=APPROVED_PROTOCOL_SHA256)
     document = strict_json(ledger_raw, maximum_bytes=MAX_JSON_BYTES)
     require(set(document) == set(LEDGER_FIELDS), "w2_replacement:ledger_keys")
-    values = [value for row in document["historic_pairs"].values() for value in row.values()]
-    values += list(document["internal_pairs"].values())
-    require(bool(values) and all(value == values[0] and type(value) is type(values[0]) for value in values),
-            "w2_replacement:ledger_values")
     inventory_rows(inventory_raw)
     rows = read_inventory(inventory_raw, ledger)
+    questions = _questions(rows, historical_questions(history_raw, catalog_raw, ledger))
+    check_values(document, ledger, questions)
     order = tuple(descriptor_commitment(row) for row in strict_json(inventory_raw,
                                                                     maximum_bytes=MAX_JSON_BYTES)["candidates"])
-    return Base(ledger, document, rows, order, values[0])
+    return Base(ledger, document, rows, order, questions)
 
 
 def withdrawn_commitments(base: Base, exclusions_raw: bytes) -> frozenset[str]:
@@ -184,10 +215,28 @@ def read_back_order(base_inventory_raw: bytes, withdrawn: frozenset[str], set_a_
     require(written == expected, "w2_replacement:inventory_order")
 
 
+def new_pairs(base: Base, retained: Sequence[str], candidates: Sequence[str],
+              questions: Mapping[str, str]) -> tuple[dict[str, dict[str, object]], dict[str, object]]:
+    """The two pair maps over ``candidates``: a pair of base members keeps its base value, any other is computed."""
+    carried = set(retained)
+
+    def value(kind: str, left: str, right: str) -> object:
+        if left in carried and (kind == "historical" or right in carried):
+            return stored_value(base.document, kind, left, right)
+        return pair_value(questions[left], questions[right])
+
+    historic = {left: {right: value("historical", left, right) for right in base.ledger.historical}
+                for left in candidates}
+    internal = {f"{left}/{right}": value("internal", left, right) for left, right in combinations(candidates, 2)}
+    return historic, internal
+
+
 def build_ledger(base_ledger_raw: bytes, base_inventory_raw: bytes, exclusions_raw: bytes, set_a_raw: bytes,
-                 set_b_raw: bytes, *, expected_base_sha256: str) -> Replacement:
+                 set_b_raw: bytes, *, history_raw: bytes, catalog_raw: bytes,
+                 expected_base_sha256: str) -> Replacement:
     """The new inventory and pending ledger: 18 retained rows byte-identical in place, 6 new rows, all read back."""
-    base = read_base(base_ledger_raw, base_inventory_raw, expected_ledger_sha256=expected_base_sha256)
+    base = read_base(base_ledger_raw, base_inventory_raw, history_raw=history_raw, catalog_raw=catalog_raw,
+                     expected_ledger_sha256=expected_base_sha256)
     withdrawn = withdrawn_commitments(base, exclusions_raw)
     by_set = draft_rows({"A": set_a_raw, "B": set_b_raw})
     new_rows = [row for index in range(len(REPLACED_SLOTS)) for row in (by_set["A"][index], by_set["B"][index])]
@@ -201,12 +250,11 @@ def build_ledger(base_ledger_raw: bytes, base_inventory_raw: bytes, exclusions_r
     inventory_raw = canonical_bytes({"schema": INVENTORY_SCHEMA, "candidates": candidate_rows}, ascii_only=True)
     read_back_order(base_inventory_raw, withdrawn, set_a_raw, set_b_raw, inventory_raw)
     candidates = sorted(retained + added)
-    document = {
-        **base.document,
-        "inventory_sha256": digest_bytes(inventory_raw),
-        "historic_pairs": {left: {right: base.pair_value for right in base.ledger.historical} for left in candidates},
-        "internal_pairs": {f"{left}/{right}": base.pair_value for left, right in combinations(candidates, 2)},
-    }
+    questions = {**base.questions, **{commitment: row["question"] for commitment, row in zip(added, new_rows,
+                                                                                            strict=True)}}
+    historic, internal = new_pairs(base, retained, candidates, questions)
+    document = {**base.document, "inventory_sha256": digest_bytes(inventory_raw), "historic_pairs": historic,
+                "internal_pairs": internal}
     ledger_raw = canonical_bytes(document, ascii_only=True)
     ledger = read_pending_ledger(ledger_raw, expected_sha256=digest_bytes(ledger_raw),
                                  expected_protocol_sha256=APPROVED_PROTOCOL_SHA256)
@@ -214,6 +262,8 @@ def build_ledger(base_ledger_raw: bytes, base_inventory_raw: bytes, exclusions_r
             "w2_replacement:ledger_readback")
     rows = inventory_rows(inventory_raw)
     read_inventory(inventory_raw, ledger)
+    check_values(strict_json(ledger_raw, maximum_bytes=MAX_JSON_BYTES), ledger,
+                 _questions(rows, {commitment: base.questions[commitment] for commitment in ledger.historical}))
     require(all(canonical_bytes(rows[commitment], ascii_only=True)
                 == canonical_bytes(base.rows[commitment], ascii_only=True) for commitment in retained),
             "w2_replacement:retained")

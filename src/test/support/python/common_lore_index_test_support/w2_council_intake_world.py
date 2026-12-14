@@ -89,9 +89,13 @@ class World:
 
     def __init__(self, root: Path, *, history_extra: str | None = None,
                  spell: Callable[[str], str] = prefixed, rows: list[dict[str, Any]] | None = None,
-                 inventory_schema: str | None = None, history_fields: dict[str, Any] | None = None) -> None:
+                 inventory_schema: str | None = None, history_fields: dict[str, Any] | None = None,
+                 historical: list[str] | None = None, pair_value: Callable[[str, str], Any] | None = None) -> None:
         """``rows`` replaces the 24 generated inventory rows and ``inventory_schema`` adds an inventory ``schema``;
         ``history_fields`` adds keys to the history (the real one also names its ``catalog_sha256``, W2-SUPP-1).
+        ``historical`` replaces the 36 generated historical commitments (in history order, spelled as given), and
+        ``pair_value`` maps a pair's ``(left, right)`` commitments to its pending-ledger value, ``"pending"`` by
+        default (W2-SUPP-6: the real values vary by pair).
 
         Supplied rows must keep the census: eligible ``core`` bodies on exactly the first 22 rows.
         """
@@ -110,8 +114,9 @@ class World:
             inventory["schema"] = inventory_schema
         self.inventory_raw = canon(inventory)
         self.cands = [descriptor(row) for row in rows]
-        hist = [spell(hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest())
-                for index in range(36)]
+        hist = list(historical) if historical is not None else [
+            spell(hashlib.sha256(f"generated-historical-{index:02d}".encode()).hexdigest()) for index in range(36)]
+        value = pair_value if pair_value is not None else (lambda left, right: "pending")
         self.hists = hist
         history = {"calibration": hist[:24], "exposed_heldout": hist[24:]}
         if history_extra is not None:
@@ -124,8 +129,10 @@ class World:
             "schema": attestation.PENDING_LEDGER_SCHEMA, "status": attestation.PENDING_LEDGER_STATUS,
             "protocol_sha256": PROTOCOL, "inventory_sha256": sha(self.inventory_raw),
             "history_sha256": sha(self.history_raw),
-            "historic_pairs": {left: {right: "pending" for right in self.historical} for left in self.candidates},
-            "internal_pairs": {f"{left}/{right}": "pending" for left, right in combinations(self.candidates, 2)},
+            "historic_pairs": {left: {right: value(left, right) for right in self.historical}
+                               for left in self.candidates},
+            "internal_pairs": {f"{left}/{right}": value(left, right)
+                               for left, right in combinations(self.candidates, 2)},
         }
         self.pending_raw = canon(pending)
         self.ledger = sha(self.pending_raw)

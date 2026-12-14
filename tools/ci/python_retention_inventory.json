@@ -20839,6 +20839,26 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp6.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_comparison.unit.test.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-6 base pair values: the pair comparison that wrote attempt 2's base pending ledger (tokens over NFKC and casefold, split on non-word characters and underscores; normalized_intent_exact and token_similarity_per_mille with paraphrase and equivalent_gold pending), reproduced verbatim from the host tool, and the history's catalog questions found by the case-pin recipe over TaskCatalog tasks, so read_base recomputes every base value instead of requiring one uniform value and ledger computes every new pair's value (w2_replacement:ledger_values, w2_replacement:ledger_catalog); all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp6.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_replacement_comparison.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-6 base pair values: the pair comparison that wrote attempt 2's base pending ledger (tokens over NFKC and casefold, split on non-word characters and underscores; normalized_intent_exact and token_similarity_per_mille with paraphrase and equivalent_gold pending), reproduced verbatim from the host tool, and the history's catalog questions found by the case-pin recipe over TaskCatalog tasks, so read_base recomputes every base value instead of requiring one uniform value and ledger computes every new pair's value (w2_replacement:ledger_values, w2_replacement:ledger_catalog); all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77927,6 +77947,24 @@
       "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_replacement_comparison.py",
+      "rationale": "ADR 0242 W2-SUPP-6 base pair values: the pair comparison that wrote attempt 2's base pending ledger (tokens over NFKC and casefold, split on non-word characters and underscores; normalized_intent_exact and token_similarity_per_mille with paraphrase and equivalent_gold pending), reproduced verbatim from the host tool, and the history's catalog questions found by the case-pin recipe over TaskCatalog tasks, so read_base recomputes every base value instead of requiring one uniform value and ledger computes every new pair's value (w2_replacement:ledger_values, w2_replacement:ledger_catalog); all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_comparison.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-6 base pair values: the pair comparison that wrote attempt 2's base pending ledger (tokens over NFKC and casefold, split on non-word characters and underscores; normalized_intent_exact and token_similarity_per_mille with paraphrase and equivalent_gold pending), reproduced verbatim from the host tool, and the history's catalog questions found by the case-pin recipe over TaskCatalog tasks, so read_base recomputes every base value instead of requiring one uniform value and ledger computes every new pair's value (w2_replacement:ledger_values, w2_replacement:ledger_catalog); all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

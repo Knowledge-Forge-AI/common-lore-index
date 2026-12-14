@@ -52,6 +52,7 @@ class ComposeWorld:
         base = self.base
         self.result = pool.build_ledger(base.pending_raw, base.inventory_raw, replacement.exclusions,
                                         replacement.set_raw("A"), replacement.set_raw("B"),
+                                        history_raw=base.history_raw, catalog_raw=replacement.catalog_raw,
                                         expected_base_sha256=base.ledger)
         self.bodies = root / "new-bodies"
         self.screen_raw = screen.build_screen_inputs(

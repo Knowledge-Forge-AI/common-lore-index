@@ -21,7 +21,11 @@ Usage: ``retrieval_evaluation_w2_replacement.py <subcommand> --option VALUE ...`
   W2-SUPP-P1), and ``w2_replacement:screen_inputs_unpinned`` while the screen-inputs pin is, before reading any input.
 
 Every draft set, for ``lint`` and ``ledger`` as for ``probe``, is the probe's ``cloe-w2-replacement-draft-set-v1``
-(prompter ruling (d), W2-SUPP-3), read under the set label its option names.
+(prompter ruling (d), W2-SUPP-3), read under the set label its option names. ``lint`` and ``ledger`` also take
+``--history`` and ``--catalog`` (W2-SUPP-6): the base ledger's history and the catalog its ``catalog_sha256`` names,
+from which ``pool.read_base`` recomputes every base pair value. The catalog has no pin of its own: it is bound through
+the pinned base ledger's ``history_sha256`` and the history's ``catalog_sha256``. In attempt 3 it is the same public
+mixed-v1 catalog file as ``--echo-catalog``; a different file refuses ``w2_replacement:ledger_catalog``.
 
 Any other word is ``usage``. Every subcommand runs under the custody interpreter guard (``custody_io.check_interpreter``)
 and takes explicit paths. Every pin is read from its module at call time (ruling R9): the base pending ledger against
@@ -65,7 +69,7 @@ PROGRAM = "retrieval_evaluation_w2_replacement"
 # ``catalog_sha256``), the echo calibration input (W2 supplement spec, "Lint").
 ECHO_CATALOG_SHA256 = "sha256:8da52c1a477a78ba5f467892690e2f59045326d18ba371d693dda157736a80a1"
 LINT_PATHS: tuple[str, ...] = ("base-pending-ledger", "base-inventory", "exclusions", "base-screen-inputs",
-                               "allocation", "echo-catalog")
+                               "allocation", "echo-catalog", "history", "catalog")
 COUNCIL_PATHS: tuple[str, ...] = ("pending-ledger", "base-pending-ledger", "inventory", "history", "screen-inputs",
                                   "catalog", "historical-index")
 PRECHECK_PATHS: tuple[str, ...] = (*attestation.ATTESTATION_OPTIONS, "attestation", "base-pending-ledger",
@@ -99,7 +103,8 @@ def _lint_inputs(set_name: str, drafts: bytes, other: bytes, raws: Mapping[str, 
                  base_body_root: Path) -> replacement_lint.LintInputs:
     return replacement_lint.LintInputs(
         set_name=set_name, drafts=drafts, other_drafts=other, base_pending_ledger=raws["base-pending-ledger"],
-        base_inventory=raws["base-inventory"], exclusions=raws["exclusions"],
+        base_inventory=raws["base-inventory"], history=raws["history"], catalog=raws["catalog"],
+        exclusions=raws["exclusions"],
         base_screen_inputs=raws["base-screen-inputs"], base_body_root=base_body_root, allocation=raws["allocation"],
         echo_catalog=raws["echo-catalog"], expected_base_sha256=pool.BASE_PENDING_LEDGER_SHA256,
         expected_allocation_sha256=selection.APPROVED_ALLOCATION_SHA256, expected_echo_sha256=ECHO_CATALOG_SHA256)
@@ -124,8 +129,8 @@ def checked_ledger(inputs: LedgerInputs) -> tuple[pool.Replacement, dict[str, di
                                                      inputs.base_body_root))["verdict"]
         require(verdict == "pass", "w2_replacement:lint")
     raws = inputs.raws
-    base = pool.read_base(raws["base-pending-ledger"], raws["base-inventory"],
-                          expected_ledger_sha256=pool.BASE_PENDING_LEDGER_SHA256)
+    base = pool.read_base(raws["base-pending-ledger"], raws["base-inventory"], history_raw=raws["history"],
+                          catalog_raw=raws["catalog"], expected_ledger_sha256=pool.BASE_PENDING_LEDGER_SHA256)
     withdrawn = pool.withdrawn_commitments(base, raws["exclusions"])
     finals = receipt.final_receipts(inputs.receipts)
     drafts = {name: list(read_draft_set(raw, name).commitments) for name, raw in sets.items()}
@@ -134,7 +139,8 @@ def checked_ledger(inputs: LedgerInputs) -> tuple[pool.Replacement, dict[str, di
         retained={commitment: row for commitment, row in base.rows.items() if commitment not in withdrawn},
         allocation_raw=raws["allocation"], expected_allocation_sha256=selection.APPROVED_ALLOCATION_SHA256)
     result = pool.build_ledger(raws["base-pending-ledger"], raws["base-inventory"], raws["exclusions"],
-                               inputs.set_a, inputs.set_b, expected_base_sha256=pool.BASE_PENDING_LEDGER_SHA256)
+                               inputs.set_a, inputs.set_b, history_raw=raws["history"],
+                               catalog_raw=raws["catalog"], expected_base_sha256=pool.BASE_PENDING_LEDGER_SHA256)
     return result, finals
 
 
@@ -149,7 +155,8 @@ def ledger_step(argv: Sequence[str]) -> dict[str, Any]:
     write_exclusive(arguments.inventory_output, result.inventory_raw)
     write_exclusive(arguments.ledger_output, result.ledger_raw)
     inputs = [("base_pending_ledger", raws["base-pending-ledger"]), ("base_inventory", raws["base-inventory"]),
-              ("exclusions", raws["exclusions"]), ("set_a", set_a), ("set_b", set_b)]
+              ("exclusions", raws["exclusions"]), ("history", raws["history"]), ("catalog", raws["catalog"]),
+              ("set_a", set_a), ("set_b", set_b)]
     return {**pool.ledger_summary(result, inputs),
             **{f"probe_receipt_{name.lower()}_sha256": digest_bytes(canonical_bytes(final, ascii_only=True))
                for name, final in finals.items()},

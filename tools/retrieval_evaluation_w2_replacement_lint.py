@@ -3,7 +3,8 @@ R3, R4, R6 and R9).
 
 ``lint`` runs over one draft set against the retained rows, the history, the withdrawn rows and the other set, and
 returns the failing check names per draft (``A1``, ``A4``, ``A10`` or the B names). Its inputs are the base pending
-ledger and inventory (authenticated as ``ledger`` does), attempt 2's exclusions (the withdrawn rows), the base screen
+ledger and inventory, with the history and its catalog (authenticated as ``ledger`` does, including the base pair
+values, W2-SUPP-6), attempt 2's exclusions (the withdrawn rows), the base screen
 inputs and body root (the only in-tree source of the 36 historical cases' records and gold locators; the history
 itself holds only commitments), the allocation (``selection.read_allocation`` against the caller's pin, which the CLI
 reads from ``selection.APPROVED_ALLOCATION_SHA256`` at call time), the echo catalog against the caller's
@@ -303,6 +304,8 @@ class LintInputs:
     other_drafts: bytes
     base_pending_ledger: bytes
     base_inventory: bytes
+    history: bytes
+    catalog: bytes
     exclusions: bytes
     base_screen_inputs: bytes
     base_body_root: Path
@@ -326,8 +329,8 @@ def _allocation(raw: bytes, expected: str) -> tuple[dict[int, Mapping[str, Any]]
 def lint(inputs: LintInputs) -> dict[str, Any]:
     """The lint result: the set, failing check names per draft and the verdict."""
     require(inputs.set_name in pool.SETS, "usage")
-    base = pool.read_base(inputs.base_pending_ledger, inputs.base_inventory,
-                          expected_ledger_sha256=inputs.expected_base_sha256)
+    base = pool.read_base(inputs.base_pending_ledger, inputs.base_inventory, history_raw=inputs.history,
+                          catalog_raw=inputs.catalog, expected_ledger_sha256=inputs.expected_base_sha256)
     withdrawn = pool.withdrawn_commitments(base, inputs.exclusions)
     cases = read_screen_inputs(inputs.base_screen_inputs, ledger_sha256=base.ledger.sha256,
                                commitments=frozenset(base.ledger.candidates + base.ledger.historical),

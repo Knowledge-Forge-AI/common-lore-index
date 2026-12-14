@@ -4,8 +4,11 @@ Every input is generated, except the public mixed-v1 calibration catalog, which 
 thresholds. The base is ``w2_council_intake_world.World`` over the 24 real-contract rows of
 ``w2_cohort_world.cohort_rows`` (allocation v2, two rows per slot, ``slot = index // 2 + 1``), so the base pending
 ledger, inventory, history, screen inputs and body root are the council-intake world's. The history also names the
-``catalog_sha256`` of a generated 36-task council catalog (``council_catalog``) whose gold sets equal the historical
-cases' screen gold locators. The withdrawn rows are the six of slots 1, 4 and 10 (indices 0, 1, 6, 7, 18 and 19),
+``catalog_sha256`` of a generated 36-task council catalog (``council_catalog``, a valid ``TaskCatalog``) whose gold
+sets equal the historical cases' screen gold locators. Historical case NN is task ``gen-NN``'s case pin,
+``sha(canon(task))`` (``case_pins``), and every base pair value is ``host_comparison`` over the two questions, an
+independent copy of the host tool that wrote the real base ledger, so the values vary by pair as the real ones do
+(W2-SUPP-6; ``base_world``). The withdrawn rows are the six of slots 1, 4 and 10 (indices 0, 1, 6, 7, 18 and 19),
 named by a generated canonical exclusions document.
 
 Drafts are ``w2_cohort_world.real_row`` rows fitted to allocation v2 (passed explicitly, never through the selection
@@ -30,7 +33,9 @@ from collections.abc import Callable
 import copy
 import json
 from pathlib import Path
+import re
 from typing import Any
+import unicodedata
 
 import pytest
 
@@ -39,6 +44,7 @@ from common_lore_index_test_support.w2_council_intake_world import World, canon,
 from common_lore_index_test_support.w2_selection_world import REPO, SECRET_MARKERS, source
 import retrieval_evaluation_matched_binding as binding
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
+from retrieval_evaluation_schema import TASK_CATALOG_SCHEMA_VERSION, TASK_FAMILIES
 import retrieval_evaluation_w2_cell_record as cell_record
 from retrieval_evaluation_w2_cohort_rows import FTS, NATIVE, PROJECTION_ARMS
 from retrieval_evaluation_w2_replacement_probe_inputs import DRAFT_SET_SCHEMA
@@ -151,24 +157,62 @@ def record_census(*, feasible: bool = True, **counts: int) -> dict[str, int]:
     return {**census, **counts}
 
 
+def _families(split: int) -> list[str]:
+    return [family for family, counts in TASK_FAMILIES.items() for _ in range(counts[split])]
+
+
 def council_catalog() -> dict[str, Any]:
-    """36 generated catalog tasks; task ``gen-NN`` (split by NN < 24) carries historical case NN's screen gold."""
+    """36 generated catalog tasks, a valid ``TaskCatalog`` (each task exactly ``EvaluationTask.to_dict()``'s keys).
+
+    Task ``gen-NN`` (split by NN < 24, families per ``TASK_FAMILIES``) carries historical case NN's screen gold. Its
+    question shares some tokens with the generated candidate questions, so pair values vary.
+    """
+    families = [*_families(1), *_families(2)]
     tasks = []
-    for index in range(36):
+    for index, family in enumerate(families):
         tag = f"h{index:02d}"
         tasks.append({
-            "task_id": f"gen-{index:02d}", "split": "calibration" if index < 24 else "held_out",
-            "family": "exact_symbol_and_partial_name", "generation": 1, "requested_mode": "literal_captured_text",
-            "comparability_stratum": "body", "question": f"Generated historical question {tag}?",
+            "task_id": f"gen-{index:02d}", "split": "calibration" if index < 24 else "held_out", "family": family,
+            "generation": 1, "requested_mode": "literal_captured_text", "comparability_stratum": "body",
+            "question": f"Find generated historical marker {index % 12} for {tag}?",
             "permitted_query_plan": {"query": f"generated_{tag}_query", "limit": 10},
-            "selected_bindings": ["core", "companion"],
+            "graph_id": "generated-graph", "selected_bindings": ["core", "companion"], "source_path_prefix": None,
+            "intended_match_surface": "generated_surface", "comparator_exposure": {"native": "generated_exposure"},
+            "expected_capability_state": "available", "expected_refusal_code": None, "grading_rule": "ranked_positive",
             "gold_targets": [{"locator": {"binding_id": binding_id_for_alias("companion"),
                                           "source_relative_path": f"fixture/{tag}/gold.txt", "start_line": 1,
                                           "end_line": 1, "canonical_key": None, "evidence_key": None,
                                           "link_kind": None},
                               "relevance_grade": 1, "rationale": f"generated rationale {tag}", "canonical_key": None}],
         })
-    return {"fixture_id": "generated-council-catalog", "schema_version": 1, "tasks": tasks}
+    return {"fixture_id": "generated-council-catalog", "schema_version": TASK_CATALOG_SCHEMA_VERSION, "tasks": tasks}
+
+
+def case_pins(catalog: dict[str, Any]) -> list[str]:
+    """Each task's case pin in task order: ``sha256:`` and the SHA-256 of its canonical ASCII JSON."""
+    return [sha(canon(task)) for task in catalog["tasks"]]
+
+
+def host_comparison(left_question: str, right_question: str) -> dict[str, Any]:
+    """An independent copy of the host tool that wrote the real base pending ledger's pair values (W2-SUPP-6)."""
+    left, right = (tuple(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", text).casefold()))
+                   for text in (left_question, right_question))
+    union = set(left) | set(right)
+    return {"normalized_intent_exact": left == right,
+            "token_similarity_per_mille": 1000 * len(set(left) & set(right)) // len(union) if union else 0,
+            "paraphrase": "pending", "equivalent_gold": "pending"}
+
+
+def base_world(root: Path, rows: list[dict[str, Any]], catalog: dict[str, Any] | None = None) -> World:
+    """The council-intake world over ``rows``: historical cases are the catalog's case pins, and every pair value is
+    ``host_comparison`` over the two questions."""
+    catalog = council_catalog() if catalog is None else catalog
+    pins = case_pins(catalog)
+    questions = {descriptor(row): row["question"] for row in rows}
+    questions.update({pin: task["question"] for pin, task in zip(pins, catalog["tasks"], strict=True)})
+    return World(root, rows=copy.deepcopy(rows), inventory_schema=INVENTORY_SCHEMA,
+                 history_fields={"catalog_sha256": sha(canon(catalog))}, historical=pins,
+                 pair_value=lambda left, right: host_comparison(questions[left], questions[right]))
 
 
 class ReplacementWorld:
@@ -178,8 +222,7 @@ class ReplacementWorld:
         self.root = root
         self.rows = cohort_rows()
         self.catalog_raw = canon(council_catalog())
-        self.world = World(root, rows=copy.deepcopy(self.rows), inventory_schema=INVENTORY_SCHEMA,
-                           history_fields={"catalog_sha256": sha(self.catalog_raw)})
+        self.world = base_world(root, self.rows)
         self.withdrawn = [descriptor(self.rows[index]) for index in WITHDRAWN_INDICES]
         self.exclusions = exclusions_bytes(self.withdrawn)
         self.sets = {name: [draft_row(name, slot) for slot in SLOTS] for name in "AB"}

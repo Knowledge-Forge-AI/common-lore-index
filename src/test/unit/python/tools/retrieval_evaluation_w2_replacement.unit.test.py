@@ -36,7 +36,7 @@ from retrieval_supplement_primitives import SupplementError, canonical_bytes, di
 
 REFUSED = "retrieval_evaluation_w2_replacement refused: "
 LEDGER_INPUTS = ("base-pending-ledger", "base-inventory", "exclusions", "set-a", "set-b", "base-screen-inputs",
-                 "allocation", "echo-catalog")
+                 "allocation", "echo-catalog", "history", "catalog")
 
 
 @pytest.fixture
@@ -108,6 +108,8 @@ def test_ledger_writes_both_outputs_exclusively_and_prints_digests_and_counts(
     assert summary["inventory_sha256"] == sha(inventory) and summary["pending_ledger_sha256"] == sha(ledger)
     assert summary["base_pending_ledger_sha256"] == world.world.ledger
     assert summary["exclusions_sha256"] == sha(world.exclusions)
+    assert (summary["history_sha256"], summary["catalog_sha256"]) == (sha(world.world.history_raw),
+                                                                      sha(world.catalog_raw))
     assert (summary["retained"], summary["withdrawn"], summary["added"]) == (18, 6, 6)
     finals = {name: raw for name, raw in world.receipts() if name in {"probe-receipt-A-2.json",
                                                                        "probe-receipt-B-1.json"}}
@@ -215,7 +217,7 @@ def lint_argv(world: ReplacementWorld, paths: dict[str, Path], name: str = "A") 
         "base-pending-ledger": paths["base-pending-ledger"], "base-inventory": paths["base-inventory"],
         "exclusions": paths["exclusions"], "base-screen-inputs": paths["base-screen-inputs"],
         "base-body-root": world.world.bodies, "allocation": paths["allocation"],
-        "echo-catalog": paths["echo-catalog"]})]
+        "echo-catalog": paths["echo-catalog"], "history": paths["history"], "catalog": paths["catalog"]})]
 
 
 def test_lint_prints_a_passing_result_and_refuses_a_failing_one(world: ReplacementWorld,
@@ -241,6 +243,17 @@ def test_lint_reads_the_allocation_and_echo_pins_at_call_time(
     assert call(capsys, lint_argv(world, paths)) == (2, "", REFUSED + "w2_replacement:echo_calibration\n")
     monkeypatch.setattr(selection, "APPROVED_ALLOCATION_SHA256", sha(b"another allocation"))
     assert call(capsys, lint_argv(world, paths)) == (2, "", REFUSED + "w2_selection:allocation_digest\n")
+
+
+def test_lint_and_ledger_refuse_a_catalog_the_history_does_not_name(
+        world: ReplacementWorld, capsys: pytest.CaptureFixture[str]) -> None:
+    # W2-SUPP-6: ``--catalog`` is bound through the base ledger's history; here the history names the generated
+    # catalog, so the public mixed-v1 catalog given as ``--catalog`` is not the history's.
+    paths = {**inputs(world), "catalog": ECHO_CATALOG_PATH}
+    assert call(capsys, lint_argv(world, paths)) == (2, "", REFUSED + "w2_replacement:ledger_catalog\n")
+    outputs = {"inventory-output": world.root / "i.json", "ledger-output": world.root / "l.json"}
+    assert call(capsys, ledger_argv(world, paths, outputs)) == (2, "", REFUSED + "w2_replacement:ledger_catalog\n")
+    assert not any(path.exists() for path in outputs.values())
 
 
 # --- council cases and label map -----------------------------------------------------------------------------

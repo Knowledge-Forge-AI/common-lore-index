@@ -41,8 +41,8 @@ class Council:
         self.world = ReplacementWorld(root)
         world = self.world
         self.result = pool.build_ledger(world.world.pending_raw, world.world.inventory_raw, world.exclusions,
-                                        world.set_raw("A"), world.set_raw("B"),
-                                        expected_base_sha256=world.world.ledger)
+                                        world.set_raw("A"), world.set_raw("B"), history_raw=world.world.history_raw,
+                                        catalog_raw=world.catalog_raw, expected_base_sha256=world.world.ledger)
         self.bodies = root / "new-bodies"
         self.screen = screen.build_screen_inputs(
             world.world.pending_raw, world.screen_raw, world.world.bodies, self.result.ledger_raw,

@@ -203,7 +203,7 @@ def test_overlay_agrees_with_the_projection_merge_on_a_12_row_cohort(tmp_path: P
     assert "overlay" in lint.lint(lint.LintInputs(
         set_name="A", drafts=world.set_raw("A"), other_drafts=world.set_raw("B"),
         base_pending_ledger=world.world.pending_raw, base_inventory=world.world.inventory_raw,
-        exclusions=world.exclusions, base_screen_inputs=world.screen_raw, base_body_root=world.world.bodies,
+        history=world.world.history_raw, catalog=world.catalog_raw, exclusions=world.exclusions, base_screen_inputs=world.screen_raw, base_body_root=world.world.bodies,
         allocation=world.allocation_raw, echo_catalog=world.echo_raw, expected_base_sha256=world.world.ledger,
         expected_allocation_sha256=ALLOCATION_V2_SHA256, expected_echo_sha256=cli.ECHO_CATALOG_SHA256,
     ))["drafts"]["A4"]

@@ -789,9 +789,9 @@ are the supplement steps S1 to S6 and the two pin commits P1 and P2.
 | Step | What the custodian runs | Commit | Approval |
 |---|---|---|---|
 | G0 | Preconditions (spec "Preconditions (G0)"). Item 6 is "yes": the maintainer ratified allocation v2 on 2026-12-13. | W2-SUPP-DESIGN3 | Prompter |
-| S1 | Nothing: W2-SUPP-0 to 4 are committed. The binding and selection allocation pins equal the v2 digest; `feeds_metadata_route` passes. | build | Prompter |
-| S2 | Authoring, `lint`, then `probe` rounds (at most three per set), each writing a receipt. | W2-SUPP-4 | The receipts |
-| S3 | `ledger`, then `screen-inputs`, then `census`. | W2-SUPP-4 | The P1 commit |
+| S1 | Nothing: W2-SUPP-0 to 6 are committed. The binding and selection allocation pins equal the v2 digest; `feeds_metadata_route` passes. | build | Prompter |
+| S2 | Authoring, `lint`, then `probe` rounds (at most three per set), each writing a receipt. | W2-SUPP-6 | The receipts |
+| S3 | `ledger`, then `screen-inputs`, then `census`. | W2-SUPP-6 | The P1 commit |
 | P1 | Pin commit 1 (below). | P1 | The commit itself |
 | S4 | Gate F: the attestation CLI, then `precheck`. Aggregates only. | P1 | Run record |
 | S5 | `council-cases`, `label-map`, the council, the second-round review, then `compose`. | P1 | The P2 commit |
@@ -857,6 +857,7 @@ supp lint --set A --drafts "$S/in/drafts-A.json" --other-drafts "$S/in/drafts-B.
   --base-pending-ledger "$S/in/base-pending-ledger.json" --base-inventory "$S/in/base-inventory.json" \
   --exclusions "$S/in/base-cell-exclusions.json" --base-screen-inputs "$S/in/base-screen-inputs.json" \
   --base-body-root "$S/in/base-bodies" --allocation "$ALLOC2" --echo-catalog "$CATALOG" \
+  --history "$S/in/history.json" --catalog "$CATALOG" \
   | tee "$S/printed/lint-A.json"
 ```
 
@@ -864,6 +865,26 @@ Run it again with `--set B` and the two files swapped. `lint` prints its
 result and refuses `w2_replacement:lint` unless the verdict is `pass`. Only
 check names and slots go back to the authors. Then run the probe rounds as
 below.
+
+**Base pair values (W2-SUPP-6).** `lint` and `ledger` read the base as one
+reader, which recomputes every base pair value from the base inventory's
+questions and the questions of the catalog the history names (spec,
+"Inventory, ledger and census", Base pair values). `--history` is attempt 2's
+history, the one the base pending ledger names. `--catalog` is the same
+public mixed-v1 file as `--echo-catalog`. If either command refuses
+`w2_replacement:ledger_catalog` (the catalog is not the history's, or a
+historical commitment names no task in it) or `w2_replacement:ledger_values`
+(a base value differs from the recomputed one), stop. Report the code, the
+commit and the repository interpreter's Unicode version
+(`unicodedata.unidata_version`, whose tables NFKC and casefold use) to the
+prompter, with aggregates only, and change no input.
+
+**Probe receipts from an earlier commit (W2-SUPP-6).** W2-SUPP-6 changed
+files in the probe tool set, so `probe_tool_sha256` changed. A receipt
+written at an earlier commit carries the old digest, and `ledger` refuses it.
+Probe roots and rounds persist and are capped at three per set. If any
+receipt was written before W2-SUPP-6, report it to the prompter before any
+further probe round.
 
 ### S2: probe rounds
 
@@ -984,14 +1005,16 @@ final.
 
 ### S3: ledger, screen inputs and census
 
-Run all three at the W2-SUPP-4 commit, the commit the probe ran on: `ledger`
-recomputes `probe_tool_sha256` and requires every final receipt to carry it.
+Run all three at the commit S2 ran on (W2-SUPP-6 or later), the commit the
+probe ran on: `ledger` recomputes `probe_tool_sha256` and requires every final
+receipt to carry it.
 
 ```sh
 supp ledger --set-a "$S/in/drafts-A.json" --set-b "$S/in/drafts-B.json" \
   --base-pending-ledger "$S/in/base-pending-ledger.json" --base-inventory "$S/in/base-inventory.json" \
   --exclusions "$S/in/base-cell-exclusions.json" --base-screen-inputs "$S/in/base-screen-inputs.json" \
   --base-body-root "$S/in/base-bodies" --allocation "$ALLOC2" --echo-catalog "$CATALOG" \
+  --history "$S/in/history.json" --catalog "$CATALOG" \
   --probe-receipt "$W/probe-A/probe-receipt-A-1.json" ... --probe-receipt "$W/probe-B/probe-receipt-B-1.json" ... \
   --inventory-output "$S/out/inventory.json" --ledger-output "$S/out/pending-ledger.json" \
   | tee "$S/printed/ledger.json"
@@ -1007,7 +1030,11 @@ supp census --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/in
 
 Pass every receipt of both sets, every round. `ledger` re-runs `lint` on both
 sets, takes each set's highest round as final, and refuses
-`w2_replacement:{lint,probe_receipt}` or a census refusal before writing.
+`w2_replacement:{lint,probe_receipt}` or a census refusal before writing. It
+keeps every base pair value byte for byte and computes every new pair's value
+(W2-SUPP-6); `w2_replacement:ledger_values` or
+`w2_replacement:ledger_catalog` stops S3 as at S2. Its printed line also
+names `history_sha256` and `catalog_sha256`.
 
 **A refused `screen-inputs` run can leave a partial `--body-root-output`
 root** (W2-SUPP-1 review finding 5). The tool checks that both outputs are
@@ -1017,12 +1044,12 @@ the output exists. Record the refusal and the root's listing in the run
 record, then remove that partial root (and the screen-inputs output, if it
 was written) before rerunning. Remove nothing else.
 
-S3's approval is the P1 commit. Its message names the W2-SUPP-4 commit and
-tree that S3 ran on and every printed digest.
+S3's approval is the P1 commit. Its message names the commit (W2-SUPP-6 or
+later) and tree that S3 ran on and every printed digest.
 
 ### P1: pin commit 1
 
-P1 is a value-only commit made after S3 on top of the W2-SUPP-4 commit. It
+P1 is a value-only commit made after S3 on top of the commit S3 ran on. It
 edits exactly these constants and nothing else:
 
 | File | Constant | Value |
@@ -1047,7 +1074,7 @@ edits exactly these constants and nothing else:
 - **Untouched.** The `BASE_*` constants in `matched_custody`,
   `w2_replacement_pool` and `w2_supplement_compose`, and every probe tool file,
   so `probe_tool_sha256` is unchanged.
-- **Commit message.** "W2-SUPP-P1", the W2-SUPP-4 commit and tree S3 ran on,
+- **Commit message.** "W2-SUPP-P1", the commit and tree S3 ran on,
   every S3 input and output digest (the draft sets, every receipt, the base
   files, the new inventory, ledger, screen inputs and body root, and the
   census line), and the digest of attempt 2's `intake` approval record.

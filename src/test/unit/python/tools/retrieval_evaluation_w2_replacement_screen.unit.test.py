@@ -30,7 +30,8 @@ def world(tmp_path: Path) -> ReplacementWorld:
 
 def ledger(world: ReplacementWorld) -> pool.Replacement:
     return pool.build_ledger(world.world.pending_raw, world.world.inventory_raw, world.exclusions,
-                             world.set_raw("A"), world.set_raw("B"), expected_base_sha256=world.world.ledger)
+                             world.set_raw("A"), world.set_raw("B"), history_raw=world.world.history_raw,
+                             catalog_raw=world.catalog_raw, expected_base_sha256=world.world.ledger)
 
 
 def build(world: ReplacementWorld, result: pool.Replacement, *, target: Path | None = None,

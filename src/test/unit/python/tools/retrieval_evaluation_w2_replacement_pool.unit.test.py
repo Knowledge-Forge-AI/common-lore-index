@@ -2,8 +2,9 @@
 
 The world is ``common_lore_index_test_support.w2_replacement_world``: the council-intake world over 24 real-contract
 rows, the six slot 1, 4 and 10 rows withdrawn by a generated exclusions document, and two passing draft sets fitted to
-allocation v2. The tests pin the retained-row identity, the I4 in-place inventory order (ruling R5) and its refusal, the
-ledger key carry, the readback and every refusal. The lint re-run and probe-receipt consumption that precede the build
+allocation v2. The world's base pair values vary by pair, as the real ones do (W2-SUPP-6). The tests pin the
+retained-row identity, the I4 in-place inventory order (ruling R5) and its refusal, the ledger key carry, the base
+pair values' recompute, the new pairs' computed values, the readback and every refusal. The lint re-run and probe-receipt consumption that precede the build
 are the CLI's (``retrieval_evaluation_w2_replacement.unit.test``).
 """
 
@@ -17,13 +18,15 @@ from typing import Any
 
 import pytest
 
-from common_lore_index_test_support.w2_council_intake_world import World, canon, descriptor, refused, sha
+from common_lore_index_test_support.w2_council_intake_world import canon, descriptor, refused, sha
 from common_lore_index_test_support.w2_replacement_world import (
     SLOTS,
     WITHDRAWN_INDICES,
     ReplacementWorld,
+    base_world,
     draft_set,
     exclusions_bytes,
+    host_comparison,
 )
 from common_lore_index_test_support.w2_selection_world import source
 import retrieval_evaluation_w2_replacement_pool as pool
@@ -40,10 +43,17 @@ def build(world: ReplacementWorld, **overrides: Any) -> pool.Replacement:
     arguments: dict[str, Any] = {
         "base_ledger_raw": world.world.pending_raw, "base_inventory_raw": world.world.inventory_raw,
         "exclusions_raw": world.exclusions, "set_a_raw": world.set_raw("A"), "set_b_raw": world.set_raw("B"),
+        "history_raw": world.world.history_raw, "catalog_raw": world.catalog_raw,
         "expected_base_sha256": world.world.ledger,
     }
     arguments.update(overrides)
     return pool.build_ledger(**arguments)
+
+
+def read_base(world: ReplacementWorld, ledger_raw: bytes | None = None) -> pool.Base:
+    raw = world.world.pending_raw if ledger_raw is None else ledger_raw
+    return pool.read_base(raw, world.world.inventory_raw, history_raw=world.world.history_raw,
+                          catalog_raw=world.catalog_raw, expected_ledger_sha256=sha(raw))
 
 
 def test_the_base_pin_is_attempt_2s_ledger_literal() -> None:
@@ -76,7 +86,7 @@ def test_ledger_replaces_the_withdrawn_rows_in_place_a_before_b(world: Replaceme
 
 
 def test_any_other_inventory_order_is_refused(world: ReplacementWorld) -> None:
-    base = pool.read_base(world.world.pending_raw, world.world.inventory_raw, expected_ledger_sha256=world.world.ledger)
+    base = read_base(world)
     withdrawn = pool.withdrawn_commitments(base, world.exclusions)
     by_set = {name: tuple(world.sets[name]) for name in "AB"}
     rows = expected_inventory(world)
@@ -124,7 +134,16 @@ def test_the_read_back_accepts_exactly_the_built_order(world: ReplacementWorld) 
         world.world.inventory_raw, result.withdrawn, world.set_raw("B"), world.set_raw("A"), result.inventory_raw))
 
 
+def questions(world: ReplacementWorld) -> dict[str, str]:
+    """Every candidate's (base and draft) and historical case's question, from the world's own documents."""
+    rows = [*world.rows, *world.sets["A"], *world.sets["B"]]
+    tasks = json.loads(world.catalog_raw)["tasks"]
+    return {**{descriptor(row): row["question"] for row in rows},
+            **{historical: task["question"] for historical, task in zip(world.world.hists, tasks, strict=True)}}
+
+
 def test_the_new_ledger_carries_the_base_keys_and_rebuilds_the_pair_maps(world: ReplacementWorld) -> None:
+    # Finding 6 (W2-SUPP-6): carried values are the base's bytes and every new value is the host comparison.
     result = build(world)
     base, new = json.loads(world.world.pending_raw), json.loads(result.ledger_raw)
     assert result.ledger_raw == canon(new)
@@ -133,9 +152,15 @@ def test_the_new_ledger_carries_the_base_keys_and_rebuilds_the_pair_maps(world: 
         assert new[key] == base[key]
     assert new["inventory_sha256"] == sha(result.inventory_raw)
     candidates = sorted(world.retained() + list(result.added))
-    assert new["historic_pairs"] == {left: {right: "pending" for right in world.world.historical}
-                                     for left in candidates}
-    assert new["internal_pairs"] == {f"{left}/{right}": "pending" for left, right in combinations(candidates, 2)}
+    retained, asked = set(world.retained()), questions(world)
+    expected_historic = {left: {right: base["historic_pairs"][left][right] if left in retained
+                                else host_comparison(asked[left], asked[right]) for right in world.world.historical}
+                         for left in candidates}
+    expected_internal = {f"{left}/{right}": base["internal_pairs"][f"{left}/{right}"] if {left, right} <= retained
+                         else host_comparison(asked[left], asked[right]) for left, right in combinations(candidates, 2)}
+    assert new["historic_pairs"] == expected_historic and new["internal_pairs"] == expected_internal
+    assert canon(new["historic_pairs"]) == canon(expected_historic)
+    assert canon(new["internal_pairs"]) == canon(expected_internal)
     ledger = attestation.read_pending_ledger(result.ledger_raw, expected_sha256=sha(result.ledger_raw),
                                              expected_protocol_sha256=attestation.APPROVED_PROTOCOL_SHA256)
     assert len(ledger.pairs()) == attestation.PAIRS and ledger.historical == tuple(world.world.historical)
@@ -157,7 +182,7 @@ def test_the_inventory_digest_follows_the_base_order(tmp_path: Path) -> None:
     first = build(world)
     ordered = sorted(world.rows, key=descriptor)
     world.rows = ordered
-    world.world = World(tmp_path / "second", rows=copy.deepcopy(ordered), inventory_schema=INVENTORY_SCHEMA)
+    world.world = base_world(tmp_path / "second", ordered)
     world.withdrawn = [descriptor(row) for row in ordered if row["slot"] in SLOTS]
     world.exclusions = exclusions_bytes(world.withdrawn)
     second = build(world)
@@ -184,16 +209,92 @@ def _ledger_with(world: ReplacementWorld, edit: Any) -> bytes:
     return canon(document)
 
 
-def test_an_unknown_ledger_key_or_mixed_pair_values_are_refused(world: ReplacementWorld) -> None:
+def test_an_unknown_ledger_key_is_refused(world: ReplacementWorld) -> None:
     extra = _ledger_with(world, lambda document: document.update(created="generated"))
     refused("w2_replacement:ledger_keys", lambda: build(world, base_ledger_raw=extra, expected_base_sha256=sha(extra)))
-    first = world.world.candidates[0]
 
-    def mixed(document: dict[str, Any]) -> None:
-        document["historic_pairs"][first][world.world.historical[0]] = "settled"
 
-    raw = _ledger_with(world, mixed)
+def test_the_uniform_value_assumption_is_gone(world: ReplacementWorld) -> None:
+    # W2-SUPP-6: the real base values vary by pair; the base is accepted because each is recomputed, not uniform.
+    document = json.loads(world.world.pending_raw)
+    values = [value for row in document["historic_pairs"].values() for value in row.values()]
+    values += list(document["internal_pairs"].values())
+    assert len({value["token_similarity_per_mille"] for value in values}) > 1
+    assert {(value["paraphrase"], value["equivalent_gold"]) for value in values} == {("pending", "pending")}
+    base = read_base(world)
+    assert not hasattr(base, "pair_value")
+    assert base.questions == {commitment: question for commitment, question in questions(world).items()
+                              if commitment in set(world.world.cands) | set(world.world.hists)}
+
+
+def _historic(world: ReplacementWorld) -> tuple[str, str]:
+    return world.world.candidates[0], world.world.historical[0]
+
+
+def _internal(world: ReplacementWorld) -> str:
+    return f"{world.world.candidates[0]}/{world.world.candidates[1]}"
+
+
+TAMPERS: dict[str, Any] = {
+    "similarity_plus_one": lambda world, document: document["historic_pairs"][_historic(world)[0]][
+        _historic(world)[1]].update(token_similarity_per_mille=document["historic_pairs"][_historic(world)[0]][
+            _historic(world)[1]]["token_similarity_per_mille"] + 1),
+    "settled_paraphrase": lambda world, document: document["internal_pairs"][_internal(world)].update(
+        paraphrase="settled"),
+    "extra_key": lambda world, document: document["internal_pairs"][_internal(world)].update(note="generated"),
+    "missing_key": lambda world, document: document["internal_pairs"][_internal(world)].pop("equivalent_gold"),
+    "exact_as_integer": lambda world, document: document["internal_pairs"][_internal(world)].update(
+        normalized_intent_exact=0),
+    "similarity_as_float": lambda world, document: document["internal_pairs"][_internal(world)].update(
+        token_similarity_per_mille=float(document["internal_pairs"][_internal(world)]["token_similarity_per_mille"])),
+    "uniform_pending": lambda world, document: document["historic_pairs"][_historic(world)[0]].update(
+        {_historic(world)[1]: "pending"}),
+}
+
+
+@pytest.mark.parametrize("tamper", sorted(TAMPERS))
+def test_a_tampered_base_value_is_refused(world: ReplacementWorld, tamper: str) -> None:
+    raw = _ledger_with(world, lambda document: TAMPERS[tamper](world, document))
+    assert raw != world.world.pending_raw
+    refused("w2_replacement:ledger_values", lambda: read_base(world, raw))
     refused("w2_replacement:ledger_values", lambda: build(world, base_ledger_raw=raw, expected_base_sha256=sha(raw)))
+
+
+def test_the_values_are_checked_only_after_the_inventory_and_history(world: ReplacementWorld) -> None:
+    # Finding 1: a tampered base value with a foreign inventory or history refuses on the digest, not the value.
+    raw = _ledger_with(world, lambda document: TAMPERS["settled_paraphrase"](world, document))
+    other = canon({"schema": INVENTORY_SCHEMA, "candidates": world.rows[::-1]})
+    refused("w2_attestation:inventory_digest", lambda: pool.read_base(
+        raw, other, history_raw=world.world.history_raw, catalog_raw=world.catalog_raw,
+        expected_ledger_sha256=sha(raw)))
+    refused("w2_attestation:history_digest", lambda: pool.read_base(
+        raw, world.world.inventory_raw, history_raw=world.world.history_raw + b" ", catalog_raw=world.catalog_raw,
+        expected_ledger_sha256=sha(raw)))
+
+
+def test_the_catalog_must_be_the_historys(world: ReplacementWorld) -> None:
+    other = json.loads(world.catalog_raw)
+    other["tasks"][0]["question"] = "Find another generated question?"
+    refused("w2_replacement:ledger_catalog", lambda: build(world, catalog_raw=canon(other)))
+    pretty = json.dumps(json.loads(world.catalog_raw), indent=1).encode("ascii")
+    assert len(build(world, catalog_raw=pretty).added) == 6
+
+
+def test_the_new_ledger_values_are_read_back(world: ReplacementWorld, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The re-check runs on the written ledger: a wrong new value refuses even though the build itself wrote it.
+    original = pool.new_pairs
+    added = descriptor(world.sets["A"][0])
+
+    def wrong(*args: Any) -> tuple[dict[str, dict[str, object]], dict[str, object]]:
+        historic, internal = original(*args)
+        historic[added][world.world.historical[0]] = {"normalized_intent_exact": False, "paraphrase": "pending",
+                                                      "token_similarity_per_mille": 999, "equivalent_gold": "pending"}
+        return historic, internal
+
+    monkeypatch.setattr(pool, "new_pairs", wrong)
+    refused("w2_replacement:ledger_values", lambda: build(world))
+    monkeypatch.setattr(pool, "new_pairs", original)
+    assert len(build(world).added) == 6
 
 
 # --- withdrawn ---------------------------------------------------------------------------------------------

@@ -516,7 +516,12 @@ number, an outcome, or a reason why these slots need new cases.
 - the retained rows, the history, the withdrawn rows and the other set;
 - the allocation, read through `selection.read_allocation` against
   `selection.APPROVED_ALLOCATION_SHA256` at call time (R9);
-- the echo catalog, `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`.
+- the echo catalog, `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`;
+- the base ledger's history and the catalog the history names
+  (`--history`, `--catalog`; W2-SUPP-6). `lint` reads the base as `ledger`
+  does, so it recomputes every base pair value ("Inventory, ledger and
+  census", Base pair values). In attempt 3, `--catalog` and
+  `--echo-catalog` are the same public mixed-v1 catalog file.
 
 It refuses with `w2_replacement:lint`, and its output lists the failing
 check names for each draft. A catalog whose canonical ASCII digest is not
@@ -872,6 +877,8 @@ These subcommands run at a named build commit, in this order: `ledger`, then
     `probe` read (prompter ruling (d), W2-SUPP-3);
   - every probe receipt of sets A and B, from which it picks the final
     ones ("Probe", What `ledger` requires);
+  - the base ledger's history and the catalog it names (`--history`,
+    `--catalog`, W2-SUPP-6), which give the historical questions;
   - lint's other inputs.
 - **Checks.** It re-runs `lint` on the full input set and refuses on any
   failure. It requires the receipts as "Probe" states.
@@ -898,6 +905,56 @@ These subcommands run at a named build commit, in this order: `ledger`, then
   base ledger's. `read_pending_ledger` sorts candidates and historical
   cases, and its pairs are keyed by commitment, so the ledger has no order
   choice. The earlier "base ledger order … A before B" wording was wrong.
+  - **Carried values (W2-SUPP-6).** A pair whose candidates are all
+    retained, retained x historical or retained x retained, keeps its base
+    value byte for byte.
+  - **New values (W2-SUPP-6).** Every pair with a new candidate, new x
+    historical, new x retained or new x new, takes `pair_value` over its
+    two questions (Base pair values, below).
+  - **Read-back.** The written ledger's values are checked as the base's
+    are, against the new inventory's questions, and a difference refuses
+    `w2_replacement:ledger_values`.
+- **Base pair values (W2-SUPP-6).** The real base values are not uniform.
+  Each is a dict with exactly four keys:
+  - `normalized_intent_exact`, a boolean;
+  - `token_similarity_per_mille`, an integer that varies by pair;
+  - `paraphrase` and `equivalent_gold`, both the string `"pending"`.
+
+  The host tool that wrote the base ledger computed each value as
+  `comparison(tokens(left), tokens(right))` over the two questions.
+  `retrieval_evaluation_w2_replacement_comparison` reproduces `tokens` and
+  `comparison` verbatim:
+  - `tokens` takes the `[^\W_]+` runs of the NFKC-normalized, casefolded
+    question;
+  - `comparison` sets `normalized_intent_exact` to token-tuple equality and
+    `token_similarity_per_mille` to `1000 * |A ∩ B| // |A ∪ B|` over the two
+    token sets, or 0 for an empty union.
+
+  A historic pair compares the candidate row's question with the historical
+  catalog task's question. An internal pair compares the two candidate
+  questions.
+
+  `read_base` checks the values only after the ledger, the base inventory
+  and the history are authenticated, so a foreign inventory or history
+  still refuses with its own digest code. Then:
+  - **Historical questions.** The history's `catalog_sha256` must be the
+    catalog's raw-bytes digest or its canonical ASCII digest. The catalog
+    must read as a `TaskCatalog`. Each historical commitment must match,
+    by hex part, one task's case pin,
+    `digest_bytes(canonical_bytes(task.to_dict(), ascii_only=True))`.
+    Anything else, including any catalog validation error, refuses
+    `w2_replacement:ledger_catalog`.
+  - **Every value.** Each value must have exactly the four keys, with both
+    judgements `"pending"`. Its canonical ASCII bytes must equal those of
+    `pair_value` over the two questions, so `1` for `true` or a float
+    similarity also refuses. Any difference refuses
+    `w2_replacement:ledger_values`.
+
+  The catalog has no pin of its own. It is bound through the pinned base
+  ledger's `history_sha256` and the history's `catalog_sha256`. In attempt 3
+  it is the public mixed-v1 catalog, the same file as `--echo-catalog`, so
+  a custodian who supplies a different file sees
+  `w2_replacement:ledger_catalog`, not an echo mismatch.
 
 **`screen-inputs`.** It writes `cloe-w2-body-screen-inputs-v1`, bound to the
 new ledger.
@@ -1373,7 +1430,10 @@ refuse v2 (`w2_seal:custody_version`). The scorecard reprints
 - **Receipt hardening.** `read_receipt` now requires each draft of slot s to
   own only indices in `[6(s - 1), 6s)` with the matching arm. This edits a
   probe tool file, so `probe_tool_sha256` changes once, at W2-SUPP-4, before
-  any receipt exists; S2 and S3 run at the W2-SUPP-4 commit.
+  any receipt exists; S2 and S3 run at the W2-SUPP-4 commit. (Superseded by
+  W2-SUPP-6, which changes the probe tool set again: S2 and S3 run at the
+  W2-SUPP-6 commit or later, and a receipt from an earlier commit is
+  refused.)
 - **Pin state.** One unit test,
   `retrieval_evaluation_w2_supplement_pins.unit.test.py`, asserts every P1
   and P2 value; it is the only test a pin commit edits. Generated worlds set
@@ -1505,9 +1565,9 @@ evidence.
 | Step | Action | Commit |
 |---|---|---|
 | G0 | Preconditions. W2-SUPP-0 does not start, even as a build, before item 6 is "yes" (it is: the maintainer ratified allocation v2 on 2026-12-13, W2-SUPP-0B). W2-SUPP-1 to 4 may be built and reviewed before then, but each closes out only on top of W2-SUPP-0 (R9, ADR 0243's DESIGN3 note). No custody step runs before G0 passes. | the W2-SUPP-DESIGN3 commit |
-| S1 | W2-SUPP-0 to 4 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. `feeds_metadata_route` passes. | build |
-| S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set), each writing a receipt | W2-SUPP-4 |
-| S3 | `ledger`, then `screen-inputs`, then `census`, then P1 | W2-SUPP-4, then P1 |
+| S1 | W2-SUPP-0 to 6 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. `feeds_metadata_route` passes. | build |
+| S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set), each writing a receipt | W2-SUPP-6 |
+| S3 | `ledger`, then `screen-inputs`, then `census`, then P1 | W2-SUPP-6, then P1 |
 | S4 | Gate F (ADR 0240 decision 8): intake and attestation on the real inputs, with the carried-status precheck of `compose`. Aggregates only. | P1 |
 | S5 | `council-cases`, `label-map`, the council, second-round review, then `compose`, then P2 | P1, then P2 |
 | S6 | `intake` on the composed disposition. Aggregates and eligibility. | P2 |
@@ -1745,6 +1805,22 @@ under delegation:
   before the freeze. **Resolved (W2-SUPP-5):** they must differ. Both now
   refuse a reused review (`*:prompter_review_reused`).
 
+- **Uniform pair value (W2-SUPP-6).** W2-SUPP-1 to W2-SUPP-5 required
+  every value in the base pending ledger's `historic_pairs` and
+  `internal_pairs` to be the same value (`w2_replacement:ledger_values`),
+  and `ledger` gave every new pair that one value. The custodian found at S2
+  that the real attempt-2 base ledger does not meet this. Aggregate facts
+  only: 1,140 pair values, all with the same four keys; `paraphrase` and
+  `equivalent_gold` are all `"pending"`; `normalized_intent_exact` is all
+  false; `token_similarity_per_mille` varies by pair. The generated test
+  world used one constant value, so the tests never caught the defect. It
+  blocked `lint` and `ledger`, which both read the base. **Resolved
+  (W2-SUPP-6, prompter ruling):** `read_base` recomputes every base value
+  from the base inventory and the history's catalog questions. `ledger`
+  keeps carried values byte for byte and computes every new value. The
+  generated world now writes varying values with an independent copy of the
+  host comparison. `lint` and `ledger` gain `--history` and `--catalog`.
+
 ## This spec would be wrong if
 
 - **Something leaks to authors.**
@@ -1827,6 +1903,24 @@ under delegation:
   - Custody `council` differs from the base council's pinned values.
 - **Graph-04 is not reached.** A slot 10 draft passes `lint` and the
   probe's native check but fails graph-04 at R4b.
+- **The base pair values are not what the repository recomputes
+  (W2-SUPP-6).** The base ledger's historical keys are not the case pins of
+  the history's catalog tasks, or the host tool's comparison differs from
+  the copy in `retrieval_evaluation_w2_replacement_comparison`. The first
+  refuses `w2_replacement:ledger_catalog` at S2 `lint`, and the second
+  refuses `w2_replacement:ledger_values`. Neither is checked on real data
+  in the repository; S2 `lint` is the first check. `tokens` also depends
+  on the interpreter's Unicode tables (NFKC and casefold), so a
+  `ledger_values` refusal can come from a Unicode-version difference
+  between the host tool's Python and the repository's, not only from a
+  different comparison.
+- **The council shows a different historical question (W2-SUPP-6, open).**
+  The pool maps a historical commitment to its catalog task by case pin.
+  `council-cases` maps it through the custodian's historical index. Nothing
+  requires the two to agree on real data; only the generated world tests
+  that they do. If they disagree, the council would judge a historical
+  question other than the one that produced the pair value. This is
+  deferred to the prompter; it is not checked in the repository.
 - **A W5 pin was touched.** A W2-SUPP phase must edit a W5-pinned file,
   `src/main` or `pyproject.toml`.
 - **Re-ranking is misread.** A reader treats re-ranked attempt-1 cases as

@@ -84,6 +84,7 @@ NEW_MODULES = (
     "tools/retrieval_evaluation_w2_supplement_compose.py",
     "tools/retrieval_evaluation_matched_custody_supplement.py",
     "tools/retrieval_evaluation_w2_seal_supplement.py",
+    "tools/retrieval_evaluation_w2_replacement_comparison.py",
 )
 COHORT_MODULES = (
     "tools/retrieval_evaluation_w2_cohort.py", "tools/retrieval_evaluation_w2_cohort_rows.py",
@@ -125,6 +126,7 @@ SUPPLEMENT_MODULES = (
     "tools/retrieval_evaluation_w2_replacement_receipt.py", "tools/retrieval_evaluation_w2_replacement_echo.py",
     "tools/retrieval_evaluation_w2_replacement_sources.py", "tools/retrieval_evaluation_w2_replacement_council.py",
     "tools/retrieval_evaluation_w2_supplement_compose.py",
+    "tools/retrieval_evaluation_w2_replacement_comparison.py",
 )
 
 
