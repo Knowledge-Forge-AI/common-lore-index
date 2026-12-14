@@ -19,7 +19,12 @@ recomputes everything the rows decide:
   failure or baseline gold, sets appear only on failing routes, a ``native_surface`` pair holds ``own`` and one
   contributor, an ``unattributed`` set is the whole contributor set). On a feasible record every route's attribution
   is empty;
-- every census count except ``unplanned_unreachable`` (a count only), and the verdict.
+- every census count except ``unplanned_unreachable`` (a count only), and the verdict. The census binds to the
+  allocation, not to the record or to ``planned``: ``allocation_raw`` must be allocation v2 (``ALLOCATION_SHA256``, a
+  copy of the binding's ``APPROVED_ALLOCATION_SHA256``, ADR 0243). ``planned`` must hold exactly its census, the sum of
+  its targets' ``planned_distinct_positives`` (46), and a feasible record pins every one of those memberships.
+  Allocation v1 is never read here: binding v2 carries no cell record, and attempt 2's record is hashed into
+  ``prior_attempts`` and never parsed.
 
 **Binding v3.** ``bind_record`` cross-binds the final record to the bound catalog, exposure, exclusions, the freeze's
 destinations and the custody record's selection; it must be ``feasible`` and its census and iteration must equal the
@@ -79,8 +84,8 @@ EXCLUDED_REASONS: tuple[str, ...] = ("pinned_mismatch", "not_completed", "unplan
 INCOMPATIBLE_REASONS: tuple[str, ...] = ("native_surface", "unattributed")
 REASONS: tuple[str, ...] = (*EXCLUDED_REASONS, *INCOMPATIBLE_REASONS)
 ROUTES = 72
-PLANNED = 45
 MAX_ITERATIONS = 4
+ALLOCATION_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
 _CODE = "w2_cell_record"
 SetKey = tuple[tuple[str, ...], str]
 
@@ -165,9 +170,26 @@ def _status(row: Mapping[str, Any], floor: str | None, floor_keys: Mapping[bytes
     return "pinned_match" if floor_keys.get(key) == floor else "pinned_mismatch"
 
 
-def read_cell_feasibility(raw: bytes, *, planned: Sequence[Mapping[str, str]], floor_keys: Mapping[bytes, str],
-                          tasks: Sequence[EvaluationTask] | None = None, code: str = _CODE) -> CellRecord:
-    """The record, or ``code`` when it is not canonical, well formed and consistent with its own rows."""
+def allocation_census(allocation_raw: bytes, code: str = _CODE) -> int:
+    """The planned membership census of allocation v2, or ``code`` for any other allocation bytes.
+
+    The digest pin is checked first, so only the reviewed in-tree allocation v2 is ever parsed here.
+    """
+    require(digest_bytes(allocation_raw) == ALLOCATION_SHA256, code)
+    return sum(int(target["planned_distinct_positives"]) for target in strict_json(allocation_raw)["targets"])
+
+
+def read_cell_feasibility(raw: bytes, *, allocation_raw: bytes, planned: Sequence[Mapping[str, str]],
+                          floor_keys: Mapping[bytes, str], tasks: Sequence[EvaluationTask] | None = None,
+                          code: str = _CODE) -> CellRecord:
+    """The record, or ``code`` when it is not canonical, well formed and consistent with its own rows and the pinned
+    allocation's census.
+
+    Only the membership count is checked against ``allocation_raw``, not the identities, so callers must derive
+    ``planned`` from the same allocation bytes (as ``bind_record`` and ``seal_cells`` do via ``binding._allocation``).
+    """
+    expected = allocation_census(allocation_raw, code)
+    require(sum(map(len, planned)) == expected, code)
     try:
         document = strict_json(raw)
     except SupplementError:
@@ -220,7 +242,8 @@ def read_cell_feasibility(raw: bytes, *, planned: Sequence[Mapping[str, str]], f
     claimed = _keys(record["census"], CENSUS_FIELDS, code)
     census["routes"], census["unattributed"] = ROUTES, len(sets)
     census["unplanned_unreachable"] = claimed["unplanned_unreachable"]
-    feasible = (census["planned_feasible"] == census["planned"] == PLANNED and census["not_completed"] == 0
+    feasible = (census["planned_feasible"] == census["planned"] == expected
+                and census["not_completed"] == 0
                 and census["unplanned_floor_hits"] == 0 and census["baseline_unreachable_gold"] == 0)
     require(type(census["unplanned_unreachable"]) is int and census["unplanned_unreachable"] >= 0
             and all(type(claimed[name]) is int for name in CENSUS_FIELDS) and claimed == census
@@ -253,12 +276,12 @@ def planned_by_index(tasks: Sequence[EvaluationTask], memberships: Mapping[tuple
     return [{arm: floor for (task_id, arm), floor in memberships.items() if task_id == task.task_id} for task in tasks]
 
 
-def bind_record(record_raw: bytes, exclusions_raw: bytes, *, tasks: Sequence[EvaluationTask],
+def bind_record(record_raw: bytes, exclusions_raw: bytes, *, allocation_raw: bytes, tasks: Sequence[EvaluationTask],
                 memberships: Mapping[tuple[str, str], str], floor_keys: Mapping[bytes, str],
                 pins: Mapping[str, str], destinations_sha256: str, custody: Mapping[str, Any]) -> CellRecord:
     """The final record cross-bound to binding v3's documents and custody record v2 (``w2_cell_record:binding``)."""
-    record = read_cell_feasibility(record_raw, planned=planned_by_index(tasks, memberships), floor_keys=floor_keys,
-                                   tasks=tasks)
+    record = read_cell_feasibility(record_raw, allocation_raw=allocation_raw,
+                                   planned=planned_by_index(tasks, memberships), floor_keys=floor_keys, tasks=tasks)
     iterations, reasons = exclusion_reasons(exclusions_raw)
     section = custody["cell_feasibility"]
     require(record.digests == {

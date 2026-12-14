@@ -1,6 +1,10 @@
 """Check measured release outcomes without opening a held-out catalog.
 
 Faults starting ``v3`` bind binding v3 with custody record v2 over a generated record digest (W2-RERUN-4).
+
+Allocation pins (ADR 0243): binding v3 reads allocation v2 and binding v2 (attempt 1) keeps allocation v1, which it
+passes only through ``LEGACY_ALLOCATION_SHA256``. ``v3_legacy_allocation`` overrides that: it binds binding v3 over
+allocation v1, and ``v2_current_allocation`` binds binding v2 over allocation v2; both must refuse.
 """
 
 from dataclasses import replace
@@ -26,8 +30,11 @@ from retrieval_supplement_primitives import canonical_bytes, digest_bytes, stric
 def _inputs(fault: str) -> dict[str, Any]:
     specs = Path(__file__).resolve().parents[5] / "docs/specs"
     criteria = (specs / "cloe-v010-w2-accepted-calibration-criteria-v2.json").read_bytes()
-    allocation = (specs / "cloe-v010-w2-matched-allocation-v1.json").read_bytes()
+    v3 = fault.startswith("v3")
+    current = (v3 and fault != "v3_legacy_allocation") or fault == "v2_current_allocation"
+    allocation = (specs / f"cloe-v010-w2-matched-allocation-v{2 if current else 1}.json").read_bytes()
     allocation_data = strict_json(allocation)
+    planned = sum(target["planned_distinct_positives"] for target in allocation_data["targets"])
     destinations = {(arm, gen): digest_bytes(f"{arm}/{gen}".encode()) for arm, gen in product(W3_DEFAULT_ARMS, (1, 2))}
     closure = {"runner": digest_bytes(b"generated closure")}
     schedule = canonical_bytes({
@@ -45,10 +52,9 @@ def _inputs(fault: str) -> dict[str, Any]:
         "destinations_sha256": digest_bytes(canonical_bytes(sorted((a, g, v) for (a, g), v in destinations.items()))),
         "cases_sha256": digest_bytes(canonical_bytes([(f"case-{case}", 1 + case % 2) for case in range(12)])),
     }, ascii_only=True)
-    v3 = fault.startswith("v3")
     record = b"generated cell feasibility record"
-    census = {**dict.fromkeys(CENSUS_FIELDS, 0), "routes": 72, "planned": 45,
-              "planned_feasible": 45, "nonbaseline_unreachable_gold": 2}
+    census = {**dict.fromkeys(CENSUS_FIELDS, 0), "routes": 72, "planned": planned,
+              "planned_feasible": planned, "nonbaseline_unreachable_gold": 2}
     by_arm = {**cells_fixture.empty_by_arm(), W3_DEFAULT_ARMS[5]: {**cells_fixture.empty_by_arm()[W3_DEFAULT_ARMS[5]],
                                                                    "unplanned_floor_hit": 1}}
     cells = cells_fixture.custody_cells(record, EMPTY_EXCLUSIONS, iterations=1, eligible=23, counts=census,
@@ -222,6 +228,7 @@ def test_assessment_refuses_changed_evidence_and_scope() -> None:
     ("request_swap", "journal_schedule"), ("wrong_generation_census", "slot_count"),
     ("custody_access", "matched_custody:implementation_access"),
     ("custody_cohort", "matched_custody:cohort"), ("legacy_binding", "matched_study:legacy_binding"),
+    ("v2_current_allocation", "matched_study:calibration_anchors"),
 ])
 def test_refuses_malformed_measurements(fault: str, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
@@ -284,7 +291,14 @@ def test_binding_v3_reprints_the_cell_sections_and_v2_keeps_its_keys() -> None:
         "prior_attempts": custody["prior_attempts"], "outcome_exposure": custody["outcome_exposure"],
         "excluded_by_arm": custody["cell_feasibility"]["excluded_by_arm"], "nonbaseline_unreachable_gold": 2,
         "cell_drift": 1}
-    assert result["blocked"] == v2["blocked"] == [] and result["quality"] == v2["quality"]
+    # Allocation v2 changes seven planned counts (ADR 0243): each side's planned cases are its own allocation's.
+    assert result["blocked"] == v2["blocked"] == []
+    assert [(row["id"], row["status"]) for row in result["quality"]] == [(row["id"], row["status"]) for row in v2["quality"]]
+    for side, raw in ((result, inputs["allocation_raw"]), (v2, _inputs("none")["allocation_raw"])):
+        planned = {target["id"]: target["planned_distinct_positives"] for target in strict_json(raw)["targets"]}
+        assert {row["id"]: row["planned_cases"] for row in side["quality"]} == planned
+    assert inputs["allocation_raw"] != _inputs("none")["allocation_raw"]
+    assert strict_json(inputs["custody_raw"])["cell_feasibility"]["census"]["planned"] == 46
     assert {party["role"] for party in result["outcome_exposure"]["parties"]} == {
         "prompter", *cells_fixture.DESIGN_ROLES}
 
@@ -293,6 +307,7 @@ def test_binding_v3_reprints_the_cell_sections_and_v2_keeps_its_keys() -> None:
     ("v3_no_drift", "matched_acceptance_quality"), ("v2_drift", "matched_acceptance_quality"),
     ("v3_drift_over", "matched_acceptance_cell_drift"), ("v3_drift_bool", "matched_acceptance_cell_drift"),
     ("v3_record_pin", "matched_custody:cell_pins"),
+    ("v3_legacy_allocation", "matched_study:calibration_anchors"),
 ])
 def test_binding_v3_refuses_a_missing_or_impossible_drift_and_an_unpinned_record(fault: str, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):

@@ -209,5 +209,6 @@ def probe_routes(*, setup: SetupResult, catalog_raw: bytes, allocation_raw: byte
         rows.append(probe_route(setup, task, arm, requests[task.task_id, arm], label=labels[task.task_id, arm].label,
                                 planned_floor=floor, planned_key=None if floor is None else planned[floor],
                                 floor_keys=keys))
-    require(len(rows) == 72 and sum(row["planned_floor"] is not None for row in rows) == 45, _PROBE)
+    require(len(rows) == 72 and sum(row["planned_floor"] is not None for row in rows) == len(members),
+            _PROBE)
     return CellProbe(catalog_sha256, destinations_sha256, nonce_sha256(nonce), tuple(rows))

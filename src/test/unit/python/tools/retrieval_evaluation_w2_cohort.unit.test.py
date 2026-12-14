@@ -161,7 +161,7 @@ def test_a_row_outside_the_contract_is_refused_without_echoing_keys(tmp_path: Pa
     refused("w2_catalog:row:unknown_fields", lambda: cohort.build_catalog(world.catalog_documents()))
 
     def route(row: dict[str, Any]) -> None:
-        row["route_profile"] = "body_literal"
+        row["route_profile"] = "metadata_navigation"
 
     world = _edited(tmp_path / "route", monkeypatch, route)
     refused("w2_catalog:route_profile", lambda: cohort.build_catalog(world.catalog_documents()))

@@ -65,7 +65,7 @@ from retrieval_supplement_primitives import canonical_bytes, check_keys, digest_
 
 # Copy of ``retrieval_evaluation_matched_binding.APPROVED_ALLOCATION_SHA256``, so this module imports no ``src/main``
 # module. A unit test binds the two and the in-tree allocation file.
-APPROVED_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
+APPROVED_ALLOCATION_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
 ALLOCATION_SCHEMA = "cloe-w2-matched-cohort-design-v1"
 INVENTORY_SCHEMA = "cloe-w2-matched-author-candidates-v1"
 OVERLAP_SCHEMA = "cloe-w2-matched-overlap-v2"

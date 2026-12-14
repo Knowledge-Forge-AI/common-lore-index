@@ -2,7 +2,7 @@
 
 ``w2_cohort_world.cohort_rows`` with a generation-1 ``mailbox`` record per candidate (as the W2-BUILD-12 rehearsal
 has) cannot be feasible. Every ``core`` and ``companion`` file is captured text in the native view, so the
-metadata-stratum native floors of slots 1 and 10 observe ``captured_text`` (``pinned_mismatch``). The ``.txt`` gold of
+metadata-stratum native floor of slot 10 observes ``captured_text`` (``pinned_mismatch``). The ``.txt`` gold of
 the ``graph_navigation`` floors of slots 4, 6 and 7 is ``not_returnable`` there. These rows change only generated
 data, and no tool or status. The witness still needs an indexed ``core`` text file in every generation, and the
 attestation still needs its 22 screened candidates (825 body-screen pairs), so:
@@ -12,10 +12,11 @@ attestation still needs its 22 screened candidates (825 body-screen pairs), so:
   content, not suffix. ``core.txt`` stays captured text for the witness's per-generation probe.
 - **Body gold moves to ``core``.** Each remaining positive row gains a generation-1 ``core`` gold file:
   ``notes.md`` with a Markdown heading on line 1 for slots 4, 6 and 7 (navigation can return a heading), ``gold.txt``
-  otherwise. The slot-12 direct handoff's locator and shared token follow it.
-- **Slot 1 and slot 10's candidate B** select ``companion`` and ``feeds`` only. Their eligible body becomes an
-  unrendered ``companion`` record (still screened) and the gold is a ``feeds`` file: generation-1 ``feeds-g1.txt`` for
-  slot 1, the candidate's own generation-2 ``feeds.txt`` for slot 10. Their native scope is extracted metadata only.
+  otherwise (slot 1 is the XS ``body_literal`` slot under allocation v2, ADR 0243). The slot-12 direct handoff's
+  locator and shared token follow it.
+- **Slot 10's candidate B** selects ``companion`` and ``feeds`` only. Its eligible body becomes an unrendered
+  ``companion`` record (still screened) and the gold is the candidate's own generation-2 ``feeds.txt``. Its native
+  scope is extracted metadata only.
 - **Slot 10's candidate A**, first of the slot in descriptor order, is shaped like B but also selects ``core`` and owns
   no ``core`` record. Its native scope therefore holds only the co-selected candidates' captured-text ``core`` files.
 
@@ -37,7 +38,7 @@ from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 from retrieval_evaluation_w2_cohort_rows import NATIVE
 
 NAVIGATION_SLOTS = (4, 6, 7)
-METADATA_SLOTS = (1, 10)
+METADATA_SLOTS = (10,)
 SLOT_10 = (18, 19)
 
 
@@ -72,10 +73,7 @@ def _rows(candidate_a: int) -> list[dict[str, Any]]:
                 record["relative_path"] = f"{tag}/companion.dat"
         if not row["gold_targets"]:
             continue
-        if row["slot"] == 1:
-            row["source_records"].append(source("feeds", f"{tag}/feeds-g1.txt", 1, "distractor", words(f"cg{index}")))
-            _metadata_only(row, tag, f"{tag}/feeds-g1.txt", 1)
-        elif row["slot"] == 10 and index != candidate_a:
+        if row["slot"] == 10 and index != candidate_a:
             _metadata_only(row, tag, f"{tag}/feeds.txt", 2)
         elif row["slot"] == 10:
             _metadata_only(row, tag, f"{tag}/feeds.txt", 2)

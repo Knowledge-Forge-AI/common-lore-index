@@ -34,8 +34,9 @@ from retrieval_supplement_primitives import SupplementError
 ALLOCATION = json.loads(ALLOCATION_PATH.read_bytes())
 CELLS = {target["id"]: target["cell"] for target in ALLOCATION["targets"]}
 ROWS = cohort_rows()
-# Row indices by slot: slot s holds rows 2(s-1) and 2(s-1)+1.
-METADATA, PROSE, NAVIGATION, OVERLAY, NEGATIVE, DIRECT = 0, 4, 6, 8, 20, 22
+# Row indices by slot: slot s holds rows 2(s-1) and 2(s-1)+1. METADATA is slot 10 (generation 2), the
+# metadata_substring slot under allocation v2, where slot 1 is body_literal with a pinned FTS arm (ADR 0243).
+METADATA, PROSE, NAVIGATION, OVERLAY, NEGATIVE, DIRECT = 18, 4, 6, 8, 20, 22
 Edit = Callable[[dict[str, Any]], None]
 
 
@@ -301,7 +302,8 @@ SEMANTIC = [
     (METADATA, _texts(GRAPH_ARMS[1], "GeneratedOther"), "w2_catalog:plan_conflict"),
     (METADATA, _set(("question",), "Find\x07it"), "w2_catalog:wire_plan"),
     (METADATA, _texts(NATIVE, "x" * 1025), "w2_catalog:wire_plan"),
-    (METADATA, _set(("gold_targets", 0, "generation"), 2), "w2_catalog:gold_range"),
+    # A generation-1 row cannot see a generation-2 gold (on METADATA, generation 2, the record is carried).
+    (PROSE, _set(("gold_targets", 0, "generation"), 2), "w2_catalog:gold_range"),
     (METADATA, _set(("gold_targets", 0, "end_line"), 2), "w2_catalog:gold_range"),
     (METADATA, _set(("gold_targets", 0, "binding"), "feeds"), "w2_catalog:gold_range"),
     (METADATA, _set(("selected_bindings",), ["core"]), "w2_catalog:gold_range"),

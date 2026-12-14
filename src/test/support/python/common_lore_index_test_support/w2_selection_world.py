@@ -10,8 +10,8 @@ two per allocation slot 1 to 12 (``slot = index // 2 + 1``). Each row carries ge
   generation-2 ``feeds`` distractor.
 
 This keeps the council-intake census (22 candidates with eligible bodies), so pair ledger v2 comes from the real
-intake over ``w2_council_intake_world.World``. The allocation is the in-tree allocation file. Nothing here is custody
-data.
+intake over ``w2_council_intake_world.World``. The allocation is the in-tree allocation v2 file (ADR 0243);
+``LEGACY_ALLOCATION_PATH`` is allocation v1, which only attempt 1's binding v2 pins. Nothing here is custody data.
 """
 
 from __future__ import annotations
@@ -26,7 +26,8 @@ from common_lore_index_test_support.w2_council_intake_world import PROTOCOL, Wor
 import retrieval_evaluation_w2_selection as selection
 
 REPO = Path(selection.__file__).resolve().parents[1]
-ALLOCATION_PATH = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v1.json"
+ALLOCATION_PATH = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v2.json"
+LEGACY_ALLOCATION_PATH = REPO / "docs/specs/cloe-v010-w2-matched-allocation-v1.json"
 SECRET_MARKERS = ("generated-prompt-text", "generated-plan-text", "generated-gold-text")
 
 

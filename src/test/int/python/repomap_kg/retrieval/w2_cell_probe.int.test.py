@@ -1,17 +1,20 @@
 """W2-RERUN-1 cell probe on generated destinations in one disposable PostgreSQL service (ADR 0241).
 
-The setup is built as in ``w2_view_witness.int.test.py`` from the generated cohort world, with generated distractor
-records under ``fixture/meta/``: a ``feeds`` record on both slot-1 candidates (generation 1) and both slot-10
-candidates (generation 2), and a ``companion`` record on both slot-5 candidates (generation 2). Both slot-4
-candidates also gain a generation-1 ``companion`` Markdown note with one heading: navigation search returns only
-``direct`` evidence (Markdown pages and sections, Python symbols), so plain text files alone could never give the
-graph ``navigation_search`` cells a hit. Three catalogs run through the live adapters:
+The setup is built as in ``w2_view_witness.int.test.py`` from the generated cohort world over allocation v2 (ADR
+0243), with generated distractor records: a ``feeds`` record under ``fixture/meta/`` on both slot-1 candidates
+(generation 1, carried into generation 2), a ``feeds`` record under ``fixture/meta/feeds/`` on both slot-10
+candidates (generation 2), and a ``companion`` record under ``fixture/meta/`` on both slot-5 candidates (generation
+2). Both slot-4 candidates also gain a generation-1 ``companion`` Markdown note with one heading: navigation search
+returns only ``direct`` evidence (Markdown pages and sections, Python symbols), so plain text files alone could never
+give the graph ``navigation_search`` cells a hit. Slot 10 is the only metadata-substring slot under allocation v2.
+Four catalogs run through the live adapters:
 
-- the base catalog: 72 routes, 45 planned memberships, stable across runs, with nothing but enumerations in the rows;
-- catalog N rescopes slots 1 and 10 to ``companion`` and ``feeds`` under ``fixture/meta/``. Slot 1's native scope
-  holds only extracted metadata (``pinned_match``); slot 10's holds the co-selected slot-5 candidate's captured-text
-  file (``pinned_mismatch``);
-- catalog E is catalog N with each non-direct task's query texts set to a token of a file in its scope. Its real
+- the base catalog: 72 routes, 46 planned memberships, stable across runs, with nothing but enumerations in the rows;
+- catalog N rescopes slot 10 to ``companion`` and ``feeds`` under ``fixture/meta/``. Its native scope holds the
+  co-selected slot-5 candidate's captured-text file (``pinned_mismatch``);
+- catalog M rescopes slot 10 to the same bindings under ``fixture/meta/feeds/``. Its native scope holds only
+  extracted metadata (``pinned_match``);
+- catalog E is catalog M with each non-direct task's query texts set to a token of a file in its scope. Its real
   requests run here only, and each real cell is taken from ``matched_quality`` itself over full generated grade rows.
   Every route whose real query returns a hit must give the nonce probe's cell, and every one of the 15 target cells
   must be reached by such a route. If this fails for any arm, W2-RERUN-1 stops and returns to design.
@@ -48,16 +51,18 @@ import retrieval_evaluation_w2_view_probes as probes
 CRITERIA = CRITERIA_PATH.read_bytes()
 ALLOCATION = ALLOCATION_PATH.read_bytes()
 META = "fixture/meta/"
+FEEDS = f"{META}feeds/"
 NATIVE = "native_tools_baseline"
 BODY = ("core", "companion")
-RESCOPED = (0, 9)
+RESCOPED = 9
 
 
 def _rows() -> list[dict[str, Any]]:
     rows = cohort_rows()
     for index, row in enumerate(rows):
         if row["slot"] in (1, 10):
-            row["source_records"].append(source("feeds", f"{META}c{index:02d}-feeds.txt", 1 if row["slot"] == 1 else 2,
+            prefix, generation = (META, 1) if row["slot"] == 1 else (FEEDS, 2)
+            row["source_records"].append(source("feeds", f"{prefix}c{index:02d}-feeds.txt", generation,
                                                 "distractor", words(f"cx{index}")))
         if row["slot"] == 4:
             row["source_records"].append(source("companion", f"fixture/c{index:02d}/notes.md", 1, "distractor",
@@ -108,9 +113,10 @@ def _forged(live: SimpleNamespace, edit: Callable[[list[dict[str, Any]]], None])
     return canon(catalog)
 
 
-def _rescope(tasks: list[dict[str, Any]]) -> None:
-    for index in RESCOPED:
-        tasks[index].update(selected_bindings=["companion", "feeds"], source_path_prefix=META)
+def _rescope(prefix: str) -> Callable[[list[dict[str, Any]]], None]:
+    def edit(tasks: list[dict[str, Any]]) -> None:
+        tasks[RESCOPED].update(selected_bindings=["companion", "feeds"], source_path_prefix=prefix)
+    return edit
 
 
 def _exposure(live: SimpleNamespace, catalog: bytes) -> bytes:
@@ -136,7 +142,7 @@ def _rows_by_route(result: cell_probe.CellProbe) -> dict[tuple[str, str], dict[s
 def test_the_base_catalog_probes_seventy_two_live_routes_stably(live: SimpleNamespace) -> None:
     result = _probe(live, live.chained.catalog)
     rows = result.routes
-    assert len(rows) == 72 and sum(row["planned_floor"] is not None for row in rows) == 45
+    assert len(rows) == 72 and sum(row["planned_floor"] is not None for row in rows) == 46
     direct = {task.task_id for task in live.chained.tasks if task.intended_match_surface == "direct_handoff"}
     assert all(row["probe"] == ("direct_locator" if row["task_id"] in direct else "nonce") for row in rows)
     assert all(tuple(row) == cell_probe.ROUTE_FIELDS and tuple(row["observed_cell"]) == binding.CELL_FIELDS
@@ -148,33 +154,38 @@ def test_the_base_catalog_probes_seventy_two_live_routes_stably(live: SimpleName
     statuses = {(row["task_id"], row["arm"]): row["cell_status"] for row in rows}
     # The base catalog scopes every metadata-substring task to the body bindings, so native scans captured text there.
     mismatched = {key for key, status in statuses.items() if status == "pinned_mismatch"}
-    assert mismatched == {(live.chained.tasks[index].task_id, NATIVE) for index in RESCOPED}
+    assert mismatched == {(live.chained.tasks[RESCOPED].task_id, NATIVE)}
     assert not any(status in ("not_completed", "unplanned_floor_hit") for status in statuses.values())
 
 
-def test_a_co_selected_captured_text_file_moves_only_the_generation_two_native_cell(live: SimpleNamespace) -> None:
-    catalog = _forged(live, _rescope)
-    rows = _rows_by_route(_probe(live, catalog))
-    first, tenth = (binding._tasks(catalog)[index] for index in RESCOPED)
-    assert rows[first.task_id, NATIVE]["cell_status"] == "pinned_match"
-    assert rows[first.task_id, NATIVE]["observed_cell"]["match_surface"] == "stored_metadata"
+def test_a_co_selected_captured_text_file_moves_the_native_cell_and_a_metadata_scope_keeps_it(
+        live: SimpleNamespace) -> None:
+    wide, narrow = _forged(live, _rescope(META)), _forged(live, _rescope(FEEDS))
+    tenth = binding._tasks(wide)[RESCOPED]
+    assert (tenth.generation, tenth.comparability_stratum) == (2, "metadata")
+    rows = _rows_by_route(_probe(live, wide))
     assert rows[tenth.task_id, NATIVE]["cell_status"] == "pinned_mismatch"
     assert rows[tenth.task_id, NATIVE]["observed_cell"]["match_surface"] == "captured_text"
-    scoped = _scope(live, json.loads(catalog)["tasks"][RESCOPED[1]])
+    rows = _rows_by_route(_probe(live, narrow))
+    assert rows[tenth.task_id, NATIVE]["cell_status"] == "pinned_match"
+    assert rows[tenth.task_id, NATIVE]["observed_cell"]["match_surface"] == "stored_metadata"
+    scoped = _scope(live, json.loads(wide)["tasks"][RESCOPED])
     bodies = [path for alias, path, _ in scoped if alias in BODY]
     feeds = sorted(path for alias, path, _ in scoped if alias == "feeds")
-    # The one captured-text file is the slot-5 candidate's; the own slot-10 candidate contributes metadata only.
+    # The one captured-text file is the slot-5 candidate's; the slot-1 and own slot-10 feeds records are metadata.
     assert len(bodies) == 1 and bodies[0] in (f"{META}c08-extra.txt", f"{META}c09-extra.txt")
     assert len(feeds) == 2 and feeds[0] in (f"{META}c00-feeds.txt", f"{META}c01-feeds.txt")
-    assert feeds[1] in (f"{META}c18-feeds.txt", f"{META}c19-feeds.txt")
+    assert feeds[1] in (f"{FEEDS}c18-feeds.txt", f"{FEEDS}c19-feeds.txt")
+    narrowed = _scope(live, json.loads(narrow)["tasks"][RESCOPED])
+    assert [(alias, path) for alias, path, _ in narrowed] == [("feeds", feeds[1])]
 
 
 def _tokens(live: SimpleNamespace) -> Callable[[list[dict[str, Any]]], None]:
-    """Catalog E: catalog N with each non-direct task's query texts taken from a file in its scope: a body token
+    """Catalog E: catalog M with each non-direct task's query texts taken from a file in its scope: a body token
     (or the file name in a metadata-only scope) for ``query`` and ``patterns``, and the file name (its path on a
     ranked-discovery task the heading of the Markdown note in its scope) for ``graph_query``."""
     def edit(tasks: list[dict[str, Any]]) -> None:
-        _rescope(tasks)
+        _rescope(FEEDS)(tasks)
         for task in tasks:
             if task["intended_match_surface"] == "direct_handoff":
                 continue

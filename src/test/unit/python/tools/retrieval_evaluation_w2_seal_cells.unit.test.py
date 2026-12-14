@@ -31,6 +31,10 @@ NATIVE, GRAPH, FTS = W3_DEFAULT_ARMS[0], W3_DEFAULT_ARMS[1], W3_DEFAULT_ARMS[5]
 Rows = list[dict[str, Any]]
 
 
+def _planned_census(cw: CohortWorld) -> int:
+    return cells_fixture.planned_census(json.loads(cw.documents["allocation"]))
+
+
 @pytest.fixture
 def cw(tmp_path: Path, monkeypatch: Any) -> CohortWorld:
     world = CohortWorld(tmp_path.resolve())
@@ -47,7 +51,8 @@ def _with_record(cw: CohortWorld, edit: Callable[[Rows], None] | None = None, *,
     if edit is not None:
         edit(rows)
     inputs["cell_feasibility"] = cells_fixture.record_bytes(
-        rows, iteration=iteration, digests=cw.cell_digests(result, inputs["exposure"]), **fields)
+        rows, iteration=iteration, digests=cw.cell_digests(result, inputs["exposure"]), planned=_planned_census(cw),
+        **fields)
     return inputs
 
 
@@ -193,7 +198,8 @@ def _iteration_two(cw: CohortWorld) -> tuple[dict[str, bytes], bytes, dict[str, 
         row["observed_cell"]["query_style"] = "generated_mismatch"
         _fail(row, "pinned_mismatch", [], pair)
     row["contributors"] = [owners["excluded"]]
-    record = cells_fixture.record_bytes(rows, iteration=1, digests=cw.cell_digests(first, first_inputs["exposure"]))
+    record = cells_fixture.record_bytes(rows, iteration=1, digests=cw.cell_digests(first, first_inputs["exposure"]),
+                                        planned=_planned_census(cw))
     exclusions = feasibility.next_exclusions(EMPTY_EXCLUSIONS, {(owners["excluded"], "unplanned_floor_hit")},
                                              {(tuple(pair[0]["members"]), "native_surface")}, 1)
     documents = cw.documents

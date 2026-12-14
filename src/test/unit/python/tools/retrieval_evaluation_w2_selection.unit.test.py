@@ -240,6 +240,8 @@ def test_the_allocation_pin_equals_the_binding_pin_and_the_in_tree_file() -> Non
     pins = [ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
             and [getattr(target, "id", None) for target in node.targets] == ["APPROVED_ALLOCATION_SHA256"]]
     assert pins == [selection.APPROVED_ALLOCATION_SHA256] == [sha(ALLOCATION_PATH.read_bytes())]
+    # Allocation v2 (ADR 0243); allocation v1 stays only as the binding's legacy pin for attempt 1.
+    assert ALLOCATION_PATH.name == "cloe-v010-w2-matched-allocation-v2.json"
     assert selection.APPROVED_PENDING_LEDGER_SHA256 == attestation.APPROVED_PENDING_LEDGER_SHA256
     assert selection.APPROVED_DISPOSITION_SHA256 == intake_module.APPROVED_DISPOSITION_SHA256
 

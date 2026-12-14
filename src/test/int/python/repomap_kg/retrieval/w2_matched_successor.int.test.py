@@ -1,7 +1,9 @@
 """Exercise separated custody, the real journal, and grade claim on generated rows.
 
 Each scenario is ranked and graded under binding v2 and under binding v3 (W2-RERUN-4: ten custody documents, a
-feasible generated cell record). Binding v3 must change no floor status or diagnostic; it only adds ``cell_drift``.
+feasible generated cell record). Binding v2 grades over allocation v1 and binding v3 over allocation v2 (ADR 0243),
+which differ in seven planned counts. Binding v3's grade must equal a golden: binding v2's grade with those seven
+floors' rows replaced by literal rows, plus ``cell_drift``.
 """
 
 from pathlib import Path
@@ -32,6 +34,35 @@ from retrieval_evaluation_repetitions import TaskOutcome
 from retrieval_evaluation_w2_rank_exit import rank_exit as w2_rank_exit, rank_grant
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
 
+FTS_01 = "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+FTS_03 = "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-03"
+# ADR 0243's seven changed planned counts: floor -> (allocation v1, allocation v2). Every other floor is unchanged.
+CHANGED_PLANNED = {
+    "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-POSTGRESQL-01": (5, 6),
+    "QUAL-V2-CAPTURED_PROJECTION_REFERENCE-SQLITE-01": (5, 6),
+    "QUAL-V2-CURRENT_GRAPH_BASELINE-POSTGRESQL-04": (2, 1),
+    "QUAL-V2-CURRENT_GRAPH_BASELINE-SQLITE-04": (2, 1),
+    "QUAL-V2-NATIVE_TOOLS_BASELINE-01": (5, 6),
+    "QUAL-V2-NATIVE_TOOLS_BASELINE-05": (2, 1),
+    FTS_01: (3, 4),
+}
+# FTS-01 is the faulted floor: (status, planned_cases, graded_cases, fixed_denominator_diagnostic) per fault, under
+# binding v2 and binding v3. Each generated positive task has one gold target, so a measured case scores 1.0 and a
+# missed one 0.0. No fault lands on another changed floor, so each of those grades (passed, n, n, 1.0).
+FTS_01_ROWS = {
+    "none": (("passed", 3, 3, 1.0), ("passed", 4, 4, 1.0)),
+    "unavailable": (("unmeasured", 3, 2, 0.666667), ("unmeasured", 4, 3, 0.75)),
+    "unexpected_membership": (("unmeasured", 3, 3, 1.0), ("unmeasured", 4, 4, 1.0)),
+}
+ROW_FIELDS = ("status", "planned_cases", "graded_cases", "fixed_denominator_diagnostic")
+
+
+def _changed_rows(fault: str, side: int) -> dict[str, tuple[object, ...]]:
+    """The literal rows of the seven changed floors under binding v2 (``side`` 0) or binding v3 (``side`` 1)."""
+    rows: dict[str, tuple[object, ...]] = {floor: ("passed", counts[side], counts[side], 1.0)
+                                           for floor, counts in CHANGED_PLANNED.items()}
+    return rows | {FTS_01: FTS_01_ROWS[fault][side]}
+
 
 def _graded(tmp_path: Path, fault: str, fixture: GeneratedMatched) -> dict[str, Any]:
     """Rank and grade ``fixture`` once under ``fault``; return the grade terminal's ``matched_quality``."""
@@ -49,7 +80,7 @@ def _graded(tmp_path: Path, fault: str, fixture: GeneratedMatched) -> dict[str, 
     sources = fixture.sources | {SOURCE_MEMBER: fixture.binding, NATIVE_LAUNCH_PLAN_MEMBER: bundle.native_launch_plan}
     cells = {row["id"]: row["cell"] for row in strict_json(fixture.documents["allocation"])["targets"]}
     tasks = {task.task_id: task for task in study.tasks}
-    first_floor = "QUAL-V2-POSTGRES_NATIVE_FTS-POSTGRESQL-01"
+    first_floor = FTS_01
     first_planned = next(key for key, floor in study.memberships.items() if floor == first_floor)
     unassigned = next((task.task_id, first_planned[1]) for task in study.tasks
                       if study.memberships.get((task.task_id, first_planned[1])) not in (None, first_floor)
@@ -172,6 +203,8 @@ def _graded(tmp_path: Path, fault: str, fixture: GeneratedMatched) -> dict[str, 
     floor_rows = {row["id"]: row for row in quality["quality_requirements"]}
     assert len(floor_rows) == 15
     held = {first_floor}
+    # Under both allocations the unassigned route is slot 3's FTS-03 membership, whose planned count is unchanged.
+    assert (unassigned[0], study.memberships[unassigned]) == (study.tasks[2].task_id, FTS_03)
     if fault == "unexpected_membership":
         held.add(study.memberships[unassigned])
         assert floor_rows[study.memberships[unassigned]]["status"] == "unmeasured"
@@ -191,8 +224,21 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
         "cloe-w2-matched-study-binding-v2", "cloe-w2-matched-study-binding-v3"]
     old, new = _graded(tmp_path / "v2", fault, v2), _graded(tmp_path / "v3", fault, v3)
     drift = new.pop("cell_drift")
-    # Golden equality: the same rank grades to the same floor statuses and diagnostics under either binding.
-    assert new == old and "cell_drift" not in old
+    # The literal table is exactly the difference between the two allocation files.
+    v1_planned, v2_planned = ({target["id"]: target["planned_distinct_positives"]
+                               for target in strict_json(fixture.documents["allocation"])["targets"]}
+                              for fixture in (v2, v3))
+    assert {floor: (v1_planned[floor], v2_planned[floor]) for floor in v1_planned
+            if v1_planned[floor] != v2_planned[floor]} == CHANGED_PLANNED
+    # Binding v2's changed rows are the literal v1 rows; the golden replaces them with the literal v2 rows.
+    assert "cell_drift" not in old
+    assert {row["id"]: tuple(row[name] for name in ROW_FIELDS) for row in old["quality_requirements"]
+            if row["id"] in CHANGED_PLANNED} == _changed_rows(fault, 0)
+    changed = _changed_rows(fault, 1)
+    golden = {**old, "quality_requirements": [
+        {**row, **dict(zip(ROW_FIELDS, changed[row["id"]], strict=True))} if row["id"] in changed else row
+        for row in old["quality_requirements"]]}
+    assert new == golden
     # Each fault moves one planned route (three repetitions) off the record's cell: the unavailable route, or the
     # route planned for another floor that observes the first floor's cell.
     assert drift == (0 if fault == "none" else 3)

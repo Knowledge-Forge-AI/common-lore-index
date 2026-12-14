@@ -6,7 +6,11 @@ from typing import Any
 
 import pytest
 
-from common_lore_index_test_support.retrieval_matched_fixture import ATTEMPT, GeneratedMatched, generated_matched
+from common_lore_index_test_support.retrieval_matched_fixture import (
+    ATTEMPT, GeneratedMatched, generated_matched, generated_matched_v3,
+)
+from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, LEGACY_ALLOCATION_PATH
+import retrieval_evaluation_matched_binding as binding_module
 from retrieval_evaluation_matched_binding import _DOCUMENTS, BINDING_SCHEMA, SOURCE_MEMBER, authenticate_matched_study
 import retrieval_evaluation_matched_custody as custody_module
 from retrieval_evaluation_mixed_request_projection import project_matched_admission
@@ -23,6 +27,7 @@ def test_successor_projects_only_the_bound_scoring_free_requests() -> None:
         verified, attempt_id=ATTEMPT, candidate_source_digests=fixture.source_digests,
         command_digests={index: digest_bytes(str(index).encode()) for index in range(36)},
     )
+    # Binding v2 is attempt 1's, over allocation v1 and its census of 45 (ADR 0243).
     assert len(projection.members) == 216 and len(verified.memberships) == 45
     assert all(b"GENERATED_ANSWER_KEPT_IN_CUSTODY" not in raw and b"gold_targets" not in raw for _, raw in projection.members)
     assert strict_json(bundle.declaration)["candidate_closure_digests"][SOURCE_MEMBER] == digest_bytes(fixture.binding)
@@ -115,6 +120,28 @@ def _set(path: str, value: object) -> Callable[[dict[str, Any]], None]:
             node = node[name]
         node[leaf] = value
     return mutate
+
+
+def test_allocation_pins_are_the_in_tree_v2_and_legacy_v1_digests() -> None:
+    assert binding_module.APPROVED_ALLOCATION_SHA256 == digest_bytes(ALLOCATION_PATH.read_bytes()) == (
+        "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff")
+    assert binding_module.LEGACY_ALLOCATION_SHA256 == digest_bytes(LEGACY_ALLOCATION_PATH.read_bytes()) == (
+        "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93")
+
+
+def test_binding_v3_takes_its_census_from_allocation_v2() -> None:
+    verified = generated_matched_v3().verify()
+    planned = sum(target["planned_distinct_positives"] for target in strict_json(ALLOCATION_PATH.read_bytes())["targets"])
+    assert len(verified.memberships) == planned == 46
+
+
+def test_each_binding_version_accepts_only_its_own_allocation() -> None:
+    with pytest.raises(ValueError, match="matched_study:calibration_anchors"):
+        generated_matched(ALLOCATION_PATH).verify()
+    v3 = generated_matched_v3()
+    legacy = replace(v3, documents=v3.documents | {"allocation": LEGACY_ALLOCATION_PATH.read_bytes()})
+    with pytest.raises(ValueError, match="matched_study:calibration_anchors"):
+        legacy.verify()
 
 
 def _binding(schema: str, pins: dict[str, str]) -> bytes:

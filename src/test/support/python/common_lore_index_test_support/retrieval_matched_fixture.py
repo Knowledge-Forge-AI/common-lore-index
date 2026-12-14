@@ -1,8 +1,8 @@
 """Generated W2 successor documents using the reviewed public route allocation.
 
-``generated_matched`` is binding v2 (eight documents, custody record v1). ``generated_matched_v3`` is binding v3
-(W2-RERUN-4): the same documents plus a generated feasible cell feasibility record and the canonical empty exclusions,
-with custody record v2.
+``generated_matched`` is binding v2 (eight documents, custody record v1) over allocation v1, as attempt 1 pinned it.
+``generated_matched_v3`` is binding v3 (W2-RERUN-4): the same documents over allocation v2 (ADR 0243) plus a generated
+feasible cell feasibility record and the canonical empty exclusions, with custody record v2.
 """
 
 from dataclasses import dataclass
@@ -21,6 +21,7 @@ from retrieval_evaluation_matched_custody import (
     APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, CUSTODY_SCHEMA, CUSTODY_V2_SCHEMA, SCREEN_PARAMETERS,
 )
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
+from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, LEGACY_ALLOCATION_PATH
 from retrieval_evaluation_mixed_request_projection import project_mixed_tasks
 from retrieval_evaluation_schema import EvaluationTask, GoldTarget
 from retrieval_evaluation_w2_cohort_rows import SAFETY_ARMS
@@ -180,9 +181,9 @@ def generated_exposure(
     })
 
 
-def generated_matched() -> GeneratedMatched:
+def generated_matched(allocation_path: Path = LEGACY_ALLOCATION_PATH) -> GeneratedMatched:
     specs = Path(__file__).resolve().parents[5] / "docs/specs"
-    allocation_raw = (specs / "cloe-v010-w2-matched-allocation-v1.json").read_bytes()
+    allocation_raw = allocation_path.read_bytes()
     allocation = strict_json(allocation_raw)
     criteria = (specs / "cloe-v010-w2-accepted-calibration-criteria-v2.json").read_bytes()
     approved = strict_json(criteria)
@@ -224,7 +225,7 @@ def generated_matched() -> GeneratedMatched:
 
 def generated_matched_v3() -> GeneratedMatched:
     """Binding v3 over the same generated documents: a feasible record, the empty exclusions and custody v2."""
-    base = generated_matched()
+    base = generated_matched(ALLOCATION_PATH)
     documents = dict(base.documents)
     allocation = strict_json(documents["allocation"])
     freeze = strict_json(documents["freeze"])
@@ -232,7 +233,7 @@ def generated_matched_v3() -> GeneratedMatched:
     catalog = strict_json(documents["catalog"])
     tasks = tuple(EvaluationTask.from_mapping(task) for task in catalog["tasks"])
     rows = cells_fixture.record_rows(tasks, allocation, [f"generated-candidate-{index:02d}" for index in range(12)])
-    record = cells_fixture.record_bytes(rows, iteration=1, digests={
+    record = cells_fixture.record_bytes(rows, iteration=1, planned=cells_fixture.planned_census(allocation), digests={
         "selection_sha256": custody["construction"]["selection_sha256"], "catalog_sha256": freeze["catalog_sha256"],
         "destinations_sha256": freeze["destinations_sha256"], "exposure_sha256": digest_bytes(documents["exposure"]),
         "prior_exclusions_sha256": digest_bytes(EMPTY_EXCLUSIONS)})

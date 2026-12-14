@@ -173,7 +173,8 @@ def test_the_custodian_rehearses_attempt_two(tmp_path: Path, capsys: pytest.Capt
     with labelled_postgres(cli, docker_path, postgres_image, run.private("pg")) as database:
         cells_1 = _iteration(run, first, inputs, database, exclusions=None, diagnose=True)
         assert run.outputs["select-1"]["selection_sha256"] == digest_bytes(documents["selection"])
-        assert cells_1["verdict"] == "infeasible" and cells_1["census"]["planned_feasible"] == 44
+        # Allocation v2's census of 46 (ADR 0243), less slot 10's native route.
+        assert cells_1["verdict"] == "infeasible" and cells_1["census"]["planned_feasible"] == 45
         assert json.loads(first.file("selection").read_bytes())["selected"][9] == candidate_a
         exclusions = first.file("cell-exclusions")
         assert cells_1["cell_exclusions_sha256"] == digest_bytes(exclusions.read_bytes())

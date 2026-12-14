@@ -11,7 +11,8 @@
    receipt names the approved selection and is the one the setup record names; the inventory is the one the selection
    names; and the criteria and allocation are the binding's pins (``APPROVED_CRITERIA_SHA256`` and
    ``APPROVED_ALLOCATION_SHA256``), because ``cell_probe.probe_routes`` checks the allocation only against the
-   criteria bytes it is given. Every mismatch refuses ``w2_approval:digests``. The consumed exclusions
+   criteria bytes it is given and takes its census from that allocation (ADR 0243): this pin alone keeps allocation
+   v1 out of step 4b. Every mismatch refuses ``w2_approval:digests``. The consumed exclusions
    (``--cell-exclusions``, the canonical empty document when absent) must follow ``--iteration``
    (``w2_cell_feasibility:iteration``) and be the document the selection names (``cohort.consumed_exclusions``,
    ``w2_selection:exclusions``).

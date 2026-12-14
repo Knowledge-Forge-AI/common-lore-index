@@ -2,7 +2,7 @@
 
 Every input is generated. The inventory rows have the real 13-key row contract
 (``retrieval_evaluation_w2_cohort_rows``, W2-BUILD-5A) and keep the W2-BUILD-3 source records, fitted to the in-tree
-allocation slot: family, generation, route profile, mode and stratum from the slot (the first floor cell, as in
+allocation v2 slot (ADR 0243): family, generation, route profile, mode and stratum from the slot (the first floor cell, as in
 ``retrieval_matched_fixture``); ``allocation_pinned`` arms copy their cells (a fallback as the cell's four disclosure
 keys) and the other arms are author, safety or inapplicable proposals (the unpinned FTS arm on the current-literal
 and direct rows carries the six-key ``author_proposal`` fallback its adapter discloses, W2-BUILD-12A); gold is on
@@ -250,8 +250,9 @@ class CohortWorld:
         rows = sorted([arm, generation, value] for (arm, generation), value in self.destinations.items())
         exposure = generated_exposure(result.tasks, result.catalog, self.destinations,
                                       json.loads(self.documents["allocation"]))
-        record = cells_fixture.record_bytes(self.cell_rows(result), iteration=1,
-                                            digests=self.cell_digests(result, exposure))
+        record = cells_fixture.record_bytes(
+            self.cell_rows(result), iteration=1, digests=self.cell_digests(result, exposure),
+            planned=cells_fixture.planned_census(json.loads(self.documents["allocation"])))
         return {
             **self.documents, "catalog": result.catalog, "catalog_receipt": catalog_receipt,
             "destinations": canon({"schema": seal_inputs.DESTINATIONS_SCHEMA, "destinations": rows}),

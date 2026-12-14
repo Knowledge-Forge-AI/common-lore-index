@@ -103,7 +103,7 @@ def test_anything_else_is_refused(result: dict[str, Any]) -> None:
 def test_floor_cells_follow_the_allocation_and_the_live_route(world: CohortWorld) -> None:
     tasks = cohort.chain(world.catalog_documents()).tasks
     floors = view_witness.floor_cells(tasks, ALLOCATION, _backend)
-    assert len(floors) == 45
+    assert len(floors) == 46
     direct = next(task for task in tasks if task.intended_match_surface == "direct_handoff")
     assert floors[direct.task_id, NATIVE]["query_style"] == "direct_handoff_recheck"
     assert view_witness.run_style(NATIVE, direct) == "direct_handoff_recheck"

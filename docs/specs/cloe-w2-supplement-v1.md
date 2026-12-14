@@ -157,7 +157,7 @@ Each plan-review finding was dispositioned as follows.
 | 5. Source of the historical index | Accepted. The custodian derives the index from the base label map and the base case file, by question text, which is unique in the catalog. The mechanical checks are stated, and so is their limit: 22 of the 36 tasks share their gold set with another task. A wrong index cannot change any eligibility or count. |
 | 6. `cross_source` weakens the template | Accepted in the other direction. "Defines" is kept, and lint checks it with per-suffix definition patterns that include cal-11's own form. |
 | 7. Overlay of a draft alone | Accepted. `shape` applies the casefold and parent predicates to each draft alone. `overlay` pairs a draft only with rows of other slots, and counts only collisions that involve the draft. |
-| 8. Gating of R9 | Accepted. The repository records no answer to open question 10. W2-SUPP-1 waits for it at closeout, not at build (R9). |
+| 8. Gating of R9 | Accepted. The repository records no answer to open question 10. W2-SUPP-1 waits for it at closeout, not at build (R9). Status (W2-SUPP-0B): answered yes; the maintainer ratified allocation v2 on 2026-12-13, and the prompter recorded the answer outside the repository (G0 item 6). |
 | 9. P1 pin text | Accepted. The P1 row, the P1 paragraph and the test-support copies all list `APPROVED_SCREEN_INPUTS_SHA256`. |
 | 10. Supplement pairs file, and `unplanned_clear` | Accepted. `cloe-w2-supplement-council-pairs-v1` is defined under "Supplement council", for W2-SUPP-3 to read. For slot 10, `unplanned_clear` on the projection and FTS routes is stated as a probe requirement. |
 
@@ -249,7 +249,8 @@ in the rerun spec ("Planned" and the `census` and `verdict` rows) and ADR
     `planned_distinct_positives` (45 under v1, 46 under v2), not the
     literal 45.
 - **Hard-coded 45 becomes the bound allocation's census** in:
-  - `retrieval_evaluation_w2_cell_record.PLANNED`;
+  - `retrieval_evaluation_w2_cell_record.PLANNED` (removed at W2-SUPP-0B:
+    the census now comes from `allocation_census(allocation_raw)`, below);
   - `retrieval_evaluation_w2_cell_feasibility.py:259`;
   - `retrieval_evaluation_w2_cell_probe.py:212`.
 
@@ -269,6 +270,22 @@ in the rerun spec ("Planned" and the `census` and `verdict` rows) and ADR
     tests, and `w2_cell_record_fixture.py:81`;
   - generated catalogs, which put an XS `body_literal` task in slot 1 and an
     ES `metadata_navigation` task in slot 4.
+- **Verified at W2-SUPP-0B:**
+  - **Pins are one to one.** `matched_document_pins` accepts the v2 pin only
+    for a binding-v3 document and `LEGACY_ALLOCATION_SHA256` only for a
+    binding-v2 document. So a binding v2 pinning allocation v2 refuses too.
+    The only binding v2 is attempt 1's, over v1, so nothing needs the wider
+    reading.
+  - **The cell record's census binds to the allocation.**
+    `retrieval_evaluation_w2_cell_record.read_cell_feasibility` takes the
+    allocation bytes and requires their digest to be the v2 pin
+    (`ALLOCATION_SHA256`, a unit-tested copy of the binding's).
+    Its `planned` must hold exactly that allocation's census, the sum of its
+    targets' `planned_distinct_positives`. A feasible record must plan and
+    pin that many memberships. Before this, the census was compared with
+    `planned`, which the record's own rows already follow, so the check
+    was tautological. `bind_record`, `seal_cells.final_record` and
+    `seal_cells.prior_chain` pass the bound or sealed allocation bytes.
 - **W2-SUPP-4 additions:**
   - The runbook's attempt-3 section uses the v2 path.
   - Custody record v3 adds `supplement.base_allocation_sha256` (the v1
@@ -346,6 +363,9 @@ the approval record, and stops W2 on any "no":
 5. **One-use steps.** No W4 or W5 one-use step was spent on `cc81f406`.
 6. **Allocation v2.** The prompter's ratification under open question 10 is
    recorded.
+
+   **Status (W2-SUPP-0B): yes.** The maintainer ratified allocation v2 on
+   2026-12-13, and the prompter recorded the answer outside the repository.
 7. **Historical catalog.** The history's `catalog_sha256` is one of the two
    digests of `src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json`:
    - the canonical ASCII digest,
@@ -1135,7 +1155,7 @@ below answers one or more of them. The detail lives in the section it names.
 | R6 | (h) F4 | All three statically unchecked properties become lint checks: `overlay` (cross-candidate), `cross_source` (slot 1, "defines" by pattern) and `feeds_gold` (slot 10). Gold in generation 2 and `selected_bindings` stay with `map_task`. Extraction and graph-04 returnability stay probe checks. ("Lint") |
 | R7 | (j) F5 | No new `cloe-w2-custody-approval-v1` step and no `PREREQUISITES` entry for `lint`, `probe`, `ledger`, `screen-inputs`, `census`, `council-cases`, `label-map` or `compose`. The reasons and the substitute chain are given below. |
 | R8 | (i) finding 4 | The screen-inputs digest is pinned at P1 as `APPROVED_SCREEN_INPUTS_SHA256`. Until then it is `None` and the CLI refuses. Custody record v3 checks the pin. The base side is bound by `BASE_SOURCE_ATTESTATION_SHA256`, also pinned at P1, so `compose` needs no base screen inputs. ("Inventory, ledger and census", "Compose") |
-| R9 | (k) | `lint` and `ledger` read `selection.APPROVED_ALLOCATION_SHA256` at call time. W2-SUPP-1 does not edit it, and its unit tests pass a generated v2 allocation and its digest explicitly. Gating, which narrows ADR 0243's Status hold (see its DESIGN3 note): W2-SUPP-1 to 4 may be built and reviewed before open question 10 is answered. Each closes out only after W2-SUPP-0 has landed, rebased onto it. W2-SUPP-0, build included, waits for G0 item 6. The repository records no answer to open question 10, so that wait is real. If the answer is "no", no W2-SUPP-1 to 4 work is committed, and the next design phase decides what to keep. |
+| R9 | (k) | `lint` and `ledger` read `selection.APPROVED_ALLOCATION_SHA256` at call time. W2-SUPP-1 does not edit it, and its unit tests pass a generated v2 allocation and its digest explicitly. Gating, which narrows ADR 0243's Status hold (see its DESIGN3 note): W2-SUPP-1 to 4 may be built and reviewed before open question 10 is answered. Each closes out only after W2-SUPP-0 has landed, rebased onto it. W2-SUPP-0, build included, waits for G0 item 6. The repository records no answer to open question 10, so that wait is real. Status (W2-SUPP-0B): the wait has ended; the maintainer ratified allocation v2 on 2026-12-13, and the prompter recorded the answer outside the repository, so W2-SUPP-0 is built and verified. If the answer is "no", no W2-SUPP-1 to 4 work is committed, and the next design phase decides what to keep. |
 | R10 | (b) | W2-SUPP-1 does not edit `tools/ci/pre_review_baseline.json`. The scanner's `added=1` comes from a pre-existing directive outside the phase. It goes to a separate fix phase, either a baseline update or a removal of the directive. It does not block W2-SUPP-1, provided the closeout shows, with `git diff --name-only`, that the finding's file is outside W2-SUPP-1's diff. |
 | R11 | (a) | W2-SUPP-1's closeout requires the seven scoped unit selectors and the retention-inventory unit test to pass once host maintenance clears. Its commit records the exact selectors and results. |
 
@@ -1179,7 +1199,7 @@ evidence.
 
 | Step | Action | Commit |
 |---|---|---|
-| G0 | Preconditions. W2-SUPP-0 does not start, even as a build, before item 6 is "yes". W2-SUPP-1 to 4 may be built and reviewed before then, but each closes out only on top of W2-SUPP-0 (R9, ADR 0243's DESIGN3 note). No custody step runs before G0 passes. | the W2-SUPP-DESIGN3 commit |
+| G0 | Preconditions. W2-SUPP-0 does not start, even as a build, before item 6 is "yes" (it is: the maintainer ratified allocation v2 on 2026-12-13, W2-SUPP-0B). W2-SUPP-1 to 4 may be built and reviewed before then, but each closes out only on top of W2-SUPP-0 (R9, ADR 0243's DESIGN3 note). No custody step runs before G0 passes. | the W2-SUPP-DESIGN3 commit |
 | S1 | W2-SUPP-0 to 4 are reviewed and committed. The binding and selection allocation pins equal the v2 digest. `feeds_metadata_route` passes. | build |
 | S2 | Authoring, then `lint` and `probe` rounds (at most 3 per set), each writing a receipt | W2-SUPP-4 |
 | S3 | `ledger`, then `screen-inputs`, then `census`, then P1 | W2-SUPP-4, then P1 |
@@ -1266,7 +1286,10 @@ under delegation:
   cases from cell cases.
 - **Census 45.** The rerun spec and four modules fix the planned census at
   45. Allocation v2 has 46, and W2-SUPP-0 derives the census from the
-  allocation.
+  allocation. **Resolved (W2-SUPP-0B):** the modules take the census from
+  the bound allocation, the cell record reader binds it to allocation v2's
+  pinned digest, and the rerun spec's "Planned", `census`, `verdict` and
+  feasibility-refusal texts now name the bound allocation's census.
 - **Clean binding versus the code (W2-SUPP-DESIGN3).** These spec texts
   assumed that a `feeds` or `mailbox` record could be body-materializable,
   and that a `mailbox` record could be a `public-dev` metadata record:
@@ -1298,6 +1321,7 @@ under delegation:
   ADR 0243's DESIGN3 note narrow the hold, under the prompter's delegated
   authority: W2-SUPP-1 to 4 may build, and only their closeouts wait,
   behind W2-SUPP-0. Open question 10 itself is unchanged.
+  **Status (W2-SUPP-0B):** G0 item 6 is now "yes"; the maintainer ratified allocation v2 on 2026-12-13, and the prompter recorded the answer outside the repository.
 - **Base attestation.** DESIGN1's carried check needed attempt 2's
   attestation statuses, but named no pin for them. `BASE_SOURCE_ATTESTATION_SHA256`
   now fills that gap ("Compose").
@@ -1407,6 +1431,10 @@ under delegation:
     maintainer in one question before G0. If the answer is no, W2 stops at
     G0. The fallback is option (c) (ADR 0243 "Rejected alternatives"), which
     would need its own design phase.
+
+    **Answered (W2-SUPP-0B): yes.** The maintainer ratified allocation v2 on
+    2026-12-13, and the prompter recorded the answer outside the repository
+    (G0 item 6).
 11. **Slot 10 template exception.** AB has no positive-gold calibration
     case, so slot 10 fails G0 item 1 (c). This has been so since allocation
     v1. Should G0 accept slot 10 on (a) and (b) alone? The recommendation is

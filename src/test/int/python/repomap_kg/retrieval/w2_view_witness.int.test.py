@@ -111,7 +111,7 @@ def test_the_witness_observes_seventy_two_live_routes_and_seals(live: SimpleName
             if route["safety_inapplicability_reason"] is not None} == {(arm, "metadata_graph_route") for arm in GRAPH_ARMS}
     assert all(route["canary_leaks"] == 0 and route["denied_reads_verified"] is True for route in routes)
     assert {route["view_sha256"] for route in routes} == set(live.setup.destinations.values())
-    assert sum(route["expected_floor_cell"] is not None for route in routes) == 45
+    assert sum(route["expected_floor_cell"] is not None for route in routes) == 46
     assert {(row["arm"], row["refusal_code"], row["emitter"], row["admission_precheck"])
             for row in evidence["safety"]} == {(arm, "retention_not_authorized", probes.EMITTERS[arm], "not_attached")
                                                for arm in SAFETY_ARMS}
@@ -138,8 +138,10 @@ def test_the_witness_observes_seventy_two_live_routes_and_seals(live: SimpleName
         "destinations": live.setup.destinations_document(), "exposure": result.exposure, "witness_receipt": receipt,
         "setup_receipt": setup.setup_receipt(live.setup, commit=COMMIT, tree=TREE,
                                              closure=seal_inputs.closure_sha256(CLOSURE))}
-    inputs["cell_feasibility"] = cells_fixture.record_bytes(world.cell_rows(live.chained), iteration=1, digests={
-        **world.cell_digests(live.chained, result.exposure), "destinations_sha256": result.destinations_sha256})
+    inputs["cell_feasibility"] = cells_fixture.record_bytes(
+        world.cell_rows(live.chained), iteration=1,
+        planned=cells_fixture.planned_census(json.loads(inputs["allocation"])), digests={
+            **world.cell_digests(live.chained, result.exposure), "destinations_sha256": result.destinations_sha256})
     sealed = cohort.seal(inputs, world.custodian())
     documents = {"criteria": inputs["criteria"], "calibration": inputs["calibration"],
                  "allocation": inputs["allocation"], "catalog": inputs["catalog"], "freeze": sealed.freeze,

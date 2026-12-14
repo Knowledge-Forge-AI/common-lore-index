@@ -223,8 +223,12 @@ def route_gold(setup: SetupResult, task: EvaluationTask, arm: str, *,
 
 def assemble(*, probe: cell_probe.CellProbe, setup: SetupResult, tasks: Sequence[EvaluationTask],
              rows: Mapping[str, Mapping[str, Any]], selected: Sequence[str], pinned_surfaces: Mapping[str, str],
-             consumed_raw: bytes, iteration: int, selection_sha256: str, exposure_sha256: str) -> Assessment:
-    """The feasibility record over the probe rows, with gold, contributors and attribution; the next exclusions."""
+             consumed_raw: bytes, iteration: int, selection_sha256: str, exposure_sha256: str,
+             planned: int) -> Assessment:
+    """The feasibility record over the probe rows, with gold, contributors and attribution; the next exclusions.
+
+    ``planned`` is the bound allocation's membership census (ADR 0243).
+    """
     consumed = parse_exclusions(consumed_raw)
     check_iteration(consumed, iteration)
     require(len(tasks) == len(selected) == len(selection.SLOTS)
@@ -256,7 +260,7 @@ def assemble(*, probe: cell_probe.CellProbe, setup: SetupResult, tasks: Sequence
         routes.append({**row, "attribution": attribution_row(found)})
     census["routes"] = len(routes)
     census["unattributed"] = sum(reason == "unattributed" for _, reason in sets)
-    feasible = (census["planned_feasible"] == census["planned"] == 45 and census["not_completed"] == 0
+    feasible = (census["planned_feasible"] == census["planned"] == planned and census["not_completed"] == 0
                 and census["unplanned_floor_hits"] == 0 and census["baseline_unreachable_gold"] == 0)
     verdict = "feasible" if feasible else "infeasible"
     record = canonical_bytes({
@@ -282,9 +286,9 @@ def assess(*, setup: SetupResult, catalog_raw: bytes, allocation_raw: bytes, cri
     probe = cell_probe.probe_routes(setup=setup, catalog_raw=catalog_raw, allocation_raw=allocation_raw,
                                     criteria_raw=criteria_raw, exposure_raw=exposure_raw, documents=documents)
     tasks = binding._tasks(catalog_raw)
-    keys, _, _ = binding._allocation(allocation_raw, strict_json(criteria_raw), digest_bytes(criteria_raw), tasks)
+    keys, _, members = binding._allocation(allocation_raw, strict_json(criteria_raw), digest_bytes(criteria_raw), tasks)
     pinned = {floor: str(strict_json(key)["match_surface"]) for key, floor in keys.items()}
     return assemble(probe=probe, setup=setup, tasks=tasks, rows=selection.inventory_rows(inventory_raw),
                     selected=strict_json(selection_raw)["selected"], pinned_surfaces=pinned,
                     consumed_raw=consumed_raw, iteration=iteration, selection_sha256=expected_selection,
-                    exposure_sha256=digest_bytes(exposure_raw))
+                    exposure_sha256=digest_bytes(exposure_raw), planned=len(members))

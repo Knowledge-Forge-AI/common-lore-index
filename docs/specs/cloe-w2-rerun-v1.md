@@ -80,7 +80,9 @@ finding as follows:
 - **Route.** One of the 72 pairs in `product(tasks, W3_DEFAULT_ARMS)`, in
   catalog order.
 - **Planned membership.** A route whose arm appears in the task's allocation
-  `required_floors`. There are exactly 45. Its **pinned cell** is the
+  `required_floors`. Their number is the bound allocation's census, the
+  sum of its targets' `planned_distinct_positives`: 45 under allocation v1
+  and 46 under allocation v2 (ADR 0243). Its **pinned cell** is the
   allocation target's `cell`.
 - **Route scope.** The projected source records visible to the route,
   defined by these three filters:
@@ -146,8 +148,8 @@ candidate commitments, enumerations, counts and digests are allowed.
 | `prior_exclusions_sha256` | The consumed exclusions (always a digest; at iteration 1, the canonical empty document's) |
 | `nonce_sha256` | Digest of the nonce |
 | `routes` | 72 rows in route order, described below |
-| `census` | `routes` 72, `planned` 45, `planned_feasible`, `not_completed`, `unplanned_floor_hits`, `baseline_unreachable_gold`, `nonbaseline_unreachable_gold`, `unattributed`, `unplanned_unreachable` (a count only) |
-| `verdict` | `feasible` only when `planned_feasible` is 45 and `not_completed`, `unplanned_floor_hits` and `baseline_unreachable_gold` are 0; otherwise `infeasible`. `nonbaseline_unreachable_gold` never changes the verdict. |
+| `census` | `routes` 72, `planned` (the bound allocation's census: 45 under v1, 46 under v2; ADR 0243), `planned_feasible`, `not_completed`, `unplanned_floor_hits`, `baseline_unreachable_gold`, `nonbaseline_unreachable_gold`, `unattributed`, `unplanned_unreachable` (a count only) |
+| `verdict` | `feasible` only when `planned_feasible` equals the bound allocation's census and `not_completed`, `unplanned_floor_hits` and `baseline_unreachable_gold` are 0; otherwise `infeasible`. `nonbaseline_unreachable_gold` never changes the verdict. |
 
 The census counts have these units (W2-RERUN-3):
 
@@ -831,7 +833,7 @@ also these checks:
   - **Feasibility refusals.** `w2_seal:cell_feasibility` refuses each of
     these:
     - an `infeasible` verdict;
-    - a census short of 45;
+    - a census short of the bound allocation's census;
     - an unplanned floor hit;
     - a record that binds another selection, catalog, destinations or
       exposure digest.

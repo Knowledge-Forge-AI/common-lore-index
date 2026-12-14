@@ -29,6 +29,11 @@ def planned_floors(allocation: Mapping[str, Any]) -> list[dict[str, str]]:
     return [{cells[floor]["arm_id"]: floor for floor in case["required_floors"]} for case in allocation["planned_cases"]]
 
 
+def planned_census(allocation: Mapping[str, Any]) -> int:
+    """The allocation's planned membership census (45 under allocation v1, 46 under v2)."""
+    return sum(map(len, planned_floors(allocation)))
+
+
 def floor_keys(allocation: Mapping[str, Any]) -> dict[bytes, str]:
     return {cell_record.cell_key(target["cell"]): target["id"] for target in allocation["targets"]}
 
@@ -77,20 +82,23 @@ def census(rows: Sequence[Mapping[str, Any]], unplanned_unreachable: int = 0) ->
     return {**counts, "routes": len(rows), "unattributed": len(sets), "unplanned_unreachable": unplanned_unreachable}
 
 
-def verdict(counts: Mapping[str, int]) -> str:
-    feasible = (counts["planned_feasible"] == counts["planned"] == 45 and counts["not_completed"] == 0
+def verdict(counts: Mapping[str, int], planned: int) -> str:
+    feasible = (counts["planned_feasible"] == counts["planned"] == planned and counts["not_completed"] == 0
                 and counts["unplanned_floor_hits"] == 0 and counts["baseline_unreachable_gold"] == 0)
     return "feasible" if feasible else "infeasible"
 
 
-def record_bytes(rows: Sequence[Mapping[str, Any]], *, iteration: int, digests: Mapping[str, str],
+def record_bytes(rows: Sequence[Mapping[str, Any]], *, iteration: int, digests: Mapping[str, str], planned: int,
                  **fields: Any) -> bytes:
-    """The canonical record over ``rows``; ``fields`` override the recomputed census, verdict or digests."""
+    """The canonical record over ``rows``; ``fields`` override the recomputed census, verdict or digests.
+
+    ``planned`` is the allocation's census (``planned_census``), against which the verdict is computed.
+    """
     counts = census(rows)
     return canonical_bytes({
         "schema": cell_record.RECORD_SCHEMA, "iteration": iteration,
         "nonce_sha256": digest_bytes(b"generated nonce"), **digests,
-        "routes": list(rows), "census": counts, "verdict": verdict(counts), **fields,
+        "routes": list(rows), "census": counts, "verdict": verdict(counts, planned), **fields,
     }, ascii_only=True)
 
 

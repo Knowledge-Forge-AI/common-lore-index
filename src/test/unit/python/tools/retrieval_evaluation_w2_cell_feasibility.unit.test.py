@@ -49,6 +49,11 @@ GRAPH = "current_graph_baseline:sqlite"
 NATIVE_05 = "QUAL-V2-NATIVE_TOOLS_BASELINE-05"
 PATHS = {arm: query_paths.PATHS_BY_ARM[arm][0] for arm in W3_DEFAULT_ARMS}
 CAPTURED, METADATA = MatchSurface.CAPTURED_TEXT, MatchSurface.STORED_METADATA
+# The allocation's membership census (46 under allocation v2, ADR 0243).
+PLANNED = sum(item["planned_distinct_positives"] for item in json.loads(ALLOCATION_RAW)["targets"])
+# Slot 10 (index 9, generation 2) is the metadata_substring slot: graph-04 x2 and NATIVE-05 planned, projection and
+# FTS unplanned. Under allocation v2 slot 1 is body_literal (ADR 0243).
+SLOT_10 = 9
 
 
 @pytest.fixture
@@ -90,12 +95,13 @@ def _assess(world: SimpleNamespace, monkeypatch: Any, *, overrides: dict[tuple[i
     return feasibility.assemble(probe=_probe(world, tasks, overrides or {}), setup=setup, tasks=tasks, rows=world.rows,
                                 selected=world.selected, pinned_surfaces=PINNED, consumed_raw=EMPTY_EXCLUSIONS,
                                 iteration=1, selection_sha256=sha(world.selection),
-                                exposure_sha256=sha(b"generated exposure"))
+                                exposure_sha256=sha(b"generated exposure"), planned=PLANNED)
 
 
 def _read(world: SimpleNamespace, raw: bytes) -> cell_record.CellRecord:
     keys, _, members = binding._allocation(ALLOCATION_RAW, json.loads(CRITERIA_RAW), sha(CRITERIA_RAW), world.tasks)
-    return cell_record.read_cell_feasibility(raw, planned=cell_record.planned_by_index(world.tasks, members),
+    return cell_record.read_cell_feasibility(raw, allocation_raw=ALLOCATION_RAW,
+                                             planned=cell_record.planned_by_index(world.tasks, members),
                                              floor_keys=keys, tasks=world.tasks)
 
 
@@ -139,14 +145,14 @@ def _view(files: dict[tuple[str, str], MatchSurface]) -> MaterializedNativeView:
 
 def _native_mismatch() -> dict[tuple[int, str], dict[str, Any]]:
     observed = {**CELLS[NATIVE_05], "match_surface": "captured_text", "effective_mode": "literal_captured_text"}
-    return {(0, NATIVE): {"cell_status": "pinned_mismatch", "observed_cell": observed}}
+    return {(SLOT_10, NATIVE): {"cell_status": "pinned_mismatch", "observed_cell": observed}}
 
 
 def test_a_clean_probe_is_feasible_and_writes_no_exclusions(world: SimpleNamespace, monkeypatch: Any) -> None:
     result = _assess(world, monkeypatch)
     assert result.verdict == "feasible" and result.exclusions is None
     assert result.cell_exclusions_sha256 == sha(EMPTY_EXCLUSIONS)
-    assert result.census == {"routes": 72, "planned": 45, "planned_feasible": 45, "not_completed": 0,
+    assert result.census == {"routes": 72, "planned": 46, "planned_feasible": 46, "not_completed": 0,
                              "unplanned_floor_hits": 0, "baseline_unreachable_gold": 0,
                              "nonbaseline_unreachable_gold": 0, "unattributed": 0, "unplanned_unreachable": 0}
     record = json.loads(result.record)
@@ -177,23 +183,24 @@ def test_a_clean_probe_is_feasible_and_writes_no_exclusions(world: SimpleNamespa
 
 
 @pytest.mark.parametrize("captured,excluded,pairs", [
-    ((1,), {(1, "pinned_mismatch")}, set()),
-    ((2,), set(), {(1, 2)}),
-    ((2, 3), set(), {(1, 2), (1, 3)}),
+    ((10,), {(10, "pinned_mismatch")}, set()),
+    ((2,), set(), {(10, 2)}),
+    ((2, 3), set(), {(10, 2), (10, 3)}),
 ])
 def test_native_surface_failures_follow_the_causal_contributors(world: SimpleNamespace, monkeypatch: Any,
                                                                  captured: tuple[int, ...],
                                                                  excluded: set[tuple[int, str]],
                                                                  pairs: set[tuple[int, int]]) -> None:
-    files = {("companion", _path(world, slot)): CAPTURED if slot in captured else METADATA for slot in (1, 2, 3, 4)}
+    files = {("companion", _path(world, slot)): CAPTURED if slot in captured else METADATA for slot in (10, 2, 3, 4)}
     files["core", _path(world, 5, "core")] = METADATA
-    result = _assess(world, monkeypatch, overrides=_native_mismatch(), views={1: _view(files)})
+    result = _assess(world, monkeypatch, overrides=_native_mismatch(), views={2: _view(files)})
     assert result.verdict == "infeasible"
     found, sets = _exclusions(result)
     assert found == {(world.selected[slot - 1], reason) for slot, reason in excluded}
     assert sets == {(tuple(sorted((world.selected[left - 1], world.selected[right - 1]))), "native_surface")
                     for left, right in pairs}
-    metadata_only = {world.selected[slot - 1] for slot in (1, 2, 3, 4, 5) if slot not in captured} - {world.selected[0]}
+    metadata_only = {world.selected[slot - 1] for slot in (10, 2, 3, 4, 5) if slot not in captured} - {
+        world.selected[SLOT_10]}
     assert not any(metadata_only & set(members) for members, _ in sets)
     # The binding's light reader accepts what the writer recorded and recomputes the same census.
     assert (_read(world, result.record).census, _read(world, result.record).verdict) == (result.census, "infeasible")
@@ -209,18 +216,18 @@ def test_a_native_surface_failure_without_a_causal_contributor_makes_no_progress
     # Only metadata in scope, a captured file outside the task's bindings, or an empty scope: no causal contributor,
     # so the literal rule records no pair, and an infeasible record that adds nothing refuses.
     refused("w2_cell_exclusions:no_progress",
-            lambda: _assess(world, monkeypatch, overrides=_native_mismatch(), views={1: _view(files)}))
+            lambda: _assess(world, monkeypatch, overrides=_native_mismatch(), views={2: _view(files)}))
 
 
 def test_other_failures_with_several_contributors_record_one_unattributed_set(world: SimpleNamespace,
                                                                              monkeypatch: Any) -> None:
     overrides = {(1, PROJECTION): {"cell_status": "pinned_mismatch"}, (2, NATIVE): {"cell_status": "not_completed",
                                                                                      "execution_state": "failed"},
-                 (0, FTS): {"cell_status": "unplanned_floor_hit"}}
+                 (SLOT_10, FTS): {"cell_status": "unplanned_floor_hit"}}
     result = _assess(world, monkeypatch, overrides=overrides,
                      classes={(3, GRAPH): "path_absent", (4, PROJECTION): "path_no_overlap"})
     assert result.verdict == "infeasible"
-    assert result.census == {"routes": 72, "planned": 45, "planned_feasible": 43, "not_completed": 1,
+    assert result.census == {"routes": 72, "planned": 46, "planned_feasible": 44, "not_completed": 1,
                              "unplanned_floor_hits": 1, "baseline_unreachable_gold": 1,
                              "nonbaseline_unreachable_gold": 1, "unattributed": 1, "unplanned_unreachable": 0}
     found, sets = _exclusions(result)
@@ -231,7 +238,7 @@ def test_other_failures_with_several_contributors_record_one_unattributed_set(wo
                if row["attribution"] != {"excluded": [], "incompatible": []}}
     unattributed = {"excluded": [], "incompatible": [{"members": sorted(world.selected), "reason": "unattributed"}]}
     assert derived == {(world.tasks[1].task_id, PROJECTION): unattributed, (world.tasks[2].task_id, NATIVE): unattributed,
-                       (world.tasks[0].task_id, FTS): unattributed,
+                       (world.tasks[SLOT_10].task_id, FTS): unattributed,
                        (world.tasks[3].task_id, GRAPH): {"excluded": ["gold_reachability"], "incompatible": []}}
     document = json.loads(result.exclusions or b"")
     assert document["iterations"] == 1 and document["previous_sha256"] == sha(EMPTY_EXCLUSIONS)
@@ -292,13 +299,13 @@ def test_a_query_path_that_cannot_be_derived_refuses_and_is_never_counted(world:
     refused("w2_cell_feasibility:reachability", lambda: feasibility.assemble(
         probe=_probe(world, world.tasks, {}), setup=setup, tasks=world.tasks, rows=world.rows, selected=world.selected,
         pinned_surfaces=PINNED, consumed_raw=EMPTY_EXCLUSIONS, iteration=1, selection_sha256=sha(world.selection),
-        exposure_sha256=sha(b"generated exposure")))
+        exposure_sha256=sha(b"generated exposure"), planned=PLANNED))
 
 
 def test_unreachable_gold_excludes_only_on_a_baseline_arm(world: SimpleNamespace, monkeypatch: Any) -> None:
-    result = _assess(world, monkeypatch, classes={(0, GRAPH): "path_absent"})
+    result = _assess(world, monkeypatch, classes={(SLOT_10, GRAPH): "path_absent"})
     assert result.verdict == "infeasible" and result.census["baseline_unreachable_gold"] == 1
-    assert _exclusions(result) == ({(world.selected[0], "gold_reachability")}, set())
+    assert _exclusions(result) == ({(world.selected[SLOT_10], "gold_reachability")}, set())
     result = _assess(world, monkeypatch, classes={(1, PROJECTION): "path_absent", (1, FTS): "path_no_overlap"})
     assert result.verdict == "feasible" and result.exclusions is None
     assert result.census["nonbaseline_unreachable_gold"] == 2 and result.census["baseline_unreachable_gold"] == 0
@@ -311,11 +318,12 @@ def test_unreachable_gold_excludes_only_on_a_baseline_arm(world: SimpleNamespace
 def test_lookup_refused_refuses_on_a_planned_route_and_is_counted_on_an_unplanned_one(world: SimpleNamespace,
                                                                                       monkeypatch: Any) -> None:
     refused("w2_cell_feasibility:reachability",
-            lambda: _assess(world, monkeypatch, classes={(0, GRAPH): "lookup_refused"}))
-    result = _assess(world, monkeypatch, classes={(0, FTS): "lookup_refused", (0, PROJECTION): "path_absent"})
+            lambda: _assess(world, monkeypatch, classes={(SLOT_10, GRAPH): "lookup_refused"}))
+    result = _assess(world, monkeypatch, classes={(SLOT_10, FTS): "lookup_refused",
+                                                  (SLOT_10, PROJECTION): "path_absent"})
     assert result.verdict == "feasible" and result.census["unplanned_unreachable"] == 2
     assert next(row for row in json.loads(result.record)["routes"]
-                if (row["task_id"], row["arm"]) == (world.tasks[0].task_id, FTS))["gold"] is None
+                if (row["task_id"], row["arm"]) == (world.tasks[SLOT_10].task_id, FTS))["gold"] is None
 
 
 def test_contributors_follow_each_arm_adapters_prefix_filter(world: SimpleNamespace) -> None:

@@ -20,6 +20,7 @@ import pytest
 
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.retrieval_matched_fixture import GeneratedMatched, generated_matched_v3
+from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, LEGACY_ALLOCATION_PATH
 import retrieval_evaluation_matched_binding as binding
 import retrieval_evaluation_matched_custody as custody
 from retrieval_evaluation_schema import EvaluationTask
@@ -50,6 +51,7 @@ def test_every_copied_constant_equals_its_source() -> None:
         reselect.EXCLUDED_REASONS, reselect.INCOMPATIBLE_REASONS)
     assert cell_record.REASONS == custody.EXCLUSION_REASONS
     assert cell_record.MAX_ITERATIONS == reselect.MAX_ITERATIONS
+    assert cell_record.ALLOCATION_SHA256 == binding.APPROVED_ALLOCATION_SHA256
     assert custody.ARMS == W3_DEFAULT_ARMS
 
 
@@ -72,8 +74,8 @@ def _tasks(fixture: GeneratedMatched) -> tuple[EvaluationTask, ...]:
 def _reader(fixture: GeneratedMatched) -> dict[str, Any]:
     allocation = strict_json(fixture.documents["allocation"])
     tasks = _tasks(fixture)
-    return {"planned": cells_fixture.planned_floors(allocation), "floor_keys": cells_fixture.floor_keys(allocation),
-            "tasks": tasks}
+    return {"allocation_raw": fixture.documents["allocation"], "planned": cells_fixture.planned_floors(allocation),
+            "floor_keys": cells_fixture.floor_keys(allocation), "tasks": tasks}
 
 
 def _rerecord(fixture: GeneratedMatched, edit: Callable[[Rows], None] | None = None, *,
@@ -86,6 +88,7 @@ def _rerecord(fixture: GeneratedMatched, edit: Callable[[Rows], None] | None = N
     digests = {name: record[name] for name in cell_record.RECORD_FIELDS
                if name.endswith("_sha256") and name != "nonce_sha256"}
     raw = cells_fixture.record_bytes(rows, iteration=fields.pop("iteration", record["iteration"]), digests=digests,
+                                     planned=cells_fixture.planned_census(strict_json(fixture.documents["allocation"])),
                                      **fields)
     stored = strict_json(fixture.documents["custody"])
     cells = stored["cell_feasibility"]
@@ -103,10 +106,10 @@ def test_binding_v3_pins_ten_documents_and_returns_the_planned_cells() -> None:
     assert strict_json(fixture.binding)["schema"] == binding.BINDING_V3_SCHEMA
     assert set(pins) == {*binding._DOCUMENTS, "cell_feasibility", "cell_exclusions"} and len(pins) == 10
     study = fixture.verify()
-    assert study.record_cells is not None and len(study.record_cells) == 45
+    assert study.record_cells is not None and len(study.record_cells) == 46
     assert set(study.record_cells) == set(study.memberships)
     record = cell_record.read_cell_feasibility(fixture.documents["cell_feasibility"], **_reader(fixture))
-    assert (record.verdict, record.iteration, record.census["planned_feasible"]) == ("feasible", 1, 45)
+    assert (record.verdict, record.iteration, record.census["planned_feasible"]) == ("feasible", 1, 46)
     nine = {name: value for name, value in pins.items() if name != "cell_exclusions"}
     raw = canonical_bytes({"schema": binding.BINDING_V3_SCHEMA, "documents": nine}, ascii_only=True)
     with pytest.raises(ValueError, match="matched_documents:missing_fields"):
@@ -143,6 +146,38 @@ READER_DEFECTS: dict[str, Callable[[Rows], None]] = {
 }
 
 
+@pytest.mark.parametrize(("path", "census"), [(LEGACY_ALLOCATION_PATH, 45), (ALLOCATION_PATH, 46)])
+def test_each_pinned_allocation_states_the_census_its_planned_cases_hold(path: Path, census: int) -> None:
+    """The targets' ``planned_distinct_positives`` (the reader's census) equal the ``planned_cases`` memberships."""
+    allocation = strict_json(path.read_bytes())
+    assert sum(target["planned_distinct_positives"] for target in allocation["targets"]) == census
+    assert cells_fixture.planned_census(allocation) == census
+
+
+def test_the_census_binds_to_the_pinned_allocation_not_to_the_record() -> None:
+    """Only allocation v2's bytes are read, and ``planned`` must hold exactly their census (ADR 0243)."""
+    fixture = generated_matched_v3()
+    reader = _reader(fixture)
+    raw = fixture.documents["cell_feasibility"]
+    assert cell_record.allocation_census(ALLOCATION_PATH.read_bytes()) == 46
+    legacy = LEGACY_ALLOCATION_PATH.read_bytes()
+    with pytest.raises(ValueError, match="^w2_cell_record:other$"):
+        cell_record.allocation_census(legacy, "w2_cell_record:other")
+    # Allocation v1 with its own consistent planned floors (45) is refused by digest; so are unpinned bytes.
+    legacy_planned = cells_fixture.planned_floors(strict_json(legacy))
+    assert sum(map(len, legacy_planned)) == 45
+    unpinned = ALLOCATION_PATH.read_bytes() + b"\n"
+    for allocation_raw, planned in ((legacy, legacy_planned), (unpinned, reader["planned"])):
+        with pytest.raises(ValueError, match="^w2_seal:cell_feasibility$"):
+            cell_record.read_cell_feasibility(raw, **{**reader, "allocation_raw": allocation_raw, "planned": planned},
+                                              code="w2_seal:cell_feasibility")
+    # A planned list one membership short of the allocation's census is refused before any row is read.
+    short = [dict(item) for item in reader["planned"]]
+    short[next(index for index, item in enumerate(short) if item)].popitem()
+    with pytest.raises(ValueError, match="^w2_cell_record$"):
+        cell_record.read_cell_feasibility(raw, **{**reader, "planned": short})
+
+
 @pytest.mark.parametrize("defect", sorted(READER_DEFECTS))
 def test_the_reader_refuses_rows_inconsistent_with_their_own_record(defect: str) -> None:
     fixture = generated_matched_v3()
@@ -152,7 +187,7 @@ def test_the_reader_refuses_rows_inconsistent_with_their_own_record(defect: str)
 
 
 @pytest.mark.parametrize("fields", [
-    {"census": {**dict.fromkeys(cell_record.CENSUS_FIELDS, 0), "routes": 72, "planned": 45, "planned_feasible": 45}},
+    {"census": {**dict.fromkeys(cell_record.CENSUS_FIELDS, 0), "routes": 72, "planned": 46, "planned_feasible": 46}},
     {"verdict": "infeasible"}, {"iteration": 5}, {"schema": "cloe-w2-matched-cell-feasibility-v2"},
     {"selection_sha256": "sha256:generated"},
 ])
@@ -321,9 +356,10 @@ def test_the_excluded_by_arm_bounds_follow_the_bound_exclusions_rows() -> None:
     tasks = _tasks(fixture)
     members = {(task.task_id, arm): floor for task, planned in zip(tasks, cells_fixture.planned_floors(allocation),
                                                                    strict=True) for arm, floor in planned.items()}
-    record_raw = cells_fixture.record_bytes(record["routes"], iteration=2, digests={
-        **{name: record[name] for name in ("selection_sha256", "catalog_sha256", "destinations_sha256",
-                                           "exposure_sha256")}, "prior_exclusions_sha256": digest_bytes(raw)})
+    record_digests = {**{name: record[name] for name in ("selection_sha256", "catalog_sha256", "destinations_sha256",
+                                                         "exposure_sha256")}, "prior_exclusions_sha256": digest_bytes(raw)}
+    record_raw = cells_fixture.record_bytes(record["routes"], iteration=2, digests=record_digests,
+                                            planned=cells_fixture.planned_census(allocation))
     pins = {"catalog": record["catalog_sha256"], "exposure": record["exposure_sha256"],
             "cell_exclusions": digest_bytes(raw)}
     for counts, accepted in (((1, 1), True), ((2, 0), True), ((1, 0), False), ((3, 0), False), ((2, 1), True)):
@@ -334,8 +370,8 @@ def test_the_excluded_by_arm_bounds_follow_the_bound_exclusions_rows() -> None:
 
         def bind() -> cell_record.CellRecord:
             return cell_record.bind_record(
-                record_raw, raw, tasks=tasks, memberships=members, floor_keys=cells_fixture.floor_keys(allocation),
-                pins=pins, destinations_sha256=record["destinations_sha256"], custody=stored)
+                record_raw, raw, allocation_raw=fixture.documents["allocation"], tasks=tasks, memberships=members,
+                floor_keys=cells_fixture.floor_keys(allocation), pins=pins, destinations_sha256=record["destinations_sha256"], custody=stored)
 
         if accepted:
             assert bind().iteration == 2

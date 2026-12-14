@@ -45,6 +45,10 @@ CELLS = {item["id"]: item["cell"] for item in json.loads(ALLOCATION_RAW)["target
 NATIVE = "native_tools_baseline"
 PROJECTION_SQLITE = "captured_projection_reference:sqlite"
 META = "fixture/meta/"
+# Slot 10 (generation 2) is the metadata_substring slot with graph-04 x2 and NATIVE-05 planned under both allocations;
+# under allocation v2 slot 1 is a body_literal slot (ADR 0243).
+METADATA_INDEX = 9
+METADATA_TASK = "w2-matched-10"
 
 
 @pytest.fixture
@@ -204,7 +208,7 @@ def test_pinned_cells_match_and_unplanned_routes_are_clear(world: SimpleNamespac
     assert all(tuple(row) == cell_probe.ROUTE_FIELDS and tuple(row["observed_cell"]) == binding.CELL_FIELDS
                for row in rows)
     planned = [row for row in rows if row["planned_floor"] is not None]
-    assert len(planned) == 45 and all(row["cell_status"] == "pinned_match" for row in planned)
+    assert len(planned) == 46 and all(row["cell_status"] == "pinned_match" for row in planned)
     assert all(row["cell_status"] == "unplanned_clear" for row in rows if row["planned_floor"] is None)
     assert {row["probe"] for row in rows if row["task_id"] == "w2-matched-12"} == {"direct_locator"}
     assert {row["probe"] for row in rows if row["task_id"] != "w2-matched-12"} == {"nonce"}
@@ -230,14 +234,14 @@ def test_a_floor_hit_a_mismatch_and_an_uncompleted_route_are_classified(world: S
         return ExecutionState.FAILED, envelope
 
     _stub(world, monkeypatch, **{
-        f"w2-matched-01/{PROJECTION_SQLITE}": lambda request: (ExecutionState.COMPLETED, _envelope(request, metadata)),
-        f"w2-matched-01/{NATIVE}": lambda request: (ExecutionState.COMPLETED, _envelope(request, scanned)),
+        f"{METADATA_TASK}/{PROJECTION_SQLITE}": lambda request: (ExecutionState.COMPLETED, _envelope(request, metadata)),
+        f"{METADATA_TASK}/{NATIVE}": lambda request: (ExecutionState.COMPLETED, _envelope(request, scanned)),
         f"w2-matched-02/{NATIVE}": failed})
     statuses = _statuses(_probe(world))
-    assert statuses[f"w2-matched-01/{PROJECTION_SQLITE}"] == "unplanned_floor_hit"
-    assert statuses[f"w2-matched-01/{NATIVE}"] == "pinned_mismatch"
+    assert statuses[f"{METADATA_TASK}/{PROJECTION_SQLITE}"] == "unplanned_floor_hit"
+    assert statuses[f"{METADATA_TASK}/{NATIVE}"] == "pinned_mismatch"
     assert statuses[f"w2-matched-02/{NATIVE}"] == "not_completed"
-    assert sum(status == "pinned_match" for status in statuses.values()) == 43
+    assert sum(status == "pinned_match" for status in statuses.values()) == 44
     assert sum(status == "unplanned_floor_hit" for status in statuses.values()) == 1
 
 
@@ -267,8 +271,9 @@ def test_a_direct_route_is_classified_without_reading_its_hits(world: SimpleName
 
 def _rescoped(world: SimpleNamespace) -> tuple[Any, ...]:
     tasks = list(world.tasks)
-    tasks[0] = tasks[0].__class__.from_mapping({**tasks[0].to_dict(), "selected_bindings": ["companion", "feeds"],
-                                                "source_path_prefix": META})
+    task = tasks[METADATA_INDEX]
+    tasks[METADATA_INDEX] = task.__class__.from_mapping({**task.to_dict(), "selected_bindings": ["companion", "feeds"],
+                                                         "source_path_prefix": META})
     return tuple(tasks)
 
 
@@ -289,7 +294,8 @@ def _view(root: Path, files: dict[tuple[str, str], tuple[bytes, MatchSurface]]) 
 def test_a_co_selected_captured_text_file_moves_the_native_metadata_cell(world: SimpleNamespace,
                                                                          tmp_path: Path) -> None:
     tasks = _rescoped(world)
-    task = tasks[0]
+    task = tasks[METADATA_INDEX]
+    assert (task.task_id, task.generation) == (METADATA_TASK, 2)
     assert (task.comparability_stratum, task.requested_mode) == ("metadata", "current_literal_enumeration")
     keys, _, members = binding._allocation(ALLOCATION_RAW, json.loads(CRITERIA_RAW), sha(CRITERIA_RAW), tasks)
     floor = members[task.task_id, NATIVE]
@@ -303,7 +309,7 @@ def test_a_co_selected_captured_text_file_moves_the_native_metadata_cell(world: 
     shared = {**own, ("companion", f"{META}c01-extra.txt"): (b"cc1w0 cc1w1 cc1w2\n", MatchSurface.CAPTURED_TEXT)}
     rows = {}
     for name, files in (("own", own), ("shared", shared)):
-        setup: Any = SimpleNamespace(native_stores={1: SimpleNamespace(view=_view(tmp_path / name, files))})
+        setup: Any = SimpleNamespace(native_stores={2: SimpleNamespace(view=_view(tmp_path / name, files))})
         rows[name] = cell_probe.probe_route(setup, task, NATIVE, request, label=binding._EXPOSURES[NATIVE],
                                             planned_floor=floor, planned_key=planned, floor_keys=keys)
     assert rows["own"]["cell_status"] == "pinned_match" and rows["own"]["execution_state"] == "completed"

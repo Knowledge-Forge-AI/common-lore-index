@@ -6,9 +6,10 @@ with a generated exposure. Iteration 1 must be infeasible only through slot 10's
 pinned ``stored_metadata``, observed captured text from co-selected ``core`` files, one ``native_surface`` pair
 of A with each other selected candidate and no exclusion. Selection v2 over that document must pick candidate B for
 slot 10 and nothing else changes; iteration 2 must be ``feasible`` with every planned gold reachable, including the
-``feeds`` gold of slots 1 and 10 on the native and graph routes and the ``core`` Markdown heading gold of slots 4, 6 and 7 on
-``graph_navigation``. This is the generated data the custody rehearsal runs through the CLI. Nothing here is custody
-data.
+``feeds`` gold of slot 10 on the native and graph routes and the ``core`` Markdown heading gold of slots 4, 6 and 7 on
+``graph_navigation``. Under allocation v2 (ADR 0243) slot 1 is ``body_literal``: its four -01 routes match on captured
+text and its graph routes are unplanned and clear. This is the generated data the custody rehearsal runs through the
+CLI. Nothing here is custody data.
 """
 
 from __future__ import annotations
@@ -103,7 +104,7 @@ def test_iteration_one_fails_only_on_candidate_a_by_co_selected_captured_text(it
     assert first.result.verdict == "infeasible" and first.selected[9] == candidate_a
     census = first.record["census"]
     assert (census["planned"], census["planned_feasible"], census["not_completed"], census["unplanned_floor_hits"],
-            census["baseline_unreachable_gold"], census["unattributed"]) == (45, 44, 0, 0, 0, 0)
+            census["baseline_unreachable_gold"], census["unattributed"]) == (46, 45, 0, 0, 0, 0)
     failing = [route for route in first.record["routes"] if route["cell_status"] not in ("pinned_match",
                                                                                          "unplanned_clear")]
     assert [(_slot(first, route["task_id"]), route["arm"], route["cell_status"]) for route in failing] == [
@@ -127,16 +128,21 @@ def test_selection_v2_swaps_only_slot_ten_and_iteration_two_is_feasible(iteratio
     assert second.result.cell_exclusions_sha256 == sha(iterations.consumed)
     census = second.record["census"]
     assert (census["planned_feasible"], census["baseline_unreachable_gold"], census["nonbaseline_unreachable_gold"]) \
-        == (45, 0, 0)
+        == (46, 0, 0)
     assert all(route["attribution"] == {"excluded": [], "incompatible": []} for route in second.record["routes"])
     planned = [route for route in second.record["routes"] if route["planned_floor"] is not None]
     assert all(gold.startswith("match_") for route in planned for gold in route["gold"])
     by_slot = {(_slot(second, route["task_id"]), route["arm"]): route for route in planned}
-    for slot in (1, 10):
-        native = by_slot[slot, NATIVE]
-        assert native["observed_cell"]["match_surface"] == "stored_metadata"
-        assert native["query_path"] == "native_grep"
-        assert {by_slot[slot, arm]["query_path"] for arm in (
-            "current_graph_baseline:sqlite", "current_graph_baseline:postgresql")} == {"graph_observations"}
+    native = by_slot[10, NATIVE]
+    assert native["observed_cell"]["match_surface"] == "stored_metadata"
+    assert native["query_path"] == "native_grep"
+    assert {by_slot[10, arm]["query_path"] for arm in (
+        "current_graph_baseline:sqlite", "current_graph_baseline:postgresql")} == {"graph_observations"}
+    first_slot = {route["arm"]: route for route in second.record["routes"] if _slot(second, route["task_id"]) == 1}
+    assert {arm: (route["planned_floor"] is not None, route["cell_status"]) for arm, route in first_slot.items()} == {
+        arm: (False, "unplanned_clear") if arm.startswith("current_graph_baseline:") else (True, "pinned_match")
+        for arm in first_slot} and len(first_slot) == 6
+    assert all(route["observed_cell"]["match_surface"] == "captured_text"
+               for route in first_slot.values() if route["planned_floor"] is not None)
     for slot in (4, 6, 7):
         assert by_slot[slot, "current_graph_baseline:sqlite"]["query_path"] == "graph_navigation"

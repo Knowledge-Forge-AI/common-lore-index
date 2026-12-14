@@ -5,6 +5,12 @@ Binding v3 (W2-RERUN-4, ADR 0241) adds ``cell_feasibility`` (the final cell feas
 ``cell_exclusions`` (the exclusions its selection consumed), and requires custody record v2. Its record must be
 ``feasible`` and is cross-bound by ``retrieval_evaluation_w2_cell_record.bind_record``;
 ``MatchedStudy.record_cells`` then holds each planned route's recorded cell key for the grade's ``cell_drift``.
+
+Allocation pins (ADR 0243): a binding v3 document must pin allocation v2 (``APPROVED_ALLOCATION_SHA256``); a binding
+v2 document (attempt 1) must pin allocation v1 (``LEGACY_ALLOCATION_SHA256``). The mapping is one to one, so a binding v2
+pinning v2 refuses too. ``_allocation`` takes the membership census from the allocation's
+``planned_distinct_positives`` (45 under v1, 46 under v2). ``bind_record`` reads the record against the bound allocation
+bytes, and its census against that allocation's pinned digest.
 """
 
 from collections import Counter
@@ -25,7 +31,8 @@ LEGACY_BINDING_SCHEMA = "cloe-w2-matched-study-binding-v1"
 CATALOG_SCHEMA = "cloe-w2-matched-heldout-catalog-v1"
 FREEZE_SCHEMA = "cloe-w2-matched-heldout-freeze-v1"
 SOURCE_MEMBER = "matched-study-binding.json"
-APPROVED_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
+APPROVED_ALLOCATION_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
+LEGACY_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
 APPROVED_CRITERIA_SHA256 = "sha256:5611c07d946263f55fa017015bd47d41a473d76cbcd5874d077fa20c459e56e4"
 APPROVED_CALIBRATION_TERMINAL = "sha256:34916194ff71b20b2bdbdb7f5cc71dfc146cd9fb8083077ec6af978662699d4e"
 APPROVED_DELIVERY_RULE = "sha256:fb20975083d4f259c16e6df304159c4bfe25095f52a89a076d752fc6cefbfa04"
@@ -183,7 +190,8 @@ def _allocation(
                     and task.comparability_stratum == criterion["comparability_stratum"],
                     "matched_allocation:planned_route")
             members[membership] = identifier
-    require(Counter(members.values()) == counts and len(members) == 45, "matched_allocation:floor_census")
+    require(Counter(members.values()) == counts and len(members) == sum(counts.values()),
+            "matched_allocation:floor_census")
     require(sum(task.grading_rule == "safety_refusal" for task in tasks) == 1, "matched_allocation:safety_denominator")
     return keys, floors, members
 
@@ -258,7 +266,8 @@ def matched_document_pins(binding_raw: bytes, expected_binding_sha256: str) -> d
     v3 = type(parsed) is dict and parsed.get("schema") == BINDING_V3_SCHEMA
     binding = _record(binding_raw, ("documents",), BINDING_V3_SCHEMA if v3 else BINDING_SCHEMA)
     pins = check_keys(binding["documents"], _DOCUMENTS_V3 if v3 else _DOCUMENTS, "matched_documents")
-    require(pins["allocation"] == APPROVED_ALLOCATION_SHA256 and pins["criteria"] == APPROVED_CRITERIA_SHA256,
+    allocation = APPROVED_ALLOCATION_SHA256 if v3 else LEGACY_ALLOCATION_SHA256
+    require(pins["allocation"] == allocation and pins["criteria"] == APPROVED_CRITERIA_SHA256,
             "matched_study:calibration_anchors")
     return pins
 
@@ -317,7 +326,8 @@ def authenticate_matched_study(
     keys, values, members = _allocation(documents["allocation"], old, pins["criteria"], tasks)
     safety, routes = _exposure(documents["exposure"], tasks, freeze, destinations, keys, members)
     cells = None if cell_pins is None else cell_record.bind_record(
-        documents["cell_feasibility"], documents["cell_exclusions"], tasks=tasks, memberships=members, floor_keys=keys,
-        pins=pins, destinations_sha256=freeze["destinations_sha256"], custody=custody).planned_cells
+        documents["cell_feasibility"], documents["cell_exclusions"], allocation_raw=documents["allocation"], tasks=tasks,
+        memberships=members, floor_keys=keys, pins=pins, destinations_sha256=freeze["destinations_sha256"],
+        custody=custody).planned_cells
     return MatchedStudy(binding_raw, tasks, freeze["schedule_sha256"], destinations,
                         dict(live_candidate_digests), keys, values, members, safety, routes, cells)

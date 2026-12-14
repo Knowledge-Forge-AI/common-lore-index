@@ -1,7 +1,8 @@
 """W2 seal checks for step 4b's documents and custody record v2's new sections (W2-RERUN-4; ADR 0241).
 
 **Final record** (``final_record``). It is read with ``cell_record.read_cell_feasibility`` against the catalog's
-tasks and the allocation's planned floors and floor cells, every census count recomputed from its rows. It must bind
+tasks and the allocation's planned floors and floor cells, every census count recomputed from its rows, and the planned
+census taken from the sealed allocation bytes, which must be allocation v2 (ADR 0243). It must bind
 the sealed selection, catalog, destinations and exposure and the consumed exclusions, and follow that document's
 iteration (``w2_seal:cell_feasibility``). Unreachable planned gold on a baseline arm then refuses
 ``w2_seal:gold_reachability`` (checked before the verdict); a verdict other than ``feasible`` refuses
@@ -48,13 +49,13 @@ OUTCOME_ROLES: tuple[str, ...] = tuple(role for role, kind in custody.OUTCOME_PA
 Key = tuple[object, str]
 
 
-def final_record(raw: bytes, *, tasks: Sequence[EvaluationTask], memberships: Mapping[tuple[str, str], str],
-                 floor_keys: Mapping[bytes, str], digests: Mapping[str, str],
-                 consumed_raw: bytes) -> cell_record.CellRecord:
+def final_record(raw: bytes, *, allocation_raw: bytes, tasks: Sequence[EvaluationTask],
+                 memberships: Mapping[tuple[str, str], str], floor_keys: Mapping[bytes, str],
+                 digests: Mapping[str, str], consumed_raw: bytes) -> cell_record.CellRecord:
     """The final record, bound to the sealed documents, with no baseline gold unreachable and verdict ``feasible``."""
     record = cell_record.read_cell_feasibility(
-        raw, planned=cell_record.planned_by_index(tasks, memberships), floor_keys=floor_keys, tasks=tasks,
-        code=FEASIBILITY)
+        raw, allocation_raw=allocation_raw, planned=cell_record.planned_by_index(tasks, memberships),
+        floor_keys=floor_keys, tasks=tasks, code=FEASIBILITY)
     consumed = parse_exclusions(consumed_raw, FEASIBILITY)
     bound = {name: value for name, value in record.digests.items() if name != "nonce_sha256"}
     require(bound == dict(digests) and record.iteration == consumed.iterations + 1, FEASIBILITY)
@@ -91,8 +92,8 @@ def _derived(record: cell_record.CellRecord) -> dict[Key, set[str]]:
     return arms
 
 
-def prior_chain(prior_raws: Sequence[bytes], consumed_raw: bytes, *, planned: Sequence[Mapping[str, str]],
-                floor_keys: Mapping[bytes, str]) -> dict[str, dict[str, int]]:
+def prior_chain(prior_raws: Sequence[bytes], consumed_raw: bytes, *, allocation_raw: bytes,
+                planned: Sequence[Mapping[str, str]], floor_keys: Mapping[bytes, str]) -> dict[str, dict[str, int]]:
     """``excluded_by_arm`` from every earlier iteration's record, after checking the chain to the consumed document."""
     consumed = parse_exclusions(consumed_raw, FEASIBILITY)
     require(len(prior_raws) == consumed.iterations, FEASIBILITY)
@@ -100,7 +101,8 @@ def prior_chain(prior_raws: Sequence[bytes], consumed_raw: bytes, *, planned: Se
     counts = {arm: dict.fromkeys(cell_record.REASONS, 0) for arm in W3_DEFAULT_ARMS}
     previous = EMPTY_EXCLUSIONS
     for iteration, raw in enumerate(prior_raws, start=1):
-        record = cell_record.read_cell_feasibility(raw, planned=planned, floor_keys=floor_keys, code=FEASIBILITY)
+        record = cell_record.read_cell_feasibility(raw, allocation_raw=allocation_raw, planned=planned,
+                                                   floor_keys=floor_keys, code=FEASIBILITY)
         require(record.iteration == iteration and record.verdict == "infeasible"
                 and record.digests["prior_exclusions_sha256"] == digest_bytes(previous), FEASIBILITY)
         derived = _derived(record)

@@ -8,6 +8,7 @@ chain are proven here; the live step runs in the custody rehearsal. Every input 
 
 from __future__ import annotations
 
+import dataclasses
 from itertools import product
 import json
 import os
@@ -17,10 +18,11 @@ from typing import Any
 
 import pytest
 
+from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.w2_cohort_world import CRITERIA_PATH, CohortWorld
 from common_lore_index_test_support.w2_council_intake_world import sha
 from common_lore_index_test_support.w2_feasible_world import exclusions_chain
-from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH
+from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, LEGACY_ALLOCATION_PATH
 import retrieval_evaluation_matched_binding as binding
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cell_feasibility as cell_feasibility
@@ -38,6 +40,8 @@ from retrieval_supplement_primitives import SupplementError, canonical_bytes
 PREFIX = "retrieval_evaluation_w2_custody_main refused: "
 ITERATION = "w2_cell_feasibility:iteration"
 DIGESTS = "w2_approval:digests"
+# The stubbed census is derived from the pinned allocation (46 under allocation v2, ADR 0243), never a literal.
+PLANNED = cells_fixture.planned_census(json.loads(ALLOCATION_PATH.read_bytes()))
 ONE, TWO = exclusions_chain((sha(b"generated excluded one"),), (sha(b"generated excluded two"),))
 
 
@@ -113,7 +117,8 @@ def cli(tmp_path: Path, monkeypatch: Any, capsys: pytest.CaptureFixture[str]) ->
         exclusions = ONE if verdict["value"] == "infeasible" else None
         return SimpleNamespace(record=record, exclusions=exclusions, cell_feasibility_sha256=sha(record),
                                cell_exclusions_sha256=sha(exclusions or EMPTY_EXCLUSIONS),
-                               census={"planned": 45}, verdict=verdict["value"])
+                               census={"planned": cells_fixture.planned_census(json.loads(kwargs["allocation_raw"]))},
+                               verdict=verdict["value"])
 
     monkeypatch.setattr(custody_io, "check_interpreter", lambda: None)
     monkeypatch.setattr(custody_cells, "open_setup", open_setup)
@@ -148,7 +153,7 @@ def test_an_infeasible_verdict_writes_the_record_and_the_next_exclusions(cli: Si
     assert (status, err) == (0, "") and out.count("\n") == 1
     printed = json.loads(out)
     assert tuple(printed) == ("cell_exclusions_sha256", "cell_feasibility_sha256", "census", "iteration", "verdict")
-    assert printed["verdict"] == "infeasible" and printed["iteration"] == 1 and printed["census"] == {"planned": 45}
+    assert printed["verdict"] == "infeasible" and printed["iteration"] == 1 and printed["census"] == {"planned": PLANNED}
     assert printed["cell_feasibility_sha256"] == sha((cli.root / "record.json").read_bytes())
     assert printed["cell_exclusions_sha256"] == sha((cli.root / "exclusions.json").read_bytes()) == sha(ONE)
     assert cli.calls == ["open_setup", "export", "assess"]
@@ -184,6 +189,8 @@ def test_every_consumed_document_is_checked_before_the_setup_is_opened(cli: Simp
     for name in ("criteria", "allocation", "inventory"):
         changed = _write(cli.root / f"other-{name}.json", cli.documents[name] + b"\n")
         cli.refuses(cli.words(**{name: str(changed)}), DIGESTS)
+    # Step 4b's census checks follow whatever allocation they read; only this pin keeps allocation v1 out (ADR 0243).
+    cli.refuses(cli.words(allocation=str(LEGACY_ALLOCATION_PATH)), DIGESTS)
     receipt = json.loads(cli.documents["projection"])
     receipt["source_commitment_sha256"] = sha(b"generated other commitment")
     stale = _write(cli.root / "stale-projection.json", canonical_bytes(receipt, ascii_only=True))
@@ -214,8 +221,9 @@ def test_only_the_destination_recompute_refusal_is_remapped(cli: SimpleNamespace
     cli.refuses(cli.words(), custody_cells.SETUP, reached=("open_setup",))
     monkeypatch.setattr(custody_cells, "open_setup", raising("w2_setup:reopen_record"))
     cli.refuses(cli.words(), "w2_setup:reopen_record", reached=("open_setup",))
-    drifted = _fake_setup(cli.documents["projection"])
-    drifted.destinations[W3_DEFAULT_ARMS[0], 1] = sha(b"generated drift")  # type: ignore[index]
+    fake = _fake_setup(cli.documents["projection"])
+    drifted = dataclasses.replace(fake, destinations={**fake.destinations,
+                                                      (W3_DEFAULT_ARMS[0], 1): sha(b"generated drift")})
     monkeypatch.setattr(custody_cells, "open_setup", lambda **kwargs: cli.calls.append("open_setup") or drifted)
     cli.refuses(cli.words(), custody_cells.SETUP, reached=("open_setup",))
 

@@ -220,14 +220,15 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
     catalog_sha = digest_bytes(result.catalog)
     keys, _, members = binding._allocation(documents["allocation"], result.criteria, binding.APPROVED_CRITERIA_SHA256,
                                            result.tasks)
-    final = seal_cells.final_record(documents["cell_feasibility"], tasks=result.tasks, memberships=members,
-                                    floor_keys=keys, consumed_raw=documents["cell_exclusions"], digests={
+    final = seal_cells.final_record(documents["cell_feasibility"], allocation_raw=documents["allocation"],
+                                    tasks=result.tasks, memberships=members, floor_keys=keys,
+                                    consumed_raw=documents["cell_exclusions"], digests={
         "selection_sha256": digest_bytes(documents["selection"]), "catalog_sha256": catalog_sha,
         "destinations_sha256": destination_pin, "exposure_sha256": digest_bytes(documents["exposure"]),
         "prior_exclusions_sha256": digest_bytes(documents["cell_exclusions"])})
     by_arm = seal_cells.prior_chain(seal_cells.read_prior_records(custodian.prior_cells), documents["cell_exclusions"],
-                                    planned=cell_record.planned_by_index(result.tasks, members),
-                                    floor_keys=keys)
+                                    allocation_raw=documents["allocation"],
+                                    planned=cell_record.planned_by_index(result.tasks, members), floor_keys=keys)
     cells = {
         "cell_feasibility": {
             "record_sha256": final.sha256, "exclusions_sha256": digest_bytes(documents["cell_exclusions"]),
