@@ -53,14 +53,32 @@ P1: tuple[tuple[Any, str, Any], ...] = (
 # P2 (after S5): the composed disposition, the new case file, the pairs index, the supplement pairs file, the
 # supplement counts (``compose``'s printed ``carried`` and ``judged``) and attempt 1's selection document.
 P2: tuple[tuple[Any, str, Any], ...] = (
-    (intake, "APPROVED_DISPOSITION_SHA256", ATTEMPT_2_DISPOSITION),
-    (intake, "APPROVED_COUNCIL_CASES_SHA256", ATTEMPT_2_CASES),
-    (custody, "APPROVED_DISPOSITION_SHA256", ATTEMPT_2_DISPOSITION),
-    (custody, "APPROVED_COUNCIL_CASES_SHA256", ATTEMPT_2_CASES),
-    (custody, "APPROVED_COUNCIL_PAIRS_SHA256", ATTEMPT_2_PAIRS),
-    (custody, "SUPPLEMENT_COUNCIL_PAIRS_SHA256", None),
-    (custody, "SUPPLEMENT_COUNCIL_COUNTS", None),
-    (custody, "PRIOR_SELECTION_SHA256", None),
+    (intake, "APPROVED_DISPOSITION_SHA256",
+     "sha256:f8941edda9cc5822ffa966e75faa400be055d280b7eedcf6d4816f622fc09e6c"),
+    (intake, "APPROVED_COUNCIL_CASES_SHA256",
+     "sha256:dd585b00e1a7aba7bd727b4a4e444f000906b12ec3a97bc3ffa64614b2d3198e"),
+    (custody, "APPROVED_DISPOSITION_SHA256",
+     "sha256:f8941edda9cc5822ffa966e75faa400be055d280b7eedcf6d4816f622fc09e6c"),
+    (custody, "APPROVED_COUNCIL_CASES_SHA256",
+     "sha256:dd585b00e1a7aba7bd727b4a4e444f000906b12ec3a97bc3ffa64614b2d3198e"),
+    (custody, "APPROVED_COUNCIL_PAIRS_SHA256",
+     "sha256:70b4a7fb37f3e6ce193f8a1a8096398fab14ad36d8182b937d834f577016b7bd"),
+    (custody, "SUPPLEMENT_COUNCIL_PAIRS_SHA256",
+     "sha256:d79feaa004d4e44d00d17994fccf6b64f2923322a15a1daa1330f43b56f5ae0e"),
+    (custody, "SUPPLEMENT_COUNCIL_COUNTS", {
+        "carried": {
+            "by_basis": {"referred+maintainer": 0, "round1_unanimous_ge_0.95": 762, "round2+maintainer": 0,
+                         "round2+prompter": 39},
+            "overlap_pairs": 2, "pairs": 801, "referred": 0, "round1_settled": 762, "round2_settled": 39,
+        },
+        "judged": {
+            "by_basis": {"referred+maintainer": 0, "round1_unanimous_ge_0.95": 338, "round2+maintainer": 0,
+                         "round2+prompter": 1},
+            "overlap_pairs": 0, "pairs": 339, "referred": 0, "round1_settled": 338, "round2_settled": 1,
+        },
+    }),
+    (custody, "PRIOR_SELECTION_SHA256",
+     "sha256:5a66d2f5c0ea9c5d0481a04bcefa67e9a7694c2e1569914eda8dd2351dde7ffe"),
 )
 
 

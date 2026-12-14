@@ -79,9 +79,9 @@ ARMS: tuple[str, ...] = (
 )
 APPROVED_PROTOCOL_SHA256 = "sha256:01650a1917e07da32f5c3e84c2ed8da3a466c17ab957cf3f038fff8152f89383"
 APPROVED_PENDING_LEDGER_SHA256 = "sha256:714532d46fab5fa8453dd0134d8335ffb41d721bfd57047842d13ead04c1894e"
-APPROVED_DISPOSITION_SHA256 = "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1"
-APPROVED_COUNCIL_PAIRS_SHA256 = "sha256:c41690cc1efc780a55f67594f2b7ddce76ba22e46972193d315d1dd59ddb7600"
-APPROVED_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
+APPROVED_DISPOSITION_SHA256 = "sha256:f8941edda9cc5822ffa966e75faa400be055d280b7eedcf6d4816f622fc09e6c"
+APPROVED_COUNCIL_PAIRS_SHA256 = "sha256:70b4a7fb37f3e6ce193f8a1a8096398fab14ad36d8182b937d834f577016b7bd"
+APPROVED_COUNCIL_CASES_SHA256 = "sha256:dd585b00e1a7aba7bd727b4a4e444f000906b12ec3a97bc3ffa64614b2d3198e"
 # The body-screen inputs digest; ``None`` until W2-SUPP-P1 pins it (W2 supplement spec, R8).
 APPROVED_SCREEN_INPUTS_SHA256: str | None = "sha256:7a8d18fffcea6c0f107251accc4fc58c26776833684925d6a5914d36c9686648"
 # Attempt 2's (base) values, never moved by P1 or P2: literal copies of ``pool.BASE_PENDING_LEDGER_SHA256`` and
@@ -98,9 +98,20 @@ ALLOCATION_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3f
 BASE_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
 # W2-SUPP-P2: the supplement pairs-file digest, ``{"carried": counts, "judged": counts}`` as ``compose`` reports them,
 # and attempt 1's selection document (read by the sealer only). ``None`` until P2.
-SUPPLEMENT_COUNCIL_PAIRS_SHA256: str | None = None
-SUPPLEMENT_COUNCIL_COUNTS: dict[str, Any] | None = None
-PRIOR_SELECTION_SHA256: str | None = None
+SUPPLEMENT_COUNCIL_PAIRS_SHA256: str | None = "sha256:d79feaa004d4e44d00d17994fccf6b64f2923322a15a1daa1330f43b56f5ae0e"
+SUPPLEMENT_COUNCIL_COUNTS: dict[str, Any] | None = {
+    "carried": {
+        "by_basis": {"referred+maintainer": 0, "round1_unanimous_ge_0.95": 762, "round2+maintainer": 0,
+                     "round2+prompter": 39},
+        "overlap_pairs": 2, "pairs": 801, "referred": 0, "round1_settled": 762, "round2_settled": 39,
+    },
+    "judged": {
+        "by_basis": {"referred+maintainer": 0, "round1_unanimous_ge_0.95": 338, "round2+maintainer": 0,
+                     "round2+prompter": 1},
+        "overlap_pairs": 0, "pairs": 339, "referred": 0, "round1_settled": 338, "round2_settled": 1,
+    },
+}
+PRIOR_SELECTION_SHA256: str | None = "sha256:5a66d2f5c0ea9c5d0481a04bcefa67e9a7694c2e1569914eda8dd2351dde7ffe"
 CANDIDATES = 24
 HISTORICAL = 36
 BODY_SCREEN_PAIRS = 730

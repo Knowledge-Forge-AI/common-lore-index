@@ -84,8 +84,8 @@ from retrieval_supplement_primitives import (
 PAIR_LEDGER_SCHEMA = "cloe-w2-matched-pair-ledger-v2"
 DISPOSITION_SCHEMA = "cloe-w2-council-overlap-disposition-v1"
 LABEL_MAP_SCHEMA = "cloe-w2-council-label-map-v1"
-APPROVED_DISPOSITION_SHA256 = "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1"
-APPROVED_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
+APPROVED_DISPOSITION_SHA256 = "sha256:f8941edda9cc5822ffa966e75faa400be055d280b7eedcf6d4816f622fc09e6c"
+APPROVED_COUNCIL_CASES_SHA256 = "sha256:dd585b00e1a7aba7bd727b4a4e444f000906b12ec3a97bc3ffa64614b2d3198e"
 DISPOSITION_FIELDS: tuple[str, ...] = ("schema", "ledger", "council", "pairs", "overlap_pairs", "ineligible",
                                        "eligible", "eligible_count", "pairs_sha256", "cases_sha256", "dispositions")
 ROW_FIELDS: tuple[str, ...] = ("pair_id", "a", "b", "kind", "final", "basis")
