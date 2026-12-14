@@ -101,15 +101,40 @@ delegated authority, for attempt 3:
   intake reads, but no pair is expected to carry it. Custody record v3
   counts both maintainer bases by `basis`, and its `maintainer` referee
   party, with the maintainer's review digest, is required exactly when a
-  judged pair carries one. The reason decision 3 gave (the prompter can link
-  the nine retained attempt-1 cohort cases to their outcomes) is kept under
-  the spec's "This spec would be wrong if".
+  judged pair carries one (superseded by the W2-SUPP-5 note: any pair of the
+  composed disposition, carried or judged). The reason decision 3 gave (the
+  prompter can link the nine retained attempt-1 cohort cases to their
+  outcomes) is kept under the spec's "This spec would be wrong if".
 - **Allocation v2 replaced v1.** [ADR 0243](0243-w2-allocation-v2-slot-1-4-family-swap.md)
   replaced allocation v1 with allocation v2 for attempt 3. ADR 0243 is
   Accepted: the maintainer ratified allocation v2 on 2026-12-13.
 - **As built.** Decision 4's attempt-2 `prior_attempts` row also carries
   `stop_code: w2_selection:unfilled_slot`, the code attempt 2 stopped on
   (W2 supplement spec, "As built (W2-SUPP-4)").
+
+**Status note (W2-SUPP-5).** Recorded by the prompter under the same
+delegated authority, ruling on W2-SUPP-4's open items:
+
+- **Open question 2 is resolved.** Custody record v3 records the
+  `maintainer` exposure role (kind `referee`), and the maintainer's review
+  digest, if and only if the composed disposition's `round2+maintainer` or
+  `referred+maintainer` count is above 0. The count covers carried and
+  judged pairs. The sealer (`w2_seal:maintainer`) and the custody reader
+  (`matched_custody:maintainer_review`, `matched_custody:maintainer`) both
+  enforce the "if and only if". This replaces the W2-SUPP-4 note's "judged
+  pair" wording and settles decision 4's "if any pair went to the
+  maintainer".
+- **Two prompter reviews.** The supplement prompter review is a new
+  document. It may not have the base council's prompter review digest
+  (`w2_seal:prompter_review_reused`, `matched_custody:prompter_review_reused`).
+- **Attempt 2's row.** Decision 4's `terminal_stopped_pre_seal` and
+  `stop_code: w2_selection:unfilled_slot` stay. The row adds
+  `stop_step: R2.3 (select, iteration 3)`. `terminal_stopped_pre_seal` is
+  the custody vocabulary. The retained result record's `outcome:
+  stopped_before_seal` is the custodian's prose label for the same stop.
+- **Retained result files.** The runbook's R5 step names the attempt-1
+  disposition and attempt-2 result files the custodian supplies, with their
+  digests (W2 supplement spec, "As built (W2-SUPP-5)").
 
 ## Context
 
@@ -336,7 +361,8 @@ Source inspection at `cc81f406` gives the following facts.
      - the supplement A and B author runs and their reviews, which must be
        disjoint across sides;
      - the supplement council journals under the existing members;
-     - `maintainer` (kind `referee`), if any pair went to the maintainer.
+     - `maintainer` (kind `referee`), if any pair went to the maintainer
+       (made exact by the W2-SUPP-5 status note).
    - **`outcome_exposure`** keeps the custodian and the design roles of
      ADR 0241, and adds:
      - every run of this phase's design roles;
@@ -346,7 +372,7 @@ Source inspection at `cc81f406` gives the following facts.
      appear there. The flag holds for the maintainer referee as well. The
      maintainer can direct product changes, but none may land before R9.
      The maintainer's case view closes at R5 with all other case exposure
-     (open question 2).
+     (open question 2, resolved by the W2-SUPP-5 status note).
    - **`prior_attempts`** has two rows:
      - **Attempt 1:** `terminal_not_accepted_superseded`, with its binding
        and scorecard digests.

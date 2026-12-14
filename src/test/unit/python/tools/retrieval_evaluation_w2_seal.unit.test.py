@@ -111,7 +111,7 @@ def test_a_generated_run_seals_an_authenticated_binding(cw: CohortWorld) -> None
         "attempt_id": "rc010-w2-heldout-2", "result_sha256": files["attempt2-result"],
         "cells_record_sha256": files["attempt2-cells"], "exclusions_sha256": files["attempt2-exclusions"],
         "iterations": 2, "binding_sha256": None, "scorecard_sha256": None, "disposition": "terminal_stopped_pre_seal",
-        "stop_code": "w2_selection:unfilled_slot"}]
+        "stop_code": "w2_selection:unfilled_slot", "stop_step": "R2.3 (select, iteration 3)"}]
     outcome = record["outcome_exposure"]
     assert outcome["attested_by"] == "custodian" and all(party["tunes_retrieval"] is False for party in outcome["parties"])
     assert outcome["repository_public"] is True

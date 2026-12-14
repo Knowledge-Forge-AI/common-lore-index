@@ -1102,7 +1102,12 @@ supp label-map --pending-ledger "$S/out/pending-ledger.json" \
   (`referred+maintainer`), as a packet with the two cases, the votes and the
   reasons and no cohort or outcome marker. The prompter writes one
   supplement review file; a referral adds the maintainer's review file, and
-  the maintainer then becomes a custody `referee` party at R5.
+  the maintainer then becomes a custody `referee` party at R5. The rule is
+  exact (prompter ruling (d), W2-SUPP-5): the `maintainer` party and its
+  review are recorded if and only if the composed disposition's
+  `round2+maintainer` or `referred+maintainer` count, carried plus judged,
+  is above 0. The supplement review is a new document: it may not be the
+  base council's prompter review file (prompter ruling (a)).
 - **The pairs file.** The custodian writes the supplement council's
   `cloe-w2-supplement-council-pairs-v1` file (spec, "Compose") from the
   members' and referees' results.
@@ -1220,8 +1225,12 @@ custody seal ...the attempt-2 approvals, documents and options, with --allocatio
   (`w2_seal:outcome_authors`).
 - **Supplement inputs.** `--supplement-journal` names exactly the council
   members, with journals that differ from each other and from the base
-  journals. `--maintainer-review` and `--maintainer` are given exactly when a
-  judged pair has a maintainer basis (`w2_seal:maintainer`). Pass every probe
+  journals. `--maintainer-review` and `--maintainer` are given if and only if
+  the composed disposition has a pair, carried or judged, with a
+  `round2+maintainer` or `referred+maintainer` basis (`w2_seal:maintainer`;
+  W2-SUPP-5). `--supplement-review` must be a different document from
+  `--prompter-review`, the base council's review; the same bytes refuse
+  `w2_seal:prompter_review_reused`. Pass every probe
   receipt of both sets; the finals must be feasible and their drafts must be
   the six added candidates. `--probe-lines` is one file holding every printed
   probe line of both sets in run order (`$S/printed/probe-*.txt`, concatenated),
@@ -1234,8 +1243,25 @@ custody seal ...the attempt-2 approvals, documents and options, with --allocatio
   (iteration 2) cell feasibility record and its final exclusions, hashed and
   never parsed; the three must differ from each other and from attempt 1's
   files (`w2_seal:prior_attempt`). The record's second row is fixed:
-  `iterations: 2`, null binding and scorecard, `terminal_stopped_pre_seal` and
-  `stop_code: w2_selection:unfilled_slot`.
+  `iterations: 2`, null binding and scorecard, `terminal_stopped_pre_seal`,
+  `stop_code: w2_selection:unfilled_slot` and
+  `stop_step: R2.3 (select, iteration 3)`. The row's
+  `terminal_stopped_pre_seal` is the custody vocabulary. The retained result
+  record's `outcome: stopped_before_seal` is the custodian's prose label for
+  the same stop (prompter ruling (b)).
+- **Retained result files** (prompter ruling (c)). The custodian supplies
+  these two retained files from outside the repository. Before sealing,
+  check each with `shasum -a 256` against the digest below, and stop if
+  either differs.
+  - **Attempt 2 result:** `RC010-W2-HELDOUT-2-RESULT.json`, digest
+    `sha256:695b49075203580d95506a2746d0839cdc52b0c4f3f65447f355815a3f47507f`.
+    This is `--attempt2-result`. The sealed row 2 `result_sha256` must equal
+    this digest; check it in the written custody record after the seal.
+  - **Attempt 1 disposition:** `RC010-W2-HELDOUT-1-DISPOSITION.json`, digest
+    `sha256:9e37c047884a1b2f2c00f3dd5c1f09d1061c32ae8616348bf23a95b22b3a6f75`.
+    Row 1 has no slot for it: the spec gives row 1 only its binding and
+    scorecard digests. The seal does not take this file. Record its
+    confirmed digest in the R5 run record.
 - **Output.** Ten documents and `binding.json` (binding v3 over custody
   record v3). The step prints only `binding_sha256`. Write
   `approvals/seal.json`.
@@ -1245,13 +1271,15 @@ custody seal ...the attempt-2 approvals, documents and options, with --allocatio
   prior_selection_unpinned, base_attestation_pin}`: a pin commit is missing or
   inconsistent. Stop and report; never edit a pin at the frozen candidate.
 - **Other refusals.** `w2_seal:{base_disposition, supplement_pairs,
-  supplement_journals, maintainer, probe_receipts, prior_selection,
-  prior_attempt, outcome_parties, outcome_authors, council_counts}`,
+  supplement_journals, maintainer, prompter_review_reused, probe_receipts,
+  prior_selection, prior_attempt, outcome_parties, outcome_authors,
+  council_counts}`,
   `w2_replacement:{pairs_index, probe_receipt, compose_census, judged_pairs,
   members}` and `matched_custody:*` stop W2. Move a partial custody root
   aside, as in "Partial seal output". Seal again only for a missing or wrong
   custodian file argument (`prior_attempt`, `outcome_parties`,
-  `supplement_journals`, `maintainer`, `w2_approval:*`).
+  `supplement_journals`, `maintainer`, `prompter_review_reused`,
+  `w2_approval:*`).
 
 ### Attempt-3 stop rules
 

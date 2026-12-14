@@ -12,14 +12,19 @@ module, which the rank admission and request projection share, imports the custo
   role (``AUTHOR_ROLES``) may appear in it.
 - **``prior_attempts`` row 2** (attempt 2, which stopped at selection before its seal): ``result_sha256``,
   ``cells_record_sha256`` and ``exclusions_sha256``, distinct from each other and from attempt 1's two digests,
-  ``iterations`` 2, null binding and scorecard, disposition ``terminal_stopped_pre_seal`` and ``stop_code``
-  ``w2_selection:unfilled_slot``.
+  ``iterations`` 2, null binding and scorecard, disposition ``terminal_stopped_pre_seal``, ``stop_code``
+  ``w2_selection:unfilled_slot`` and ``stop_step`` ``R2.3 (select, iteration 3)`` (W2-SUPP-5, prompter ruling (b):
+  the disposition literal is the custody vocabulary; the retained result's ``outcome`` is the custodian's prose
+  label for the same stop).
 - **``supplement``** has exactly ``SUPPLEMENT_FIELDS``. ``withdrawn`` and ``added`` are six sorted, distinct, bare
   64-hex commitments each, disjoint. ``carried`` and ``judged`` are ``compose``'s counts: by ``basis``, with
   ``round2_settled`` both ``round2+`` values and ``referred`` ``referred+maintainer``, ``pairs`` 801 and 339 and their
   sum the census; the pair is equal to ``SUPPLEMENT_COUNCIL_COUNTS``. ``members`` names the base council's members,
-  each with a journal digest distinct from the others and from every base journal. ``maintainer_review_sha256`` is null
-  exactly when no judged pair carries a maintainer basis. ``probe_rounds`` A and B are 1 to 3,
+  each with a journal digest distinct from the others and from every base journal. ``prompter_review_sha256`` must
+  differ from ``council.prompter_review_sha256`` (``matched_custody:prompter_review_reused``; W2-SUPP-5, prompter
+  ruling (a): the supplement review is a new document). ``maintainer_review_sha256`` is null exactly when no pair of
+  the composed disposition, carried or judged, has a ``round2+maintainer`` or ``referred+maintainer`` basis
+  (W2-SUPP-5, prompter ruling (d)). ``probe_rounds`` A and B are 1 to 3,
   ``reranked_from_attempt_1`` is 0 to 12 and ``reranked_by_target`` maps floor ids to non-negative integers (the
   binding checks its keys and bounds against the allocation). The pins are the base ledger, base disposition, base
   source attestation, allocation v1, the supplement pairs file and the composed case file. A pin that is ``None``
@@ -73,10 +78,11 @@ OUTCOME_PARTY_KINDS_V3: dict[str, str] = {
 PRIOR_ATTEMPT_2_ID = "rc010-w2-heldout-2"
 PRIOR_ATTEMPT_2_DISPOSITION = "terminal_stopped_pre_seal"
 PRIOR_ATTEMPT_2_STOP_CODE = "w2_selection:unfilled_slot"
+PRIOR_ATTEMPT_2_STOP_STEP = "R2.3 (select, iteration 3)"
 PRIOR_ATTEMPT_2_ITERATIONS = 2
 PRIOR_ATTEMPT_2_FIELDS: tuple[str, ...] = (
     "attempt_id", "result_sha256", "cells_record_sha256", "exclusions_sha256", "iterations", "binding_sha256",
-    "scorecard_sha256", "disposition", "stop_code",
+    "scorecard_sha256", "disposition", "stop_code", "stop_step",
 )
 BASES: tuple[str, ...] = ("round1_unanimous_ge_0.95", "round2+prompter", "round2+maintainer", "referred+maintainer")
 MAINTAINER_BASES: tuple[str, ...] = ("round2+maintainer", "referred+maintainer")
@@ -136,9 +142,9 @@ def prior_attempt_2(row: object, attempt_1: Mapping[str, Any]) -> None:
     item = check_keys(row, PRIOR_ATTEMPT_2_FIELDS, f"{_CODE}:prior_attempts")
     digests = [digest_value(item[field], f"{_CODE}:prior_attempt_2")
                for field in ("result_sha256", "cells_record_sha256", "exclusions_sha256")]
-    require((item["attempt_id"], item["disposition"], item["stop_code"], item["binding_sha256"],
+    require((item["attempt_id"], item["disposition"], item["stop_code"], item["stop_step"], item["binding_sha256"],
              item["scorecard_sha256"]) == (PRIOR_ATTEMPT_2_ID, PRIOR_ATTEMPT_2_DISPOSITION,
-                                           PRIOR_ATTEMPT_2_STOP_CODE, None, None)
+                                           PRIOR_ATTEMPT_2_STOP_CODE, PRIOR_ATTEMPT_2_STOP_STEP, None, None)
             and type(item["iterations"]) is int and item["iterations"] == PRIOR_ATTEMPT_2_ITERATIONS
             and len({*digests, attempt_1["binding_sha256"], attempt_1["scorecard_sha256"]}) == 5,
             f"{_CODE}:prior_attempts")
@@ -166,12 +172,13 @@ def _commitments(value: object) -> set[str]:
 
 
 def read_supplement(section: object, pins: Mapping[str, Any], *, pairs: int, members: set[str],
-                    journals: set[str]) -> bool:
+                    journals: set[str], prompter_review: str) -> bool:
     """Authenticate ``supplement``; returns whether a maintainer review is recorded (and so required as a party)."""
     row = check_keys(section, SUPPLEMENT_FIELDS, f"{_CODE}:supplement")
     for field in SUPPLEMENT_FIELDS:
         if field.endswith("_sha256") and not (field == "maintainer_review_sha256" and row[field] is None):
             digest_value(row[field], f"{_CODE}:{field}")
+    require(row["prompter_review_sha256"] != prompter_review, f"{_CODE}:prompter_review_reused")
     for field, pin in PINNED:
         if pins[pin] is None:
             fail(f"{_CODE}:{field.removesuffix('_sha256')}_unpinned")
@@ -189,7 +196,7 @@ def read_supplement(section: object, pins: Mapping[str, Any], *, pairs: int, mem
     own = {digest_value(check_keys(value, ("journal_sha256",), f"{_CODE}:supplement_members")["journal_sha256"],
                         f"{_CODE}:journal_sha256") for value in supplement_members.values()}
     require(len(own) == len(members) and own.isdisjoint(journals), f"{_CODE}:journal_reused")
-    maintained = sum(judged["by_basis"][basis] for basis in MAINTAINER_BASES) > 0
+    maintained = sum(block["by_basis"][basis] for block in (carried, judged) for basis in MAINTAINER_BASES) > 0
     require((row["maintainer_review_sha256"] is not None) == maintained, f"{_CODE}:maintainer_review")
     rounds = check_keys(row["probe_rounds"], ("A", "B"), f"{_CODE}:probe_rounds")
     for label in ("A", "B"):

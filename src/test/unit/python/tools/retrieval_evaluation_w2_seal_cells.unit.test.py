@@ -179,7 +179,8 @@ def test_prior_attempt_files_are_hashed_not_parsed(cw: CohortWorld) -> None:
                     {"attempt_id": "rc010-w2-heldout-2", "result_sha256": files["attempt2-result"],
                      "cells_record_sha256": files["attempt2-cells"], "exclusions_sha256": files["attempt2-exclusions"],
                      "iterations": 2, "binding_sha256": None, "scorecard_sha256": None,
-                     "disposition": "terminal_stopped_pre_seal", "stop_code": "w2_selection:unfilled_slot"}]
+                     "disposition": "terminal_stopped_pre_seal", "stop_code": "w2_selection:unfilled_slot",
+                     "stop_step": "R2.3 (select, iteration 3)"}]
 
 
 def test_a_first_iteration_takes_no_prior_record(cw: CohortWorld) -> None:

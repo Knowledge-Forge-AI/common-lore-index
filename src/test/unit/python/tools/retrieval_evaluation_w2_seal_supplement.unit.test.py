@@ -3,8 +3,9 @@
 The world is ``common_lore_index_test_support.w2_cohort_world`` with its generated supplement scenario
 (``w2_seal_supplement_world``). Proved here: the custody ``council`` counts are taken by ``basis`` from the base
 disposition and must cover 1,140 pairs; every v3 pin is required before any input is read; the custody-version guard;
-the maintainer review and referee are given exactly when a judged pair has a maintainer basis, and ``referred`` counts
-``referred+maintainer``; the base disposition, pairs index, supplement pairs, supplement journals, probe receipts and
+the maintainer review and referee are given exactly when a pair of the composed disposition, carried or judged, has a
+maintainer basis (W2-SUPP-5, ruling (d)), and ``referred`` counts ``referred+maintainer``; the supplement prompter
+review must be a different document from the council's (W2-SUPP-5, ruling (a)); the base disposition, pairs index, supplement pairs, supplement journals, probe receipts and
 attempt-1 selection are each authenticated; the re-ranking values. Every value is generated.
 """
 
@@ -110,6 +111,47 @@ def test_a_maintainer_basis_requires_the_maintainer_review_and_referee(cw: Cohor
     assert [party["identifier"] for party in record["case_exposure"]["parties"] if party["role"] == "maintainer"] == [
         MAINTAINER]
     assert record["council"]["referred"] == 0
+
+
+def _maintained_carried(cw: CohortWorld, monkeypatch: Any) -> None:
+    """One carried pair (no added candidate) settled by the maintainer as ``round2+maintainer``."""
+    world = cw.sw.world
+    added = set(cw.scenario.added)
+    commitments = {label: commitment for commitment, label in world.labels.items()}
+    carried = [row for row in world.disposition["dispositions"]
+               if not {commitments[row["a"]], commitments[row["b"]]} & added and row["basis"] == COUNCIL_BASES[0]]
+    assert carried
+    carried[0]["basis"] = COUNCIL_BASES[2]
+    cw.refresh()
+    cw.pin(monkeypatch)
+
+
+def test_a_carried_maintainer_basis_also_requires_the_maintainer_review_and_referee(cw: CohortWorld,
+                                                                                   monkeypatch: Any) -> None:
+    review = cw.files / "maintainer-review"
+    review.write_text("generated maintainer review")
+    _maintained_carried(cw, monkeypatch)
+    inputs = cw.seal_documents()
+    for options in ({}, {"maintainer_review": review}, {"maintainer": MAINTAINER}):
+        refused("w2_seal:maintainer", lambda options=options: cohort.seal(inputs, cw.custodian(**options)))
+    record = json.loads(cohort.seal(inputs, cw.custodian(maintainer_review=review, maintainer=MAINTAINER)).custody)
+    supplement = record["supplement"]
+    assert supplement["carried"]["by_basis"][COUNCIL_BASES[2]] == 1
+    assert supplement["judged"]["by_basis"][COUNCIL_BASES[2]] == supplement["judged"]["by_basis"][COUNCIL_BASES[3]] == 0
+    assert supplement["maintainer_review_sha256"] == sha(review.read_bytes())
+    assert [party["identifier"] for party in record["case_exposure"]["parties"] if party["role"] == "maintainer"] == [
+        MAINTAINER]
+
+
+def test_the_supplement_prompter_review_must_differ_from_the_council_review(cw: CohortWorld) -> None:
+    inputs = cw.seal_documents()
+    record = json.loads(cohort.seal(inputs, cw.custodian()).custody)
+    assert record["supplement"]["prompter_review_sha256"] != record["council"]["prompter_review_sha256"]
+    refused("w2_seal:prompter_review_reused",
+            lambda: cohort.seal(inputs, cw.custodian(supplement_review=cw.review)))
+    copy = cw.files / "supplement-review-copy"
+    copy.write_bytes(cw.review.read_bytes())
+    refused("w2_seal:prompter_review_reused", lambda: cohort.seal(inputs, cw.custodian(supplement_review=copy)))
 
 
 def test_supplement_journals_name_the_council_and_differ_from_the_base_journals(cw: CohortWorld) -> None:

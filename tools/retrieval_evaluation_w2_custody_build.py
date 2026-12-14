@@ -39,8 +39,9 @@ aggregates.
   ``--pairs-index``, ``--supplement-pairs`` and ``--prior-selection`` (the cohort's ``SEAL_FIELDS``, none behind an
   approval: each is checked against a code pin), and the custodian files ``--supplement-journal NAME=PATH`` (three),
   ``--supplement-review``, ``--historical-index``, ``--brief``, ``--probe-lines``, ``--probe-receipt`` (repeated),
-  ``--attempt2-result``, ``--attempt2-cells``, ``--attempt2-exclusions`` and, only when a judged pair has a maintainer
-  basis, ``--maintainer-review`` with ``--maintainer``.
+  ``--attempt2-result``, ``--attempt2-cells``, ``--attempt2-exclusions`` and, only when a pair of the composed
+  disposition (carried or judged) has a maintainer basis, ``--maintainer-review`` with ``--maintainer`` (W2-SUPP-5).
+  ``--supplement-review`` must be a different file from ``--prompter-review`` (``w2_seal:prompter_review_reused``).
   ``read_custody_root`` reads every document the binding pins: eight under v2, ten under v3.
 """
 

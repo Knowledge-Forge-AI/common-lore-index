@@ -130,7 +130,7 @@ def prior_attempts() -> list[dict[str, Any]]:
              "cells_record_sha256": generated("attempt-2 cells record"),
              "exclusions_sha256": generated("attempt-2 exclusions"), "iterations": 2, "binding_sha256": None,
              "scorecard_sha256": None, "disposition": "terminal_stopped_pre_seal",
-             "stop_code": "w2_selection:unfilled_slot"}]
+             "stop_code": "w2_selection:unfilled_slot", "stop_step": "R2.3 (select, iteration 3)"}]
 
 
 def custody_cells(record_raw: bytes, exclusions_raw: bytes, *, iterations: int, eligible: int,

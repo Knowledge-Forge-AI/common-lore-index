@@ -2,7 +2,9 @@
 
 ``generated_matched_v3`` is binding v3 with a generated custody record v3 and the custody pins a real study sets at
 P1 and P2 (``GeneratedMatched.pinned``). Each case edits the record and must refuse with its code. Binding v3 reads
-record v3 only: a v2 record refuses. Record v1 (binding v2, attempt 1) is read against the ``BASE_*`` pins, so moving
+record v3 only: a v2 record refuses. W2-SUPP-5 (prompter rulings (a), (b), (d)): the supplement prompter review must
+differ from the council's; attempt 2's row carries ``stop_step``; and the maintainer review and referee follow a
+maintainer basis anywhere in the composed disposition, carried pairs included. Record v1 (binding v2, attempt 1) is read against the ``BASE_*`` pins, so moving
 the ``APPROVED_*`` pins and ``BODY_SCREEN_PAIRS`` at P1 and P2 leaves it readable. Every value is generated.
 """
 
@@ -74,6 +76,18 @@ def test_binding_v3_reads_a_generated_record_v3() -> None:
     assert fixture.verify().record_cells is not None
 
 
+def test_the_supplement_prompter_review_must_be_a_different_document_from_the_council_review() -> None:
+    fixture = generated_matched_v3()
+    custody = strict_json(fixture.documents["custody"])
+    assert custody["supplement"]["prompter_review_sha256"] != custody["council"]["prompter_review_sha256"]
+    fixture.verify()
+
+    def reused(record: dict[str, Any]) -> None:
+        record["supplement"]["prompter_review_sha256"] = record["council"]["prompter_review_sha256"]
+    with pytest.raises(ValueError, match="matched_custody:prompter_review_reused"):
+        _custody(fixture, reused).verify()
+
+
 def test_binding_v3_refuses_record_v2_and_v1() -> None:
     fixture = generated_matched_v3()
     for schema in (custody_module.CUSTODY_V2_SCHEMA, custody_module.CUSTODY_SCHEMA):
@@ -128,6 +142,36 @@ def test_a_maintainer_review_requires_a_maintainer_referee_and_a_maintainer_basi
     with pytest.raises(ValueError, match="matched_custody:maintainer$"):
         _custody(fixture, _parties("case_exposure", lambda rows: rows + [
             _party("maintainer", "generated-maintainer", "referee")])).verify()
+
+
+def _maintained_carried(custody: dict[str, Any]) -> None:
+    """One carried pair moved from ``round2+prompter`` to ``round2+maintainer`` (``round2_settled`` unchanged)."""
+    carried = custody["supplement"]["carried"]
+    assert carried["by_basis"]["round2+prompter"] >= 1
+    carried["by_basis"]["round2+prompter"] -= 1
+    carried["by_basis"]["round2+maintainer"] += 1
+
+
+def test_a_carried_maintainer_basis_also_requires_the_maintainer_review_and_referee() -> None:
+    fixture = generated_matched_v3()
+    counts = strict_json(canonical_bytes(fixture.pins["SUPPLEMENT_COUNCIL_COUNTS"]))
+    _maintained_carried({"supplement": counts})
+    assert counts["judged"]["by_basis"]["round2+maintainer"] == counts["judged"]["by_basis"]["referred+maintainer"] == 0
+    carried = replace(fixture, pins=fixture.pins | {"SUPPLEMENT_COUNCIL_COUNTS": counts})
+
+    def with_review(custody: dict[str, Any]) -> None:
+        _maintained_carried(custody)
+        custody["supplement"]["maintainer_review_sha256"] = digest_bytes(b"generated maintainer review")
+
+    def with_referee(custody: dict[str, Any]) -> None:
+        with_review(custody)
+        _parties("case_exposure", lambda rows: rows + [_party("maintainer", "generated-maintainer", "referee")])(
+            custody)
+    with pytest.raises(ValueError, match="matched_custody:maintainer_review"):
+        _custody(carried, _maintained_carried).verify()
+    with pytest.raises(ValueError, match="matched_custody:maintainer$"):
+        _custody(carried, with_review).verify()
+    _custody(carried, with_referee).verify()
 
 
 @pytest.mark.parametrize(("pin", "error"), [
@@ -195,6 +239,8 @@ def test_record_v3_refuses_supplement_violations(mutate: Callable[[dict[str, Any
 @pytest.mark.parametrize(("mutate", "error"), [
     (_set("prior_attempts.1.disposition", "stopped_before_seal"), "matched_custody:prior_attempts"),
     (_set("prior_attempts.1.stop_code", "w2_selection:eligible_census"), "matched_custody:prior_attempts"),
+    (_set("prior_attempts.1.stop_step", "R2.3 (select, iteration 2)"), "matched_custody:prior_attempts"),
+    (lambda custody: custody["prior_attempts"][1].pop("stop_step"), "matched_custody:prior_attempts:missing_fields"),
     (_set("prior_attempts.1.iterations", 3), "matched_custody:prior_attempts"),
     (_set("prior_attempts.1.binding_sha256", OTHER), "matched_custody:prior_attempts"),
     (lambda custody: custody["prior_attempts"][1].update(

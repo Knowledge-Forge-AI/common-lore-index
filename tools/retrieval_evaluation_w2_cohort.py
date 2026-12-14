@@ -21,7 +21,7 @@
   ``--maintainer-review`` with ``--maintainer`` (both or neither), ``--historical-index``, ``--brief``,
   ``--probe-lines``, ``--probe-receipt`` (every receipt of both sets), and attempt 2's ``--attempt2-result``,
   ``--attempt2-cells`` and ``--attempt2-exclusions``. The ``council`` section is the base council: ``--member-journal``
-  and ``--prompter-review`` are the base council's.
+  and ``--prompter-review`` are the base council's (``--supplement-review`` must differ from it; W2-SUPP-5).
 - **Chain and exclusions** (W2-RERUN-4). ``cell_exclusions``, the exclusions document the selection consumed, is a
   chain input. A v1 selection requires the canonical empty document; a v2 selection's ``cell_exclusions_sha256``
   must name it (``w2_selection:exclusions``). The selection is then recomputed with selection v2 and must be equal
@@ -287,7 +287,7 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
     record = custody_record(
         construction=construction, eligible=len(_json(documents["overlap"])["eligible"]), attestation=attestation,
         base_disposition=documents["base_disposition"], members=members_journals, prompter=custodian.prompter,
-        prompter_review_sha256=digest_bytes(read_custody_file(custodian.prompter_review, MAX_JOURNAL_BYTES)),
+        prompter_review_sha256=seal_supplement.council_review(custodian, supplement),
         dispatch_parties=dispatch,
         cohort={"catalog_sha256": catalog_sha, "cases_sha256": cases, "freshness_sha256": digest_bytes(freshness)},
         cells=cells, supplement=supplement, maintainer=custodian.maintainer)

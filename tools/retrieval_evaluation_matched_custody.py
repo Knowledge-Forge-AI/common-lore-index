@@ -303,6 +303,7 @@ def read_custody_record(
         supplement.prior_attempt_2(prior[1], prior[0])
         _outcome_exposure(record["outcome_exposure"], roles)
         maintained = supplement.read_supplement(record["supplement"], supplement_pins(), pairs=pairs,
-                                                members=members, journals=journals)
+                                                members=members, journals=journals,
+                                                prompter_review=record["council"]["prompter_review_sha256"])
         require(bool(roles["maintainer"]) == maintained and len(roles["maintainer"]) <= 1, f"{_CODE}:maintainer")
     return record

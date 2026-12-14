@@ -24,7 +24,11 @@ reads and hashes itself. Codes are ``w2_seal:*`` unless a reused reader's own co
   whether a pair involves an added candidate.
 - **Members and reviews.** ``--supplement-journal`` names exactly the council's members, with journal digests distinct
   from each other and from every base journal (``w2_seal:supplement_journals``). A maintainer review and a
-  ``maintainer`` referee are given exactly when a judged pair has a maintainer basis (``w2_seal:maintainer``).
+  ``maintainer`` referee are given exactly when a pair of the composed disposition, carried or judged, has a
+  ``round2+maintainer`` or ``referred+maintainer`` basis (``w2_seal:maintainer``; W2-SUPP-5, prompter ruling (d)).
+  The supplement prompter review must be a different document from the council's prompter review
+  (``council_review``, which ``seal`` calls after this section is built, where it hashed the council review before:
+  ``w2_seal:prompter_review_reused`` when the two digests are equal; W2-SUPP-5, prompter ruling (a)).
 - **Probe receipts.** Read with ``receipt.final_receipts`` (file name and bytes). Both finals must be ``feasible``
   with every draft ``feasible``, pin allocation v2 and share one cohort of retained candidates and one
   ``probe_tool_sha256``; their drafts are the ``added`` set, A and B disjoint (``w2_seal:probe_receipts``). The seal
@@ -36,7 +40,8 @@ reads and hashes itself. Codes are ``w2_seal:*`` unless a reused reader's own co
   it also selected; ``reranked_by_target`` counts, per floor, the allocation memberships whose case is one of them.
 - **Hashed, never parsed.** The brief, the probe lines, the historical index, the supplement journals, the
   supplement prompter review, the maintainer review, and attempt 2's result, cell record and exclusions (three
-  distinct digests, none of attempt 1's; ``w2_seal:prior_attempt``).
+  distinct digests, none of attempt 1's; ``w2_seal:prior_attempt``). Attempt 2's row also carries the fixed
+  ``stop_code`` and ``stop_step`` (W2-SUPP-5, prompter ruling (b)).
 """
 
 from __future__ import annotations
@@ -162,7 +167,15 @@ def attempt_2(custodian: Any, attempt_1: Mapping[str, Any]) -> dict[str, Any]:
             "cells_record_sha256": digests[1], "exclusions_sha256": digests[2],
             "iterations": custody_supplement.PRIOR_ATTEMPT_2_ITERATIONS, "binding_sha256": None,
             "scorecard_sha256": None, "disposition": custody_supplement.PRIOR_ATTEMPT_2_DISPOSITION,
-            "stop_code": custody_supplement.PRIOR_ATTEMPT_2_STOP_CODE}
+            "stop_code": custody_supplement.PRIOR_ATTEMPT_2_STOP_CODE,
+            "stop_step": custody_supplement.PRIOR_ATTEMPT_2_STOP_STEP}
+
+
+def council_review(custodian: Any, supplement: Mapping[str, Any]) -> str:
+    """The council prompter review's digest; the supplement prompter review must be a different document."""
+    digest = digest_bytes(read_custody_file(custodian.prompter_review, MAX_JOURNAL_BYTES))
+    require(supplement["prompter_review_sha256"] != digest, "w2_seal:prompter_review_reused")
+    return digest
 
 
 def _members(custodian: Any, council: Mapping[str, str], base_journals: set[str]) -> dict[str, dict[str, str]]:
@@ -202,7 +215,8 @@ def supplement_section(documents: Mapping[str, bytes], *, ledger: PendingLedger,
                 for pair, row in zip(pairs["judged"], rows, strict=True)), PAIRS_CODE)
     counts = {name: compose.counts({"basis": council.bases[pair], "final": council.verdicts[pair]} for pair in listed)
               for name, listed in pairs.items()}
-    maintained = sum(counts["judged"]["by_basis"][basis] for basis in custody_supplement.MAINTAINER_BASES) > 0
+    maintained = sum(counts[name]["by_basis"][basis] for name in ("carried", "judged")
+                     for basis in custody_supplement.MAINTAINER_BASES) > 0
     require((custodian.maintainer_review is not None) == (custodian.maintainer is not None) == maintained,
             "w2_seal:maintainer")
     receipts_sha256, rounds = _final_receipts(custodian.probe_receipts, added, set(ledger.candidates) - added)

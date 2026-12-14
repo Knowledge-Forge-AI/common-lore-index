@@ -1293,9 +1293,9 @@ changes.
 |---|---|
 | `construction`, `screen` | Same fields. They bind the new inventory, ledger, composed disposition, label map and attestation, and the P1 census. |
 | `council` | The base council, unchanged: its members, journals, thresholds and counts, checked against `BASE_*` |
-| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256`, `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `probe_receipts_sha256` (the final A and B receipts), `historical_index_sha256`, `base_source_attestation_sha256`, `brief_sha256`, `reranked_from_attempt_1`, `base_allocation_sha256` (allocation v1), `reranked_by_target` (per floor id) |
-| `case_exposure` | Adds the roles `supplement-author`, `supplement-author-review`, `supplement-direct-author` and `supplement-direct-author-review`, each required, with the two sides disjoint. Adds `maintainer` (kind `referee`), required exactly when `maintainer_review_sha256` is not null. |
-| `prior_attempts` | Two rows, in order. **`rc010-w2-heldout-1`:** `binding_sha256`, `scorecard_sha256` and `terminal_not_accepted_superseded`, as in v2. **`rc010-w2-heldout-2`:** `result_sha256`, `cells_record_sha256`, `exclusions_sha256`, `iterations: 2`, `binding_sha256: null`, `scorecard_sha256: null` and `terminal_stopped_pre_seal`. The sealer hashes these files but never parses them. |
+| `supplement` (new) | `base_pending_ledger_sha256`, `base_disposition_sha256`, `withdrawn` (6 commitments), `added` (6), `carried` and `judged` counts, the supplement members' `journal_sha256`, `council_pairs_sha256`, `council_cases_sha256`, `instructions_sha256`, `prompter_review_sha256` (a different document from `council.prompter_review_sha256`; W2-SUPP-5, prompter ruling (a)), `maintainer_review_sha256` (or null), `probe_rounds` (A and B), `probe_lines_sha256`, `probe_receipts_sha256` (the final A and B receipts), `historical_index_sha256`, `base_source_attestation_sha256`, `brief_sha256`, `reranked_from_attempt_1`, `base_allocation_sha256` (allocation v1), `reranked_by_target` (per floor id) |
+| `case_exposure` | Adds the roles `supplement-author`, `supplement-author-review`, `supplement-direct-author` and `supplement-direct-author-review`, each required, with the two sides disjoint. Adds `maintainer` (kind `referee`), required exactly when `maintainer_review_sha256` is not null, which holds exactly when the composed disposition's `round2+maintainer` or `referred+maintainer` count, carried or judged, is above 0 (W2-SUPP-5, prompter ruling (d)). |
+| `prior_attempts` | Two rows, in order. **`rc010-w2-heldout-1`:** `binding_sha256`, `scorecard_sha256` and `terminal_not_accepted_superseded`, as in v2. **`rc010-w2-heldout-2`:** `result_sha256`, `cells_record_sha256`, `exclusions_sha256`, `iterations: 2`, `binding_sha256: null`, `scorecard_sha256: null`, `terminal_stopped_pre_seal`, `stop_code: w2_selection:unfilled_slot` and `stop_step: R2.3 (select, iteration 3)` (W2-SUPP-5, prompter ruling (b)). The sealer hashes these files but never parses them. |
 | `outcome_exposure` | Adds the roles `supplement-design-planner`, `-plan-reviewer`, `-producer`, `-work-reviewer` and `-closeout`, and `repository_public: true`. No identifier of a `case_exposure` author role may appear in it. |
 
 The authenticator also checks these conditions:
@@ -1343,10 +1343,11 @@ refuse v2 (`w2_seal:custody_version`). The scorecard reprints
   the allocation's target ids as keys, each at most that target's membership
   count (checked in the binding, `matched_study:reranked_by_target`).
   `maintainer_review_sha256` is null exactly when no judged pair has a
-  maintainer basis.
+  maintainer basis. W2-SUPP-5 widens this to every pair of the composed
+  disposition, carried or judged ("As built (W2-SUPP-5)").
 - **`prior_attempts` row 2.** It also carries `stop_code:
   w2_selection:unfilled_slot`, the code attempt 2 stopped on, and its five
-  digests across both rows must be distinct.
+  digests across both rows must be distinct. W2-SUPP-5 adds `stop_step`.
 - **Unpinned.** While a P1 or P2 pin is `None`, the reader refuses
   `matched_custody:<field>_unpinned` (`screen_inputs`,
   `base_source_attestation`, `council_pairs`, `supplement_counts`) and the
@@ -1381,6 +1382,45 @@ refuse v2 (`w2_seal:custody_version`). The scorecard reprints
   unit and integration selectors). The runbook lists each pin commit's exact
   constants.
 
+**As built (W2-SUPP-5).** The prompter ruled on W2-SUPP-4's open items.
+
+- **Two prompter reviews (ruling (a)).** The supplement prompter review is
+  a new document. The reader refuses
+  `matched_custody:prompter_review_reused` when
+  `supplement.prompter_review_sha256` equals
+  `council.prompter_review_sha256`. The sealer refuses
+  `w2_seal:prompter_review_reused` when `--supplement-review` and
+  `--prompter-review` hash to the same digest
+  (`retrieval_evaluation_w2_seal_supplement.council_review`). The sealer
+  runs the check where it already hashed the council review, after the
+  `supplement` section is built, so no other refusal changes order. The
+  reader runs its check in `read_supplement` after the digest-shape checks
+  and before the pin checks, so a record that is both reused and unpinned
+  (or off-pin) refuses `matched_custody:prompter_review_reused` first.
+- **Attempt 2's row (ruling (b)).** The row keeps `terminal_stopped_pre_seal`
+  and `stop_code: w2_selection:unfilled_slot`, and gains the fixed
+  `stop_step: R2.3 (select, iteration 3)`. The reader refuses a missing or
+  different value (`matched_custody:prior_attempts`). These match the
+  retained attempt-2 result record (`stop_code`
+  `w2_selection:unfilled_slot`, `outcome` `stopped_before_seal`,
+  `stop_step` `R2.3 (select, iteration 3)`). The row's
+  `terminal_stopped_pre_seal` is the custody vocabulary. The result
+  record's `outcome` is the custodian's prose label for the same stop.
+- **Retained result files (ruling (c)).** The custodian supplies
+  attempt 1's disposition `RC010-W2-HELDOUT-1-DISPOSITION.json` and attempt
+  2's result `RC010-W2-HELDOUT-2-RESULT.json` at R5. The runbook gives both
+  full digests. Row 2 already binds the attempt-2 result through
+  `result_sha256` (`--attempt2-result`). This spec gives row 1 no slot for a
+  disposition-file digest, so none is added. Attempt 1's disposition is
+  confirmed by digest before R5 and recorded in the R5 run record, not in
+  custody.
+- **Maintainer exposure (ruling (d)).** Custody v3 records a `maintainer`
+  exposure role, and a `maintainer_review_sha256`, if and only if the
+  composed disposition's `round2+maintainer` or `referred+maintainer` count
+  is above 0. The counts are `carried` plus `judged`. Both the sealer
+  (`w2_seal:maintainer`) and the reader (`matched_custody:maintainer_review`,
+  `matched_custody:maintainer`) enforce this. Open question 2 is resolved.
+
 ## Build phases
 
 Every phase meets the following:
@@ -1401,6 +1441,7 @@ Every phase meets the following:
 | W2-SUPP-12 | Reconciles W2-SUPP-1 with W2-SUPP-2 and W2-SUPP-2B: one receipt module used by `probe` and `ledger`, both test suites' coverage, and the registries with every entry of both sides. Also: the receipt binds the step 4b record's census and verdict, and `check_finals` requires `feasible` (F3); D1 and open question 11 are marked ratified; `ledger` reads back the inventory order independently (W2-SUPP-1 review finding 3); council and screen-inputs share one eligibility predicate (W2-SUPP-1 review finding 4) |
 | W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition. Also prompter rulings (b), each draft owning its six planned routes in the receipt and in `check_finals`, and (d), the single draft-set format; and the prompter's second-round referee ruling ("Supplement council") |
 | W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section. That section must note that a refused `screen-inputs` run can leave a partial `--body-root-output` root, which the custodian removes before rerunning (W2-SUPP-1 review finding 5, assigned here by W2-SUPP-12). Built: see "As built (W2-SUPP-4)" under "Custody record v3" |
+| W2-SUPP-5 | Prompter rulings (a) to (d) on W2-SUPP-4's open items. See "As built (W2-SUPP-5)" under "Custody record v3" |
 | W2-SUPP-P1 | Ledger, `BODY_SCREEN_PAIRS` and `APPROVED_SCREEN_INPUTS_SHA256` pins, from the `ledger`, `screen-inputs` and `census` output; `BASE_SOURCE_ATTESTATION_SHA256`, from attempt 2's `intake` approval record; and their test-support copies |
 | W2-SUPP-P2 | Composed-disposition, council-case, supplement-council and prior-selection pins |
 
@@ -1650,7 +1691,10 @@ under delegation:
   open question 2 and custody record v3's `maintainer` exposure role (now
   needed only when a pair is referred). The code does not enforce routing:
   the intake reads all four bases either way. The ADR's reason is recorded
-  under "This spec would be wrong if".
+  under "This spec would be wrong if". **Status (W2-SUPP-5):** settled by
+  prompter ruling (d). The `maintainer` role is recorded if and only if the
+  composed disposition has a maintainer basis, and ADR 0242 records the
+  ruling.
 - **Two draft-set file formats (W2-SUPP-12; resolved in W2-SUPP-3 by
   prompter ruling (d)).** `lint` and `ledger`
   read a draft set as the inventory schema
@@ -1687,14 +1731,19 @@ under delegation:
   ADR 0242 decision 4 name the disposition `terminal_stopped_pre_seal`. The
   build keeps that literal and adds the stop code as `stop_code`. The record
   shape becomes irreversible at R5, so the prompter should confirm both
-  before then.
-- **Two prompter reviews, one file (W2-SUPP-4 closeout, open).** Neither
+  before then. **Resolved (W2-SUPP-5, prompter ruling (b)):** the literal
+  and the stop code stay. The row's `terminal_stopped_pre_seal` is the
+  custody vocabulary, and the result record's `outcome: stopped_before_seal`
+  is the custodian's prose label. The row adds `stop_step`.
+- **Two prompter reviews, one file (W2-SUPP-4 closeout; resolved in
+  W2-SUPP-5 by prompter ruling (a)).** Neither
   the sealer nor the v3 reader requires `supplement.prompter_review_sha256`
   to differ from `council.prompter_review_sha256`, so one file is accepted
   for both. This spec does not say whether they must be separate documents.
   The prompter should rule before R0. If they must differ, a distinctness
   check in the sealer and the reader is a small code change that must land
-  before the freeze.
+  before the freeze. **Resolved (W2-SUPP-5):** they must differ. Both now
+  refuse a reused review (`*:prompter_review_reused`).
 
 ## This spec would be wrong if
 
@@ -1782,6 +1831,15 @@ under delegation:
   `src/main` or `pyproject.toml`.
 - **Re-ranking is misread.** A reader treats re-ranked attempt-1 cases as
   fresh evidence. `reranked_from_attempt_1` exists to prevent this.
+- **The two prompter reviews are one review (W2-SUPP-5).** The supplement
+  prompter review repeats the base council's review in different bytes, so
+  the digest check passes while the supplement pairs were never reviewed on
+  their own. The check proves different files, not different reviews.
+- **Maintainer exposure is misstated (W2-SUPP-5).** The maintainer saw a case
+  view while the composed disposition has no maintainer basis, for example
+  a consulted but unrecorded referral. Or a maintainer basis is recorded on
+  a pair the maintainer never reviewed. Custody v3 then omits a real
+  exposure or records a false one.
 
 ## Open questions for the prompter
 
@@ -1795,6 +1853,13 @@ under delegation:
    `case_exposure` entry? The entry records `tunes_retrieval: false`. That
    holds only if the maintainer directs no product change before R9, and the
    maintainer's case view closes at R5.
+
+   **Resolved (W2-SUPP-5, prompter ruling (d)).** Custody v3 records a
+   `maintainer` exposure role if and only if the composed disposition's
+   `round2+maintainer` or `referred+maintainer` count, carried plus judged,
+   is above 0. The sealer and the reader both enforce the "if and only if".
+   Since W2-SUPP-3 the prompter referees second-round pairs, so the role
+   appears only when a pair goes to the maintainer.
 3. **Retained maintainer approval.** Should the maintainer keep one approval
    in attempt 3? The recommendation is the R7 grant, because the rank is
    one use.
