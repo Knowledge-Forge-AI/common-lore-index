@@ -44,6 +44,7 @@ from retrieval_evaluation_mixed_policy import binding_id_for_alias
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES
 from retrieval_evaluation_w2_cohort_rows import read_row
 from retrieval_evaluation_w2_council_intake import LABEL_MAP_SCHEMA, read_label_map
+from retrieval_evaluation_w2_replacement_screen import body_eligible
 from retrieval_evaluation_w2_selection import ALIASES, inventory_rows
 from retrieval_evaluation_w2_source_attestation import (
     APPROVED_PROTOCOL_SHA256,
@@ -53,7 +54,7 @@ from retrieval_evaluation_w2_source_attestation import (
     read_inventory,
     read_pending_ledger,
 )
-from retrieval_evaluation_w2_source_screen import BODY_BINDINGS, read_body, read_screen_inputs, screen_text
+from retrieval_evaluation_w2_source_screen import read_body, read_screen_inputs, screen_text
 from retrieval_supplement_primitives import (
     SupplementError,
     canonical_bytes,
@@ -119,7 +120,7 @@ def candidate_view(row: Mapping[str, Any]) -> dict[str, Any]:
                          "note": gold["evidence"]} for gold in row["gold_targets"]),
         "sources": _sorted({"binding": record["binding"], "path": record["relative_path"],
                             "generation": record["generation"],
-                            "eligible": record["role"] == "eligible" and record["binding"] in BODY_BINDINGS,
+                            "eligible": body_eligible(record, row["selected_bindings"]),
                             "text": record["content"]} for record in row["source_records"]),
     }
 

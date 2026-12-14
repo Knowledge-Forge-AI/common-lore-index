@@ -770,6 +770,97 @@ iteration 1 is infeasible through slot 10's candidate A and whose iteration 2
 is feasible. It ends by checking that no `w2c_` database and no study-label
 container remain.
 
+## Attempt 3: replacement probe (S2)
+
+W2-SUPP-2 builds this step for run-order S2 of the
+[W2 supplement spec](../specs/cloe-w2-supplement-v1.md) ("Probe"). W2-SUPP-4
+owns the full attempt-3 section and may fold this one into it. Run the probe
+from a clean checkout of the commit S2 names, with the same host form as
+`custody`. The allocation must be the bound allocation v2: its digest must
+equal both the binding's and the selection's pin, and slot 1's and slot 10's
+plans must be as the spec states; anything else refuses
+`w2_replacement:allocation`. The planned census is the bound allocation's
+(46 under v2), and a step 4b record with another census refuses
+`w2_replacement:census`.
+
+The inputs are the draft set (`cloe-w2-replacement-draft-set-v1`:
+`{schema, set, drafts}`, with one row each for slots 1, 4 and 10 in that
+order), attempt 2's inventory and final selection, allocation v2 and the
+criteria. Each set has one persistent probe root, a mode-0700 directory
+outside the checkout that does not overlap the custody root. The custody root
+is compared but never read. The probe root holds only that set's receipts:
+before round n it must hold exactly `probe-receipt-<set>-1.json` to
+`probe-receipt-<set>-<n-1>.json`, as regular files. Any other entry, including
+a receipt of the other set, refuses `w2_custody:roots`; a missing earlier
+round, or a round already written, refuses `w2_replacement:receipt_round`.
+Each earlier receipt must read as a receipt of its own set and round, or the
+run refuses `w2_replacement:probe_receipt`. All three checks run before the
+database census. Create the root once, before round 1:
+
+```sh
+probe() {
+  env -u PYTHONOPTIMIZE PYTHONPATH="$CK/tools:$CK/src/main/python" \
+    "$PY" -B "$CK/tools/retrieval_evaluation_w2_replacement_probe.py" "$@"
+}
+mkdir -m 700 "$W/probe-A"
+probe probe --set A --round 1 --drafts in/drafts-A-1.json --base-inventory in/inventory.json \
+  --base-selection in/attempt-2-final-selection.json --allocation in/allocation-v2.json \
+  --criteria in/criteria.json --probe-root "$W/probe-A" --custody-root "$W/custody" \
+  --maintenance-database postgres $PG | tee printed/probe-A-1.txt
+PGPASSWORD="$(head -n1 "$W/pg-password")" psql -XAt -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
+  -c "SELECT datname FROM pg_database WHERE datname LIKE 'w2probe\_%'"   # must print nothing
+```
+
+The probe creates the four `w2probe_*` databases itself and refuses
+`w2_replacement:databases` if any database whose name starts with `w2probe`
+already exists. If the census itself cannot list the databases (endpoint
+unreachable, authentication or `psql` failure) it refuses
+`w2_replacement:endpoint` instead, before anything is created; a failed
+`CREATE DATABASE` refuses `w2_replacement:psql` after teardown. It writes no
+approval or custody record, and it takes no `--approval` (`usage`). It always
+drops its databases and removes its `sources` and `work` scratch roots. A
+teardown that leaves anything behind, or loses a kept receipt, refuses
+`w2_replacement:teardown`, and that code replaces any other refusal.
+
+**Receipt.** After a clean teardown, and only when the step 4b record was
+classified, the probe writes `probe-receipt-<set>-<round>.json` (mode 0600,
+exclusive) in the probe root: `cloe-w2-replacement-probe-receipt-v1` with
+`schema`, `set`, `round`, `probe_tool_sha256`, `allocation_sha256`, `census`
+and `verdict` (the step 4b record's), `cohort` (the nine kept commitments)
+and `drafts` (`{slot, commitment, verdict}` for slots 1, 4 and 10). The
+printed line names its `receipt_sha256`. A round whose record `verdict` is
+`infeasible` cannot be final for `ledger`, even when every draft is
+`feasible` (the record failed only on retained rows). Record the line and
+report it to the prompter before another round of that set. The probe
+writes and syncs `.probe-receipt-<set>-<round>.json.partial` first, then
+hard-links it to the receipt name and removes the partial name, so a receipt
+name never holds partial bytes. A refused run writes no receipt, so it uses no
+round. Keep every receipt: `ledger`
+(S3, same commit) reads all of them and takes the highest of rounds 1 to n as
+final.
+
+- **What to keep.** Keep every printed line, refusals included. A slot has at
+  most three rounds per set.
+- **What authors see.** Forward only the line's `authors` field to authors
+  (slot, `pass` or `fail`, class). The other fields (`drafts`, `census`,
+  `verdict`) are for the custodian only.
+- **A refusal other than teardown.** The line carries no per-draft class.
+  Record the code. The prompter decides what, if anything, goes to the
+  authors.
+- **`w2_replacement:teardown`.** Keep the line. List the leftovers with the
+  census command above and with `ls -A` on the probe root. Then drop each
+  `w2probe_*` database by hand with `DROP DATABASE ... WITH (FORCE)` and remove
+  every probe-root entry other than the set's receipts (normally `sources` and
+  `work`), never a receipt, before the next round.
+- **`w2_custody:roots` from a leftover `.probe-receipt-*.partial`.** The run
+  that wrote it stopped after its teardown. If the matching
+  `probe-receipt-<set>-<round>.json` exists, it is complete: remove only the
+  partial name. Otherwise that round wrote no receipt: remove the partial name
+  and rerun the round. Keep whatever that run printed.
+- **`w2_replacement:probe_receipt`.** An earlier receipt is damaged or is not
+  its own set's and round's. Do not edit or remove it. Stop the set and
+  report the code to the prompter.
+
 ## Recovery
 
 Record every refusal code with the printed lines before you recover.

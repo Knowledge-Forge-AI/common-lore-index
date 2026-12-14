@@ -90,6 +90,40 @@ def test_any_other_inventory_order_is_refused(world: ReplacementWorld) -> None:
             base, withdrawn, by_set, candidate))
 
 
+@pytest.mark.parametrize("wrong", ["a_b_swapped", "retained_moved", "draft_twice"])
+def test_the_read_back_refuses_a_wrong_inventory_that_in_place_and_check_order_both_missed(
+        world: ReplacementWorld, monkeypatch: pytest.MonkeyPatch, wrong: str) -> None:
+    # Finding 3: with ``in_place`` wrong and ``check_order`` disabled, only the independent read-back can refuse.
+    original = pool.in_place
+
+    def wrong_in_place(*args: Any) -> list[dict[str, Any]]:
+        rows = original(*args)
+        if wrong == "a_b_swapped":
+            rows[0], rows[1] = rows[1], rows[0]
+        elif wrong == "retained_moved":
+            rows[2], rows[4] = rows[4], rows[2]
+        else:
+            rows[1] = rows[0]
+        return rows
+
+    monkeypatch.setattr(pool, "in_place", wrong_in_place)
+    monkeypatch.setattr(pool, "check_order", lambda *args: None)
+    refused("w2_replacement:inventory_order", lambda: build(world))
+
+
+def test_the_read_back_accepts_exactly_the_built_order(world: ReplacementWorld) -> None:
+    result = build(world)
+    pool.read_back_order(world.world.inventory_raw, result.withdrawn, world.set_raw("A"), world.set_raw("B"),
+                         result.inventory_raw)
+    rows = json.loads(result.inventory_raw)["candidates"]
+    for candidate in ([rows[1], rows[0], *rows[2:]], rows[:-1], [*rows, rows[-1]]):
+        raw = canon({"schema": INVENTORY_SCHEMA, "candidates": candidate})
+        refused("w2_replacement:inventory_order", lambda raw=raw: pool.read_back_order(
+            world.world.inventory_raw, result.withdrawn, world.set_raw("A"), world.set_raw("B"), raw))
+    refused("w2_replacement:inventory_order", lambda: pool.read_back_order(
+        world.world.inventory_raw, result.withdrawn, world.set_raw("B"), world.set_raw("A"), result.inventory_raw))
+
+
 def test_the_new_ledger_carries_the_base_keys_and_rebuilds_the_pair_maps(world: ReplacementWorld) -> None:
     result = build(world)
     base, new = json.loads(world.world.pending_raw), json.loads(result.ledger_raw)

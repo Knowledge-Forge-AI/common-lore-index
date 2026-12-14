@@ -23,6 +23,7 @@ from common_lore_index_test_support.w2_replacement_world import (
     CONTENT_MARKER,
     ECHO_CATALOG_PATH,
     ReplacementWorld,
+    record_census,
 )
 from common_lore_index_test_support.w2_selection_world import SECRET_MARKERS
 import retrieval_evaluation_w2_custody_io as custody_io
@@ -132,8 +133,8 @@ def test_the_ledger_refuses_a_base_ledger_other_than_the_pin(world: ReplacementW
     assert call(capsys, argv) == (2, "", REFUSED + "w2_attestation:pending_ledger_digest\n")
 
 
-@pytest.mark.parametrize("edit", ["lint_a", "lint_b", "no_b_receipt", "final_not_feasible", "other_tool",
-                                  "other_allocation", "draft_changed_after_probe"])
+@pytest.mark.parametrize("edit", ["lint_a", "lint_b", "no_b_receipt", "final_not_feasible", "record_infeasible",
+                                  "record_planned", "other_tool", "other_allocation", "draft_changed_after_probe"])
 def test_the_ledger_reruns_lint_and_requires_the_receipts_before_writing(
         world: ReplacementWorld, capsys: pytest.CaptureFixture[str], edit: str) -> None:
     receipts = world.receipts()
@@ -148,6 +149,13 @@ def test_the_ledger_reruns_lint_and_requires_the_receipts_before_writing(
         receipts = receipts[:2]
     elif edit == "final_not_feasible":
         receipts = [*receipts[:2], world.receipt("B", 1, verdicts=("feasible", "feasible", "not_completed"))]
+    elif edit == "record_infeasible":
+        # F3: every draft feasible, but the round failed on a retained row.
+        receipts = [*receipts[:2], world.receipt("B", 1, census=record_census(feasible=False), verdict="infeasible")]
+    elif edit == "record_planned":
+        planned = record_census()["planned"] - 1
+        receipts = [*receipts[:2], world.receipt("B", 1, census=record_census(planned=planned,
+                                                                              planned_feasible=planned))]
     elif edit == "other_tool":
         receipts = [*receipts[:2], world.receipt("B", 1, probe_tool_sha256=sha(b"other probe tool"))]
     elif edit == "other_allocation":

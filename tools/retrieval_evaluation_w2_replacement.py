@@ -4,8 +4,10 @@ Usage: ``retrieval_evaluation_w2_replacement.py <subcommand> --option VALUE ...`
 
 - ``lint`` (``retrieval_evaluation_w2_replacement_lint``): one draft set's failing check names;
 - ``ledger``: re-runs ``lint`` for both sets (``w2_replacement:lint`` on any failure), consumes every probe receipt
-  of both sets (``retrieval_evaluation_w2_replacement_receipt``, repeatable ``--probe-receipt``), then builds the new
-  inventory, in place (I4), and pending ledger (``retrieval_evaluation_w2_replacement_pool``);
+  of both sets (repeatable ``--probe-receipt``) through the receipt module's ``final_receipts`` and ``check_finals``
+  (``retrieval_evaluation_w2_replacement_receipt``, the single owner of the receipt format, which ``probe`` writes
+  with), then builds the new inventory, in place (I4), and pending ledger
+  (``retrieval_evaluation_w2_replacement_pool``);
 - ``screen-inputs`` and ``census`` (``retrieval_evaluation_w2_replacement_screen``): the body-screen inputs and body
   root bound to the new ledger, and the basis counts of its 1,140 pairs with the ledger, inventory and screen-inputs
   digests. ``census`` requires the ledger to match ``--pending-ledger-sha256`` (the one ``ledger`` printed);
@@ -43,6 +45,7 @@ import retrieval_evaluation_w2_replacement_receipt as receipt
 import retrieval_evaluation_w2_replacement_screen as screen
 import retrieval_evaluation_w2_selection as selection
 import retrieval_evaluation_w2_source_attestation as attestation
+from retrieval_evaluation_w2_source_attestation import descriptor_commitment
 from retrieval_supplement_primitives import SupplementError, canonical_bytes, digest_bytes, fail, is_digest, require
 
 PROGRAM = "retrieval_evaluation_w2_replacement"
@@ -108,10 +111,12 @@ def checked_ledger(inputs: LedgerInputs) -> tuple[pool.Replacement, dict[str, di
     base = pool.read_base(raws["base-pending-ledger"], raws["base-inventory"],
                           expected_ledger_sha256=pool.BASE_PENDING_LEDGER_SHA256)
     withdrawn = pool.withdrawn_commitments(base, raws["exclusions"])
-    finals = receipt.read_probe_receipts(
-        inputs.receipts, drafts_by_set={name: pool.read_draft_set(raw) for name, raw in sets.items()},
+    finals = receipt.final_receipts(inputs.receipts)
+    drafts = {name: [descriptor_commitment(row) for row in pool.read_draft_set(raw)] for name, raw in sets.items()}
+    receipt.check_finals(
+        finals["A"], finals["B"], drafts_a=drafts["A"], drafts_b=drafts["B"],
         retained={commitment: row for commitment, row in base.rows.items() if commitment not in withdrawn},
-        expected_allocation_sha256=selection.APPROVED_ALLOCATION_SHA256)
+        allocation_raw=raws["allocation"], expected_allocation_sha256=selection.APPROVED_ALLOCATION_SHA256)
     result = pool.build_ledger(raws["base-pending-ledger"], raws["base-inventory"], raws["exclusions"],
                                inputs.set_a, inputs.set_b, expected_base_sha256=pool.BASE_PENDING_LEDGER_SHA256)
     return result, finals

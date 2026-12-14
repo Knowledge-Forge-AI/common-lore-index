@@ -20700,10 +20700,9 @@
         "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_council.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_lint.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_pool.unit.test.py",
-        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py",
         "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_screen.unit.test.py"
       ],
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners"
     },
     {
@@ -20713,7 +20712,7 @@
       "members": [
         "src/test/support/python/common_lore_index_test_support/w2_replacement_world.py"
       ],
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_support"
     },
     {
@@ -20726,11 +20725,51 @@
         "tools/retrieval_evaluation_w2_replacement_echo.py",
         "tools/retrieval_evaluation_w2_replacement_lint.py",
         "tools/retrieval_evaluation_w2_replacement_pool.py",
-        "tools/retrieval_evaluation_w2_replacement_receipt.py",
         "tools/retrieval_evaluation_w2_replacement_screen.py",
         "tools/retrieval_evaluation_w2_replacement_sources.py"
       ],
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp2.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe.unit.test.py"
+      ],
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2 replacement probe: the custodian's probe subcommand at run-order S2 over one draft set for slots 1, 4 and 10 with attempt 2's final selection kept by commitment for the other nine slots, allocation v2 under the binding pin with planned census 46, running the custody chain's own catalog, setup, witness and step 4b functions with a call-identity test against the custody CLI, writing no approval or custody record, tearing down its four w2probe databases and scratch roots with an empty census, and reporting one class per draft, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp2.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_replacement_probe.py",
+        "tools/retrieval_evaluation_w2_replacement_probe_inputs.py"
+      ],
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2 replacement probe: the custodian's probe subcommand at run-order S2 over one draft set for slots 1, 4 and 10 with attempt 2's final selection kept by commitment for the other nine slots, allocation v2 under the binding pin with planned census 46, running the custody chain's own catalog, setup, witness and step 4b functions with a call-identity test against the custody CLI, writing no approval or custody record, tearing down its four w2probe databases and scratch roots with an empty census, and reporting one class per draft, verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp2b.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py"
+      ],
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2B replacement probe receipts: the receipt format cloe-w2-replacement-probe-receipt-v1 at probe-receipt-<set>-<round>.json, the probe's canonical writer bytes checked by the reader, the probe tool file set and probe_tool_sha256 recipe, the step 4b record's census and verdict bound in every receipt (W2-SUPP-12 ruling F3), and the final-receipt reader and final A and B checks (file name bound to set and round, contiguous rounds, feasible record and draft verdicts, drafts by slot, allocation pin and census and tool digest read at call time, one cohort of retained rows in slot order); the single receipt owner that the probe writes with and W2-SUPP-1's ledger reads with, reconciled with W2-SUPP-1's reader in W2-SUPP-12, verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp2b.tools",
+      "members": [
+        "tools/retrieval_evaluation_w2_replacement_receipt.py"
+      ],
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2B replacement probe receipts: the receipt format cloe-w2-replacement-probe-receipt-v1 at probe-receipt-<set>-<round>.json, the probe's canonical writer bytes checked by the reader, the probe tool file set and probe_tool_sha256 recipe, the step 4b record's census and verdict bound in every receipt (W2-SUPP-12 ruling F3), and the final-receipt reader and final A and B checks (file name bound to set and round, contiguous rounds, feasible record and draft verdicts, drafts by slot, allocation pin and census and tool digest read at call time, one cohort of retained rows in slot order); the single receipt owner that the probe writes with and W2-SUPP-1's ledger reads with, reconciled with W2-SUPP-1's reader in W2-SUPP-12, verified with generated data.",
       "root": "tools"
     },
     {
@@ -77569,7 +77608,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77578,7 +77617,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_lint.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77587,7 +77626,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_pool.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77596,7 +77635,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_screen.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77605,7 +77644,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_council.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77614,16 +77653,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_echo.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
-      "root": "tools",
-      "status": "active_tool"
-    },
-    {
-      "confidence": 0.95,
-      "governing_profile": "clean_tooling",
-      "maintained_executable": true,
-      "path": "tools/retrieval_evaluation_w2_replacement_receipt.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77632,7 +77662,7 @@
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_replacement_sources.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     },
@@ -77641,7 +77671,7 @@
       "governing_profile": "clean_test_support",
       "maintained_executable": true,
       "path": "src/test/support/python/common_lore_index_test_support/w2_replacement_world.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_support",
       "status": "active_test_support"
     },
@@ -77650,7 +77680,7 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -77659,7 +77689,7 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_lint.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -77668,7 +77698,7 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_pool.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -77677,7 +77707,7 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_screen.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -77686,7 +77716,7 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_checks.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     },
@@ -77695,16 +77725,52 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_council.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts through the W2-SUPP-2B receipt module and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_replacement_probe.py",
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2 replacement probe: the custodian's probe subcommand at run-order S2 over one draft set for slots 1, 4 and 10 with attempt 2's final selection kept by commitment for the other nine slots, allocation v2 under the binding pin with planned census 46, running the custody chain's own catalog, setup, witness and step 4b functions with a call-identity test against the custody CLI, writing no approval or custody record, tearing down its four w2probe databases and scratch roots with an empty census, and reporting one class per draft, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_replacement_probe_inputs.py",
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2 replacement probe: the custodian's probe subcommand at run-order S2 over one draft set for slots 1, 4 and 10 with attempt 2's final selection kept by commitment for the other nine slots, allocation v2 under the binding pin with planned census 46, running the custody chain's own catalog, setup, witness and step 4b functions with a call-identity test against the custody CLI, writing no approval or custody record, tearing down its four w2probe databases and scratch roots with an empty census, and reporting one class per draft, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe.unit.test.py",
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2 replacement probe: the custodian's probe subcommand at run-order S2 over one draft set for slots 1, 4 and 10 with attempt 2's final selection kept by commitment for the other nine slots, allocation v2 under the binding pin with planned census 46, running the custody chain's own catalog, setup, witness and step 4b functions with a call-identity test against the custody CLI, writing no approval or custody record, tearing down its four w2probe databases and scratch roots with an empty census, and reporting one class per draft, verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_replacement_receipt.py",
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2B replacement probe receipts: the receipt format cloe-w2-replacement-probe-receipt-v1 at probe-receipt-<set>-<round>.json, the probe's canonical writer bytes checked by the reader, the probe tool file set and probe_tool_sha256 recipe, the step 4b record's census and verdict bound in every receipt (W2-SUPP-12 ruling F3), and the final-receipt reader and final A and B checks (file name bound to set and round, contiguous rounds, feasible record and draft verdicts, drafts by slot, allocation pin and census and tool digest read at call time, one cohort of retained rows in slot order); the single receipt owner that the probe writes with and W2-SUPP-1's ledger reads with, reconciled with W2-SUPP-1's reader in W2-SUPP-12, verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
     },
     {
       "confidence": 0.95,
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py",
-      "rationale": "ADR 0242 W2-SUPP-1 supplement replacement-pool producers, static draft check and council case file: ledger re-running lint on both draft sets, consuming the probe receipts and placing each slot's A and B drafts in its withdrawn inventory positions; screen-inputs carrying the 54 carried cases verbatim and screening the six new cases under the inventory rule; census printing the basis counts and the ledger, inventory and screen-inputs digests; lint running the spec's per-draft checks (shape, identity, binding scope, metadata binding, overlay agreement with the selection merge, slot gold and cross-source checks, allocation row, and echo against the pinned calibration templates); the probe-receipt reader and probe tool digest; council-cases and label-map writing the 339-pair blind case file and its label map exclusively and verifying by re-rendering; all verified with generated data.",
+      "rationale": "ADR 0242 and ADR 0243 W2-SUPP-2B replacement probe receipts: the receipt format cloe-w2-replacement-probe-receipt-v1 at probe-receipt-<set>-<round>.json, the probe's canonical writer bytes checked by the reader, the probe tool file set and probe_tool_sha256 recipe, the step 4b record's census and verdict bound in every receipt (W2-SUPP-12 ruling F3), and the final-receipt reader and final A and B checks (file name bound to set and round, contiguous rounds, feasible record and draft verdicts, drafts by slot, allocation pin and census and tool digest read at call time, one cohort of retained rows in slot order); the single receipt owner that the probe writes with and W2-SUPP-1's ledger reads with, reconciled with W2-SUPP-1's reader in W2-SUPP-12, verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

@@ -325,7 +325,8 @@ the approval record, and stops W2 on any "no":
 
    Slots 1 and 4 must pass all three. Slot 10's "no" on (c) predates
    allocation v1. It passes only if the prompter has ratified it under open
-   question 11. Slot 10 must also reach `CURRENT_GRAPH_BASELINE-*-04`
+   question 11. **Status (W2-SUPP-12): ratified.** The maintainer ratified
+   open question 11 as a whole on 2026-12-13. Slot 10 must also reach `CURRENT_GRAPH_BASELINE-*-04`
    (`observation_substring_search`, `stored_metadata`) with only `feeds`
    selected, as cal-16/17 do, and its golds on metadata records.
 2. **Feeds route.** The custodian confirms these facts from source at the
@@ -470,7 +471,8 @@ number, an outcome, or a reason why these slots need new cases.
   probe does: a failure is `gold_reachability:graph_observations`.
 - The gold exists in the generation-2 tree after the overlay.
 - **Template references.** These are the W2-SUPP-DESIGN3 references, and
-  open question 11 asks for their ratification:
+  open question 11 asks for their ratification. **Status (W2-SUPP-12):
+  ratified** with open question 11 on 2026-12-13:
   - **Route:** cal-16, cal-17 and cal-23. All three use
     `current_literal_enumeration` on stratum `metadata`, and all three are
     graph-04 members. cal-23 is slot 10's only same-family case on the
@@ -594,6 +596,8 @@ RetrievalExecutionPipeline`, the gold of cal-01. It matches the `.py` row.
   record's `content` differs.
 - The generation clause is open question 11's recommendation. Open question
   11 is ratified or rejected as a whole, and a rejection is a G0 "no".
+  **Status (W2-SUPP-12):** the maintainer ratified open question 11 as a
+  whole on 2026-12-13, so the generation clause stands.
 - Two things stay probe checks: non-empty extracted metadata, and graph-04
   returnability.
 
@@ -639,7 +643,12 @@ RetrievalExecutionPipeline`, the gold of cal-01. It matches the `.py` row.
 compared by commitment. The A set (or, separately, the B set) fills slots 1,
 4 and 10.
 
-**Allocation.** The probe reads allocation v2 and requires `planned` = 46.
+**Allocation.** The probe reads allocation v2 and requires `planned` to be
+the bound allocation's census (46 under v2). Status (W2-SUPP-2B): the census
+is derived from the allocation bytes (`cell_record.allocation_census`), not
+fixed. The allocation's digest must equal both the binding's and the
+selection's pin, and slot 1's and slot 10's plans (found by `slot`) are
+pinned as stated below.
 
 - **Slot 1:** its four -01 routes must be `pinned_match`, and its graph
   routes must be `unplanned_clear`.
@@ -692,17 +701,56 @@ under the probe root: `cloe-w2-replacement-probe-receipt-v1`, as canonical
 ASCII JSON, at `probe-receipt-<set>-<round>.json`.
 
 - Its keys are `schema`, `set` (`A` or `B`), `round` (1 to 3),
-  `probe_tool_sha256`, `allocation_sha256`, `cohort` and `drafts`.
+  `probe_tool_sha256`, `allocation_sha256`, `census`, `verdict`, `cohort`
+  and `drafts`. The file name must match `set` and `round`.
 - `cohort` lists the nine other commitments, in slot order.
 - `drafts` lists `{slot, commitment, verdict}` for slots 1, 4 and 10, in
-  that order. `commitment` is the draft row's `descriptor_commitment`.
+  that order. `commitment` is the draft row's `descriptor_commitment`. The
+  three commitments are distinct and none is in `cohort`.
+- `census` and `verdict` are the step 4b record's (prompter ruling F3,
+  W2-SUPP-12). `census` has exactly the record's census fields, each a
+  non-negative integer, and `routes` is 72. `verdict` is `feasible` exactly
+  when `planned_feasible` equals `planned` and `not_completed`,
+  `unplanned_floor_hits` and `baseline_unreachable_gold` are all 0, which is
+  step 4b's rule once `planned` is the allocation's census. Otherwise it is
+  `infeasible`. A `feasible` record makes every draft `feasible`. An
+  `infeasible` record whose three drafts are all `feasible` is a round that
+  failed only on retained rows. It is a valid receipt and uses its round,
+  but it can never be final (see "What `ledger` requires").
+- The schema name stays `cloe-w2-replacement-probe-receipt-v1`. No receipt
+  had been written when F3 added the two keys (S2 had not run), so no older
+  receipt shape exists.
 - `allocation_sha256` is the digest of the allocation the probe read. It
   is `selection.APPROVED_ALLOCATION_SHA256` at the probe's commit.
 - The probe refuses to write round 4, and it refuses a round whose file
   already exists.
+- Status (W2-SUPP-2B): the probe root is one persistent mode-0700 root per
+  set, holding only that set's receipts as regular files; anything else
+  refuses `w2_custody:roots`. The writer also refuses a gap: round n runs
+  only when exactly rounds 1 to n - 1 are present
+  (`w2_replacement:receipt_round`), matching `ledger`'s contiguity rule. The
+  receipt is written only after a clean teardown and a classified record, so
+  a refused run uses no round. Teardown keeps the earlier receipts and
+  removes only `sources` and `work`. Each earlier receipt must also read as
+  a receipt of its own set and round before the database census
+  (`w2_replacement:probe_receipt`). The receipt is written and synced under
+  `.probe-receipt-<set>-<round>.json.partial`, then hard-linked to its name,
+  which never replaces an existing file. The partial name is then removed,
+  so a crash cannot leave partial bytes under a receipt name. A leftover
+  partial name refuses the next round as `w2_custody:roots`.
 
-**`probe_tool_sha256`.** W2-SUPP-1 defines it, so that the receipt reader
-can be built before the probe exists:
+**`probe_tool_sha256`.** W2-SUPP-1 was to define it, so that the receipt
+reader could be built before the probe exists. W2-SUPP-1 and W2-SUPP-2B were
+built in parallel, and each defined it beside its own receipt code.
+Status (W2-SUPP-12): one module, `retrieval_evaluation_w2_replacement_receipt`,
+owns the whole receipt API: `probe_tool_files`, `probe_tool_sha256`,
+`receipt_name`, `receipt_bytes`, `read_receipt`, `final_receipt`,
+`final_receipts` and `check_finals`. `probe` writes with `receipt_bytes`
+and reads its earlier rounds with `read_receipt`. `ledger` reads with
+`final_receipts` and `check_finals`. Neither defines a copy. The module
+imports no other replacement module. Its vocabularies (sets, slots, draft
+classes and query paths) are literal copies, and a unit test binds each
+copy to its source. The recipe is unchanged:
 
 - `probe_tool_files()` returns, sorted by file name, every
   `retrieval_evaluation_w2_replacement*.py` module in the directory of the
@@ -710,12 +758,16 @@ can be built before the probe exists:
   `retrieval_supplement_primitives.py`.
 - `probe_tool_sha256()` is the existing
   `source_set_sha256(*probe_tool_files())`.
-- W2-SUPP-2's receipt writer imports these two functions and defines no
-  copy. W2-SUPP-1B puts them in `retrieval_evaluation_w2_replacement_receipt`,
-  beside the reader, the `RECEIPT_SCHEMA` constant and the verdict
-  predicate `is_verdict`.
+- The receipt writer and the reader share one module, so neither defines a
+  copy.
 - The set covers `lint`, `probe` and `ledger` together. So `probe` and
   `ledger` must run at the same commit, which S2 and S3 do (W2-SUPP-4).
+- The set does not cover `retrieval_evaluation_w2_cell_record`, although
+  `read_receipt` and `check_finals` use its `CENSUS_FIELDS`, `ROUTES` and
+  `allocation_census`. A change to it between S2 and S3 does not change
+  `probe_tool_sha256`. The same-commit rule above is what covers it; the
+  digest is a check on that rule for the replacement modules only
+  (W2-SUPP-12 work review).
 
 **What `ledger` requires.** `ledger` is given every receipt of each set.
 
@@ -724,15 +776,22 @@ can be built before the probe exists:
   receipt with round n is the final one. A gap, a duplicate, a round above
   3, or a missing set refuses `w2_replacement:probe_receipt`.
 - **Verdicts.** All three verdicts of the final receipt are `feasible`.
+- **Record verdict (F3).** The final receipt's record `verdict` is
+  `feasible`, and its `census.planned` is the allocation's census
+  (`cell_record.allocation_census` of the allocation bytes `ledger` holds).
+  A round that is infeasible only on retained rows therefore blocks the
+  final set, even when all three drafts are `feasible`.
 - **Drafts.** The final receipt's three commitments, by slot, equal the
   `descriptor_commitment`s of the drafts `ledger` is given for that set.
 - **Allocation.** `allocation_sha256` equals
-  `selection.APPROVED_ALLOCATION_SHA256` at the running commit.
+  `selection.APPROVED_ALLOCATION_SHA256` at the running commit, and so do
+  the allocation bytes `ledger` is given.
 - **Tool.** `probe_tool_sha256` equals `probe_tool_sha256()` at the
   running commit.
 - **Cohort.** The A and B final receipts carry the same `cohort`. It holds
   nine distinct commitments, each the descriptor commitment of a retained
-  row of the base inventory. `ledger` does not hold attempt 2's selection.
+  row of the base inventory, and their slots are 2, 3, 5, 6, 7, 8, 9, 11
+  and 12 in that order. `ledger` does not hold attempt 2's selection.
   The probe's own derivation of the cohort from that selection is a probe
   check (W2-SUPP-2), and the custodian records the selection digest in the
   run record.
@@ -782,6 +841,13 @@ These subcommands run at a named build commit, in this order: `ledger`, then
   - The new inventory is written as canonical ASCII `{schema, candidates}`.
   - Selection uses descriptor order, so row order changes only the
     inventory digest.
+  - **Read-back (W2-SUPP-1 review finding 3, W2-SUPP-12).** After the new
+    inventory is serialized, `ledger` re-derives the expected order a second
+    time from the raw base inventory, the withdrawn set and the raw A and B
+    draft sets. It does not use the placement or order-check code. It then
+    compares that order with the written bytes' commitments. A wrong
+    inventory therefore refuses `w2_replacement:inventory_order` even if the
+    placement and its first check were both wrong.
 - **Pending ledger.** It writes `cloe-w2-local-pending-overlap-ledger-v1`
   as canonical ASCII. Its `protocol_sha256` and `history_sha256` equal the
   base ledger's. `read_pending_ledger` sorts candidates and historical
@@ -932,7 +998,7 @@ safety block, task ID, split, commitment or attempt marker.
 |---|---|---|
 | `queries` | The distinct, non-empty `query` strings of its six `query_plan` arms | `[permitted_query_plan.query]` |
 | `gold` | `gold_targets`, with `relative_path` as `path` and `evidence` as `note` | `gold_targets`. The binding is the alias whose `binding_id_for_alias` equals `locator.binding_id`, or the tool refuses. `rationale` is `note`. Lines may be null. |
-| `sources` | Every `source_records` entry. `text` is `content`. `eligible` means role `eligible` in `core` or `companion`. | The commitment's screen-input records, with `generation` null. `text` is `screen_text(read_body(body_root, body))`, or null. |
+| `sources` | Every `source_records` entry. `text` is `content`. `eligible` is the screen-inputs rule: role `eligible`, binding `core` or `companion`, and the binding selected in `selected_bindings`. Both tools call one predicate, `retrieval_evaluation_w2_replacement_screen.body_eligible` (W2-SUPP-1 review finding 4, W2-SUPP-12). | The commitment's screen-input records, with `generation` null. `text` is `screen_text(read_body(body_root, body))`, or null. |
 
 **Labels.** `council-cases` draws each label with `secrets`: `N` or `H`,
 then 12 lowercase hex characters. Labels are unique across all 60, and a
@@ -1135,10 +1201,11 @@ Every phase meets the following:
 | Phase | Content |
 |---|---|
 | W2-SUPP-0 | Allocation v2 pins, census taken from the allocation, and the test and fixture updates ("Allocation v2") |
-| W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint`; the probe-receipt reader with `probe_tool_files()` and `probe_tool_sha256()`; the screen-inputs pin with `APPROVED_SCREEN_INPUTS_SHA256 = None`; the `feeds_metadata_route`, echo-template and `overlay`-agreement unit tests |
-| W2-SUPP-2 | `probe`, with the call-identity test, teardown census and receipt writer |
+| W2-SUPP-1 | `ledger`, `census`, `screen-inputs`, `council-cases`, `label-map` and `lint`; `ledger` consumes the probe receipts through `retrieval_evaluation_w2_replacement_receipt` (`final_receipts`, `check_finals`); the screen-inputs pin with `APPROVED_SCREEN_INPUTS_SHA256 = None`; the `feeds_metadata_route`, echo-template and `overlay`-agreement unit tests |
+| W2-SUPP-2 | `probe`, with the call-identity test, teardown census and receipt writer; W2-SUPP-2B adds `retrieval_evaluation_w2_replacement_receipt` (`probe_tool_files()`, `probe_tool_sha256()`, writer bytes and reader), the single receipt owner after W2-SUPP-12 |
+| W2-SUPP-12 | Reconciles W2-SUPP-1 with W2-SUPP-2 and W2-SUPP-2B: one receipt module used by `probe` and `ledger`, both test suites' coverage, and the registries with every entry of both sides. Also: the receipt binds the step 4b record's census and verdict, and `check_finals` requires `feasible` (F3); D1 and open question 11 are marked ratified; `ledger` reads back the inventory order independently (W2-SUPP-1 review finding 3); council and screen-inputs share one eligibility predicate (W2-SUPP-1 review finding 4) |
 | W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition |
-| W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section |
+| W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section. That section must note that a refused `screen-inputs` run can leave a partial `--body-root-output` root, which the custodian removes before rerunning (W2-SUPP-1 review finding 5, assigned here by W2-SUPP-12) |
 | W2-SUPP-P1 | Ledger, `BODY_SCREEN_PAIRS` and `APPROVED_SCREEN_INPUTS_SHA256` pins, from the `ledger`, `screen-inputs` and `census` output; `BASE_SOURCE_ATTESTATION_SHA256`, from attempt 2's `intake` approval record; and their test-support copies |
 | W2-SUPP-P2 | Composed-disposition, council-case, supplement-council and prior-selection pins |
 
@@ -1327,6 +1394,21 @@ under delegation:
 - **Base attestation.** DESIGN1's carried check needed attempt 2's
   attestation statuses, but named no pin for them. `BASE_SOURCE_ATTESTATION_SHA256`
   now fills that gap ("Compose").
+- **Probe-receipt ownership (W2-SUPP-2B; resolved in W2-SUPP-12, see "Two
+  receipt implementations").** The build table gave
+  `probe_tool_files()`, `probe_tool_sha256()` and the receipt reader to
+  W2-SUPP-1, and the writer to W2-SUPP-2. W2-SUPP-1 had not landed when
+  W2-SUPP-2B finished the probe, so one module,
+  `retrieval_evaluation_w2_replacement_receipt`, now owns the format, the
+  writer's bytes, the reader and the tool digest. If W2-SUPP-1 has added its
+  own `probe_tool_files()` by merge time, keep exactly one owner and delete
+  the other; the recipe is identical, so the digest does not change.
+- **Probe catalog order and drift sentinel (W2-SUPP-2B).** `probe.catalog`
+  now calls `consumed_exclusions` before `projection_receipt`, as
+  `cohort.chain` does. A unit test pins `chain`'s calls and check codes in
+  evaluation order and requires the probe's copy to repeat the kept ones
+  event for event. Its one named normalization is `cohort._json` to
+  `strict_json` (the same call at the same bound).
 - **Echo and cal-02/03.** The DESIGN2 brief gave cal-01/02/03 as slot 4's
   template without narrowing their question forms. Brief rule 5 rejects
   cal-02's and cal-03's forms. The slot 4 brief now says so.
@@ -1336,15 +1418,40 @@ under delegation:
   (`retrieval_evaluation_w2_cohort_rows._gold`) required integer lines, so
   no slot-10 draft could pass `lint`'s `shape` check. `_span`, the rerun
   spec's gold matching and `GoldTarget` already accept null lines.
-  **Implemented, pending prompter ratification (W2-SUPP-1B):** no DESIGN3
-  ruling covers this. The row contract now also accepts the lines as a
-  null pair, never half null (`w2_catalog:row_type`). This widens the
+  **Ratified (prompter ruling D1, W2-SUPP-12).** No DESIGN3 ruling covered
+  this, so W2-SUPP-1B implemented it pending ratification, and ruling D1
+  now ratifies it. The row contract also accepts the lines as a null pair,
+  never half null (`w2_catalog:row_type`). This widens the
   prompter-confirmed row contract, which is also the R2 catalog's: a
   slot-10 row with a whole-record gold passes `map_task` and
   `catalog_bytes`. Integer-line rows read exactly as before. A
-  `native_direct_handoff` row still requires integer lines
-  (`w2_catalog:handoff_locator`). The prompter must ratify or reverse the
-  widening before S2.
+  `native_direct_handoff` row with a null-line gold is refused with
+  `w2_catalog:handoff_locator`.
+- **Two receipt implementations (W2-SUPP-12).** W2-SUPP-1 and W2-SUPP-2B
+  were built in parallel from W2-SUPP-0B. Each created
+  `retrieval_evaluation_w2_replacement_receipt` and its unit test.
+  W2-SUPP-1's version was a reader only (`read_probe_receipts`), with a
+  file-name binding, a closed query-path vocabulary and a slot-order check
+  on retained cohort rows. W2-SUPP-2B's held the writer, the `final_receipt`
+  and `check_finals` API, the parameterized tool digest and checks that
+  the three draft commitments are distinct and outside the cohort.
+  W2-SUPP-12 keeps W2-SUPP-2B's API and folds in W2-SUPP-1's stronger checks
+  (`read_receipt` now takes the file name). It removes
+  `read_probe_receipts`, and both test suites' cases run against the one
+  module. The module and its test belong to the W2-SUPP-2B closure and
+  retention entries, the only registry place each path appears. The
+  W2-SUPP-1 retention groups keep their other members.
+- **Two draft-set file formats (W2-SUPP-12, open).** `lint` and `ledger`
+  read a draft set as the inventory schema
+  (`cloe-w2-matched-author-candidates-v1`, `{schema, candidates}`), and
+  `probe` reads `cloe-w2-replacement-draft-set-v1` (`{schema, set, drafts}`,
+  which also binds the set label in the document). The custodian therefore
+  writes the same three rows in two envelopes. Any mismatch is caught at
+  `ledger`, because the final receipt's commitments must equal the
+  commitments of the set `ledger` is given. W2-SUPP-12 leaves both formats
+  unchanged, because unifying them would change the runbook's probe input
+  and drop or move the in-document set binding. That is a prompter
+  decision.
 
 ## This spec would be wrong if
 
@@ -1366,6 +1473,20 @@ under delegation:
   - `cross_source`'s patterns accept something that is not a definition, or
     miss the template's own form.
   - `ledger` accepts a draft whose final probe receipt is not `feasible`.
+  - `ledger` accepts a final probe receipt whose step 4b record is
+    `infeasible`, or whose census is not the allocation's (ruling F3).
+  - The receipt's `census` and `verdict` disagree with the step 4b record
+    the probe classified.
+  - `ledger` writes an inventory whose order is not I4's, because the
+    placement and both order checks share one mistake.
+  - A council case view marks a source `eligible` differently from the
+    screen inputs for the same record. `body_eligible` has no
+    generated-path term. `_new_case` marks a generated-path record
+    ineligible before it calls the predicate, and `candidate_view` calls
+    the predicate directly. The two therefore agree only while no
+    inventory row carries a generated path: `ledger` refuses such drafts
+    (`w2_replacement:generated`), and the `candidate_bodies` read-back
+    holds retained rows to the attestation's rule (W2-SUPP-12 work review).
 - **The historical index is wrong.**
   - It maps a commitment to the wrong task while the gold sets still agree,
     and the pair-level record is relied on beyond eligibility and counts.
@@ -1466,3 +1587,8 @@ under delegation:
     - cal-16, cal-17 and cal-23 for the route;
     - cal-16/17 for the scope (`feeds` only) and for brief rule 2;
     - the lowest echo of the three, which is 1, for `echo`.
+
+    **Answered (W2-SUPP-12): ratified.** The maintainer ratified open
+    question 11 as a whole on 2026-12-13: G0 accepts slot 10 on (a) and (b),
+    the generation clause stays in slot 10's brief and in `feeds_gold`, and
+    the template references above stand.

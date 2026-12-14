@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterator
+import copy
 from dataclasses import replace
 from itertools import count
 import json
@@ -105,6 +106,30 @@ def test_the_case_file_holds_every_case_and_the_judged_pairs(setup: Council) -> 
     entries = json.loads(map_raw)
     assert entries["schema"] == LABEL_MAP_SCHEMA and entries["council_cases_sha256"] == sha(case_raw)
     assert [entry["label"] for entry in entries["entries"]] == sorted(labels, key=str.encode)
+
+
+def test_candidate_eligibility_is_the_screen_inputs_rule(setup: Council) -> None:
+    # Finding 4: council and screen-inputs share ``screen.body_eligible`` (role, core or companion, selected).
+    case_raw, map_raw = build(setup)
+    labels = {entry["commitment"]: entry["label"] for entry in json.loads(map_raw)["entries"]}
+    cases = {row["label"]: row["case"] for row in json.loads(case_raw)["cases"]}
+    screened = json.loads(setup.screen)["cases"]
+    for commitment in setup.result.added:
+        view = sorted((source["binding"], source["path"], source["eligible"])
+                      for source in cases[labels[commitment]]["sources"])
+        assert view == sorted((record["binding"], record["path"], record["eligible"])
+                              for record in screened[commitment]["records"])
+    rows = {descriptor(row): row for row in json.loads(setup.result.inventory_raw)["candidates"]}
+    for commitment, row in rows.items():
+        assert sorted(source["eligible"] for source in cases[labels[commitment]]["sources"]) == sorted(
+            screen.body_eligible(record, row["selected_bindings"]) for record in row["source_records"])
+    draft = copy.deepcopy(setup.world.sets["A"][0])
+    assert {(source["binding"], source["eligible"]) for source in council.candidate_view(draft)["sources"]} == {
+        ("core", True), ("companion", False)}
+    draft["selected_bindings"] = ["companion"]
+    draft["source_records"][1]["role"] = "eligible"
+    assert {(source["binding"], source["eligible"]) for source in council.candidate_view(draft)["sources"]} == {
+        ("core", False), ("companion", True)}
 
 
 def test_judged_pairs_are_the_new_ledgers_pairs_that_involve_an_added_commitment(setup: Council) -> None:

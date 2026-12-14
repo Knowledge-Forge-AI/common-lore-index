@@ -41,8 +41,14 @@ W2-RERUN-5 appends the custodian's step 4b, ``retrieval_evaluation_w2_custody_ce
 record and the custody build step helpers.
 W2-SUPP-1 (ADR 0242) appends the supplement custodian CLI, ``retrieval_evaluation_w2_replacement``, which reaches the
 replacement pool, screen and lint modules, the views module's body-materializability rule and the catalog mapping.
-W2-SUPP-1B adds no entry: the same CLI also reaches the probe-receipt reader, the echo and source-overlay checks and
+W2-SUPP-1B adds no entry: the same CLI also reaches the probe-receipt module, the echo and source-overlay checks and
 the council case-file module.
+W2-SUPP-2 (ADR 0242, ADR 0243) appends the custodian's replacement ``probe``,
+``retrieval_evaluation_w2_replacement_probe``, which reaches the custody chain's catalog, setup, witness and step 4b
+functions, and its static inputs and draft classes, ``retrieval_evaluation_w2_replacement_probe_inputs``.
+W2-SUPP-2B appends the probe receipt format, writer bytes, reader and tool digest,
+``retrieval_evaluation_w2_replacement_receipt``, the single receipt owner that ``probe`` writes with and W2-SUPP-1's
+``ledger`` reads with. W2-SUPP-12 adds no entry.
 """
 
 from __future__ import annotations
@@ -79,6 +85,9 @@ W2_ENTRIES: tuple[str, ...] = (
     "retrieval_evaluation_w2_reach_diagnosis",
     "retrieval_evaluation_w2_custody_cells",
     "retrieval_evaluation_w2_replacement",
+    "retrieval_evaluation_w2_replacement_probe",
+    "retrieval_evaluation_w2_replacement_probe_inputs",
+    "retrieval_evaluation_w2_replacement_receipt",
 )
 _TEST_SUPPORT_PREFIX = "src/test/support/python/"
 

@@ -18,7 +18,8 @@ pin) and then to each slot's brief; each question quotes one of its queries once
   generation-2 overlay, with a whole-record gold (null lines) on its generation-2 version.
 
 Paths live under ``fixture/d<set><slot>/`` and contents carry the draft's tag, so the two passing sets share nothing
-with each other, the base rows or the history. ``receipt`` builds a probe receipt. Nothing here is custody data.
+with each other, the base rows or the history. ``receipt`` builds a probe receipt whose census and record verdict
+(``record_census``) agree with its draft verdicts. Nothing here is custody data.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from common_lore_index_test_support.w2_cohort_world import cohort_rows, real_row
 from common_lore_index_test_support.w2_council_intake_world import World, canon, descriptor, sha, words
 from common_lore_index_test_support.w2_selection_world import REPO, SECRET_MARKERS, source
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
+import retrieval_evaluation_w2_cell_record as cell_record
 from retrieval_evaluation_w2_cohort_rows import FTS, NATIVE, PROJECTION_ARMS
 import retrieval_evaluation_w2_replacement_receipt as receipt_module
 from retrieval_evaluation_w2_reselect import EXCLUSIONS_SCHEMA
@@ -107,6 +109,14 @@ def exclusions_bytes(commitments: list[str], *, incompatible: list[list[str]] | 
                   "iterations": 1})
 
 
+def record_census(*, feasible: bool = True, **counts: int) -> dict[str, int]:
+    """A step 4b census over allocation v2's planned memberships: feasible, or one planned route short of it."""
+    planned = cell_record.allocation_census(ALLOCATION_V2_PATH.read_bytes())
+    census = {**dict.fromkeys(cell_record.CENSUS_FIELDS, 0), "routes": cell_record.ROUTES, "planned": planned,
+              "planned_feasible": planned if feasible else planned - 1}
+    return {**census, **counts}
+
+
 def council_catalog() -> dict[str, Any]:
     """36 generated catalog tasks; task ``gen-NN`` (split by NN < 24) carries historical case NN's screen gold."""
     tasks = []
@@ -170,10 +180,15 @@ class ReplacementWorld:
 
     def receipt(self, set_name: str, round_: int, *, verdicts: tuple[str, str, str] = ("feasible",) * 3,
                 **fields: Any) -> tuple[str, bytes]:
-        """A probe receipt for the set's current drafts, named as the probe writes it."""
+        """A probe receipt for the set's current drafts, named as the probe writes it.
+
+        Its census and record verdict agree with ``verdicts`` (``record_census``) unless ``fields`` replaces them.
+        """
+        feasible = all(verdict == "feasible" for verdict in verdicts)
         document = {
             "schema": receipt_module.RECEIPT_SCHEMA, "set": set_name, "round": round_,
             "probe_tool_sha256": receipt_module.probe_tool_sha256(), "allocation_sha256": ALLOCATION_V2_SHA256,
+            "census": record_census(feasible=feasible), "verdict": "feasible" if feasible else "infeasible",
             "cohort": self.cohort(),
             "drafts": [{"slot": slot, "commitment": descriptor(row), "verdict": verdict}
                        for slot, row, verdict in zip(SLOTS, self.sets[set_name], verdicts, strict=True)],

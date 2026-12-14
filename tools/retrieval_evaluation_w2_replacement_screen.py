@@ -15,7 +15,8 @@ first read in full with ``source_screen.read_screen_inputs`` under the base ledg
 - **New cases.** One record per inventory source record, in row order. A record whose path has a ``generated``
   component is ``eligible: false`` with ``body: null``, as the screen requires. Otherwise its content is written to
   ``w2-replacement/<commitment hex>/<record index>`` and it is ``eligible`` exactly when its binding is ``core`` or
-  ``companion``, is selected, and its role is ``eligible``: the rule ``inventory_screen_digests`` applies. Its gold
+  ``companion``, is selected, and its role is ``eligible`` (``body_eligible``, which the council's case view shares):
+  the rule ``inventory_screen_digests`` applies. Its gold
   locators are the distinct ``(binding, relative_path)`` of its gold targets, sorted.
 
 The output is read back under the new ledger: every carried case must read exactly as it did under the base
@@ -30,7 +31,7 @@ count among them) and the ``pending_ledger_sha256``, ``inventory_sha256`` and ``
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,15 @@ def _write_body(root: Path, relative: str, raw: bytes) -> None:
     write_exclusive(_directories(root, parts[:-1]) / parts[-1], raw)
 
 
+def body_eligible(record: Mapping[str, Any], selected: Sequence[str]) -> bool:
+    """The screen-inputs eligibility rule: role ``eligible``, binding ``core`` or ``companion``, binding selected.
+
+    ``_new_case`` and the council's ``candidate_view`` share this predicate (W2-SUPP-1 review finding 4); it is the
+    rule ``source_attestation.inventory_screen_digests`` applies, which keeps its own inline copy.
+    """
+    return record["role"] == "eligible" and record["binding"] in BODY_BINDINGS and record["binding"] in selected
+
+
 def _new_case(commitment: str, row: Mapping[str, Any], root: Path) -> dict[str, Any]:
     """The screen entry of one new candidate; its bodies are written under the reserved component."""
     selected = row["selected_bindings"]
@@ -100,8 +110,7 @@ def _new_case(commitment: str, row: Mapping[str, Any], root: Path) -> dict[str, 
             continue
         body = f"{RESERVED}/{commitment.removeprefix(COMMITMENT_PREFIX)}/{index}"
         _write_body(root, body, record["content"].encode("utf-8"))
-        eligible = binding in BODY_BINDINGS and binding in selected and record["role"] == "eligible"
-        records.append({"binding": binding, "path": path, "eligible": eligible, "body": body})
+        records.append({"binding": binding, "path": path, "eligible": body_eligible(record, selected), "body": body})
     gold = sorted({(target["binding"], target["relative_path"]) for target in row["gold_targets"]})
     return {"records": records, "gold_locators": [{"binding": binding, "path": path} for binding, path in gold]}
 

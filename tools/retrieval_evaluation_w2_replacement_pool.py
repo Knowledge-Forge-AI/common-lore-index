@@ -22,7 +22,10 @@ candidate or historical case, not another draft's, and not a hex alias of any of
 (``w2_replacement:commitment``). **Inventory order (I4, ruling R5):** withdrawn rows are replaced in place: walking
 the base inventory order, slot s's first withdrawn position takes A_s and its second B_s; every other position must
 keep the base row's descriptor commitment (``w2_replacement:inventory_order``). The new inventory is canonical ASCII
-``{schema, candidates}``. The new pending ledger carries every base key verbatim except ``inventory_sha256`` and the
+``{schema, candidates}``. After it is serialized, ``read_back_order`` re-derives the expected order from the raw base
+inventory and draft sets, without ``in_place``, ``check_order`` or ``draft_rows``, and compares it with the written
+bytes (W2-SUPP-1 review finding 3), so a wrong placement refuses ``w2_replacement:inventory_order`` even if both of
+those were wrong. The new pending ledger carries every base key verbatim except ``inventory_sha256`` and the
 two pair maps, which are rebuilt over the new candidates with the base pair value; ``read_pending_ledger`` sorts, so
 the ledger has no order choice. Both outputs are read back through the attestation and selection readers, and every
 retained row must keep its commitment and canonical bytes (``w2_replacement:retained``). The ``ledger`` step's lint
@@ -164,6 +167,33 @@ def check_order(base: Base, withdrawn: frozenset[str], by_set: Mapping[str, Sequ
         require(descriptor_commitment(row) == wanted, "w2_replacement:inventory_order")
 
 
+def read_back_order(base_inventory_raw: bytes, withdrawn: frozenset[str], set_a_raw: bytes, set_b_raw: bytes,
+                    inventory_raw: bytes) -> None:
+    """The written inventory's order (I4), re-derived from the raw inputs without ``in_place`` or ``check_order``.
+
+    Walking the base inventory, a retained position keeps its base commitment and slot s's withdrawn positions take
+    A_s, then B_s; anything else, including a malformed input, refuses ``w2_replacement:inventory_order``.
+    """
+    try:
+        drafts = {name: {row["slot"]: descriptor_commitment(row)
+                         for row in strict_json(raw, maximum_bytes=MAX_JSON_BYTES)["candidates"]}
+                  for name, raw in zip(SETS, (set_a_raw, set_b_raw), strict=True)}
+        taken: dict[int, int] = {}
+        expected = []
+        for row in strict_json(base_inventory_raw, maximum_bytes=MAX_JSON_BYTES)["candidates"]:
+            commitment = descriptor_commitment(row)
+            if commitment in withdrawn:
+                index = taken.get(row["slot"], 0)
+                taken[row["slot"]] = index + 1
+                commitment = drafts[SETS[index]][row["slot"]]
+            expected.append(commitment)
+        written = [descriptor_commitment(row)
+                   for row in strict_json(inventory_raw, maximum_bytes=MAX_JSON_BYTES)["candidates"]]
+    except (IndexError, KeyError, TypeError):
+        fail("w2_replacement:inventory_order")
+    require(written == expected, "w2_replacement:inventory_order")
+
+
 def build_ledger(base_ledger_raw: bytes, base_inventory_raw: bytes, exclusions_raw: bytes, set_a_raw: bytes,
                  set_b_raw: bytes, *, expected_base_sha256: str) -> Replacement:
     """The new inventory and pending ledger: 18 retained rows byte-identical in place, 6 new rows, all read back."""
@@ -179,6 +209,7 @@ def build_ledger(base_ledger_raw: bytes, base_inventory_raw: bytes, exclusions_r
     candidate_rows = in_place(base, withdrawn, by_set)
     check_order(base, withdrawn, by_set, candidate_rows)
     inventory_raw = canonical_bytes({"schema": INVENTORY_SCHEMA, "candidates": candidate_rows}, ascii_only=True)
+    read_back_order(base_inventory_raw, withdrawn, set_a_raw, set_b_raw, inventory_raw)
     candidates = sorted(retained + added)
     document = {
         **base.document,

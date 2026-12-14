@@ -1,24 +1,38 @@
-"""W2 supplement probe receipts: the tool digest and the reader ``ledger`` consumes (W2-SUPP-1; ADR 0242; W2
-supplement spec, "Probe", Receipt and What ``ledger`` requires).
+"""W2 replacement probe receipts: the tool digest, the writer's bytes and the reader ``ledger`` uses (W2-SUPP-2B,
+reconciled with W2-SUPP-1 in W2-SUPP-12; ADR 0242; W2 supplement spec, "Probe", Receipt and What ``ledger``
+requires; W2-SUPP-DESIGN3 R7; prompter ruling F3).
 
-**Tool digest.** ``probe_tool_files()`` is every ``retrieval_evaluation_w2_replacement*.py`` module in this module's
-directory, plus ``retrieval_evaluation_w2_bounded_cli.py`` and ``retrieval_supplement_primitives.py``, sorted by file
-name; ``probe_tool_sha256()`` is ``source_set_sha256`` over them. The set covers ``lint``, ``probe`` and ``ledger``
-together, so ``probe`` and ``ledger`` must run at the same commit. W2-SUPP-2's receipt writer imports these two
-functions from this module and defines no copy.
+This module is the single owner of the receipt format on both sides: ``probe``
+(``retrieval_evaluation_w2_replacement_probe``) writes with ``receipt_bytes`` and reads earlier rounds with
+``read_receipt``; ``ledger`` (``retrieval_evaluation_w2_replacement``) reads with ``final_receipts`` and
+``check_finals``. Neither defines a copy. It imports no replacement module, so the probe, ``ledger`` and this module
+form no import cycle; its vocabularies are literal copies that a unit test binds to their sources.
 
-**Receipt.** ``cloe-w2-replacement-probe-receipt-v1`` is canonical ASCII JSON named ``probe-receipt-<set>-<round>.json``
-with exactly the keys ``schema``, ``set`` (``A`` or ``B``), ``round`` (1 to 3), ``probe_tool_sha256``,
-``allocation_sha256``, ``cohort`` (nine commitments) and ``drafts`` (``{slot, commitment, verdict}`` for slots 1, 4
-and 10 in that order). Every receipt must have this shape, a file name that matches its ``set`` and ``round``, and
-verdicts from the probe's vocabulary: ``feasible``, ``pinned_mismatch``, ``gold_reachability:<query path>``,
-``not_completed`` or ``unplanned_floor_hit``.
+- **Tool digest.** ``probe_tool_files()`` is, sorted by file name, every ``retrieval_evaluation_w2_replacement*.py``
+  module in this module's directory, plus ``retrieval_evaluation_w2_bounded_cli.py`` and
+  ``retrieval_supplement_primitives.py``. ``probe_tool_sha256()`` is ``source_set_sha256`` over them. The glob covers
+  ``lint``, ``probe`` and ``ledger`` together, so ``probe`` and ``ledger`` must run at one commit.
+- **Receipt.** ``cloe-w2-replacement-probe-receipt-v1``, canonical ASCII JSON named
+  ``probe-receipt-<set>-<round>.json``, with exactly ``schema``, ``set`` (``A`` or ``B``), ``round`` (1 to 3),
+  ``probe_tool_sha256``, ``allocation_sha256``, ``census`` and ``verdict`` (the step 4b record's, ruling F3),
+  ``cohort`` (the nine kept commitments, distinct) and ``drafts`` (``{slot, commitment, verdict}`` for slots 1, 4 and
+  10 in that order; three distinct commitments outside the cohort; ``verdict`` is the draft's class: ``feasible``,
+  ``pinned_mismatch``, ``gold_reachability:<query path>``, ``not_completed`` or ``unplanned_floor_hit``). The file
+  name must match ``set`` and ``round``.
+- **Record binding (F3).** ``census`` has exactly the record's census fields (``cell_record.CENSUS_FIELDS``), each a
+  non-negative integer, and ``routes`` is 72. ``verdict`` is ``feasible`` exactly when ``planned_feasible`` equals
+  ``planned`` and ``not_completed``, ``unplanned_floor_hits`` and ``baseline_unreachable_gold`` are 0, as step 4b
+  decides it once ``planned`` is the allocation's census; otherwise it is ``infeasible``. A ``feasible`` record makes
+  every draft ``feasible``. An ``infeasible`` record whose drafts are all ``feasible`` (a round that fails only on
+  retained rows) reads, but cannot be final.
+- **Reader.** ``read_receipt`` checks one receipt's name, bytes and shape. ``final_receipt`` requires a set's rounds
+  to be exactly 1 to n (n at most 3) and returns round n; ``final_receipts`` does so for both sets.
+  ``check_finals`` requires both final receipts to have record verdict ``feasible`` and every draft ``feasible``, to
+  carry the given drafts by slot, the caller's allocation pin (the allocation bytes must carry it, and the census's
+  ``planned`` must be that allocation's census) and ``probe_tool_sha256()`` read at call time, and one shared cohort:
+  nine retained rows, in slot order. Every reader failure refuses ``w2_replacement:probe_receipt``.
 
-**What ``ledger`` requires.** Each set's rounds are exactly 1 to n for some n from 1 to 3; the round-n receipt is the
-final one. On the final receipt every verdict is ``feasible``, the commitments by slot are the given drafts'
-descriptor commitments, ``allocation_sha256`` is the caller's pin and ``probe_tool_sha256`` is
-``probe_tool_sha256()`` at the running commit. The two final receipts carry the same cohort: nine distinct
-commitments, each a retained base row, in slot order. Every failure refuses ``w2_replacement:probe_receipt``.
+Nothing here reads a directory other than its own, writes or prints.
 """
 
 from __future__ import annotations
@@ -28,104 +42,165 @@ from pathlib import Path
 import re
 from typing import Any
 
-import retrieval_evaluation_w2_bounded_cli as bounded_cli
-from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES, source_set_sha256
-from retrieval_evaluation_w2_source_attestation import descriptor_commitment, is_commitment
-import retrieval_supplement_primitives as primitives
-from retrieval_supplement_primitives import SupplementError, canonical_bytes, check_keys, fail, is_digest, require, strict_json
+from retrieval_evaluation_w2_bounded_cli import source_set_sha256
+import retrieval_evaluation_w2_cell_record as cell_record
+from retrieval_supplement_primitives import (
+    MAX_JSON_BYTES,
+    SupplementError,
+    canonical_bytes,
+    digest_bytes,
+    fail,
+    is_digest,
+    require,
+    strict_json,
+)
 
 RECEIPT_SCHEMA = "cloe-w2-replacement-probe-receipt-v1"
-RECEIPT_FIELDS: tuple[str, ...] = ("schema", "set", "round", "probe_tool_sha256", "allocation_sha256", "cohort",
-                                   "drafts")
+RECEIPT_FIELDS: tuple[str, ...] = (
+    "schema", "set", "round", "probe_tool_sha256", "allocation_sha256", "census", "verdict", "cohort", "drafts",
+)
 DRAFT_FIELDS: tuple[str, ...] = ("slot", "commitment", "verdict")
 RECEIPT = "w2_replacement:probe_receipt"
+MAX_ROUND = 3
+# Literal copies, each bound by a unit test: ``probe_inputs.SETS`` and ``REPLACED_SLOTS``, the selection's other
+# nine slots, the probe's classes and the query paths without ``not_applicable``.
 SETS: tuple[str, ...] = ("A", "B")
-SLOTS: tuple[int, ...] = (1, 4, 10)
+REPLACED_SLOTS: tuple[int, ...] = (1, 4, 10)
 COHORT_SLOTS: tuple[int, ...] = (2, 3, 5, 6, 7, 8, 9, 11, 12)
-MAX_ROUNDS = 3
 FEASIBLE = "feasible"
+INFEASIBLE = "infeasible"
 VERDICTS: tuple[str, ...] = (FEASIBLE, "pinned_mismatch", "not_completed", "unplanned_floor_hit")
-# The probe's query paths (``retrieval_evaluation_w2_query_paths.QUERY_PATHS`` without ``not_applicable``); a unit
-# test binds the copy, so this reader imports no setup or adapter module.
+GOLD_REACHABILITY = "gold_reachability:"
 QUERY_PATHS: tuple[str, ...] = ("graph_handoff", "graph_navigation", "graph_observations", "native_handoff",
                                 "native_grep", "projection_literal", "fts_lexical")
-GOLD_REACHABILITY = "gold_reachability:"
+TOOLS = Path(__file__).resolve().parent
+TOOL_GLOB = "retrieval_evaluation_w2_replacement*.py"
+SHARED_TOOL_FILES: tuple[str, ...] = ("retrieval_evaluation_w2_bounded_cli.py", "retrieval_supplement_primitives.py")
+# Descriptor commitments (``descriptor_commitment``) and selection commitments are bare lowercase 64-hex.
+_COMMITMENT = re.compile(r"\A[0-9a-f]{64}\Z")
 _NAME = re.compile(r"\Aprobe-receipt-([AB])-([1-9][0-9]?)\.json\Z")
 
 
-def probe_tool_files() -> tuple[str, ...]:
-    """The probe, lint and ledger module set, sorted by file name."""
-    here = Path(__file__).resolve().parent
-    files = [*here.glob("retrieval_evaluation_w2_replacement*.py"), Path(bounded_cli.__file__).resolve(),
-             Path(primitives.__file__).resolve()]
-    return tuple(str(path) for path in sorted(files, key=lambda path: path.name))
+def probe_tool_files(directory: Path = TOOLS) -> tuple[str, ...]:
+    """The probe tool source set, sorted by file name."""
+    files = [*directory.glob(TOOL_GLOB), *(directory / name for name in SHARED_TOOL_FILES)]
+    return tuple(sorted((str(path) for path in files), key=lambda path: Path(path).name))
 
 
-def probe_tool_sha256() -> str:
-    """The recorded probe tool digest: ``source_set_sha256`` over ``probe_tool_files()``."""
-    return source_set_sha256(*probe_tool_files())
+def probe_tool_sha256(directory: Path = TOOLS) -> str:
+    """``source_set_sha256`` over ``probe_tool_files()``."""
+    return source_set_sha256(*probe_tool_files(directory))
+
+
+def receipt_name(label: str, round_number: int) -> str:
+    """``probe-receipt-<set>-<round>.json``."""
+    return f"probe-receipt-{label}-{round_number}.json"
+
+
+def is_commitment(value: object) -> bool:
+    """A receipt commitment: bare lowercase 64-hex."""
+    return type(value) is str and _COMMITMENT.match(value) is not None
 
 
 def is_verdict(value: object) -> bool:
-    """A probe verdict: one of ``VERDICTS`` or ``gold_reachability:<query path>``."""
+    """A draft class: one of ``VERDICTS`` or ``gold_reachability:<query path>``."""
     return type(value) is str and (value in VERDICTS or (
         value.startswith(GOLD_REACHABILITY) and value.removeprefix(GOLD_REACHABILITY) in QUERY_PATHS))
 
 
+def record_feasible(census: Mapping[str, int]) -> bool:
+    """Step 4b's feasibility over a census whose ``planned`` is the allocation's (``cell_record``)."""
+    return (census["planned_feasible"] == census["planned"] and census["not_completed"] == 0
+            and census["unplanned_floor_hits"] == 0 and census["baseline_unreachable_gold"] == 0)
+
+
+def _census(value: object) -> bool:
+    return (isinstance(value, dict) and set(value) == set(cell_record.CENSUS_FIELDS)
+            and all(type(count) is int and count >= 0 for count in value.values())
+            and value["routes"] == cell_record.ROUTES)
+
+
 def read_receipt(name: str, raw: bytes) -> dict[str, Any]:
-    """One receipt: file name, canonical bytes, keys, types and vocabularies."""
+    """One receipt: its file name, canonical bytes, exact keys, set and round, digests, record, cohort and drafts."""
     match = _NAME.match(name) if type(name) is str else None
     if match is None:
         fail(RECEIPT)
     try:
-        document = check_keys(strict_json(raw, maximum_bytes=MAX_JSON_BYTES), RECEIPT_FIELDS, RECEIPT)
+        document = strict_json(raw, maximum_bytes=MAX_JSON_BYTES)
     except SupplementError:
         fail(RECEIPT)
-    require(canonical_bytes(document, ascii_only=True) == raw, RECEIPT)
-    require(document["schema"] == RECEIPT_SCHEMA and document["set"] == match.group(1)
-            and type(document["round"]) is int and document["round"] == int(match.group(2))
-            and 1 <= document["round"] <= MAX_ROUNDS, RECEIPT)
-    require(is_digest(document["probe_tool_sha256"]) and is_digest(document["allocation_sha256"]), RECEIPT)
-    cohort, drafts = document["cohort"], document["drafts"]
+    require(isinstance(document, dict) and set(document) == set(RECEIPT_FIELDS)
+            and raw == canonical_bytes(document, ascii_only=True), RECEIPT)
+    cohort, drafts, round_number = document["cohort"], document["drafts"], document["round"]
+    require(document["schema"] == RECEIPT_SCHEMA and document["set"] in SETS and document["set"] == match.group(1)
+            and type(round_number) is int and 1 <= round_number <= MAX_ROUND and round_number == int(match.group(2))
+            and is_digest(document["probe_tool_sha256"]) and is_digest(document["allocation_sha256"]), RECEIPT)
     require(isinstance(cohort, list) and len(cohort) == len(COHORT_SLOTS) and all(map(is_commitment, cohort))
             and len(set(cohort)) == len(cohort), RECEIPT)
-    require(isinstance(drafts, list) and len(drafts) == len(SLOTS), RECEIPT)
-    for slot, value in zip(SLOTS, drafts, strict=True):
-        try:
-            draft = check_keys(value, DRAFT_FIELDS, RECEIPT)
-        except SupplementError:
-            fail(RECEIPT)
-        require(type(draft["slot"]) is int and draft["slot"] == slot and is_commitment(draft["commitment"])
-                and is_verdict(draft["verdict"]), RECEIPT)
+    require(isinstance(drafts, list) and len(drafts) == len(REPLACED_SLOTS)
+            and all(isinstance(row, dict) and set(row) == set(DRAFT_FIELDS) for row in drafts), RECEIPT)
+    commitments = [row["commitment"] for row in drafts]
+    require(all(type(row["slot"]) is int for row in drafts)
+            and tuple(row["slot"] for row in drafts) == REPLACED_SLOTS
+            and all(is_verdict(row["verdict"]) for row in drafts)
+            and all(map(is_commitment, commitments)) and len(set(commitments)) == len(commitments)
+            and not set(commitments) & set(cohort), RECEIPT)
+    census, verdict = document["census"], document["verdict"]
+    require(_census(census) and verdict == (FEASIBLE if record_feasible(census) else INFEASIBLE)
+            and (verdict == INFEASIBLE or all(row["verdict"] == FEASIBLE for row in drafts)), RECEIPT)
     return document
 
 
-def _finals(named: Sequence[tuple[str, bytes]]) -> dict[str, dict[str, Any]]:
-    """Every receipt read; per set, rounds exactly 1 to n (n at most 3); the round-n receipt of each set."""
-    rounds: dict[str, dict[int, dict[str, Any]]] = {name: {} for name in SETS}
-    for file_name, raw in named:
-        receipt = read_receipt(file_name, raw)
-        require(receipt["round"] not in rounds[receipt["set"]], RECEIPT)
-        rounds[receipt["set"]][receipt["round"]] = receipt
-    for name in SETS:
-        require(bool(rounds[name]) and sorted(rounds[name]) == list(range(1, len(rounds[name]) + 1)), RECEIPT)
-    return {name: rounds[name][len(rounds[name])] for name in SETS}
+def receipt_bytes(*, label: str, round_number: int, allocation_sha256: str, census: Mapping[str, Any], verdict: str,
+                  cohort: Sequence[str], rows: Sequence[Mapping[str, Any]]) -> bytes:
+    """The writer's receipt over ``classify``'s summary and rows; it must pass ``read_receipt`` before it is written."""
+    document = {
+        "schema": RECEIPT_SCHEMA, "set": label, "round": round_number, "probe_tool_sha256": probe_tool_sha256(),
+        "allocation_sha256": allocation_sha256, "census": dict(census), "verdict": verdict, "cohort": list(cohort),
+        "drafts": [{"slot": row["slot"], "commitment": row["commitment"], "verdict": row["class"]} for row in rows],
+    }
+    raw = canonical_bytes(document, ascii_only=True)
+    read_receipt(receipt_name(label, round_number), raw)
+    return raw
 
 
-def read_probe_receipts(named: Sequence[tuple[str, bytes]], *, drafts_by_set: Mapping[str, Sequence[Any]],
-                        retained: Mapping[str, Mapping[str, Any]],
-                        expected_allocation_sha256: str) -> dict[str, dict[str, Any]]:
-    """The two final receipts, after every check ``ledger`` requires; ``drafts_by_set`` rows are in slot order."""
-    finals = _finals(named)
+def _final(receipts: Sequence[Mapping[str, Any]], label: str) -> dict[str, Any]:
+    rounds = sorted(receipt["round"] for receipt in receipts)
+    require(label in SETS and bool(receipts) and all(receipt["set"] == label for receipt in receipts)
+            and rounds == list(range(1, len(rounds) + 1)), RECEIPT)
+    return dict(next(receipt for receipt in receipts if receipt["round"] == len(rounds)))
+
+
+def final_receipt(named: Sequence[tuple[str, bytes]], label: str) -> dict[str, Any]:
+    """The final receipt of set ``label`` from ``(file name, bytes)`` pairs: rounds exactly 1 to n (n at most 3)."""
+    return _final([read_receipt(name, raw) for name, raw in named], label)
+
+
+def final_receipts(named: Sequence[tuple[str, bytes]]) -> dict[str, dict[str, Any]]:
+    """Every receipt read, then each set's final receipt; a set with no receipt refuses."""
+    read = [read_receipt(name, raw) for name, raw in named]
+    return {label: _final([receipt for receipt in read if receipt["set"] == label], label) for label in SETS}
+
+
+def check_finals(final_a: Mapping[str, Any], final_b: Mapping[str, Any], *, drafts_a: Sequence[str],
+                 drafts_b: Sequence[str], retained: Mapping[str, Mapping[str, Any]], allocation_raw: bytes,
+                 expected_allocation_sha256: str) -> None:
+    """``ledger``'s checks on both final receipts; ``drafts_*`` are descriptor commitments in slot order.
+
+    ``retained`` maps each retained base commitment to its row; the pins are the caller's, read at call time.
+    """
+    require(digest_bytes(allocation_raw) == expected_allocation_sha256, RECEIPT)
+    try:
+        planned = cell_record.allocation_census(allocation_raw, RECEIPT)
+    except (KeyError, TypeError, ValueError):
+        fail(RECEIPT)
     tool = probe_tool_sha256()
-    for name in SETS:
-        receipt = finals[name]
-        commitments = [descriptor_commitment(row) for row in drafts_by_set[name]]
-        require(all(draft["verdict"] == FEASIBLE for draft in receipt["drafts"])
-                and [draft["commitment"] for draft in receipt["drafts"]] == commitments
-                and receipt["allocation_sha256"] == expected_allocation_sha256
-                and receipt["probe_tool_sha256"] == tool, RECEIPT)
-    cohort = finals["A"]["cohort"]
-    require(finals["B"]["cohort"] == cohort and all(commitment in retained for commitment in cohort)
+    for final, label, drafts in ((final_a, "A", drafts_a), (final_b, "B", drafts_b)):
+        require(final["set"] == label and final["verdict"] == FEASIBLE and final["census"]["planned"] == planned
+                and all(row["verdict"] == FEASIBLE for row in final["drafts"])
+                and [row["commitment"] for row in final["drafts"]] == list(drafts)
+                and final["allocation_sha256"] == expected_allocation_sha256
+                and final["probe_tool_sha256"] == tool, RECEIPT)
+    cohort = final_a["cohort"]
+    require(cohort == final_b["cohort"] and all(commitment in retained for commitment in cohort)
             and tuple(retained[commitment].get("slot") for commitment in cohort) == COHORT_SLOTS, RECEIPT)
-    return finals

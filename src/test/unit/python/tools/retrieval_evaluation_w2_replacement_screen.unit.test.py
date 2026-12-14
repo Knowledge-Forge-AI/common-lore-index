@@ -20,7 +20,7 @@ from common_lore_index_test_support.w2_replacement_world import ReplacementWorld
 import retrieval_evaluation_w2_replacement_pool as pool
 import retrieval_evaluation_w2_replacement_screen as screen
 import retrieval_evaluation_w2_source_attestation as attestation
-from retrieval_evaluation_w2_source_screen import BASES, classify, read_screen_inputs
+from retrieval_evaluation_w2_source_screen import BASES, classify, read_screen_inputs, screen_text
 
 
 @pytest.fixture
@@ -208,3 +208,23 @@ def test_census_is_bound_to_its_ledger_and_the_candidate_bodies(world: Replaceme
     refused("w2_attestation:candidate_bodies", lambda: screen.census(
         result.ledger_raw, result.inventory_raw, world.world.history_raw, canon(document), world.root / "new-bodies",
         expected_ledger_sha256=sha(result.ledger_raw)))
+
+
+def test_the_shared_eligibility_predicate_is_the_attestations_inventory_rule(world: ReplacementWorld) -> None:
+    # Finding 4: ``body_eligible`` must agree with the inline copy in ``inventory_screen_digests``.
+    rows = [*world.rows, *world.sets["A"], *world.sets["B"]]
+    variants = []
+    for row in rows:
+        for selected in (row["selected_bindings"], ["core"], ["companion"], ["feeds"], []):
+            for role in (None, "eligible", "distractor"):
+                records = [{**record, "role": role or record["role"]} for record in row["source_records"]]
+                variants.append({**row, "selected_bindings": selected, "source_records": records})
+    assert any(screen.body_eligible(record, row["selected_bindings"])
+               for row in variants for record in row["source_records"])
+    assert any(not screen.body_eligible(record, row["selected_bindings"]) and record["role"] == "eligible"
+               and record["binding"] in ("core", "companion") for row in variants for record in row["source_records"])
+    for row in variants:
+        expected = sorted(sha(record["content"].encode()) for record in row["source_records"]
+                          if screen.body_eligible(record, row["selected_bindings"])
+                          and screen_text(record["content"].encode()) is not None)
+        assert attestation.inventory_screen_digests(row) == expected
