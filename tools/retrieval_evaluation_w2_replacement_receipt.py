@@ -23,6 +23,8 @@ form no import cycle; its vocabularies are literal copies that a unit test binds
   every step 4b record route whose ``own`` is the draft's commitment, in record order. The reader checks the shape:
   ``index`` an integer 0 to 71, ``arm`` one of ``ARMS`` (a literal copy of the scope's ``W3_DEFAULT_ARMS``),
   ``planned_floor`` a non-empty string or null, indices strictly increasing within a draft and disjoint across drafts.
+  Each draft of slot s may own only its slot's routes: every ``index`` lies in ``[6(s - 1), 6s)`` with ``arm =
+  ARMS[index - 6(s - 1)]`` (W2-SUPP-4 hardening; ``check_finals`` still requires all six).
   ``check_finals`` requires, for every final draft of slot s, exactly that slot's six planned routes:
   ``index = 6(s - 1) + k`` and ``arm = ARMS[k]`` for k in 0 to 5, and ``planned_floor`` the floor of the slot's
   allocation row (found by its ``slot`` field) whose target cell's ``arm_id`` is that arm, or null.
@@ -178,6 +180,10 @@ def read_receipt(name: str, raw: bytes) -> dict[str, Any]:
                     for row in drafts), RECEIPT)
     owned = [route["index"] for row in drafts for route in row["routes"]]
     require(len(set(owned)) == len(owned), RECEIPT)
+    require(all(type(row["slot"]) is int and all(
+        0 <= route["index"] - len(ARMS) * (row["slot"] - 1) < len(ARMS)
+        and route["arm"] == ARMS[route["index"] - len(ARMS) * (row["slot"] - 1)] for route in row["routes"])
+        for row in drafts), RECEIPT)
     commitments = [row["commitment"] for row in drafts]
     require(all(type(row["slot"]) is int for row in drafts)
             and tuple(row["slot"] for row in drafts) == REPLACED_SLOTS

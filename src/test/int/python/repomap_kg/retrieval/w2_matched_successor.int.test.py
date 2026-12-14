@@ -3,7 +3,8 @@
 Each scenario is ranked and graded under binding v2 and under binding v3 (W2-RERUN-4: ten custody documents, a
 feasible generated cell record). Binding v2 grades over allocation v1 and binding v3 over allocation v2 (ADR 0243),
 which differ in seven planned counts. Binding v3's grade must equal a golden: binding v2's grade with those seven
-floors' rows replaced by literal rows, plus ``cell_drift``.
+floors' rows replaced by literal rows, plus ``cell_drift``. Binding v3 reads custody record v3, so its scenario runs
+under the fixture's custody pins (W2-SUPP-4).
 """
 
 from pathlib import Path
@@ -222,7 +223,9 @@ def test_matched_successor_consumes_exact_rank_and_grades_once(tmp_path: Path, f
     v2, v3 = generated_matched(), generated_matched_v3()
     assert [strict_json(item.binding)["schema"] for item in (v2, v3)] == [
         "cloe-w2-matched-study-binding-v2", "cloe-w2-matched-study-binding-v3"]
-    old, new = _graded(tmp_path / "v2", fault, v2), _graded(tmp_path / "v3", fault, v3)
+    old = _graded(tmp_path / "v2", fault, v2)
+    with v3.pinned():  # custody record v3 is read under the P1/P2 pins a real study sets (W2-SUPP-4)
+        new = _graded(tmp_path / "v3", fault, v3)
     drift = new.pop("cell_drift")
     # The literal table is exactly the difference between the two allocation files.
     v1_planned, v2_planned = ({target["id"]: target["planned_distinct_positives"]

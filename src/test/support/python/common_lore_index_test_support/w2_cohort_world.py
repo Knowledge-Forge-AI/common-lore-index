@@ -19,7 +19,12 @@ and dispatch run records are generated files under the world root. W2-RERUN-4: t
 canonical empty document, ``seal_documents`` adds a generated feasible cell feasibility record over the chain's tasks
 and selection, and the custodian supplies generated prior-attempt files and design-dispatch run records. ``pin``
 points the custody pins (the screen-inputs pin included, W2-SUPP-1) at this world and replaces the checkout identity
-and closure with generated values. Nothing here is custody data.
+and closure with generated values. W2-SUPP-4: ``refresh`` also builds the generated supplement scenario
+(``w2_seal_supplement_world``: base ledger and disposition, pairs index, supplement pairs, probe receipts and an
+attempt-1 selection), the world disposition's ``pairs_sha256`` becomes the pairs-index digest, ``pin`` sets every
+custody v3 pin and the generated body-screen census, and the custodian adds the supplement authors' run records, the
+supplement journals and review, the hashed supplement files and attempt 2's three files. Nothing here is custody
+data.
 """
 
 from __future__ import annotations
@@ -31,11 +36,11 @@ from pathlib import Path
 from typing import Any
 
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
+from common_lore_index_test_support import w2_seal_supplement_world as supplement_world
 from common_lore_index_test_support.retrieval_matched_fixture import generated_calibration, generated_exposure
 from common_lore_index_test_support.w2_council_intake_world import (
     COUNCIL,
     COUNCIL_CASES,
-    COUNCIL_PAIRS,
     canon,
     sha,
     words,
@@ -49,11 +54,14 @@ from common_lore_index_test_support.w2_selection_world import (
     source,
 )
 import retrieval_evaluation_matched_custody as custody
+from retrieval_evaluation_matched_custody_supplement import SUPPLEMENT_AUTHOR_ROLES
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cohort as cohort
 import retrieval_evaluation_w2_cohort_rows as rows_contract
 from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
+import retrieval_evaluation_w2_source_attestation as attestation
+import retrieval_evaluation_w2_supplement_compose as compose
 import retrieval_evaluation_w2_selection as selection
 from retrieval_evaluation_w2_council_intake import COUNCIL_BASES
 
@@ -193,7 +201,12 @@ class CohortWorld:
         self.journals = [(name, self._file(f"journal-{name}", f"generated journal {name}")) for name in COUNCIL]
         self.runs = [("cohort-author", self._file("run-cohort", "generated cohort author run record\n")),
                      ("direct-author", self._file("run-direct", "generated direct author run record\n")),
-                     ("cohort-author-review", self._file("run-review", "generated cohort review run record\n"))]
+                     ("cohort-author-review", self._file("run-review", "generated cohort review run record\n")),
+                     *((role, self._file(f"run-{role}", f"generated {role} run record\n"))
+                       for role in SUPPLEMENT_AUTHOR_ROLES)]
+        self.supplement_journals = [(name, self._file(f"supplement-journal-{name}",
+                                                      f"generated supplement journal {name}")) for name in COUNCIL]
+        self.supplement_files = {name: self._file(name, f"generated {name}") for name in supplement_world.FILES}
         self.review = self._file("prompter-review", "generated prompter review")
         self.outcome_runs = [(role, self._file(f"outcome-{role}", f"generated {role} run record\n"))
                              for role in cells_fixture.DESIGN_ROLES]
@@ -208,20 +221,28 @@ class CohortWorld:
         path.write_text(content)
         return path
 
-    def pin(self, monkeypatch: Any, *, commit: str = COMMIT, closure: dict[str, str] | None = None) -> None:
+    def custody_pins(self) -> dict[str, Any]:
+        """Every custody-module pin this world needs, by attribute name (``w2_grade_pin_bootstrap.PINS``)."""
         world = self.sw.world
-        for name, value in (("APPROVED_PENDING_LEDGER_SHA256", world.ledger),
-                            ("APPROVED_DISPOSITION_SHA256", sha(canon(world.disposition))),
-                            ("APPROVED_COUNCIL_PAIRS_SHA256", COUNCIL_PAIRS),
-                            ("APPROVED_COUNCIL_CASES_SHA256", COUNCIL_CASES)):
+        return {"APPROVED_PENDING_LEDGER_SHA256": world.ledger,
+                "APPROVED_DISPOSITION_SHA256": sha(canon(world.disposition)),
+                "APPROVED_COUNCIL_PAIRS_SHA256": world.disposition["pairs_sha256"],
+                "APPROVED_COUNCIL_CASES_SHA256": COUNCIL_CASES,
+                "APPROVED_SCREEN_INPUTS_SHA256": sha(canon(world.screen)),
+                **supplement_world.pins(self.scenario)}
+
+    def pin(self, monkeypatch: Any, *, commit: str = COMMIT, closure: dict[str, str] | None = None) -> None:
+        for name, value in self.custody_pins().items():
             monkeypatch.setattr(custody, name, value)
-        monkeypatch.setattr(custody, "APPROVED_SCREEN_INPUTS_SHA256", sha(canon(world.screen)))
+        monkeypatch.setattr(compose, "BASE_SOURCE_ATTESTATION_SHA256", custody.BASE_SOURCE_ATTESTATION_SHA256)
+        monkeypatch.setattr(attestation, "BODY_SCREEN_PAIRS", custody.BODY_SCREEN_PAIRS)
         monkeypatch.setattr(seal_inputs, "checkout_identity", lambda repo: (commit, TREE))
         monkeypatch.setattr(seal_inputs, "closure_digests", lambda repo: dict(closure or CLOSURE))
 
     def refresh(self) -> None:
         """Recompute the step-2 chain documents from the world; the catalog needs ``pin`` first."""
         world = self.sw.world
+        self.scenario = supplement_world.build(self.root, world, self.rows, ALLOCATION_PATH.read_bytes())
         intake = world.intake()
         pending, inventory = world.pending_raw, world.inventory_raw
         overlap = selection.reduce(pending, intake.raw, inventory, world.history_raw, expected_pending_ledger=world.ledger,
@@ -239,6 +260,8 @@ class CohortWorld:
             "calibration": generated_calibration(CRITERIA_PATH.read_bytes()),
             "cell_exclusions": EMPTY_EXCLUSIONS,
         }
+        self.scenario.documents["prior_selection"] = supplement_world.prior_selection(chosen)
+        self.documents.update(self.scenario.documents)
 
     def catalog_documents(self) -> dict[str, bytes]:
         return {name: self.documents[name] for name in cohort.CATALOG_FIELDS}
@@ -281,8 +304,23 @@ class CohortWorld:
         options: dict[str, Any] = {"member_journals": self.journals, "dispatch_runs": self.runs,
                                    "prompter_review": self.review, "prompter": PROMPTER, "attempt_id": ATTEMPT,
                                    "prior_binding": self.prior_binding, "prior_scorecard": self.prior_scorecard,
-                                   "outcome_runs": self.outcome_runs}
+                                   "outcome_runs": self.outcome_runs,
+                                   "supplement_journals": self.supplement_journals,
+                                   "supplement_review": self.supplement_files["supplement-review"],
+                                   "historical_index": self.supplement_files["historical-index"],
+                                   "brief": self.supplement_files["brief"],
+                                   "probe_lines": self.supplement_files["probe-lines"],
+                                   "probe_receipts": self.scenario.receipts,
+                                   "attempt2_result": self.supplement_files["attempt2-result"],
+                                   "attempt2_cells": self.supplement_files["attempt2-cells"],
+                                   "attempt2_exclusions": self.supplement_files["attempt2-exclusions"]}
         return cohort.Custodian(**(options | overrides))
+
+    def supplement_argv(self) -> list[str]:
+        """The seal CLI's W2-SUPP-4 custodian options for this world (no maintainer)."""
+        argv = [item for name, path in self.supplement_journals for item in ("--supplement-journal", name, str(path))]
+        argv += [item for name, path in self.supplement_files.items() for item in (f"--{name}", str(path))]
+        return argv + [item for path in self.scenario.receipts for item in ("--probe-receipt", str(path))]
 
     def write_inputs(self, documents: dict[str, bytes]) -> dict[str, Path]:
         """Write ``documents`` under ``root/inputs`` and return the option-to-path map."""

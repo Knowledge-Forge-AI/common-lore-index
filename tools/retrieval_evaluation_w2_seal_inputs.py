@@ -9,10 +9,12 @@ refused, so the custodian passes resolved paths.
 **``dispatch_run`` identifier.** A ``case_exposure`` party of kind ``dispatch_run`` is identified by ``sha256:`` and
 the lowercase hex SHA-256 of the exact raw bytes of that dispatcher run's retained result record file. The sealer
 reads each record itself (at most 16 MiB) and writes the identifier; it never accepts a supplied identifier, and a
-record whose whole content is a digest is refused as a precomputed identifier. At least one ``cohort-author`` and
-one ``direct-author`` record are required. A record is refused twice in one role, and on both the cohort side
-(``cohort-author``, ``cohort-author-review``) and the direct side, so one run cannot stand for both authors. The
-precomputed check only catches an obvious mistake; the protection is that the CLI takes paths, never identifiers.
+record whose whole content is a digest is refused as a precomputed identifier. The roles are custody record v3's
+(W2-SUPP-4): at least one ``cohort-author``, one ``direct-author`` and one of each supplement author role are
+required. A record is refused twice in one role, and on both sides of either author pair (``SIDES``: the cohort and
+direct sides, and the supplement A side, ``supplement-author`` and its review, and B side, the
+``supplement-direct-*`` roles), so one run cannot stand for both authors. The precomputed check only catches an
+obvious mistake; the protection is that the CLI takes paths, never identifiers.
 
 **Step receipts.** ``cloe-w2-matched-step-receipt-v1`` is ``{schema, step, commit, tree, closure_sha256, outputs}``.
 ``commit`` and ``tree`` are the clean checkout's 40-hex ``HEAD`` and ``HEAD^{tree}``; ``closure_sha256`` digests the
@@ -34,7 +36,12 @@ import stat
 import subprocess
 from typing import Any
 
-from retrieval_evaluation_matched_custody import PARTY_KINDS, REQUIRED_AUTHOR_ROLES
+from retrieval_evaluation_matched_custody import REQUIRED_AUTHOR_ROLES
+from retrieval_evaluation_matched_custody_supplement import (
+    PARTY_KINDS_V3,
+    SUPPLEMENT_AUTHOR_ROLES,
+    SUPPLEMENT_AUTHOR_SIDES,
+)
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_source_closure import source_digests
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES
@@ -58,7 +65,9 @@ STEP_OUTPUTS: dict[str, tuple[str, ...]] = {
     "setup": ("destinations_sha256",),
     "witness": ("catalog_sha256", "destinations_sha256", "exposure_sha256"),
 }
-DISPATCH_ROLES: tuple[str, ...] = tuple(role for role, kind in PARTY_KINDS.items() if kind == "dispatch_run")
+DISPATCH_ROLES: tuple[str, ...] = tuple(role for role, kind in PARTY_KINDS_V3.items() if kind == "dispatch_run")
+SIDES: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+    (("cohort-author", "cohort-author-review"), ("direct-author", "direct-author-review")), SUPPLEMENT_AUTHOR_SIDES)
 MAX_RUN_RECORD_BYTES = 16 * 1024 * 1024
 MAX_JOURNAL_BYTES = 64 * 1024 * 1024
 _GIT_OBJECT = re.compile(r"[0-9a-f]{40}")
@@ -102,11 +111,12 @@ def dispatch_run_parties(runs: Sequence[tuple[str, object]]) -> list[dict[str, A
                                            precomputed_code="w2_seal:dispatch_run_precomputed")
         require((role, identifier) not in seen, "w2_seal:dispatch_run_reused")
         seen.add((role, identifier))
-        parties.append({"role": role, "kind": PARTY_KINDS[role], "identifier": identifier, "tunes_retrieval": False})
-    require(all(any(party["role"] == role for party in parties) for role in REQUIRED_AUTHOR_ROLES),
-            "w2_seal:author_parties")
-    sides = [{identifier for role, identifier in seen if role.startswith(side)} for side in ("cohort-", "direct-")]
-    require(sides[0].isdisjoint(sides[1]), "w2_seal:dispatch_run_reused")
+        parties.append({"role": role, "kind": PARTY_KINDS_V3[role], "identifier": identifier, "tunes_retrieval": False})
+    require(all(any(party["role"] == role for party in parties)
+                for role in (*REQUIRED_AUTHOR_ROLES, *SUPPLEMENT_AUTHOR_ROLES)), "w2_seal:author_parties")
+    for left, right in SIDES:
+        require({identifier for role, identifier in seen if role in left}.isdisjoint(
+            identifier for role, identifier in seen if role in right), "w2_seal:dispatch_run_reused")
     return parties
 
 

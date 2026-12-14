@@ -168,7 +168,8 @@ def test_custody_pins_equal_the_w2_construction_constants() -> None:
         source_attestation.CANDIDATES, source_attestation.HISTORICAL, source_attestation.BODY_SCREEN_PAIRS)
     assert custody_module.COUNCIL_MEMBERS == council_intake.COUNCIL_MEMBERS
     assert canonical_bytes(custody_module.SCREEN_PARAMETERS) == canonical_bytes(source_screen.SCREEN_PARAMETERS)
-    assert custody_module.APPROVED_COUNCIL_PAIRS_SHA256 == (
+    # P2 moves ``APPROVED_COUNCIL_PAIRS_SHA256`` to the pairs index; the base pairs file stays bound here.
+    assert custody_module.BASE_COUNCIL_PAIRS_SHA256 == (
         "sha256:c41690cc1efc780a55f67594f2b7ddce76ba22e46972193d315d1dd59ddb7600")
 
 

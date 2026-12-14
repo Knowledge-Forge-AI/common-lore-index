@@ -1,8 +1,11 @@
 """Apply the retained W2 rules to independently authenticated successor evidence.
 
 Binding v2 evidence (attempt 1's retained scorecard) is read and reprinted exactly as before. Binding v3 evidence
-(W2-RERUN-4) reads custody record v2 against the binding's cell pins, accepts the grade's ``cell_drift`` and reprints
-``prior_attempts``, ``outcome_exposure``, ``excluded_by_arm``, ``nonbaseline_unreachable_gold`` and ``cell_drift``.
+(W2-RERUN-4) reads custody record v3 (W2-SUPP-4) against the binding's cell pins, accepts the grade's ``cell_drift``
+and reprints ``prior_attempts``, ``outcome_exposure``, ``excluded_by_arm``, ``nonbaseline_unreachable_gold`` and
+``cell_drift``, and the supplement's ``carried`` and ``judged`` counts, ``reranked_from_attempt_1``,
+``base_allocation_sha256`` and ``reranked_by_target`` (``supplement``), so a reader cannot take re-ranked attempt-1
+cases for fresh evidence or compare attempt 3's floor counts with attempt 1's.
 """
 
 from collections import Counter
@@ -30,6 +33,7 @@ _SETUP_MEMBERS = {f"{view}_gen{generation}" for view, generation in product(
 _BYTE_MAX = 2**63 - 1
 _GRADE_MAX = 4 * 1024**2
 _JOURNAL_MAX = 16 * 1024**2
+SUPPLEMENT_REPRINT = ("carried", "judged", "reranked_from_attempt_1", "base_allocation_sha256", "reranked_by_target")
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,4 +289,5 @@ def assess_matched_release(
     return {**card, "prior_attempts": custody["prior_attempts"], "outcome_exposure": custody["outcome_exposure"],
             "excluded_by_arm": cells["excluded_by_arm"],
             "nonbaseline_unreachable_gold": cells["census"]["nonbaseline_unreachable_gold"],
-            "cell_drift": integer(quality["cell_drift"], "matched_acceptance_cell_drift", 0, len(rows))}
+            "cell_drift": integer(quality["cell_drift"], "matched_acceptance_cell_drift", 0, len(rows)),
+            "supplement": {name: custody["supplement"][name] for name in SUPPLEMENT_REPRINT}}

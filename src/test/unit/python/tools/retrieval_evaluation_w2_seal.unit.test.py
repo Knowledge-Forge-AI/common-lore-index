@@ -97,20 +97,40 @@ def test_a_generated_run_seals_an_authenticated_binding(cw: CohortWorld) -> None
                                                 "council_intake": seal_records.council_intake.tool_sha256(),
                                                 "selection": seal_records.selection.tool_sha256()}
     assert result.summary["binding_sha256"] == sha(result.binding) and result.summary["parties"] == len(parties)
-    assert record["schema"] == "cloe-w2-matched-custody-record-v2" and study.record_cells is not None
+    assert record["schema"] == "cloe-w2-matched-custody-record-v3" and study.record_cells is not None
     cells = record["cell_feasibility"]
     assert (cells["record_sha256"], cells["exclusions_sha256"]) == (sha(inputs["cell_feasibility"]),
                                                                     sha(inputs["cell_exclusions"]))
     assert (cells["iterations"], cells["eligible_after_exclusions"]) == (1, 23)
     assert cells["census"] == json.loads(inputs["cell_feasibility"])["census"]
     assert all(set(counts.values()) == {0} for counts in cells["excluded_by_arm"].values())
+    files = {name: sha(path.read_bytes()) for name, path in cw.supplement_files.items()}
     assert record["prior_attempts"] == [{
         "attempt_id": "rc010-w2-heldout-1", "binding_sha256": sha(cw.prior_binding.read_bytes()),
-        "scorecard_sha256": sha(cw.prior_scorecard.read_bytes()), "disposition": "terminal_not_accepted_superseded"}]
+        "scorecard_sha256": sha(cw.prior_scorecard.read_bytes()), "disposition": "terminal_not_accepted_superseded"}, {
+        "attempt_id": "rc010-w2-heldout-2", "result_sha256": files["attempt2-result"],
+        "cells_record_sha256": files["attempt2-cells"], "exclusions_sha256": files["attempt2-exclusions"],
+        "iterations": 2, "binding_sha256": None, "scorecard_sha256": None, "disposition": "terminal_stopped_pre_seal",
+        "stop_code": "w2_selection:unfilled_slot"}]
     outcome = record["outcome_exposure"]
     assert outcome["attested_by"] == "custodian" and all(party["tunes_retrieval"] is False for party in outcome["parties"])
+    assert outcome["repository_public"] is True
     assert {(party["role"], party["identifier"]) for party in outcome["parties"]} == {
         ("prompter", PROMPTER), *((role, sha(path.read_bytes())) for role, path in cw.outcome_runs)}
+    supplement = record["supplement"]
+    assert supplement["base_disposition_sha256"] == sha(inputs["base_disposition"]) == custody.BASE_DISPOSITION_SHA256
+    assert supplement["base_pending_ledger_sha256"] == sha(inputs["base_pending_ledger"])
+    assert supplement["added"] == sorted(cw.scenario.added) and supplement["withdrawn"] == cw.scenario.withdrawn
+    assert (supplement["carried"], supplement["judged"]) == (cw.scenario.counts["carried"], cw.scenario.counts["judged"])
+    assert supplement["carried"]["pairs"] + supplement["judged"]["pairs"] == 1140
+    assert supplement["council_pairs_sha256"] == sha(inputs["supplement_pairs"])
+    assert supplement["members"] == {name: {"journal_sha256": sha(path.read_bytes())}
+                                     for name, path in cw.supplement_journals}
+    assert supplement["probe_rounds"] == {"A": 1, "B": 2} and supplement["maintainer_review_sha256"] is None
+    assert (supplement["brief_sha256"], supplement["probe_lines_sha256"], supplement["historical_index_sha256"],
+            supplement["prompter_review_sha256"]) == (files["brief"], files["probe-lines"], files["historical-index"],
+                                                      files["supplement-review"])
+    assert supplement["reranked_from_attempt_1"] == 2 and sum(supplement["reranked_by_target"].values()) >= 2
 
 
 def _forged_freshness(cw: CohortWorld, result: cohort.Sealed, inputs: dict[str, bytes]) -> bytes:
@@ -254,6 +274,7 @@ def _argv(cw: CohortWorld, paths: dict[str, Path], out: Path) -> list[str]:
              "--prior-binding", str(cw.prior_binding), "--prior-scorecard", str(cw.prior_scorecard)]
     for role, path in cw.outcome_runs:
         argv += ["--outcome-run", role, str(path)]
+    argv += cw.supplement_argv()
     return argv + [item for name in OUTPUTS for item in (f"--{name}-output", str(out / f"{name}.json"))]
 
 

@@ -2,7 +2,9 @@
 
 Binding v2 pins eight documents and custody record v1; it is still read so attempt 1's retained scorecard reprints.
 Binding v3 (W2-RERUN-4, ADR 0241) adds ``cell_feasibility`` (the final cell feasibility record) and
-``cell_exclusions`` (the exclusions its selection consumed), and requires custody record v2. Its record must be
+``cell_exclusions`` (the exclusions its selection consumed), and requires custody record v3 (W2-SUPP-4; v2 was never
+sealed and is refused). Its custody ``supplement.reranked_by_target`` must have exactly the allocation's target ids as
+keys, each at most that target's membership count (``matched_study:reranked_by_target``). Its record must be
 ``feasible`` and is cross-bound by ``retrieval_evaluation_w2_cell_record.bind_record``;
 ``MatchedStudy.record_cells`` then holds each planned route's recorded cell key for the grade's ``cell_drift``.
 
@@ -324,6 +326,10 @@ def authenticate_matched_study(
                                   catalog_sha256=pins["catalog"], cases_sha256=freeze["cases_sha256"],
                                   freshness_sha256=pins["freshness"], cell_pins=cell_pins)
     keys, values, members = _allocation(documents["allocation"], old, pins["criteria"], tasks)
+    if cell_pins is not None:
+        reranked, census = custody["supplement"]["reranked_by_target"], Counter(members.values())
+        require(set(reranked) == set(values) and all(reranked[name] <= census[name] for name in values),
+                "matched_study:reranked_by_target")
     safety, routes = _exposure(documents["exposure"], tasks, freeze, destinations, keys, members)
     cells = None if cell_pins is None else cell_record.bind_record(
         documents["cell_feasibility"], documents["cell_exclusions"], allocation_raw=documents["allocation"], tasks=tasks,

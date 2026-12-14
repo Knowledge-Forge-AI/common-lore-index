@@ -1,4 +1,4 @@
-"""W2 seal records: pair-ledger rebuild, freshness v1, custody record v1 and the freeze (W2-BUILD-5).
+"""W2 seal records: pair-ledger rebuild, freshness v1, custody record v3 and the freeze (W2-BUILD-5; W2-SUPP-4).
 
 **Pair-ledger rebuild.** The sealer does not trust pair ledger v2 by digest alone. It reads the attestation (its
 ``tool_sha256`` must be the live attestation tool's), the label map and the council disposition through the intake's
@@ -12,11 +12,15 @@ rows and every internal row with a selected side), ``exact_matches`` counts ``ex
 record one council verdict, not two judgments. ``checked_calibration`` and ``checked_prior_heldout`` are true only
 when every selected candidate's overlap comparison checked 24 calibration and 12 prior held-out cases.
 
-**Custody record.** Built only from authenticated inputs. ``round1_settled`` and ``round2_settled`` count the
-disposition rows by ``basis``, ``overlap_pairs`` is the length of its ``overlap_pairs``, and ``referred`` is 0, since
-the disposition has no referral basis. ``tool_sha256s`` are the live tool digests. Given ``cells`` (the
-``cell_feasibility``, ``prior_attempts`` and ``outcome_exposure`` sections, built by ``retrieval_evaluation_w2_seal_cells``
-from checked inputs), it is custody record v2 (W2-RERUN-4); otherwise v1.
+**Custody record.** Built only from authenticated inputs; the sealer writes record v3 only (W2-SUPP-4).
+``council_counts`` counts a disposition's rows by ``basis``: ``round1_settled`` is ``round1_unanimous_ge_0.95``,
+``round2_settled`` is ``round2+prompter`` plus ``round2+maintainer``, ``referred`` is ``referred+maintainer``, and
+``overlap_pairs`` is the length of its ``overlap_pairs``. Any other basis, or a total other than the 1,140-pair census,
+refuses ``w2_seal:council_counts``. The ``council`` section is the base (attempt-2) council: its counts, pairs-file and
+case-file digests come from the base disposition, which ``retrieval_evaluation_w2_seal_supplement`` authenticates at
+``BASE_DISPOSITION_SHA256``. ``tool_sha256s`` are the live tool digests. The ``cell_feasibility``, ``prior_attempts``,
+``outcome_exposure`` and ``supplement`` sections come from ``retrieval_evaluation_w2_seal_cells`` and
+``retrieval_evaluation_w2_seal_supplement``, built from checked inputs.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from retrieval_evaluation_w2_source_attestation import (
     ATTESTATION_SCHEMA,
     CALIBRATION,
     EXPOSED_HELDOUT,
+    PAIRS,
     PendingLedger,
     pair_id,
     tool_sha256 as attestation_tool_sha256,
@@ -135,29 +140,40 @@ def cases_sha256(tasks: tuple[EvaluationTask, ...]) -> str:
 
 
 def council_counts(disposition: bytes) -> dict[str, int]:
-    """The four council counts from an already authenticated disposition."""
+    """The four council counts of an already authenticated disposition, by ``basis``; they must cover 1,140 pairs."""
     document = strict_json(disposition, maximum_bytes=_MAX)
-    bases = Counter(row["basis"] for row in document["dispositions"])
-    return {"round1_settled": bases[COUNCIL_BASES[0]], "round2_settled": bases[COUNCIL_BASES[1]], "referred": 0,
-            "overlap_pairs": len(document["overlap_pairs"])}
+    rows = document.get("dispositions") if isinstance(document, dict) else None
+    if not isinstance(rows, list):
+        fail("w2_seal:council_counts")
+    require(all(isinstance(row, dict) for row in rows) and isinstance(document.get("overlap_pairs"), list),
+            "w2_seal:council_counts")
+    bases = Counter(row.get("basis") for row in rows)
+    require(set(bases) <= set(COUNCIL_BASES) and sum(bases.values()) == PAIRS, "w2_seal:council_counts")
+    return {"round1_settled": bases[COUNCIL_BASES[0]], "round2_settled": bases[COUNCIL_BASES[1]] + bases[COUNCIL_BASES[2]],
+            "referred": bases[COUNCIL_BASES[3]], "overlap_pairs": len(document["overlap_pairs"])}
 
 
 def custody_record(*, construction: Mapping[str, str], eligible: int, attestation: Mapping[str, Any],
-                   disposition: bytes, council: Disposition, members: Mapping[str, Mapping[str, str]],
-                   prompter: str, prompter_review_sha256: str, dispatch_parties: Sequence[Mapping[str, Any]],
-                   cohort: Mapping[str, str], cells: Mapping[str, Any] | None = None) -> bytes:
-    """The canonical ASCII custody record v1, or v2 with ``cells``, from authenticated documents and live tool
-    digests."""
+                   base_disposition: bytes, members: Mapping[str, Mapping[str, str]], prompter: str,
+                   prompter_review_sha256: str, dispatch_parties: Sequence[Mapping[str, Any]],
+                   cohort: Mapping[str, str], cells: Mapping[str, Any], supplement: Mapping[str, Any],
+                   maintainer: str | None = None) -> bytes:
+    """The canonical ASCII custody record v3 from authenticated documents and live tool digests.
+
+    ``council`` is the base council: ``members`` are its journals and ``base_disposition`` gives its counts and pins.
+    """
     census = attestation["census"]
     parties = [*({"role": "council_member", "kind": custody.PARTY_KINDS["council_member"], "identifier": name,
                   "tunes_retrieval": False} for name in members),
                {"role": "prompter", "kind": custody.PARTY_KINDS["prompter"], "identifier": prompter,
-                "tunes_retrieval": False}, *dispatch_parties]
-    document = strict_json(disposition, maximum_bytes=_MAX)
-    v2 = {} if cells is None else {name: cells[name] for name in ("cell_feasibility", "prior_attempts",
-                                                                  "outcome_exposure")}
+                "tunes_retrieval": False}, *dispatch_parties,
+               *([] if maintainer is None else [{"role": "maintainer", "kind": "referee", "identifier": maintainer,
+                                                 "tunes_retrieval": False}])]
+    base = strict_json(base_disposition, maximum_bytes=_MAX)
     return canonical_bytes({
-        "schema": custody.CUSTODY_SCHEMA if cells is None else custody.CUSTODY_V2_SCHEMA, **v2,
+        "schema": custody.CUSTODY_V3_SCHEMA,
+        **{name: cells[name] for name in ("cell_feasibility", "prior_attempts", "outcome_exposure")},
+        "supplement": dict(supplement),
         "construction": {**construction, "census": {
             "candidates": custody.CANDIDATES, "historical": custody.HISTORICAL,
             "historical_pairs": census["historical_pairs"], "internal_pairs": census["internal_pairs"],
@@ -171,8 +187,8 @@ def custody_record(*, construction: Mapping[str, str], eligible: int, attestatio
         },
         "council": {
             "members": {name: dict(value) for name, value in members.items()}, **custody.COUNCIL_THRESHOLDS,
-            **council_counts(disposition), "council_pairs_sha256": council.pairs_sha256,
-            "council_cases_sha256": document["cases_sha256"], "prompter_review_sha256": prompter_review_sha256,
+            **council_counts(base_disposition), "council_pairs_sha256": base["pairs_sha256"],
+            "council_cases_sha256": base["cases_sha256"], "prompter_review_sha256": prompter_review_sha256,
         },
         "case_exposure": {
             "parties": sorted(parties, key=lambda party: canonical_bytes(party, ascii_only=True)),
@@ -180,4 +196,3 @@ def custody_record(*, construction: Mapping[str, str], eligible: int, attestatio
         },
         "cohort": dict(cohort),
     }, ascii_only=True)
-

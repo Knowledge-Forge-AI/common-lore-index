@@ -2,6 +2,12 @@
 
 ## Status
 
+Accepted. The maintainer ratified allocation v2 on 2026-12-13, answering
+open question 10 of [the W2 supplement spec](../../../specs/cloe-w2-supplement-v1.md)
+"yes" (recorded by the prompter outside the repository, W2-SUPP-0B; this
+status line, W2-SUPP-4). The conditional hold below is discharged, and its
+text is kept as history.
+
 Accepted on 2026-12-13 by the CLOE v0.1.0 prompter, who holds the
 maintainer's delegated gate authority, as the decision of approved phase
 CLOE-RC010-W2-SUPPLEMENT-DESIGN2. It is subject to two things: that phase's
@@ -9,7 +15,7 @@ final review, and the ratification asked for in open question 10 of
 [the W2 supplement spec](../../../specs/cloe-w2-supplement-v1.md). It
 implements the maintainer's decision of 2026-12-13: "Change slot 4's plan".
 
-Until open question 10 is answered "yes", this ADR authorizes nothing
+*(Discharged on 2026-12-13.)* Until open question 10 is answered "yes", this ADR authorizes nothing
 beyond its own record: W2-SUPP-0 and every later W2-SUPP step wait for that
 answer (G0 item 6). If the answer is "no", W2 stops at G0 and this ADR is
 superseded by whatever design phase the maintainer then approves.

@@ -77,7 +77,7 @@ class _Parser(argparse.ArgumentParser):
 
 def step_parser(*, paths: Sequence[str] = (), texts: Sequence[str] = (), many_paths: Sequence[str] = (),
                 many_texts: Sequence[str] = (), optional_paths: Sequence[str] = (),
-                optional_many_paths: Sequence[str] = ()) -> argparse.ArgumentParser:
+                optional_many_paths: Sequence[str] = (), optional_texts: Sequence[str] = ()) -> argparse.ArgumentParser:
     """Required single path and text options, repeatable ones, optional ones, and the repeatable ``--approval``."""
     parser = _Parser(prog=PROGRAM, add_help=False, allow_abbrev=False)
     for name in paths:
@@ -92,6 +92,8 @@ def step_parser(*, paths: Sequence[str] = (), texts: Sequence[str] = (), many_pa
         parser.add_argument(f"--{name}", type=Path)
     for name in optional_many_paths:
         parser.add_argument(f"--{name}", action="append", default=[], type=Path)
+    for name in optional_texts:
+        parser.add_argument(f"--{name}")
     parser.add_argument("--approval", action="append", default=[], type=Path)
     return parser
 

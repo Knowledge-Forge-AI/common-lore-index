@@ -1313,6 +1313,74 @@ Binding v3 is unchanged in shape. New seals write custody record v3 and
 refuse v2 (`w2_seal:custody_version`). The scorecard reprints
 `supplement`'s counts and `reranked_from_attempt_1`.
 
+**As built (W2-SUPP-4).**
+
+- **Modules.** The v3 reader is `retrieval_evaluation_matched_custody`, with
+  its section checks in `retrieval_evaluation_matched_custody_supplement`
+  (which imports only the primitives). The sealer's v3 inputs are built in
+  `retrieval_evaluation_w2_seal_supplement`. Neither adds a `W2_ENTRIES`
+  entry; the cohort and binding modules reach them.
+- **Base pins created early.** `BASE_PENDING_LEDGER_SHA256`,
+  `BASE_DISPOSITION_SHA256`, `BASE_COUNCIL_PAIRS_SHA256`,
+  `BASE_COUNCIL_CASES_SHA256` and `BASE_BODY_SCREEN_PAIRS` (825) exist in the
+  custody module now, with today's values, instead of being created by P2.
+  Attempt 1's custody record v1 (binding v2) and the v3 `council` section are
+  read against them, so P1 and P2 only change values and never break the
+  attempt-1 reprint. `ALLOCATION_SHA256` (v2) and `BASE_ALLOCATION_SHA256`
+  (v1) equal the binding's two allocation pins.
+- **Binding v3 reads custody v3 only.** No binding v3 was ever sealed
+  (attempt 2 stopped before R5), so binding v3 refuses custody v1 and v2
+  (`matched_custody:encoding`); binding v2 keeps reading v1.
+- **`supplement` shapes.** `members` is `{name: {journal_sha256}}`, naming
+  exactly the base council's members, with journals distinct and disjoint
+  from the base journals. `withdrawn` and `added` are 6 sorted commitments
+  each. `carried` and `judged` are `compose`'s count objects
+  (`round1_settled`, `round2_settled`, `referred`, `overlap_pairs`,
+  `by_basis`, `pairs`), 801 and 339 pairs, and together they must equal the
+  P2 pin `SUPPLEMENT_COUNCIL_COUNTS`. `probe_rounds` is `{A, B}`, each 1 to
+  3. `probe_receipts_sha256` digests the canonical `{"A": <final A receipt
+  digest>, "B": <final B receipt digest>}`. `reranked_by_target` has exactly
+  the allocation's target ids as keys, each at most that target's membership
+  count (checked in the binding, `matched_study:reranked_by_target`).
+  `maintainer_review_sha256` is null exactly when no judged pair has a
+  maintainer basis.
+- **`prior_attempts` row 2.** It also carries `stop_code:
+  w2_selection:unfilled_slot`, the code attempt 2 stopped on, and its five
+  digests across both rows must be distinct.
+- **Unpinned.** While a P1 or P2 pin is `None`, the reader refuses
+  `matched_custody:<field>_unpinned` (`screen_inputs`,
+  `base_source_attestation`, `council_pairs`, `supplement_counts`) and the
+  sealer refuses `w2_seal:<pin>_unpinned` before it reads any input. The two
+  copies of `BASE_SOURCE_ATTESTATION_SHA256` (custody, compose) must agree
+  (`w2_seal:base_attestation_pin`).
+- **Sealer inputs.** The base pending ledger, base disposition, pairs index,
+  supplement pairs file and attempt 1's selection are seal documents; the
+  supplement journals, supplement review, optional maintainer review and
+  referee, historical index, brief, probe lines, every probe receipt and
+  attempt 2's three files are custodian files. The sealer reuses `compose`'s
+  readers (`read_pairs_index`, `read_supplement_pairs`, `judged_rows`, the
+  census rule that yields `added`, `counts`) and requires every judged row's
+  verdict and basis to equal the composed disposition's. The final probe
+  receipts must pin allocation v2, be feasible, share a retained cohort and
+  one `probe_tool_sha256`, and have the added candidates as their A and B
+  drafts. The sealer does not re-run `ledger`'s `check_finals` (planned
+  census, per-slot routes, live probe tool digest); the P1 commit message is
+  what binds S3's `ledger` run to the sealed receipts.
+- **Pairs-index reader.** `compose.read_pairs_index` checks the caller's
+  digest, canonical ASCII, exact keys, schema, ledger and two distinct
+  digests (`w2_replacement:pairs_index`).
+- **Receipt hardening.** `read_receipt` now requires each draft of slot s to
+  own only indices in `[6(s - 1), 6s)` with the matching arm. This edits a
+  probe tool file, so `probe_tool_sha256` changes once, at W2-SUPP-4, before
+  any receipt exists; S2 and S3 run at the W2-SUPP-4 commit.
+- **Pin state.** One unit test,
+  `retrieval_evaluation_w2_supplement_pins.unit.test.py`, asserts every P1
+  and P2 value; it is the only test a pin commit edits. Generated worlds set
+  their own pins and census, so every other test is unaffected by P1 and P2
+  (checked at W2-SUPP-4 by applying generated P1 and P2 values to the W2
+  unit and integration selectors). The runbook lists each pin commit's exact
+  constants.
+
 ## Build phases
 
 Every phase meets the following:
@@ -1332,7 +1400,7 @@ Every phase meets the following:
 | W2-SUPP-2 | `probe`, with the call-identity test, teardown census and receipt writer; W2-SUPP-2B adds `retrieval_evaluation_w2_replacement_receipt` (`probe_tool_files()`, `probe_tool_sha256()`, writer bytes and reader), the single receipt owner after W2-SUPP-12 |
 | W2-SUPP-12 | Reconciles W2-SUPP-1 with W2-SUPP-2 and W2-SUPP-2B: one receipt module used by `probe` and `ledger`, both test suites' coverage, and the registries with every entry of both sides. Also: the receipt binds the step 4b record's census and verdict, and `check_finals` requires `feasible` (F3); D1 and open question 11 are marked ratified; `ledger` reads back the inventory order independently (W2-SUPP-1 review finding 3); council and screen-inputs share one eligibility predicate (W2-SUPP-1 review finding 4) |
 | W2-SUPP-3 | `compose`, the supplement pairs-file reader, the base-attestation reader with `BASE_SOURCE_ATTESTATION_SHA256 = None`, the pairs index, the four-value `COUNCIL_BASES`, and intake of the composed disposition. Also prompter rulings (b), each draft owning its six planned routes in the receipt and in `check_finals`, and (d), the single draft-set format; and the prompter's second-round referee ruling ("Supplement council") |
-| W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section. That section must note that a refused `screen-inputs` run can leave a partial `--body-root-output` root, which the custodian removes before rerunning (W2-SUPP-1 review finding 5, assigned here by W2-SUPP-12) |
+| W2-SUPP-4 | Custody record v3, the base disposition as seal input, `referred` counted by `basis`, seal inputs for both prior attempts, scorecard reprint and the runbook's attempt-3 section. That section must note that a refused `screen-inputs` run can leave a partial `--body-root-output` root, which the custodian removes before rerunning (W2-SUPP-1 review finding 5, assigned here by W2-SUPP-12). Built: see "As built (W2-SUPP-4)" under "Custody record v3" |
 | W2-SUPP-P1 | Ledger, `BODY_SCREEN_PAIRS` and `APPROVED_SCREEN_INPUTS_SHA256` pins, from the `ledger`, `screen-inputs` and `census` output; `BASE_SOURCE_ATTESTATION_SHA256`, from attempt 2's `intake` approval record; and their test-support copies |
 | W2-SUPP-P2 | Composed-disposition, council-case, supplement-council and prior-selection pins |
 
@@ -1577,7 +1645,8 @@ under delegation:
   refer only pairs with a residual of 5 % or more to the maintainer. This
   spec now follows the ruling ("Supplement council"). The ADR is not edited
   here, because W2-SUPP-3's scope is the tools, tests, runbook and W2 specs.
-  A docs phase must add a status note to ADR 0242 decision 3, and settle
+  **Status (W2-SUPP-4):** ADR 0242 now carries that status note. A docs phase
+  must still settle
   open question 2 and custody record v3's `maintainer` exposure role (now
   needed only when a pair is referred). The code does not enforce routing:
   the intake reads all four bases either way. The ADR's reason is recorded
@@ -1597,6 +1666,35 @@ under delegation:
   `lint` and `ledger` now read `cloe-w2-replacement-draft-set-v1` under the
   set label of the option that names the file, and the inventory-envelope
   reader is removed ("Probe", Draft-set format).
+
+- **Test-support copies of the P1 and P2 pins (W2-SUPP-4).** "Inventory,
+  ledger and census", "Compose" and the P1 build row say the pin commits also
+  set "their test-support copies". No such literals exist: test support
+  reads the pins from the tool modules or sets generated values. W2-SUPP-4
+  instead adds one pin-state unit test, the only test a pin commit edits
+  (runbook, P1 and P2).
+- **S4 cannot run `intake` (W2-SUPP-4).** The run-order row for S4 says
+  "intake and attestation on the real inputs". The council intake needs a
+  council disposition, which exists only after S5's `compose`. S4 is
+  therefore the attestation CLI and `precheck`; the intake runs at S6 on the
+  composed disposition.
+- **"`added` lies inside the inventory" (W2-SUPP-4).** Custody record v3's
+  reader receives digests only, so it cannot check this. The sealer checks it
+  instead: `added` comes from the new pending ledger, whose inventory digest
+  the construction section binds.
+- **Attempt 2's stop literal (W2-SUPP-4).** The W2-SUPP-4 phase prompt calls
+  attempt 2 "stopped_before_seal, w2_selection:unfilled_slot". This spec and
+  ADR 0242 decision 4 name the disposition `terminal_stopped_pre_seal`. The
+  build keeps that literal and adds the stop code as `stop_code`. The record
+  shape becomes irreversible at R5, so the prompter should confirm both
+  before then.
+- **Two prompter reviews, one file (W2-SUPP-4 closeout, open).** Neither
+  the sealer nor the v3 reader requires `supplement.prompter_review_sha256`
+  to differ from `council.prompter_review_sha256`, so one file is accepted
+  for both. This spec does not say whether they must be separate documents.
+  The prompter should rule before R0. If they must differ, a distinctness
+  check in the sealer and the reader is a small code change that must land
+  before the freeze.
 
 ## This spec would be wrong if
 

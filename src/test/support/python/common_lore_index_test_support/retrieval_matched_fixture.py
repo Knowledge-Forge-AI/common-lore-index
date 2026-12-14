@@ -2,10 +2,14 @@
 
 ``generated_matched`` is binding v2 (eight documents, custody record v1) over allocation v1, as attempt 1 pinned it.
 ``generated_matched_v3`` is binding v3 (W2-RERUN-4): the same documents over allocation v2 (ADR 0243) plus a generated
-feasible cell feasibility record and the canonical empty exclusions, with custody record v2.
+feasible cell feasibility record and the canonical empty exclusions, with custody record v3 (W2-SUPP-4). Its ``pins``
+are the custody pins a real study sets at P1 and P2; ``pinned()`` applies them for a block and ``verify`` runs inside
+it. Record v1 is generated at the ``BASE_*`` pins, as attempt 1 sealed it.
 """
 
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from itertools import product
 from pathlib import Path
 from typing import Any
@@ -16,10 +20,12 @@ from retrieval_evaluation_matched_binding import (
     APPROVED_CALIBRATION_TERMINAL, APPROVED_DELIVERY_CALIBRATION, APPROVED_DELIVERY_RULE,
     BINDING_SCHEMA, BINDING_V3_SCHEMA, CATALOG_SCHEMA, FREEZE_SCHEMA, _EXPOSURES, _VIEW_CONTENT, MatchedStudy, authenticate_matched_study,
 )
+import retrieval_evaluation_matched_custody as custody_module
 from retrieval_evaluation_matched_custody import (
-    APPROVED_COUNCIL_CASES_SHA256, APPROVED_COUNCIL_PAIRS_SHA256, APPROVED_DISPOSITION_SHA256,
-    APPROVED_PENDING_LEDGER_SHA256, APPROVED_PROTOCOL_SHA256, CUSTODY_SCHEMA, CUSTODY_V2_SCHEMA, SCREEN_PARAMETERS,
+    APPROVED_PROTOCOL_SHA256, BASE_COUNCIL_CASES_SHA256, BASE_COUNCIL_PAIRS_SHA256, BASE_DISPOSITION_SHA256,
+    BASE_PENDING_LEDGER_SHA256, CUSTODY_SCHEMA, CUSTODY_V3_SCHEMA, SCREEN_PARAMETERS,
 )
+from retrieval_evaluation_matched_custody_supplement import SUPPLEMENT_AUTHOR_ROLES
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
 from common_lore_index_test_support.w2_selection_world import ALLOCATION_PATH, LEGACY_ALLOCATION_PATH
 from retrieval_evaluation_mixed_request_projection import project_mixed_tasks
@@ -37,6 +43,19 @@ class GeneratedMatched:
     documents: dict[str, bytes]
     destinations: dict[tuple[str, int], str]
     sources: dict[str, bytes]
+    pins: dict[str, Any] = field(default_factory=dict)
+
+    @contextmanager
+    def pinned(self) -> Iterator[None]:
+        """Set ``pins`` on the custody module for the block, then restore the shipped values."""
+        saved = {name: getattr(custody_module, name) for name in self.pins}
+        try:
+            for name, value in self.pins.items():
+                setattr(custody_module, name, value)
+            yield
+        finally:
+            for name, value in saved.items():
+                setattr(custody_module, name, value)
 
     @property
     def binding(self) -> bytes:
@@ -54,7 +73,8 @@ class GeneratedMatched:
             "expected_binding_sha256": digest_bytes(self.binding),
             "destination_digests": self.destinations, "live_candidate_digests": self.source_digests,
         }
-        return authenticate_matched_study(self.binding, self.documents, **(options | overrides))
+        with self.pinned():
+            return authenticate_matched_study(self.binding, self.documents, **(options | overrides))
 
 
 def _task(case: dict[str, Any], first: dict[str, Any] | None) -> EvaluationTask:
@@ -83,8 +103,8 @@ def generated_custody(
     *, allocation_sha256: str, catalog_sha256: str, cases_sha256: str, freshness_sha256: str,
     cells: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """A custody record v1 (v2 with ``cells``) with the spec's public pins and counts and generated digests
-    everywhere else."""
+    """A custody record v1 (v3 with ``cells``, which then holds every v3 section) with the spec's public pins and
+    counts and generated digests everywhere else; v1 is at the ``BASE_*`` pins, v3 at the live ``APPROVED_*`` ones."""
     def generated(name: str) -> str:
         return digest_bytes(f"generated {name}".encode())
 
@@ -96,13 +116,16 @@ def generated_custody(
         {"role": "cohort-author", "kind": "dispatch_run", "identifier": generated("cohort author run")},
         {"role": "direct-author", "kind": "dispatch_run", "identifier": generated("direct author run")},
         {"role": "cohort-author-review", "kind": "dispatch_run", "identifier": generated("cohort review run")},
+        *({"role": role, "kind": "dispatch_run", "identifier": generated(f"{role} run")}
+          for role in (SUPPLEMENT_AUTHOR_ROLES if cells else ())),
     ]
+    v3 = cells is not None
     return {
-        "schema": CUSTODY_SCHEMA if cells is None else CUSTODY_V2_SCHEMA, **(cells or {}),
+        "schema": CUSTODY_V3_SCHEMA if v3 else CUSTODY_SCHEMA, **(cells or {}),
         "construction": {
             "protocol_sha256": APPROVED_PROTOCOL_SHA256, "allocation_sha256": allocation_sha256,
-            "pending_ledger_sha256": APPROVED_PENDING_LEDGER_SHA256,
-            "council_disposition_sha256": APPROVED_DISPOSITION_SHA256,
+            "pending_ledger_sha256": custody_module.APPROVED_PENDING_LEDGER_SHA256 if v3 else BASE_PENDING_LEDGER_SHA256,
+            "council_disposition_sha256": custody_module.APPROVED_DISPOSITION_SHA256 if v3 else BASE_DISPOSITION_SHA256,
             **{field: generated(field) for field in (
                 "inventory_sha256", "history_sha256", "label_map_sha256", "source_attestation_sha256",
                 "pair_ledger_sha256", "overlap_receipt_sha256", "selection_sha256", "source_projection_sha256",
@@ -121,8 +144,7 @@ def generated_custody(
         "council": {
             "members": members, "settle_confidence": 0.95, "referral_threshold": 0.05, "round1_settled": 1096,
             "round2_settled": 44, "referred": 0, "overlap_pairs": 2,
-            "council_pairs_sha256": APPROVED_COUNCIL_PAIRS_SHA256,
-            "council_cases_sha256": APPROVED_COUNCIL_CASES_SHA256,
+            "council_pairs_sha256": BASE_COUNCIL_PAIRS_SHA256, "council_cases_sha256": BASE_COUNCIL_CASES_SHA256,
             "prompter_review_sha256": generated("prompter review"),
         },
         "case_exposure": {
@@ -240,6 +262,11 @@ def generated_matched_v3() -> GeneratedMatched:
     sections = cells_fixture.custody_cells(record, EMPTY_EXCLUSIONS, iterations=1,
                                            eligible=custody["construction"]["census"]["eligible"],
                                            counts=strict_json(record)["census"], prompter="generated-prompter")
-    documents["custody"] = canonical_bytes({**custody, **sections, "schema": CUSTODY_V2_SCHEMA}, ascii_only=True)
+    sections["supplement"] = cells_fixture.generated_supplement(
+        list(custody["council"]["members"]), [target["id"] for target in allocation["targets"]])
+    v3 = generated_custody(allocation_sha256=digest_bytes(documents["allocation"]),
+                           catalog_sha256=freeze["catalog_sha256"], cases_sha256=freeze["cases_sha256"],
+                           freshness_sha256=digest_bytes(documents["freshness"]), cells=sections)
+    documents["custody"] = canonical_bytes(v3, ascii_only=True)
     return GeneratedMatched({**documents, "cell_feasibility": record, "cell_exclusions": EMPTY_EXCLUSIONS},
-                            base.destinations, base.sources)
+                            base.destinations, base.sources, cells_fixture.v3_pins(v3))

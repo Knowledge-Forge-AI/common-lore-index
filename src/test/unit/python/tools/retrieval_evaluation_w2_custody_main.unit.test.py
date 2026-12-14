@@ -37,7 +37,8 @@ OPTIONS: dict[str, tuple[str, ...]] = {
     "cells": (*custody_cells.CELLS_INPUTS, "work-root", "source-root", "psql", "iteration",
               *custody_cells.CELLS_OUTPUTS),
     "seal": (*custody_build.SEAL_INPUTS, "prompter-review", "prompter", "attempt-id", "member-journal",
-             "dispatch-run", "outcome-run", "custody-root"),
+             "dispatch-run", "outcome-run", *custody_build.SEAL_SUPPLEMENT_PATHS, "supplement-journal",
+             "probe-receipt", "custody-root"),
     "admit": ("setup-record", "destinations", "projection", "custody-root", "work-root", "source-root", "request-root",
               "inputs-root", "control-root", *PG, "attempt-id", "control-database", "setup-cost-output",
               "stale-controls-output"),
@@ -56,7 +57,8 @@ TEXTS = {"pg-host": "127.0.0.1", "pg-port": "5432", "pg-user": "postgres", "data
          "control-database": "graph_gen1=w2_control", "prompter": "generated", "attempt-id": "generated-attempt",
          "member-journal": "m=/nonexistent", "dispatch-run": "r=/nonexistent", "sdk-image": "sha256:" + "a" * 64,
          "postgres-image": "sha256:" + "b" * 64, "database-container": "c" * 64, "grant-serial": "generated-grant",
-         "census-database": "postgres", "dropped-database": "w2_db", "iteration": "1", "outcome-run": "o=/nonexistent"}
+         "census-database": "postgres", "dropped-database": "w2_db", "iteration": "1", "outcome-run": "o=/nonexistent",
+         "supplement-journal": "m=/nonexistent"}
 DIGEST = "sha256:" + "d" * 64
 
 
@@ -270,7 +272,7 @@ def test_fewer_than_twelve_eligible_candidates_refuse_before_writing(run: Any, t
     monkeypatch.setattr(custody_build.council_intake, "intake",
                         lambda *args, **kwargs: type("I", (), {"eligible": 11, "raw": b"{}"})())
     intake = argv("intake", tmp_path, **files, **{"body-root": str(tmp_path / "bodies")})
-    assert custody_build.custody.APPROVED_SCREEN_INPUTS_SHA256 is None  # unpinned until W2-SUPP-P1
+    monkeypatch.setattr(custody_build.custody, "APPROVED_SCREEN_INPUTS_SHA256", None)  # as until W2-SUPP-P1
     run(intake, "w2_attestation:screen_inputs_unpinned")
     monkeypatch.setattr(custody_build.custody, "APPROVED_SCREEN_INPUTS_SHA256", digest_bytes(b"screen inputs"))
     run(intake, "w2_custody:eligible_census")

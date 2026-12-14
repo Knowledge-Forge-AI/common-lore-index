@@ -58,6 +58,11 @@ ledger and labels, and requires every carried verdict and basis to be the base's
 
 **Counts.** ``carried`` and ``judged``, each with ``round1_settled``, ``round2_settled`` (both ``round2+`` values),
 ``referred`` (``referred+maintainer``), ``overlap_pairs`` and ``by_basis``; carried plus judged is 1,140.
+
+**Pairs-index reader** (W2-SUPP-4, for the sealer). ``read_pairs_index`` requires the file's digest to be the caller's
+(the composed disposition's ``pairs_sha256``), canonical ASCII, exactly ``schema``, ``pending_ledger_sha256`` (the new
+ledger's) and ``pairs_files``, two distinct digests; it returns them as ``(base, supplement)``. Any failure refuses
+``w2_replacement:pairs_index``.
 """
 
 from __future__ import annotations
@@ -125,6 +130,7 @@ REFERRED_BASIS = "referred+maintainer"
 UNPINNED = "w2_replacement:base_attestation_unpinned"
 BASE_ATTESTATION = "w2_replacement:base_attestation"
 SUPPLEMENT = "w2_replacement:supplement_pairs"
+PAIRS_INDEX = "w2_replacement:pairs_index"
 Pair = tuple[str, str, str]
 
 
@@ -259,6 +265,19 @@ def pairs_index_bytes(ledger_sha256: str, base_pairs_sha256: str, supplement_pai
     """The canonical ASCII pairs index: the base pairs-file digest, then the supplement pairs-file digest."""
     return canonical_bytes({"schema": PAIRS_INDEX_SCHEMA, "pending_ledger_sha256": ledger_sha256,
                             "pairs_files": [base_pairs_sha256, supplement_pairs_sha256]}, ascii_only=True)
+
+
+def read_pairs_index(raw: bytes, *, ledger_sha256: str, expected_sha256: str) -> tuple[str, str]:
+    """The pairs index's base and supplement pairs-file digests, authenticated by the caller's digest."""
+    require(digest_bytes(raw) == expected_sha256, PAIRS_INDEX)
+    document = _json(raw, PAIRS_INDEX)
+    require(_exact(document, ("schema", "pending_ledger_sha256", "pairs_files"))
+            and raw == canonical_bytes(document, ascii_only=True), PAIRS_INDEX)
+    files = document["pairs_files"]
+    require(document["schema"] == PAIRS_INDEX_SCHEMA and document["pending_ledger_sha256"] == ledger_sha256
+            and isinstance(files, list) and len(files) == 2 and all(is_digest(value) for value in files)
+            and files[0] != files[1], PAIRS_INDEX)
+    return files[0], files[1]
 
 
 @dataclass(frozen=True)

@@ -260,7 +260,7 @@ def test_council_cases_then_label_map_run_on_the_screen_inputs(world: Replacemen
     assert call(capsys, ["screen-inputs", *options(screen_paths(world, paths))])[0] == 0
     common = council_paths(world, paths)
     outputs = {"council-cases-output": world.root / "cases.json", "label-map-output": world.root / "labels.json"}
-    assert attestation.APPROVED_SCREEN_INPUTS_SHA256 is None
+    monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", None)  # unpinned, as until W2-SUPP-P1
     assert call(capsys, ["council-cases", *options(common), *options(outputs)]) == (
         2, "", REFUSED + "w2_replacement:screen_inputs_unpinned\n")
     monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", sha(common["screen-inputs"].read_bytes()))

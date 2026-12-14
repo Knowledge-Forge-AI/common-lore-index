@@ -61,11 +61,12 @@ def ledger_view(world: ComposeWorld) -> attestation.PendingLedger:
 
 
 def test_the_base_pins_and_the_four_council_bases_are_pinned() -> None:
-    assert compose.BASE_DISPOSITION_SHA256 == intake.APPROVED_DISPOSITION_SHA256 == (
+    """The base literals never move; P2 moves the intake's ``APPROVED_*`` pins, and the P1 pin
+    ``BASE_SOURCE_ATTESTATION_SHA256`` is asserted by the pin-state test (W2-SUPP-4)."""
+    assert compose.BASE_DISPOSITION_SHA256 == (
         "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1")
-    assert compose.BASE_COUNCIL_CASES_SHA256 == intake.APPROVED_COUNCIL_CASES_SHA256 == (
+    assert compose.BASE_COUNCIL_CASES_SHA256 == (
         "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128")
-    assert compose.BASE_SOURCE_ATTESTATION_SHA256 is None
     assert intake.COUNCIL_BASES == ("round1_unanimous_ge_0.95", "round2+prompter", "round2+maintainer",
                                     "referred+maintainer") == JUDGED_BASES
     assert (compose.CARRIED_PAIRS, compose.JUDGED_PAIRS, compose.CARRIED_PAIRS + compose.JUDGED_PAIRS) == (
@@ -106,6 +107,26 @@ def test_the_pairs_index_names_the_base_then_the_supplement_pairs_file(world: Co
     assert compose.pairs_index_bytes("sha256:" + "1" * 64, "sha256:" + "2" * 64, "sha256:" + "3" * 64) == canon(
         {"schema": compose.PAIRS_INDEX_SCHEMA, "pending_ledger_sha256": "sha256:" + "1" * 64,
          "pairs_files": ["sha256:" + "2" * 64, "sha256:" + "3" * 64]})
+
+
+def test_the_pairs_index_reader_returns_the_base_then_the_supplement_digest(world: ComposeWorld) -> None:
+    """``read_pairs_index`` (W2-SUPP-4): the caller's digest, canonical ASCII, exact keys, schema, ledger and two
+    distinct digests; every failure refuses ``w2_replacement:pairs_index``."""
+    raw = run(world).index_raw
+    ledger = world.ledger_sha256
+    assert compose.read_pairs_index(raw, ledger_sha256=ledger, expected_sha256=sha(raw)) == (
+        world.base.disposition["pairs_sha256"], sha(world.supplement_raw))
+    document = json.loads(raw)
+    one, two = document["pairs_files"]
+    for bad in (raw + b"\n", canon({**document, "extra": 1}), canon({**document, "schema": "generated-other"}),
+                canon({**document, "pending_ledger_sha256": sha(b"generated other ledger")}),
+                canon({**document, "pairs_files": [one]}), canon({**document, "pairs_files": [one, one]}),
+                canon({**document, "pairs_files": [one, two, two]}), canon({**document, "pairs_files": [one, "x"]}),
+                json.dumps(document, indent=1).encode()):
+        refused(compose.PAIRS_INDEX, lambda bad=bad: compose.read_pairs_index(bad, ledger_sha256=ledger,
+                                                                                   expected_sha256=sha(bad)))
+    refused(compose.PAIRS_INDEX, lambda: compose.read_pairs_index(raw, ledger_sha256=ledger,
+                                                                   expected_sha256=sha(b"generated other index")))
 
 
 def _by_commitments(world: ComposeWorld, raw: bytes, labels: dict[str, str]) -> dict[tuple[str, str, str], dict]:

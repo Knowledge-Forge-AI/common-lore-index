@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support.w2_council_intake_world import (
+    GENERATED_BODY_SCREEN,
     COUNCIL,
     COUNCIL_CASES,
     COUNCIL_PAIRS,
@@ -347,6 +348,7 @@ def test_the_clis_print_only_commitments_and_counts(world: World, tmp_path: Path
     out.mkdir()
     monkeypatch.setattr(attestation, "APPROVED_PENDING_LEDGER_SHA256", world.ledger)
     monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", sha(paths["screen-inputs"].read_bytes()))
+    monkeypatch.setattr(attestation, "BODY_SCREEN_PAIRS", GENERATED_BODY_SCREEN)
     monkeypatch.setattr(intake_module, "APPROVED_DISPOSITION_SHA256", sha(paths["disposition"].read_bytes()))
     monkeypatch.setattr(intake_module, "APPROVED_COUNCIL_CASES_SHA256", COUNCIL_CASES)
     names = ("pending-ledger", "inventory", "history", "screen-inputs")
@@ -392,7 +394,7 @@ def test_cli_refusals_are_bounded_and_echo_no_path(world: World, tmp_path: Path,
     paths = _files(world, tmp_path)
     names = ("pending-ledger", "inventory", "history", "screen-inputs")
     output = tmp_path / "attestation.json"
-    assert attestation.APPROVED_SCREEN_INPUTS_SHA256 is None  # unpinned until W2-SUPP-P1
+    monkeypatch.setattr(attestation, "APPROVED_SCREEN_INPUTS_SHA256", None)  # unpinned, as until W2-SUPP-P1
     assert attestation.main(_argv(paths, names, body_root=world.bodies, output=output)) == 2
     refused = capsys.readouterr()
     assert (refused.out, refused.err) == (

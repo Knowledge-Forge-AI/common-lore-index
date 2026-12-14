@@ -16,8 +16,10 @@ its iteration, verdict and census) and no path or case text. PostgreSQL is one l
 - Iteration 2: ``select --iteration 2`` over iteration 1's exclusions and ``cells`` approval, ``setup``, ``witness``
   and ``cells``, which must print ``feasible``.
 - R5 ``seal``: identical generated attempt-1 binding and scorecard files refuse ``w2_seal:prior_attempt`` with no
-  root. Then the seal takes iteration 1's record and ``cells`` approval as the prior chain, generated attempt-1 files
-  and the five design-dispatch outcome runs, and writes ten documents and the binding.
+  root. Then the seal takes iteration 1's record and ``cells`` approval as the prior chain, generated attempt-1 files,
+  the ten design-dispatch outcome runs and the generated supplement inputs (W2-SUPP-4: base ledger and disposition,
+  pairs index, supplement pairs, attempt-1 selection, supplement journals and files, probe receipts and attempt 2's
+  three files), and writes ten documents and the binding over custody record v3.
 - R6 to R9 run through the ported ``execute_study`` on iteration 2's roots, as in W2-BUILD-12: the rank runs in a
   real role through the shipped live bootstrap (216 slots, 36 frames); a failing before-guard consumes nothing; the
   teardown removes the three roots and drops the eight databases before ``release``; the grade runs the shipped grade
@@ -199,13 +201,17 @@ def test_the_custodian_rehearses_attempt_two(tmp_path: Path, capsys: pytest.Capt
         for name in ("overlap", "selection", "projection", "catalog", "catalog-receipt", "destinations",
                      "setup-receipt", "exposure", "witness-receipt"):
             seal_files[name] = second.file(name)
-        for name in ("pending_ledger", "disposition", "inventory", "history", "label_map", "calibration"):
+        for name in ("pending_ledger", "disposition", "inventory", "history", "label_map", "calibration",
+                     "base_pending_ledger", "base_disposition", "pairs_index", "supplement_pairs", "prior_selection"):
             seal_files[name.replace("_", "-")] = Path(inputs[name])
+        seal_files.update({name: path for name, path in world.supplement_files.items()})
         seal_options = [
             *[item for name, path in seal_files.items() for item in (f"--{name}", str(path))],
             *[item for name, path in world.journals for item in ("--member-journal", f"{name}={path}")],
             *[item for role, path in world.runs for item in ("--dispatch-run", f"{role}={path}")],
             *[item for role, path in world.outcome_runs for item in ("--outcome-run", f"{role}={path}")],
+            *[item for name, path in world.supplement_journals for item in ("--supplement-journal", f"{name}={path}")],
+            *[item for path in world.scenario.receipts for item in ("--probe-receipt", str(path))],
             "--prior-cells", str(first.file("cell-feasibility")), "--prior-cells-approval",
             str(run.approvals["cells-1"]), "--prompter-review", str(world.review), "--prompter", "generated-prompter",
             "--attempt-id", ATTEMPT, "--custody-root", str(custody)]
@@ -221,6 +227,15 @@ def test_the_custodian_rehearses_attempt_two(tmp_path: Path, capsys: pytest.Capt
         sealed = json.loads((custody / "custody.json").read_bytes())
         assert sealed["cell_feasibility"]["iterations"] == 2
         assert sealed["prior_attempts"][0]["binding_sha256"] == digest_bytes(world.prior_binding.read_bytes())
+        assert sealed["schema"] == "cloe-w2-matched-custody-record-v3"
+        assert [row["attempt_id"] for row in sealed["prior_attempts"]] == ["rc010-w2-heldout-1", "rc010-w2-heldout-2"]
+        assert sealed["prior_attempts"][1]["result_sha256"] == digest_bytes(
+            world.supplement_files["attempt2-result"].read_bytes())
+        assert (sealed["council"]["round1_settled"], sealed["council"]["round2_settled"],
+                sealed["council"]["referred"]) == (1096, 44, 0)
+        assert sealed["supplement"]["added"] == sorted(world.scenario.added)
+        assert sealed["supplement"]["carried"]["pairs"] + sealed["supplement"]["judged"]["pairs"] == 1140
+        assert sealed["outcome_exposure"]["repository_public"] is True
         _study(run, cli, docker_path, database, second, custody, sdk, postgres_image)
         assert not {name for name in database.names() if name.startswith("w2c_")}
     assert _census(cli) == []

@@ -51,6 +51,8 @@ W2-SUPP-2B appends the probe receipt format, writer bytes, reader and tool diges
 ``ledger`` reads with. W2-SUPP-12 adds no entry.
 W2-SUPP-3 adds no entry: the supplement CLI's ``precheck`` and ``compose`` steps reach the compose module,
 ``retrieval_evaluation_w2_supplement_compose``, which reaches the council intake's readers.
+W2-SUPP-4 adds no entry: the cohort's seal reaches the v3 seal inputs, ``retrieval_evaluation_w2_seal_supplement``,
+and the custody module reaches custody record v3's section checks, ``retrieval_evaluation_matched_custody_supplement``.
 """
 
 from __future__ import annotations

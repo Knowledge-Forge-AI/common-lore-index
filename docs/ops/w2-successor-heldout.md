@@ -9,7 +9,9 @@ approves between steps. Step F (feasibility), step 0 (freeze) and step 0b
 come first. Attempt 2 (the [W2 rerun](../specs/cloe-w2-rerun-v1.md), ADR 0241)
 adds step 4b (`cells`), the iteration loop and step RD. It uses the steps
 below as amended by "Attempt 2" further down; read that section before
-starting attempt 2.
+starting attempt 2. Attempt 3 (the [W2 supplement](../specs/cloe-w2-supplement-v1.md),
+ADR 0242) adds the supplement steps S1 to S6, the pin commits P1 and P2, and
+custody record v3; see "Attempt 3 (W2 supplement)".
 
 For step 0b, prefer the host diagnostic form of the rehearsal over the
 `tools/run_tests.py --suite int` form. Outside an admitted test run the
@@ -770,11 +772,102 @@ iteration 1 is infeasible through slot 10's candidate A and whose iteration 2
 is feasible. It ends by checking that no `w2c_` database and no study-label
 container remain.
 
-## Attempt 3: replacement probe (S2)
+## Attempt 3 (W2 supplement)
 
-W2-SUPP-2 builds this step for run-order S2 of the
-[W2 supplement spec](../specs/cloe-w2-supplement-v1.md) ("Probe"). W2-SUPP-4
-owns the full attempt-3 section and may fold this one into it. Run the probe
+Attempt 3 follows "Run order (attempt 3)" of the
+[W2 supplement spec](../specs/cloe-w2-supplement-v1.md) under ADR 0242 and
+ADR 0243 (allocation v2). Its attempt identifier is `rc010-w2-heldout-3`. It
+is used once: whatever R5 to R9 yield, there is no attempt 4, and after an
+infeasible or unfilled attempt 3 no further authoring, criterion, floor,
+cell, allocation or iteration-cap change happens under delegation (spec,
+"Stop rules"). The prompter runs every step as custodian and approves each
+step by digest under delegation (ADR 0242 decision 6). The steps before R0
+are the supplement steps S1 to S6 and the two pin commits P1 and P2.
+
+### Run order
+
+| Step | What the custodian runs | Commit | Approval |
+|---|---|---|---|
+| G0 | Preconditions (spec "Preconditions (G0)"). Item 6 is "yes": the maintainer ratified allocation v2 on 2026-12-13. | W2-SUPP-DESIGN3 | Prompter |
+| S1 | Nothing: W2-SUPP-0 to 4 are committed. The binding and selection allocation pins equal the v2 digest; `feeds_metadata_route` passes. | build | Prompter |
+| S2 | Authoring, `lint`, then `probe` rounds (at most three per set), each writing a receipt. | W2-SUPP-4 | The receipts |
+| S3 | `ledger`, then `screen-inputs`, then `census`. | W2-SUPP-4 | The P1 commit |
+| P1 | Pin commit 1 (below). | P1 | The commit itself |
+| S4 | Gate F: the attestation CLI, then `precheck`. Aggregates only. | P1 | Run record |
+| S5 | `council-cases`, `label-map`, the council, the second-round review, then `compose`. | P1 | The P2 commit |
+| P2 | Pin commit 2 (below). | P2 | The commit itself |
+| S6 | `custody intake` on the composed disposition. Aggregates and eligibility. | P2 | Run record |
+| R0 | Name the frozen candidate once for W2, W4 and W5, then re-pin (spec "Re-pins"). | frozen | Prompter |
+| R0b | The generated rehearsal (host form above). It now seals custody record v3 with both prior attempts and the generated supplement inputs. | frozen | Prompter |
+| R1 | `custody intake`. Its aggregates, `pair_ledger_sha256` and `source_attestation_sha256` must equal S6's, or W2 stops. | frozen | `approvals/intake.json` |
+| R2.k to R4b.k | As in attempt 2, over allocation v2. k = 1 consumes the canonical empty exclusions; there is no RD step. | frozen | `approvals/iter-k/*.json` |
+| R5 | The custodian attests `outcome_exposure`, then runs the attempt-3 `seal`. | frozen | `approvals/seal.json` |
+| R6 to R9 | As in attempt 2, with `--attempt-id rc010-w2-heldout-3`. A separate docs phase records the result. | frozen | As in attempt 2 |
+
+Case exposure closes at R5. After the seal, any exposure, or any change to a
+tool or a document, stops W2.
+
+**Where the commit and tree are recorded** (spec, ruling R7). The v1
+approval record has no commit or tree field, so:
+
+- **S3 and S5:** in the P1 and P2 commit messages, which are those steps'
+  approvals;
+- **S2, S4 and S6:** in the custodian's run record, next to each printed
+  line;
+- **every R step:** in the run record, next to each v1 approval record.
+
+Record `git rev-parse HEAD HEAD^{tree}` from the clean checkout before each
+step.
+
+### Supplement shell setup
+
+Use the shell setup above. Add the supplement CLI and the attestation CLI,
+and a private supplement directory:
+
+```sh
+supp() {
+  env -u PYTHONOPTIMIZE PYTHONPATH="$CK/tools:$CK/src/main/python" \
+    "$PY" -B "$CK/tools/retrieval_evaluation_w2_replacement.py" "$@"
+}
+attest_cli() {
+  env -u PYTHONOPTIMIZE PYTHONPATH="$CK/tools:$CK/src/main/python" \
+    "$PY" -B "$CK/tools/retrieval_evaluation_w2_source_attestation.py" "$@"
+}
+S="$W/supp"; mkdir -p "$S/in" "$S/out" "$S/printed"
+ALLOC2="$CK/docs/specs/cloe-v010-w2-matched-allocation-v2.json"
+CATALOG="$CK/src/test/fixtures/retrieval_evaluation/mixed-v1/tasks/catalog-v1.json"
+```
+
+Attempt 2's retained files go in `$S/in` as `base-*`: its pending ledger
+(`base-pending-ledger.json`), inventory, screen inputs and body root, final
+cell exclusions, attestation, label map and disposition. Every command reads
+them at their `BASE_*` pins. Every subcommand prints one line of digests and
+counts, or one refusal `retrieval_evaluation_w2_replacement refused: <code>`.
+Keep every printed line, refusals included.
+
+### S2: authoring and lint
+
+Authors write each set (A and B) as one `cloe-w2-replacement-draft-set-v1`
+file (`{schema, set, drafts}`, slots 1, 4 and 10 in that order), in isolated
+author runs under the spec's "Authoring brief". The custodian keeps the brief
+it gave them; R5 hashes it. Lint each set against the other:
+
+```sh
+supp lint --set A --drafts "$S/in/drafts-A.json" --other-drafts "$S/in/drafts-B.json" \
+  --base-pending-ledger "$S/in/base-pending-ledger.json" --base-inventory "$S/in/base-inventory.json" \
+  --exclusions "$S/in/base-cell-exclusions.json" --base-screen-inputs "$S/in/base-screen-inputs.json" \
+  --base-body-root "$S/in/base-bodies" --allocation "$ALLOC2" --echo-catalog "$CATALOG" \
+  | tee "$S/printed/lint-A.json"
+```
+
+Run it again with `--set B` and the two files swapped. `lint` prints its
+result and refuses `w2_replacement:lint` unless the verdict is `pass`. Only
+check names and slots go back to the authors. Then run the probe rounds as
+below.
+
+### S2: probe rounds
+
+W2-SUPP-2 built this step for run-order S2 (spec, "Probe"). Run the probe
 from a clean checkout of the commit S2 names, with the same host form as
 `custody`. The allocation must be the bound allocation v2: its digest must
 equal both the binding's and the selection's pin, and slot 1's and slot 10's
@@ -808,13 +901,25 @@ probe() {
     "$PY" -B "$CK/tools/retrieval_evaluation_w2_replacement_probe.py" "$@"
 }
 mkdir -m 700 "$W/probe-A"
-probe probe --set A --round 1 --drafts in/drafts-A-1.json --base-inventory in/inventory.json \
-  --base-selection in/attempt-2-final-selection.json --allocation in/allocation-v2.json \
-  --criteria in/criteria.json --probe-root "$W/probe-A" --custody-root "$W/custody" \
-  --maintenance-database postgres $PG | tee printed/probe-A-1.txt
+probe probe --set A --round 1 --drafts "$S/in/drafts-A-1.json" --base-inventory "$S/in/base-inventory.json" \
+  --base-selection "$S/in/base-final-selection.json" --allocation "$ALLOC2" \
+  --criteria "$CK/docs/specs/cloe-v010-w2-accepted-calibration-criteria-v2.json" \
+  --probe-root "$W/probe-A" --custody-root "$W/custody" \
+  --maintenance-database postgres $PG | tee "$S/printed/probe-A-1.txt"
 PGPASSWORD="$(head -n1 "$W/pg-password")" psql -XAt -h 127.0.0.1 -p "$PGPORT" -U postgres -d postgres \
   -c "SELECT datname FROM pg_database WHERE datname LIKE 'w2probe\_%'"   # must print nothing
 ```
+
+**File names across S2 to R5.** Every path is absolute under `$S` (or
+`$CK`, `$W`). Keep each round's draft set as `$S/in/drafts-<set>-<n>.json`,
+never edited after its round, and each printed probe line as
+`$S/printed/probe-<set>-<n>.txt`. `$S/in/base-final-selection.json` is attempt
+2's final selection. Once a set's last round is run, copy that round's file
+byte for byte to `$S/in/drafts-<set>.json`: `lint` (rerun) and `ledger` take
+that file, and `ledger` refuses `w2_replacement:probe_receipt` unless the
+final receipt's drafts are exactly its commitments in slot order. R5's
+`--probe-lines` file `$S/printed/probe-lines` is every
+`$S/printed/probe-*.txt` concatenated in run order.
 
 The probe creates the four `w2probe_*` databases itself and refuses
 `w2_replacement:databases` if any database whose name starts with `w2probe`
@@ -877,6 +982,287 @@ final.
   its own set's and round's. Do not edit or remove it. Stop the set and
   report the code to the prompter.
 
+### S3: ledger, screen inputs and census
+
+Run all three at the W2-SUPP-4 commit, the commit the probe ran on: `ledger`
+recomputes `probe_tool_sha256` and requires every final receipt to carry it.
+
+```sh
+supp ledger --set-a "$S/in/drafts-A.json" --set-b "$S/in/drafts-B.json" \
+  --base-pending-ledger "$S/in/base-pending-ledger.json" --base-inventory "$S/in/base-inventory.json" \
+  --exclusions "$S/in/base-cell-exclusions.json" --base-screen-inputs "$S/in/base-screen-inputs.json" \
+  --base-body-root "$S/in/base-bodies" --allocation "$ALLOC2" --echo-catalog "$CATALOG" \
+  --probe-receipt "$W/probe-A/probe-receipt-A-1.json" ... --probe-receipt "$W/probe-B/probe-receipt-B-1.json" ... \
+  --inventory-output "$S/out/inventory.json" --ledger-output "$S/out/pending-ledger.json" \
+  | tee "$S/printed/ledger.json"
+supp screen-inputs --base-pending-ledger "$S/in/base-pending-ledger.json" \
+  --base-screen-inputs "$S/in/base-screen-inputs.json" --base-body-root "$S/in/base-bodies" \
+  --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --screen-inputs-output "$S/out/screen-inputs.json" --body-root-output "$S/out/bodies" \
+  | tee "$S/printed/screen-inputs.json"
+supp census --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --body-root "$S/out/bodies" \
+  --pending-ledger-sha256 <ledger's printed pending_ledger_sha256> | tee "$S/printed/census.json"
+```
+
+Pass every receipt of both sets, every round. `ledger` re-runs `lint` on both
+sets, takes each set's highest round as final, and refuses
+`w2_replacement:{lint,probe_receipt}` or a census refusal before writing.
+
+**A refused `screen-inputs` run can leave a partial `--body-root-output`
+root** (W2-SUPP-1 review finding 5). The tool checks that both outputs are
+absent before reading any input, but a refusal after it starts copying bodies
+leaves the partly written root behind, and the next run then refuses because
+the output exists. Record the refusal and the root's listing in the run
+record, then remove that partial root (and the screen-inputs output, if it
+was written) before rerunning. Remove nothing else.
+
+S3's approval is the P1 commit. Its message names the W2-SUPP-4 commit and
+tree that S3 ran on and every printed digest.
+
+### P1: pin commit 1
+
+P1 is a value-only commit made after S3 on top of the W2-SUPP-4 commit. It
+edits exactly these constants and nothing else:
+
+| File | Constant | Value |
+|---|---|---|
+| `tools/retrieval_evaluation_w2_source_attestation.py` | `APPROVED_PENDING_LEDGER_SHA256` | `ledger`'s printed `pending_ledger_sha256` |
+| same | `APPROVED_SCREEN_INPUTS_SHA256` | `screen-inputs`' printed `screen_inputs_sha256` |
+| same | `BODY_SCREEN_PAIRS` | `census`'s printed `basis.body_screen` (an integer) |
+| `tools/retrieval_evaluation_matched_custody.py` | `APPROVED_PENDING_LEDGER_SHA256`, `APPROVED_SCREEN_INPUTS_SHA256`, `BODY_SCREEN_PAIRS` | the same three values |
+| same | `BASE_SOURCE_ATTESTATION_SHA256` | `source_attestation_sha256` in attempt 2's retained `intake` approval record |
+| `tools/retrieval_evaluation_w2_supplement_compose.py` | `BASE_SOURCE_ATTESTATION_SHA256` | the same value |
+| `src/test/unit/python/tools/retrieval_evaluation_w2_supplement_pins.unit.test.py` | the eight rows of `P1` | the values above |
+
+- **Tests.** Only the pin-state test asserts these values; its `P1` rows are
+  the only test edit. Every other test reads the pins through generated
+  worlds and must pass unchanged, including the pin-state test's
+  copy-agreement and base-value tests and `matched_binding`'s
+  `test_custody_pins_equal_the_w2_construction_constants`. There are no
+  test-support copies (the spec's "their test-support copies" names none
+  that exist). Run the W2 unit selectors (`retrieval_evaluation_w2_*` and
+  `retrieval_evaluation_matched_*`, without `mixed_terminal`) before
+  committing.
+- **Untouched.** The `BASE_*` constants in `matched_custody`,
+  `w2_replacement_pool` and `w2_supplement_compose`, and every probe tool file,
+  so `probe_tool_sha256` is unchanged.
+- **Commit message.** "W2-SUPP-P1", the W2-SUPP-4 commit and tree S3 ran on,
+  every S3 input and output digest (the draft sets, every receipt, the base
+  files, the new inventory, ledger, screen inputs and body root, and the
+  census line), and the digest of attempt 2's `intake` approval record.
+
+### S4: Gate F, attestation and precheck
+
+Run at the P1 commit. The full `intake` needs a council disposition, which
+exists only after S5, so S4 is the attestation CLI and `precheck`; the intake
+on the composed disposition is S6.
+
+```sh
+attest_cli --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --body-root "$S/out/bodies" \
+  --output "$S/out/attestation.json" | tee "$S/printed/attestation.json"
+supp precheck --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --body-root "$S/out/bodies" \
+  --attestation "$S/out/attestation.json" --base-pending-ledger "$S/in/base-pending-ledger.json" \
+  --base-attestation "$S/in/base-attestation.json" | tee "$S/printed/precheck.json"
+```
+
+`precheck` prints `carried` (801), `added` (6) and the two ledger and two
+attestation digests. A carried status that differs refuses
+`w2_replacement:carried` and stops W2 (spec, "Stop rules": carried records).
+Only aggregates leave the custodian.
+
+### S5: council and compose
+
+Run at the P1 commit.
+
+```sh
+supp council-cases --pending-ledger "$S/out/pending-ledger.json" \
+  --base-pending-ledger "$S/in/base-pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --catalog "$CATALOG" \
+  --historical-index "$S/in/historical-index.json" --body-root "$S/out/bodies" \
+  --council-cases-output "$S/out/council-cases.json" --label-map-output "$S/out/label-map.json" \
+  | tee "$S/printed/council-cases.json"
+supp label-map --pending-ledger "$S/out/pending-ledger.json" \
+  --base-pending-ledger "$S/in/base-pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --catalog "$CATALOG" \
+  --historical-index "$S/in/historical-index.json" --body-root "$S/out/bodies" \
+  --council-cases "$S/out/council-cases.json" --label-map "$S/out/label-map.json" \
+  | tee "$S/printed/label-map.json"
+```
+
+- **The council.** The three ADR 0239 members, at high effort, judge the 339
+  `judged_pairs` from one instructions text, each with its own journal. A
+  pair settles in round 1 only when all three judge it distinct on both
+  questions at 0.95 or more (`round1_unanimous_ge_0.95`).
+- **Second-round review** (prompter ruling, W2-SUPP-3). The prompter
+  referees every second-round pair (`round2+prompter`). Only a pair whose
+  residual uncertainty is 5 % or more is referred to the maintainer
+  (`referred+maintainer`), as a packet with the two cases, the votes and the
+  reasons and no cohort or outcome marker. The prompter writes one
+  supplement review file; a referral adds the maintainer's review file, and
+  the maintainer then becomes a custody `referee` party at R5.
+- **The pairs file.** The custodian writes the supplement council's
+  `cloe-w2-supplement-council-pairs-v1` file (spec, "Compose") from the
+  members' and referees' results.
+
+```sh
+supp compose --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --body-root "$S/out/bodies" \
+  --attestation "$S/out/attestation.json" --base-pending-ledger "$S/in/base-pending-ledger.json" \
+  --base-attestation "$S/in/base-attestation.json" --base-disposition "$S/in/base-disposition.json" \
+  --base-label-map "$S/in/base-label-map.json" --council-cases "$S/out/council-cases.json" \
+  --label-map "$S/out/label-map.json" --supplement-pairs "$S/out/supplement-pairs.json" \
+  --disposition-output "$S/out/disposition.json" --pairs-index-output "$S/out/pairs-index.json" \
+  | tee "$S/printed/compose.json"
+```
+
+`compose` prints the bound digests (among them `disposition_sha256`,
+`pairs_index_sha256`, `supplement_pairs_sha256` and `council_cases_sha256`),
+the `carried` and `judged` count objects, `pairs` and `semantic_eligible`.
+Fewer than 12 semantically eligible candidates, or a slot with none, stops
+W2. S5's approval is the P2 commit.
+
+### P2: pin commit 2
+
+P2 is a value-only commit made after S5 on top of P1. It edits exactly:
+
+| File | Constant | Value |
+|---|---|---|
+| `tools/retrieval_evaluation_w2_council_intake.py` | `APPROVED_DISPOSITION_SHA256` | `compose`'s printed `disposition_sha256` |
+| same | `APPROVED_COUNCIL_CASES_SHA256` | `council-cases`' printed `council_cases_sha256` |
+| `tools/retrieval_evaluation_matched_custody.py` | `APPROVED_DISPOSITION_SHA256`, `APPROVED_COUNCIL_CASES_SHA256` | the same two values |
+| same | `APPROVED_COUNCIL_PAIRS_SHA256` | `compose`'s printed `pairs_index_sha256` |
+| same | `SUPPLEMENT_COUNCIL_PAIRS_SHA256` | `compose`'s printed `supplement_pairs_sha256` |
+| same | `SUPPLEMENT_COUNCIL_COUNTS` | `{"carried": …, "judged": …}`, exactly `compose`'s two printed count objects |
+| same | `PRIOR_SELECTION_SHA256` | the digest of attempt 1's retained selection document |
+| `src/test/unit/python/tools/retrieval_evaluation_w2_supplement_pins.unit.test.py` | the eight rows of `P2` | the values above |
+
+- **Tests.** As at P1: only the pin-state test's `P2` rows change; every other
+  test, including the copy-agreement and base-value tests, passes unchanged.
+- **Untouched.** `BASE_DISPOSITION_SHA256`, `BASE_COUNCIL_PAIRS_SHA256` and
+  `BASE_COUNCIL_CASES_SHA256` keep attempt 2's values, which custody record
+  v3's `council` section and attempt 1's custody record v1 are read against;
+  `COUNCIL_COUNTS` stays 1096/44/0/2.
+- **Commit message.** "W2-SUPP-P2", the P1 commit and tree S5 ran on, every
+  S5 input and output digest (case file, label map, instructions, member and
+  supplement journals, supplement review and any maintainer review, pairs
+  file, disposition, pairs index) and the counts.
+
+### S6: intake on the composed disposition
+
+Run `custody intake` at the P2 commit, with the S3 outputs, the composed
+disposition and the new label map, into fresh outputs under `$S/out/s6`:
+
+```sh
+mkdir -p "$S/out/s6"
+custody intake --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --history "$S/in/history.json" --screen-inputs "$S/out/screen-inputs.json" --body-root "$S/out/bodies" \
+  --disposition "$S/out/disposition.json" --label-map "$S/out/label-map.json" \
+  --attestation-output "$S/out/s6/attestation.json" --pair-ledger-output "$S/out/s6/pair-ledger.json" \
+  | tee "$S/printed/s6-intake.json"
+```
+
+Record the aggregates, `eligible` and the two digests. Fewer than 12 eligible
+candidates refuses `w2_custody:eligible_census` and stops W2.
+
+### R0 to R9 for `rc010-w2-heldout-3`
+
+- **R0.** Name the frozen candidate (at or after P2) once for W2, W4 and W5,
+  then re-pin as the spec's "Re-pins" says. Use it for every R step.
+- **R0b.** Run the rehearsal in the host form above. It seals custody record
+  v3 with both prior attempts and the generated supplement inputs, and its
+  grade role applies every custody v3 pin through
+  `w2_grade_pin_bootstrap.py`.
+- **R1.** Step 1 `intake` with the S6 inputs into `$W/out`. Its aggregates,
+  `pair_ledger_sha256` and `source_attestation_sha256` must equal S6's, or W2
+  stops.
+- **R2.k to R4b.k.** As in attempt 2, except: `--allocation "$ALLOC2"`
+  everywhere; the inputs are the S3 inventory and ledger, the composed
+  disposition and the new label map; k = 1 leaves `PREV` unset (the canonical
+  empty exclusions); there is no RD step. The planned census is allocation
+  v2's 46.
+- **R5.** Attest `outcome_exposure`, then seal as below.
+- **R6 to R9.** As in attempt 2 ("R6 to R9 in attempt 2"), with
+  `--attempt-id rc010-w2-heldout-3`.
+
+### R5: attempt-3 seal
+
+With `F` the feasible iteration and `O="$W/iter-$F/out"`, the attempt-2 seal
+command above changes as follows:
+
+```sh
+custody seal ...the attempt-2 approvals, documents and options, with --allocation "$ALLOC2"... \
+  --pending-ledger "$S/out/pending-ledger.json" --inventory "$S/out/inventory.json" \
+  --disposition "$S/out/disposition.json" --label-map "$S/out/label-map.json" \
+  --base-pending-ledger "$S/in/base-pending-ledger.json" --base-disposition "$S/in/base-disposition.json" \
+  --pairs-index "$S/out/pairs-index.json" --supplement-pairs "$S/out/supplement-pairs.json" \
+  --prior-selection <attempt-1 selection document> \
+  --dispatch-run supplement-author=in/<run record> --dispatch-run supplement-author-review=in/<run record> \
+  --dispatch-run supplement-direct-author=in/<run record> \
+  --dispatch-run supplement-direct-author-review=in/<run record> \
+  --outcome-run supplement-design-planner=in/<run record> ... --outcome-run supplement-design-closeout=in/<run record> \
+  --supplement-journal <member>="$S/in/<supplement journal>" ... \
+  --supplement-review "$S/in/supplement-review" ${MAINTAINED:+--maintainer-review "$S/in/maintainer-review" --maintainer <maintainer>} \
+  --historical-index "$S/in/historical-index.json" --brief "$S/in/brief" --probe-lines "$S/printed/probe-lines" \
+  --probe-receipt "$W/probe-A/probe-receipt-A-1.json" ... --probe-receipt "$W/probe-B/probe-receipt-B-1.json" ... \
+  --attempt2-result <attempt-2 result> --attempt2-cells <attempt-2 final cell record> \
+  --attempt2-exclusions <attempt-2 final exclusions> \
+  --attempt-id rc010-w2-heldout-3 --custody-root "$W/custody" | tee printed/seal.json
+```
+
+- **Dispatch and outcome runs.** The four supplement author roles join the
+  attempt-2 author roles, each required, and the A side
+  (`supplement-author`, its review) and B side (`supplement-direct-*`) must
+  be different runs. The five `supplement-design-*` roles join the five
+  `design-*` outcome roles. No author run may appear as an outcome run
+  (`w2_seal:outcome_authors`).
+- **Supplement inputs.** `--supplement-journal` names exactly the council
+  members, with journals that differ from each other and from the base
+  journals. `--maintainer-review` and `--maintainer` are given exactly when a
+  judged pair has a maintainer basis (`w2_seal:maintainer`). Pass every probe
+  receipt of both sets; the finals must be feasible and their drafts must be
+  the six added candidates. `--probe-lines` is one file holding every printed
+  probe line of both sets in run order (`$S/printed/probe-*.txt`, concatenated),
+  and `--brief` the authoring brief. Every one of these is hashed,
+  never parsed, except the receipts, the pairs index, the supplement pairs,
+  the base ledger, the base disposition and the attempt-1 selection.
+- **Prior attempts.** `--prior-binding` and `--prior-scorecard` are attempt
+  1's, as in attempt 2. `--attempt2-result`, `--attempt2-cells` and
+  `--attempt2-exclusions` are attempt 2's retained result, its final
+  (iteration 2) cell feasibility record and its final exclusions, hashed and
+  never parsed; the three must differ from each other and from attempt 1's
+  files (`w2_seal:prior_attempt`). The record's second row is fixed:
+  `iterations: 2`, null binding and scorecard, `terminal_stopped_pre_seal` and
+  `stop_code: w2_selection:unfilled_slot`.
+- **Output.** Ten documents and `binding.json` (binding v3 over custody
+  record v3). The step prints only `binding_sha256`. Write
+  `approvals/seal.json`.
+- **Refusals before any input is read.** `w2_seal:{custody_version,
+  screen_inputs_unpinned, base_attestation_unpinned,
+  supplement_pairs_unpinned, supplement_counts_unpinned,
+  prior_selection_unpinned, base_attestation_pin}`: a pin commit is missing or
+  inconsistent. Stop and report; never edit a pin at the frozen candidate.
+- **Other refusals.** `w2_seal:{base_disposition, supplement_pairs,
+  supplement_journals, maintainer, probe_receipts, prior_selection,
+  prior_attempt, outcome_parties, outcome_authors, council_counts}`,
+  `w2_replacement:{pairs_index, probe_receipt, compose_census, judged_pairs,
+  members}` and `matched_custody:*` stop W2. Move a partial custody root
+  aside, as in "Partial seal output". Seal again only for a missing or wrong
+  custodian file argument (`prior_attempt`, `outcome_parties`,
+  `supplement_journals`, `maintainer`, `w2_approval:*`).
+
+### Attempt-3 stop rules
+
+Each of these stops W2 for a maintainer decision (spec, "Stop rules"): a G0
+answer is "no"; after three rounds a slot lacks a passing A or B draft; an
+author run is not isolated; a carried record, status or verdict differs; the
+council members differ from ADR 0239's; fewer than 12 eligible candidates,
+or a slot with none; R1 does not reproduce S6; R2 refuses or R4b.4 is
+`infeasible`; a W4 or W5 one-use step was spent on `cc81f406`. Attempt 3 is
+used once. No attempt 4 follows, whatever its outcome.
+
 ## Recovery
 
 Record every refusal code with the printed lines before you recover.
@@ -924,6 +1310,11 @@ Record every refusal code with the printed lines before you recover.
 - **Witness refusal at step 4.** Read the code against the W2-BUILD-7 entries
   in the spec before treating it as a defect. A graph-destination route that
   selects `mailbox` is refused for v0.1.0 by design (prompter ruling (c)).
+- **Attempt-3 supplement refusals** (S2 to S6, P1, P2, the attempt-3 seal).
+  See "Attempt 3 (W2 supplement)". A refused `screen-inputs` run can leave a
+  partial `--body-root-output` root: record it, remove it, then rerun (S3).
+  Never edit a pin at the frozen candidate; a `w2_seal:*_unpinned` refusal
+  means a pin commit is missing.
 - **Attempt-2 refusals** (`select` at k > 1, `cells`, the attempt-2 seal).
   See "Attempt 2". A step 4b or iteration refusal stops W2 before the seal.
   Record it and report it; do not rerun `cells`, or `select` with another

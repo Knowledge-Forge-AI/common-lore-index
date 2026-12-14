@@ -8,13 +8,16 @@ and 27 historical cases have screened bodies (22 x 27 + C(22, 2) = 825 measured 
 eligible records without a screenable body (88 identity-screen pairs), and the rest have no eligible records (227
 no-source pairs). As in the real ledger, historical commitments are spelled ``sha256:<hex>`` by default (``spell``)
 and candidates bare (W2-BUILD-2B). Record and gold paths live under ``fixture/``, so no record is a generated record
-unless a test makes one. Nothing here is custody data.
+unless a test makes one. ``attest`` and ``intake`` run at this world's own census (``GENERATED_BODY_SCREEN``, the
+825 pairs above), never the module's ``BODY_SCREEN_PAIRS``, which moves to the attempt-3 census at P1 (W2-SUPP-4).
+Nothing here is custody data.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from itertools import combinations
 import json
 from pathlib import Path
@@ -34,6 +37,18 @@ COUNCIL = {"fable": "generated-model-1 high", "codex": "generated-model-2 high",
 BODY_HISTORICAL = range(0, 27)
 IDENTITY_HISTORICAL = range(27, 31)
 NO_SOURCE_HISTORICAL = range(31, 36)
+GENERATED_BODY_SCREEN = 825
+
+
+@contextmanager
+def generated_census(body_screen: int = GENERATED_BODY_SCREEN) -> Iterator[None]:
+    """The attestation module's ``BODY_SCREEN_PAIRS`` set to a generated census for the block, then restored."""
+    saved = attestation.BODY_SCREEN_PAIRS
+    attestation.BODY_SCREEN_PAIRS = body_screen
+    try:
+        yield
+    finally:
+        attestation.BODY_SCREEN_PAIRS = saved
 
 
 def canon(value: Any) -> bytes:
@@ -200,7 +215,8 @@ class World:
                                              PROTOCOL, sha(canon(self.screen)))
 
     def attest(self) -> attestation.Attestation:
-        return attestation.attest(self.inputs())
+        with generated_census():
+            return attestation.attest(self.inputs())
 
     def statuses(self) -> dict[str, dict[str, str]]:
         return json.loads(self.attest().raw)["pairs"]
@@ -208,6 +224,11 @@ class World:
     def intake(self, *, attestation_raw: bytes | None = None,
                disposition_sha256: str | None = None) -> intake_module.Intake:
         raw = canon(self.disposition)
+        with generated_census():
+            return self._intake(raw, attestation_raw, disposition_sha256)
+
+    def _intake(self, raw: bytes, attestation_raw: bytes | None,
+                disposition_sha256: str | None) -> intake_module.Intake:
         return intake_module.intake(
             self.inputs(), attestation=attestation_raw if attestation_raw is not None else self.attest().raw,
             disposition=raw, label_map=canon(self.label_map),

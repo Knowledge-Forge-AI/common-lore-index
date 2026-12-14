@@ -20806,6 +20806,39 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp4.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_matched_custody_supplement.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_seal_supplement.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_pins.unit.test.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_support",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp4.test_support",
+      "members": [
+        "src/test/support/python/common_lore_index_test_support/w2_seal_supplement_world.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_support"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w2_supp4.tools",
+      "members": [
+        "tools/retrieval_evaluation_matched_custody_supplement.py",
+        "tools/retrieval_evaluation_w2_seal_supplement.py"
+      ],
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w4_recovery.test_owners",
       "members": [
         "src/test/int/python/repomap_kg/cli/cloe_config_migration_recovery.int.test.py",
@@ -77838,6 +77871,60 @@
       "maintained_executable": true,
       "path": "tools/retrieval_evaluation_w2_supplement_compose.py",
       "rationale": "ADR 0242 W2-SUPP-3 supplement compose: the custodian's precheck (run-order S4, attempt 2's 801 carried pairs keep their attested statuses under the new attestation, against attempt 2's source attestation read under BASE_SOURCE_ATTESTATION_SHA256, None until P1) and compose (S5, one cloe-w2-council-overlap-disposition-v1 over the new ledger: carried rows keep the base disposition's final and basis, the 339 judged rows come from the supplement pairs file bound to the case file, label map and base members, labels translated through commitments, with the cloe-w2-council-pairs-index-v1 naming the base and then the supplement pairs files), the council intake's four-value COUNCIL_BASES and its reading of the composed disposition (S6), probe receipts whose drafts own their slots' six planned routes (prompter ruling (b)) and the single cloe-w2-replacement-draft-set-v1 format (ruling (d)); all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_matched_custody_supplement.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_seal_supplement.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_pins.unit.test.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_support",
+      "maintained_executable": true,
+      "path": "src/test/support/python/common_lore_index_test_support/w2_seal_supplement_world.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "test_support",
+      "status": "active_test_support"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_matched_custody_supplement.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/retrieval_evaluation_w2_seal_supplement.py",
+      "rationale": "ADR 0242 W2-SUPP-4 custody record v3 and the attempt-3 seal: the custody reader's v3 sections (supplement with withdrawn and added commitments, carried and judged council counts by basis summing to 1,140, the supplement members' journals disjoint from the base journals, the maintainer review and referee required exactly when a judged pair has a maintainer basis, probe rounds and re-ranking values; two prior_attempts rows, attempt 2 terminal_stopped_pre_seal with stop_code w2_selection:unfilled_slot; outcome exposure with repository_public and no author run), checked against BASE_* pins that keep attempt 1's custody record v1 readable after the P1 and P2 value-only pin commits; the sealer's v3 inputs (base pending ledger and disposition, pairs index, supplement pairs, attempt-1 selection, probe receipts, hashed custodian files) and council counts by basis; and the single P1/P2 pin-state test; all verified with generated data.",
       "root": "tools",
       "status": "active_tool"
     }

@@ -35,6 +35,12 @@ aggregates.
   exclusions (``--cell-exclusions``, the empty document when absent). The custodian inputs of W2-RERUN-4 are
   ``--prior-cells`` with one ``--prior-cells-approval`` each, in iteration order
   (``custody_approvals.prior_cells``), ``--prior-binding``, ``--prior-scorecard`` and ``--outcome-run ROLE=PATH``.
+  W2-SUPP-4 (custody record v3): the seal documents ``--base-pending-ledger``, ``--base-disposition``,
+  ``--pairs-index``, ``--supplement-pairs`` and ``--prior-selection`` (the cohort's ``SEAL_FIELDS``, none behind an
+  approval: each is checked against a code pin), and the custodian files ``--supplement-journal NAME=PATH`` (three),
+  ``--supplement-review``, ``--historical-index``, ``--brief``, ``--probe-lines``, ``--probe-receipt`` (repeated),
+  ``--attempt2-result``, ``--attempt2-cells``, ``--attempt2-exclusions`` and, only when a judged pair has a maintainer
+  basis, ``--maintainer-review`` with ``--maintainer``.
   ``read_custody_root`` reads every document the binding pins: eight under v2, ten under v3.
 """
 
@@ -76,7 +82,7 @@ def _attribute(name: str) -> str:
 
 def step_arguments(argv: Sequence[str], step: str, *, paths: Sequence[str] = (), texts: Sequence[str] = (),
                    many_paths: Sequence[str] = (), many_texts: Sequence[str] = (), optional_paths: Sequence[str] = (),
-                   optional_many_paths: Sequence[str] = (),
+                   optional_many_paths: Sequence[str] = (), optional_texts: Sequence[str] = (),
                    outputs: Sequence[str] = ()) -> tuple[Any, dict[str, dict[str, str]]]:
     """Parse, refuse an existing or overlapping output, then require exactly the step's approvals.
 
@@ -84,7 +90,8 @@ def step_arguments(argv: Sequence[str], step: str, *, paths: Sequence[str] = (),
     """
     arguments = custody_io.step_parser(paths=(*paths, *outputs), texts=texts, many_paths=many_paths,
                                        many_texts=many_texts, optional_paths=optional_paths,
-                                       optional_many_paths=optional_many_paths).parse_args(list(argv))
+                                       optional_many_paths=optional_many_paths,
+                                       optional_texts=optional_texts).parse_args(list(argv))
     custody_io.outputs_absent([getattr(arguments, _attribute(name)) for name in outputs])
     if "iteration" in texts:
         arguments.iteration = custody_io.iteration(arguments.iteration)
@@ -264,6 +271,8 @@ def witness_step(argv: Sequence[str]) -> dict[str, Any]:
 
 SEAL_INPUTS = tuple(name.replace("_", "-") for name in cohort.SEAL_FIELDS if name != "cell_exclusions")
 SEAL_CUSTODIAN_PATHS = ("prior-binding", "prior-scorecard")
+SEAL_SUPPLEMENT_PATHS = ("supplement-review", "historical-index", "brief", "probe-lines", "attempt2-result",
+                         "attempt2-cells", "attempt2-exclusions")
 _SEAL_APPROVED: tuple[tuple[str, str, str], ...] = (
     ("pair_ledger", "intake", "pair_ledger_sha256"), ("attestation", "intake", "source_attestation_sha256"),
     ("selection", "select", "selection_sha256"), ("catalog", "select", "catalog_sha256"),
@@ -280,9 +289,9 @@ def _pairs(values: Sequence[str], code: str) -> list[tuple[str, Path]]:
 def seal_step(argv: Sequence[str]) -> dict[str, Any]:
     """Step 5: authenticate and seal; the custody root receives the ten documents, then ``binding.json``."""
     arguments, approvals = step_arguments(
-        argv, "seal", paths=(*SEAL_INPUTS, "prompter-review"), texts=("prompter", "attempt-id"),
-        many_texts=("member-journal", "dispatch-run", "outcome-run"),
-        optional_paths=("cell-exclusions", *SEAL_CUSTODIAN_PATHS),
+        argv, "seal", paths=(*SEAL_INPUTS, "prompter-review", *SEAL_SUPPLEMENT_PATHS), texts=("prompter", "attempt-id"),
+        many_texts=("member-journal", "dispatch-run", "outcome-run", "supplement-journal"), many_paths=("probe-receipt",),
+        optional_paths=("cell-exclusions", "maintainer-review", *SEAL_CUSTODIAN_PATHS), optional_texts=("maintainer",),
         optional_many_paths=("prior-cells", "prior-cells-approval"), outputs=("custody-root",))
     root = custody_io.plain_root(arguments.custody_root, exists=False)
     documents = _inputs(arguments, SEAL_INPUTS)
@@ -297,7 +306,14 @@ def seal_step(argv: Sequence[str]) -> dict[str, Any]:
                                  arguments.prompter_review, arguments.prompter, arguments.attempt_id,
                                  prior_cells=arguments.prior_cells, prior_binding=arguments.prior_binding,
                                  prior_scorecard=arguments.prior_scorecard,
-                                 outcome_runs=_pairs(arguments.outcome_run, "usage"))
+                                 outcome_runs=_pairs(arguments.outcome_run, "usage"),
+                                 supplement_journals=_pairs(arguments.supplement_journal, "usage"),
+                                 supplement_review=arguments.supplement_review,
+                                 maintainer_review=arguments.maintainer_review, maintainer=arguments.maintainer,
+                                 historical_index=arguments.historical_index, brief=arguments.brief,
+                                 probe_lines=arguments.probe_lines, probe_receipts=arguments.probe_receipt,
+                                 attempt2_result=arguments.attempt2_result, attempt2_cells=arguments.attempt2_cells,
+                                 attempt2_exclusions=arguments.attempt2_exclusions)
     sealed = cohort.seal(documents, custodian)
     bound = {"criteria": documents["criteria"], "calibration": documents["calibration"],
              "allocation": documents["allocation"], "catalog": documents["catalog"], "freeze": sealed.freeze,

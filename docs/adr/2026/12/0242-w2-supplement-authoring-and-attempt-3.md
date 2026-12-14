@@ -88,6 +88,29 @@ attempt 3 they change this ADR as follows:
 - **"Would be wrong if", slot template item.** For slot 10 it reads: "cannot
   reach graph-04 with `feeds` metadata golds alone".
 
+**Status note (W2-SUPP-4).** Recorded by the prompter under the same
+delegated authority, for attempt 3:
+
+- **Decision 3's review rule is superseded.** The rule that the maintainer
+  judges every second-round pair that involves a retained candidate (which
+  amended ADR 0239 rule 4) no longer applies. Under the prompter's
+  W2-SUPP-3 ruling, the prompter referees every second-round pair
+  (`round2+prompter`). Only a pair whose residual uncertainty is 5 % or more
+  goes to the maintainer (`referred+maintainer`), with no marker of cohort
+  membership or outcome. `round2+maintainer` stays one of the four bases the
+  intake reads, but no pair is expected to carry it. Custody record v3
+  counts both maintainer bases by `basis`, and its `maintainer` referee
+  party, with the maintainer's review digest, is required exactly when a
+  judged pair carries one. The reason decision 3 gave (the prompter can link
+  the nine retained attempt-1 cohort cases to their outcomes) is kept under
+  the spec's "This spec would be wrong if".
+- **Allocation v2 replaced v1.** [ADR 0243](0243-w2-allocation-v2-slot-1-4-family-swap.md)
+  replaced allocation v1 with allocation v2 for attempt 3. ADR 0243 is
+  Accepted: the maintainer ratified allocation v2 on 2026-12-13.
+- **As built.** Decision 4's attempt-2 `prior_attempts` row also carries
+  `stop_code: w2_selection:unfilled_slot`, the code attempt 2 stopped on
+  (W2 supplement spec, "As built (W2-SUPP-4)").
+
 ## Context
 
 Attempt `rc010-w2-heldout-2` ran on frozen candidate `cc81f406`.

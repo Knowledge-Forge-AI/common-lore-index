@@ -1,6 +1,8 @@
 """Check measured release outcomes without opening a held-out catalog.
 
-Faults starting ``v3`` bind binding v3 with custody record v2 over a generated record digest (W2-RERUN-4).
+Faults starting ``v3`` bind binding v3 with custody record v3 over a generated record digest (W2-RERUN-4; W2-SUPP-4).
+An autouse fixture applies the generated custody v3 pins (``cells_fixture.v3_pins``), which a real study sets at P1
+and P2; the scorecard must reprint the supplement's counts and re-ranking values.
 
 Allocation pins (ADR 0243): binding v3 reads allocation v2 and binding v2 (attempt 1) keeps allocation v1, which it
 passes only through ``LEGACY_ALLOCATION_SHA256``. ``v3_legacy_allocation`` overrides that: it binds binding v3 over
@@ -15,6 +17,7 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support import w2_cell_record_fixture as cells_fixture
+import retrieval_evaluation_matched_custody as custody_module
 from common_lore_index_test_support.retrieval_evaluation_canaries import CANARY_REGISTRY
 from common_lore_index_test_support.retrieval_matched_fixture import generated_custody
 from retrieval_evaluation_matched_acceptance import MatchedAcceptancePins, assess_matched_release
@@ -25,6 +28,16 @@ from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_w2_cell_record import CENSUS_FIELDS
 from retrieval_evaluation_w2_reselect import EMPTY_EXCLUSIONS
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, strict_json
+
+MEMBERS = [f"generated-member-{index}" for index in (1, 2, 3)]
+
+
+@pytest.fixture(autouse=True)
+def _v3_pins(monkeypatch: pytest.MonkeyPatch) -> None:
+    generated = {"screen": {"screen_inputs_sha256": digest_bytes(b"generated screen inputs"), "body_measured": 825},
+                 "supplement": cells_fixture.generated_supplement(MEMBERS, [])}
+    for name, value in cells_fixture.v3_pins(generated).items():
+        monkeypatch.setattr(custody_module, name, value)
 
 
 def _inputs(fault: str) -> dict[str, Any]:
@@ -59,6 +72,11 @@ def _inputs(fault: str) -> dict[str, Any]:
                                                                    "unplanned_floor_hit": 1}}
     cells = cells_fixture.custody_cells(record, EMPTY_EXCLUSIONS, iterations=1, eligible=23, counts=census,
                                         prompter="generated-prompter", by_arm=by_arm) if v3 else None
+    if cells is not None:
+        cells["supplement"] = cells_fixture.generated_supplement(
+            MEMBERS, [target["id"] for target in allocation_data["targets"]])
+        if fault == "v3_reranked_key":
+            cells["supplement"]["reranked_by_target"]["QUAL-GENERATED-UNKNOWN"] = 0
     custody_record = generated_custody(
         allocation_sha256=digest_bytes(allocation), catalog_sha256=digest_bytes(b"fixture corpus"),
         cases_sha256=strict_json(freeze)["cases_sha256"], freshness_sha256=digest_bytes(b"freshness"), cells=cells,
@@ -287,10 +305,16 @@ def test_binding_v3_reprints_the_cell_sections_and_v2_keeps_its_keys() -> None:
     inputs = _inputs("v3")
     result = assess_matched_release(**inputs)
     custody = strict_json(inputs["custody_raw"])
+    supplement = custody["supplement"]
     assert {name: result[name] for name in set(result) - set(v2)} == {
         "prior_attempts": custody["prior_attempts"], "outcome_exposure": custody["outcome_exposure"],
         "excluded_by_arm": custody["cell_feasibility"]["excluded_by_arm"], "nonbaseline_unreachable_gold": 2,
-        "cell_drift": 1}
+        "cell_drift": 1, "supplement": {name: supplement[name] for name in (
+            "carried", "judged", "reranked_from_attempt_1", "base_allocation_sha256", "reranked_by_target")}}
+    assert result["supplement"]["base_allocation_sha256"] == strict_json(_inputs("none")["binding_raw"])[
+        "documents"]["allocation"]
+    assert [row["attempt_id"] for row in result["prior_attempts"]] == ["rc010-w2-heldout-1", "rc010-w2-heldout-2"]
+    assert result["outcome_exposure"]["repository_public"] is True
     # Allocation v2 changes seven planned counts (ADR 0243): each side's planned cases are its own allocation's.
     assert result["blocked"] == v2["blocked"] == []
     assert [(row["id"], row["status"]) for row in result["quality"]] == [(row["id"], row["status"]) for row in v2["quality"]]
@@ -312,3 +336,17 @@ def test_binding_v3_reprints_the_cell_sections_and_v2_keeps_its_keys() -> None:
 def test_binding_v3_refuses_a_missing_or_impossible_drift_and_an_unpinned_record(fault: str, reason: str) -> None:
     with pytest.raises(ValueError, match=reason):
         assess_matched_release(**_inputs(fault))
+
+
+@pytest.mark.parametrize(("pin", "reason"), [
+    ("APPROVED_SCREEN_INPUTS_SHA256", "matched_custody:screen_inputs_unpinned"),
+    ("BASE_SOURCE_ATTESTATION_SHA256", "matched_custody:base_source_attestation_unpinned"),
+    ("SUPPLEMENT_COUNCIL_PAIRS_SHA256", "matched_custody:council_pairs_unpinned"),
+    ("SUPPLEMENT_COUNCIL_COUNTS", "matched_custody:supplement_counts_unpinned"),
+])
+def test_binding_v3_refuses_while_a_p1_or_p2_pin_is_unset(pin: str, reason: str,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    inputs = _inputs("v3")
+    monkeypatch.setattr(custody_module, pin, None)
+    with pytest.raises(ValueError, match=reason):
+        assess_matched_release(**inputs)

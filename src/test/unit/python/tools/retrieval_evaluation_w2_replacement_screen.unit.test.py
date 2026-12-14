@@ -194,7 +194,8 @@ def test_census_over_the_new_ledger_counts_every_pair_without_the_825_gate(world
                                body_root=world.root / "new-bodies")
     independent = Counter(classify(cases[left], cases[right]).basis for _, left, right in ledger_view.pairs())
     assert counts == {basis: independent[basis] for basis in BASES}
-    assert counts["body_screen"] != attestation.BODY_SCREEN_PAIRS
+    # Attempt 2's census, a fixed literal: ``attestation.BODY_SCREEN_PAIRS`` moves to the new census at P1.
+    assert counts["body_screen"] != 825
 
 
 def test_census_is_bound_to_its_ledger_and_the_candidate_bodies(world: ReplacementWorld) -> None:

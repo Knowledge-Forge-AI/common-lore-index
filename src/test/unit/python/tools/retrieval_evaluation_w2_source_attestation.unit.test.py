@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from common_lore_index_test_support.w2_council_intake_world import (
+    GENERATED_BODY_SCREEN,
     World,
     canon,
     module_set_sha256,
@@ -33,7 +34,9 @@ import retrieval_supplement_primitives as primitives
 
 
 @pytest.fixture
-def world(tmp_path: Path) -> World:
+def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
+    """The generated world, attested at its own census: the module's ``BODY_SCREEN_PAIRS`` moves at P1 (W2-SUPP-4)."""
+    monkeypatch.setattr(attestation, "BODY_SCREEN_PAIRS", GENERATED_BODY_SCREEN)
     return World(tmp_path)
 
 
@@ -281,7 +284,6 @@ def test_screen_inputs_must_be_the_pinned_bytes(world: World) -> None:
     refused("w2_attestation:screen_inputs_digest", lambda: attestation.attest(other))
     pretty = dataclasses.replace(world.inputs(), screen_inputs=json.dumps(world.screen, indent=1).encode())
     refused("w2_attestation:screen_inputs_digest", lambda: attestation.attest(pretty))
-    assert attestation.APPROVED_SCREEN_INPUTS_SHA256 is None
 
 
 def test_inventory_content_is_read_only_for_selected_eligible_body_records() -> None:

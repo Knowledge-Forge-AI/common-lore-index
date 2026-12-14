@@ -248,6 +248,31 @@ def test_a_malformed_receipt_refuses(edit: Callable[[dict[str, Any]], None]) -> 
     _refused(_read, _canon(document))
 
 
+def _route(index: int, arm: str) -> dict[str, Any]:
+    return {"index": index, "arm": arm, "planned_floor": None}
+
+
+@pytest.mark.parametrize("routes", [
+    [_route(6, receipts.ARMS[0])],  # slot 2's first index, owned by no other draft
+    [_route(0, receipts.ARMS[1])],  # slot 1's first index under the second arm
+    [_route(0, receipts.ARMS[0]), _route(1, receipts.ARMS[0])],
+    [_route(71, receipts.ARMS[5])],  # slot 12's last index
+])
+def test_a_slot_1_draft_owns_only_its_slots_indices_and_arms(routes: list[dict[str, Any]]) -> None:
+    """W2-SUPP-4 hardening: each draft of slot s owns indices in [6(s - 1), 6s) only, with arm ``ARMS[k]``."""
+    document = _document(census=record_census(feasible=False), verdict="infeasible",
+                         verdicts=("not_completed", "feasible", "feasible"))
+    document["drafts"][0]["routes"] = routes
+    _refused(_read, _canon(document))
+
+
+def test_a_draft_owning_a_subset_of_its_slots_routes_reads() -> None:
+    document = _document(census=record_census(feasible=False), verdict="infeasible",
+                         verdicts=("not_completed", "feasible", "feasible"))
+    document["drafts"][1]["routes"] = [_route(19, receipts.ARMS[1]), _route(23, receipts.ARMS[5])]
+    assert _read(_canon(document))["drafts"][1]["routes"] == document["drafts"][1]["routes"]
+
+
 def test_a_feasible_record_with_a_failing_draft_refuses() -> None:
     _refused(_read, _raw(verdicts=("feasible", "pinned_mismatch", "feasible"), census=record_census(),
                          verdict="feasible"))

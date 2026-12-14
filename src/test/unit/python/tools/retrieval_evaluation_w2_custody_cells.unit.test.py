@@ -289,7 +289,7 @@ def test_select_after_iteration_one_consumes_the_previous_cells_approval(refused
 
 def _seal(root: Path, cells: bytes, exclusions: bytes | None, prior: list[Path], prior_approvals: list[Path],
           approved: bytes | None = None) -> list[str]:
-    files = _placeholders(root, custody_build.SEAL_INPUTS)
+    files = _placeholders(root, (*custody_build.SEAL_INPUTS, *custody_build.SEAL_SUPPLEMENT_PATHS, "probe-receipt"))
     fake = _fake_setup(b"generated projection")
     files["destinations"] = str(_write(root / "in" / "destinations", fake.destinations_document()))
     files["cell-feasibility"] = str(_write(root / "in" / "cell-feasibility", cells))
@@ -311,7 +311,7 @@ def _seal(root: Path, cells: bytes, exclusions: bytes | None, prior: list[Path],
         words += ["--prior-cells-approval", str(path)]
     return [*words, "--prompter-review", files["criteria"], "--prompter", "generated", "--attempt-id", "generated",
             "--member-journal", "m=/nonexistent", "--dispatch-run", "r=/nonexistent", "--outcome-run", "o=/nonexistent",
-            "--custody-root", str(root / "custody")]
+            "--supplement-journal", "m=/nonexistent", "--custody-root", str(root / "custody")]
 
 
 def test_the_seal_consumes_the_final_cells_approval_and_pins_every_earlier_record(refused: Any,

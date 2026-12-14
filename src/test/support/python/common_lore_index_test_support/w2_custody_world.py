@@ -31,7 +31,7 @@ import time
 from typing import Any
 
 from common_lore_index_test_support.w2_cohort_world import CohortWorld
-from common_lore_index_test_support.w2_council_intake_world import COUNCIL_CASES, COUNCIL_PAIRS, canon, sha
+from common_lore_index_test_support.w2_council_intake_world import canon
 from offline_qualification_values import SDK_IMAGE
 from retrieval_evaluation_w2_custody_approvals import APPROVAL_FIELDS, APPROVAL_SCHEMA
 from retrieval_evaluation_w2_rank_adapters import SEALED_DATABASE_LABEL
@@ -158,10 +158,11 @@ def role_image(docker: DockerCli) -> tuple[str, tuple[Path, ...]]:
     return identifier, (Path("/usr/bin"),)
 
 
-def world_pins(world: CohortWorld) -> tuple[str, str, str, str]:
-    """The generated custody pins the grade role must apply, in ``w2_grade_pin_bootstrap.PINS`` order."""
-    intake = world.sw.world
-    return intake.ledger, sha(canon(intake.disposition)), COUNCIL_PAIRS, COUNCIL_CASES
+def world_pins(world: CohortWorld) -> tuple[str]:
+    """The generated custody pins the grade role must apply: one canonical JSON object over
+    ``w2_grade_pin_bootstrap.PINS`` (W2-SUPP-4: custody v3 also reads the screen, base, supplement and census pins,
+    and the census is an integer and the supplement counts an object, so the values travel as JSON)."""
+    return (canon(world.custody_pins()).decode(),)
 
 
 def grade_role(pins: tuple[str, ...]) -> RoleSpec:

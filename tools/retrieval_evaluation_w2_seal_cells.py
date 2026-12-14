@@ -1,4 +1,5 @@
-"""W2 seal checks for step 4b's documents and custody record v2's new sections (W2-RERUN-4; ADR 0241).
+"""W2 seal checks for step 4b's documents and custody record v3's cell and exposure sections (W2-RERUN-4, ADR 0241;
+W2-SUPP-4, ADR 0242).
 
 **Final record** (``final_record``). It is read with ``cell_record.read_cell_feasibility`` against the catalog's
 tasks and the allocation's planned floors and floor cells, every census count recomputed from its rows, and the planned
@@ -18,11 +19,14 @@ derived in the iteration that added them: a row derived on two arms counts once 
 is not counted again. Any defect refuses ``w2_seal:cell_feasibility``.
 
 **Outcome exposure** (``outcome_parties``). The prompter (kind ``custodian``, the same identifier as
-``case_exposure``'s) and the design dispatch's planner, plan reviewer, producer, work reviewer and closeout, each a
-``dispatch_run`` identified by the digest of its run record, read here (``w2_seal:outcome_parties``).
+``case_exposure``'s), the design dispatch's planner, plan reviewer, producer, work reviewer and closeout, and the
+supplement design dispatch's five roles (custody record v3), each a ``dispatch_run`` identified by the digest of its
+run record, read here, and every role present (``w2_seal:outcome_parties``). No outcome-exposed run may also be an
+author run of ``case_exposure`` (``w2_seal:outcome_authors``); the record adds ``repository_public: true``.
 
 **Prior attempts** (``prior_attempts``). Attempt 1's binding and scorecard files are hashed, not parsed: ADR 0241
-decision 5 keeps attempt 1's artifacts out of attempt 2 except for digests (``w2_seal:prior_attempt``).
+decision 5 keeps attempt 1's artifacts out of attempt 2 except for digests (``w2_seal:prior_attempt``). Attempt 2's
+row is built by ``retrieval_evaluation_w2_seal_supplement.attempt_2``.
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ from typing import Any
 
 import retrieval_evaluation_w2_cell_record as cell_record
 import retrieval_evaluation_matched_custody as custody
+from retrieval_evaluation_matched_custody_supplement import AUTHOR_ROLES, OUTCOME_PARTY_KINDS_V3
 from retrieval_evaluation_schema import EvaluationTask
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES
@@ -44,8 +49,7 @@ FEASIBILITY = "w2_seal:cell_feasibility"
 GOLD = "w2_seal:gold_reachability"
 OUTCOME = "w2_seal:outcome_parties"
 PRIOR = "w2_seal:prior_attempt"
-OUTCOME_ROLES: tuple[str, ...] = tuple(role for role, kind in custody.OUTCOME_PARTY_KINDS.items()
-                                       if kind == "dispatch_run")
+OUTCOME_ROLES: tuple[str, ...] = tuple(role for role, kind in OUTCOME_PARTY_KINDS_V3.items() if kind == "dispatch_run")
 Key = tuple[object, str]
 
 
@@ -134,6 +138,15 @@ def outcome_parties(runs: Sequence[tuple[str, object]], prompter: str) -> list[d
         parties.append({"role": role, "kind": "dispatch_run", "identifier": identifier, "tunes_retrieval": False})
     require({role for role, _ in seen} == set(OUTCOME_ROLES), OUTCOME)
     return sorted(parties, key=lambda party: canonical_bytes(party, ascii_only=True))
+
+
+def outcome_exposure(runs: Sequence[tuple[str, object]], prompter: str,
+                     case_parties: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Custody record v3's ``outcome_exposure``: no outcome-exposed run is an author run."""
+    parties = outcome_parties(runs, prompter)
+    authors = {party["identifier"] for party in case_parties if party["role"] in AUTHOR_ROLES}
+    require(authors.isdisjoint(party["identifier"] for party in parties), "w2_seal:outcome_authors")
+    return {"parties": parties, "attested_by": "custodian", "repository_public": True}
 
 
 def prior_attempts(binding: object, scorecard: object) -> list[dict[str, str]]:

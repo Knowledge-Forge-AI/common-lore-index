@@ -12,8 +12,16 @@
   ledger v2 from the attestation, label map and disposition, recomputes the step-2 chain and the catalog, and
   requires the catalog, setup and witness receipts to name the live commit, tree and ``matched_closure`` digest. It
   then checks step 4b's final record and the earlier iterations' records (``retrieval_evaluation_w2_seal_cells``),
-  builds the freeze, freshness, custody record v2 and binding v3, authenticates all ten documents with
+  builds the freeze, freshness, custody record v3 and binding v3, authenticates all ten documents with
   ``authenticate_matched_study`` and only then returns them; the CLI writes nothing before that.
+- **Custody record v3** (W2-SUPP-4). The sealer writes v3 only (``w2_seal:custody_version`` guards the constant), and
+  checks every supplement pin before it reads an input (``retrieval_evaluation_w2_seal_supplement.require_pins``). Its
+  extra inputs are the documents ``base_pending_ledger``, ``base_disposition``, ``pairs_index``, ``supplement_pairs``
+  and ``prior_selection``, and the custodian's ``--supplement-journal NAME PATH`` (three), ``--supplement-review``,
+  ``--maintainer-review`` with ``--maintainer`` (both or neither), ``--historical-index``, ``--brief``,
+  ``--probe-lines``, ``--probe-receipt`` (every receipt of both sets), and attempt 2's ``--attempt2-result``,
+  ``--attempt2-cells`` and ``--attempt2-exclusions``. The ``council`` section is the base council: ``--member-journal``
+  and ``--prompter-review`` are the base council's.
 - **Chain and exclusions** (W2-RERUN-4). ``cell_exclusions``, the exclusions document the selection consumed, is a
   chain input. A v1 selection requires the canonical empty document; a v2 selection's ``cell_exclusions_sha256``
   must name it (``w2_selection:exclusions``). The selection is then recomputed with selection v2 and must be equal
@@ -44,6 +52,7 @@ from retrieval_evaluation_w2_bounded_cli import MAX_JSON_BYTES, parser, read_inp
 from retrieval_evaluation_w2_cohort_tasks import catalog_bytes
 import retrieval_evaluation_w2_seal_cells as seal_cells
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
+import retrieval_evaluation_w2_seal_supplement as seal_supplement
 from retrieval_evaluation_w2_seal_inputs import (
     MAX_JOURNAL_BYTES,
     destinations_sha256,
@@ -70,8 +79,9 @@ CATALOG_FIELDS: tuple[str, ...] = ("pending_ledger", "pair_ledger", "disposition
                                    "selection", "projection", "allocation", "criteria", "cell_exclusions")
 SEAL_FIELDS: tuple[str, ...] = (*CATALOG_FIELDS, "label_map", "attestation", "calibration", "catalog",
                                 "catalog_receipt", "destinations", "setup_receipt", "exposure", "witness_receipt",
-                                "cell_feasibility")
+                                "cell_feasibility", *seal_supplement.SUPPLEMENT_DOCUMENTS)
 SEAL_BINDING_SCHEMA = binding.BINDING_V3_SCHEMA
+SEAL_CUSTODY_SCHEMA = custody.CUSTODY_V3_SCHEMA
 
 
 @dataclass(frozen=True)
@@ -180,6 +190,17 @@ class Custodian:
     prior_binding: object = None
     prior_scorecard: object = None
     outcome_runs: Sequence[tuple[str, object]] = ()
+    supplement_journals: Sequence[tuple[str, object]] = ()
+    supplement_review: object = None
+    maintainer_review: object = None
+    maintainer: str | None = field(default=None, repr=False)
+    historical_index: object = None
+    brief: object = None
+    probe_lines: object = None
+    probe_receipts: Sequence[object] = ()
+    attempt2_result: object = None
+    attempt2_cells: object = None
+    attempt2_exclusions: object = None
 
 
 @dataclass(frozen=True)
@@ -193,8 +214,10 @@ class Sealed:
 
 
 def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
-    """Build the freeze, freshness, custody record v2 and binding v3 and authenticate all ten documents."""
+    """Build the freeze, freshness, custody record v3 and binding v3 and authenticate all ten documents."""
     require(SEAL_BINDING_SCHEMA == binding.BINDING_V3_SCHEMA, "w2_seal:binding_version")
+    require(SEAL_CUSTODY_SCHEMA == custody.CUSTODY_V3_SCHEMA, "w2_seal:custody_version")
+    seal_supplement.require_pins()
     require(set(documents) == set(SEAL_FIELDS), "w2_cohort:inputs")
     council_pairs_pin(documents["disposition"], documents["pair_ledger"])
     checkout = live_checkout()
@@ -229,15 +252,22 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
     by_arm = seal_cells.prior_chain(seal_cells.read_prior_records(custodian.prior_cells), documents["cell_exclusions"],
                                     allocation_raw=documents["allocation"],
                                     planned=cell_record.planned_by_index(result.tasks, members), floor_keys=keys)
+    members_journals = member_journals(custodian.member_journals, council.council)
+    dispatch = dispatch_run_parties(custodian.dispatch_runs)
+    supplement = seal_supplement.supplement_section(
+        documents, ledger=ledger, council=council, custodian=custodian,
+        base_journals={member["journal_sha256"] for member in members_journals.values()},
+        task_ids=[task.task_id for task in result.tasks], selected=result.selected, memberships=members,
+        floors=list(keys.values()))
+    attempt_1 = seal_cells.prior_attempts(custodian.prior_binding, custodian.prior_scorecard)
     cells = {
         "cell_feasibility": {
             "record_sha256": final.sha256, "exclusions_sha256": digest_bytes(documents["cell_exclusions"]),
             "iterations": final.iteration, "census": final.census, "excluded_by_arm": by_arm,
             "eligible_after_exclusions": seal_cells.eligible_after_exclusions(_json(documents["overlap"]),
                                                                               documents["cell_exclusions"])},
-        "prior_attempts": seal_cells.prior_attempts(custodian.prior_binding, custodian.prior_scorecard),
-        "outcome_exposure": {"parties": seal_cells.outcome_parties(custodian.outcome_runs, custodian.prompter),
-                             "attested_by": "custodian"},
+        "prior_attempts": [*attempt_1, seal_supplement.attempt_2(custodian, attempt_1[0])],
+        "outcome_exposure": seal_cells.outcome_exposure(custodian.outcome_runs, custodian.prompter, dispatch),
     }
     cases = cases_sha256(result.tasks)
     freeze = freeze_bytes(result.tasks, catalog_sha256=catalog_sha, allocation_sha256=binding.APPROVED_ALLOCATION_SHA256,
@@ -256,13 +286,11 @@ def seal(documents: dict[str, bytes], custodian: Custodian) -> Sealed:
                     "protocol_sha256": ledger.protocol_sha256, "allocation_sha256": digest_bytes(documents["allocation"])}
     record = custody_record(
         construction=construction, eligible=len(_json(documents["overlap"])["eligible"]), attestation=attestation,
-        disposition=documents["disposition"], council=council,
-        members=member_journals(custodian.member_journals, _json(documents["disposition"])["council"]),
-        prompter=custodian.prompter,
+        base_disposition=documents["base_disposition"], members=members_journals, prompter=custodian.prompter,
         prompter_review_sha256=digest_bytes(read_custody_file(custodian.prompter_review, MAX_JOURNAL_BYTES)),
-        dispatch_parties=dispatch_run_parties(custodian.dispatch_runs),
+        dispatch_parties=dispatch,
         cohort={"catalog_sha256": catalog_sha, "cases_sha256": cases, "freshness_sha256": digest_bytes(freshness)},
-        cells=cells)
+        cells=cells, supplement=supplement, maintainer=custodian.maintainer)
     bound = {"criteria": documents["criteria"], "calibration": documents["calibration"],
              "allocation": documents["allocation"], "catalog": result.catalog, "freeze": freeze,
              "freshness": freshness, "exposure": documents["exposure"], "custody": record,
@@ -318,6 +346,13 @@ def _seal_options(arguments_parser: Any) -> None:
     arguments_parser.add_argument("--prior-binding", required=True, type=Path)
     arguments_parser.add_argument("--prior-scorecard", required=True, type=Path)
     arguments_parser.add_argument("--outcome-run", nargs=2, action="append", required=True)
+    arguments_parser.add_argument("--supplement-journal", nargs=2, action="append", required=True)
+    for name in ("supplement-review", "historical-index", "brief", "probe-lines", "attempt2-result", "attempt2-cells",
+                 "attempt2-exclusions"):
+        arguments_parser.add_argument(f"--{name}", required=True, type=Path)
+    arguments_parser.add_argument("--maintainer-review", type=Path)
+    arguments_parser.add_argument("--maintainer")
+    arguments_parser.add_argument("--probe-receipt", action="append", required=True, type=Path)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -334,11 +369,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "tree": checkout.tree}
 
     def sealed(arguments: Any, documents: dict[str, bytes]) -> dict[str, Any]:
-        custodian = Custodian([(name, Path(path)) for name, path in arguments.member_journal],
-                              [(role, Path(path)) for role, path in arguments.dispatch_run],
-                              arguments.prompter_review, arguments.prompter, arguments.attempt_id,
-                              arguments.prior_cells, arguments.prior_binding, arguments.prior_scorecard,
-                              [(role, Path(path)) for role, path in arguments.outcome_run])
+        custodian = Custodian(
+            [(name, Path(path)) for name, path in arguments.member_journal],
+            [(role, Path(path)) for role, path in arguments.dispatch_run], arguments.prompter_review,
+            arguments.prompter, arguments.attempt_id, arguments.prior_cells, arguments.prior_binding,
+            arguments.prior_scorecard, [(role, Path(path)) for role, path in arguments.outcome_run],
+            [(name, Path(path)) for name, path in arguments.supplement_journal], arguments.supplement_review,
+            arguments.maintainer_review, arguments.maintainer, arguments.historical_index, arguments.brief,
+            arguments.probe_lines, arguments.probe_receipt, arguments.attempt2_result, arguments.attempt2_cells,
+            arguments.attempt2_exclusions)
         result = seal(documents, custodian)
         for name, raw in (("freeze_output", result.freeze), ("freshness_output", result.freshness),
                           ("custody_output", result.custody), ("binding_output", result.binding)):

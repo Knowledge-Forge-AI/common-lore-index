@@ -1,4 +1,4 @@
-"""Read the W2 matched custody record v1 (binding v2) or v2 (binding v3) (ADR 0240 decisions 1 and 3; ADR 0241).
+"""Read the W2 matched custody record v1 (binding v2) or v3 (binding v3) (ADR 0240 decisions 1 and 3; ADR 0241; ADR 0242).
 
 The record ``cloe-w2-matched-custody-record-v1`` is canonical ASCII JSON whose top-level keys are exactly ``schema``,
 ``construction``, ``screen``, ``council``, ``case_exposure`` and ``cohort``. It holds commitments, counts, model
@@ -12,8 +12,8 @@ which the rank admission and request projection share. A unit test keeps every c
 ``semantic``, ``exact`` and ``near_source``. It equals the size of the overlap receipt's ``eligible`` set, not the
 intake's ``semantic_eligible``.
 
-**Record v2** (``cloe-w2-matched-custody-record-v2``, W2-RERUN-4) is v1 plus three sections, read only when the caller
-passes binding v3's ``cell_feasibility`` and ``cell_exclusions`` pins (and refused otherwise):
+**Record v2** (``cloe-w2-matched-custody-record-v2``, W2-RERUN-4) was v1 plus three sections. No binding v3 was ever
+sealed with it (attempt 2 stopped before its seal), and it is no longer read: binding v3 now requires record v3.
 
 - ``cell_feasibility``: ``record_sha256`` and ``exclusions_sha256`` equal to those pins, ``iterations`` (1 to 4),
   ``eligible_after_exclusions`` (12 to ``construction.census.eligible``), the final record's nine-count ``census`` and
@@ -23,18 +23,39 @@ passes binding v3's ``cell_feasibility`` and ``cell_exclusions`` pins (and refus
 - ``outcome_exposure``: ``parties`` in ``case_exposure``'s row shape over ``OUTCOME_PARTY_KINDS``, each
   ``tunes_retrieval`` false, exactly one ``prompter`` equal to ``case_exposure``'s and every design-dispatch role at
   least once; ``attested_by`` is ``custodian``.
+
+**Record v3** (``cloe-w2-matched-custody-record-v3``, W2-SUPP-4; W2 supplement spec, "Custody record v3") is read only
+when the caller passes binding v3's cell pins, and is then the only version accepted. It is v2's sections with these
+changes (the v3 checks live in ``retrieval_evaluation_matched_custody_supplement``):
+
+- ``construction`` and ``screen`` bind the new ledger, composed disposition and P1 census at the ``APPROVED_*`` pins and
+  ``BODY_SCREEN_PAIRS``; ``screen.screen_inputs_sha256`` must equal ``APPROVED_SCREEN_INPUTS_SHA256``;
+- ``council`` is the base (attempt-2) council, unchanged, at the ``BASE_*`` pins and ``COUNCIL_COUNTS``;
+- ``supplement`` is new; ``case_exposure`` adds the supplement author roles and the optional ``maintainer`` referee;
+  ``prior_attempts`` has two rows; ``outcome_exposure`` adds the supplement design roles and ``repository_public``.
+
+**Pins.** ``BASE_*`` hold attempt 2's values: the pending ledger, council disposition, council pairs and case files and
+the body-screen census. Record v1 (attempt 1's) and every record's ``council`` are checked against them, so P1 and P2
+move only the ``APPROVED_*``, ``BODY_SCREEN_PAIRS`` and new pins and attempt 1's record still reads. The pins that are
+``None`` until a pin commit refuse ``matched_custody:*_unpinned`` while unset.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import retrieval_evaluation_matched_custody_supplement as supplement
+from retrieval_evaluation_matched_custody_supplement import (
+    OUTCOME_PARTY_KINDS_V3, PARTY_KINDS_V3, SUPPLEMENT_AUTHOR_SIDES, name as _name,
+    parties as _parties,
+)
 from retrieval_supplement_primitives import (
     canonical_bytes, check_keys, digest_value, fail, integer, require, strict_json,
 )
 
 CUSTODY_SCHEMA = "cloe-w2-matched-custody-record-v1"
 CUSTODY_V2_SCHEMA = "cloe-w2-matched-custody-record-v2"
+CUSTODY_V3_SCHEMA = "cloe-w2-matched-custody-record-v3"
 PRIOR_ATTEMPT_ID = "rc010-w2-heldout-1"
 PRIOR_DISPOSITION = "terminal_not_accepted_superseded"
 OUTCOME_PARTY_KINDS: dict[str, str] = {
@@ -63,6 +84,23 @@ APPROVED_COUNCIL_PAIRS_SHA256 = "sha256:c41690cc1efc780a55f67594f2b7ddce76ba22e4
 APPROVED_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
 # The body-screen inputs digest; ``None`` until W2-SUPP-P1 pins it (W2 supplement spec, R8).
 APPROVED_SCREEN_INPUTS_SHA256: str | None = None
+# Attempt 2's (base) values, never moved by P1 or P2: literal copies of ``pool.BASE_PENDING_LEDGER_SHA256`` and
+# ``compose.BASE_DISPOSITION_SHA256``/``BASE_COUNCIL_CASES_SHA256``, and the pre-P1/P2 pairs-file and census values.
+BASE_PENDING_LEDGER_SHA256 = "sha256:dcf19d0eb7a688004c303369e7ae2624b1fb4cf893c5899e4bef640484277d39"
+BASE_DISPOSITION_SHA256 = "sha256:5c29069f6deaf768f2dd126876cda061d03c79d184fe7dcf42093143a3fc5ff1"
+BASE_COUNCIL_PAIRS_SHA256 = "sha256:c41690cc1efc780a55f67594f2b7ddce76ba22e46972193d315d1dd59ddb7600"
+BASE_COUNCIL_CASES_SHA256 = "sha256:3a80ed9584d47dc2c78911f90a3e5b1c1de8946d119b419f88f7eb763f146128"
+BASE_BODY_SCREEN_PAIRS = 825
+# Literal copy of ``compose.BASE_SOURCE_ATTESTATION_SHA256``; ``None`` until W2-SUPP-P1.
+BASE_SOURCE_ATTESTATION_SHA256: str | None = None
+# Allocation v2 and v1: literal copies of the binding's ``APPROVED_ALLOCATION_SHA256`` and ``LEGACY_ALLOCATION_SHA256``.
+ALLOCATION_SHA256 = "sha256:1047e6a5c7968909e0ffa668da8bedc0a217acea5d5cb71a6f3fb000958743ff"
+BASE_ALLOCATION_SHA256 = "sha256:6e0213b780b232069c763aa06ce6ed24da14af412e3078585f653fabb5e48a93"
+# W2-SUPP-P2: the supplement pairs-file digest, ``{"carried": counts, "judged": counts}`` as ``compose`` reports them,
+# and attempt 1's selection document (read by the sealer only). ``None`` until P2.
+SUPPLEMENT_COUNCIL_PAIRS_SHA256: str | None = None
+SUPPLEMENT_COUNCIL_COUNTS: dict[str, Any] | None = None
+PRIOR_SELECTION_SHA256: str | None = None
 CANDIDATES = 24
 HISTORICAL = 36
 BODY_SCREEN_PAIRS = 825
@@ -101,25 +139,24 @@ CENSUS_FIELDS: tuple[str, ...] = (
     "candidates", "historical", "historical_pairs", "internal_pairs", "pairs", "eligible", "selected",
 )
 MIN_PARTIES = COUNCIL_MEMBERS + 1 + len(REQUIRED_AUTHOR_ROLES)
-MAX_PARTIES = 64
-MAX_NAME_CHARS = 256
 _CODE = "matched_custody"
 
 
-def _name(value: object) -> str:
-    """The council intake's member rule (a non-empty string) with a length bound."""
-    require(type(value) is str and 0 < len(value) <= MAX_NAME_CHARS, f"{_CODE}:name")
-    return str(value)
+def supplement_pins() -> dict[str, Any]:
+    """The pins record v3's ``supplement`` is checked against, read now (tests and pin commits move them)."""
+    return {pin: globals()[pin] for _, pin in supplement.PINNED} | {
+        "SUPPLEMENT_COUNCIL_COUNTS": SUPPLEMENT_COUNCIL_COUNTS}
 
 
-def _construction(section: object, allocation_sha256: str) -> int:
+def _construction(section: object, allocation_sha256: str, v3: bool) -> int:
     row = check_keys(section, (*CONSTRUCTION_DIGESTS, "census"), f"{_CODE}:construction")
     for field in CONSTRUCTION_DIGESTS:
         digest_value(row[field], f"{_CODE}:{field}")
+    pins = ((APPROVED_PENDING_LEDGER_SHA256, APPROVED_DISPOSITION_SHA256) if v3
+            else (BASE_PENDING_LEDGER_SHA256, BASE_DISPOSITION_SHA256))
     require((row["protocol_sha256"], row["pending_ledger_sha256"], row["council_disposition_sha256"],
-             row["allocation_sha256"]) == (APPROVED_PROTOCOL_SHA256, APPROVED_PENDING_LEDGER_SHA256,
-                                           APPROVED_DISPOSITION_SHA256, allocation_sha256),
-            f"{_CODE}:construction_pins")
+             row["allocation_sha256"]) == (APPROVED_PROTOCOL_SHA256, *pins, allocation_sha256)
+            and (not v3 or allocation_sha256 == ALLOCATION_SHA256), f"{_CODE}:construction_pins")
     census = check_keys(row["census"], CENSUS_FIELDS, f"{_CODE}:census")
     require(all(type(census[field]) is int for field in CENSUS_FIELDS), f"{_CODE}:census")
     candidates, historical = census["candidates"], census["historical"]
@@ -132,7 +169,7 @@ def _construction(section: object, allocation_sha256: str) -> int:
     return int(census["pairs"])
 
 
-def _screen(section: object, pairs: int) -> None:
+def _screen(section: object, pairs: int, v3: bool) -> None:
     row = check_keys(section, (
         "parameters", "screen_inputs_sha256", "tool_sha256s", "body_measured", "identity_screened",
         "no_source_records", "procedure", "audit",
@@ -145,11 +182,17 @@ def _screen(section: object, pairs: int) -> None:
     body = integer(row["body_measured"], f"{_CODE}:body_measured", 0, pairs)
     identity = integer(row["identity_screened"], f"{_CODE}:identity_screened", 0, pairs)
     no_source = integer(row["no_source_records"], f"{_CODE}:no_source_records", 0, pairs)
-    require(body == BODY_SCREEN_PAIRS and body + identity + no_source == pairs, f"{_CODE}:screen_census")
+    require(body == (BODY_SCREEN_PAIRS if v3 else BASE_BODY_SCREEN_PAIRS) and body + identity + no_source == pairs,
+            f"{_CODE}:screen_census")
     require(row["procedure"] == "council_exhaustive" and row["audit"] is None, f"{_CODE}:screen_procedure")
+    if v3:
+        if APPROVED_SCREEN_INPUTS_SHA256 is None:
+            fail(f"{_CODE}:screen_inputs_unpinned")
+        require(row["screen_inputs_sha256"] == APPROVED_SCREEN_INPUTS_SHA256, f"{_CODE}:screen_inputs")
 
 
-def _council(section: object, pairs: int) -> set[str]:
+def _council(section: object, pairs: int) -> tuple[set[str], set[str]]:
+    """The base council's member names and journal digests, at the ``BASE_*`` pins under every version."""
     row = check_keys(section, (
         "members", *COUNCIL_THRESHOLDS, *COUNCIL_COUNTS, "council_pairs_sha256", "council_cases_sha256",
         "prompter_review_sha256",
@@ -166,43 +209,28 @@ def _council(section: object, pairs: int) -> set[str]:
     require(all(type(row[field]) is float and row[field] == value for field, value in COUNCIL_THRESHOLDS.items()),
             f"{_CODE}:council_thresholds")
     require(all(type(row[field]) is int and row[field] == value for field, value in COUNCIL_COUNTS.items())
-            and row["round1_settled"] + row["round2_settled"] == pairs, f"{_CODE}:council_counts")
+            and row["round1_settled"] + row["round2_settled"] + row["referred"] == pairs, f"{_CODE}:council_counts")
     require((row["council_pairs_sha256"], row["council_cases_sha256"])
-            == (APPROVED_COUNCIL_PAIRS_SHA256, APPROVED_COUNCIL_CASES_SHA256), f"{_CODE}:council_pins")
+            == (BASE_COUNCIL_PAIRS_SHA256, BASE_COUNCIL_CASES_SHA256), f"{_CODE}:council_pins")
     digest_value(row["prompter_review_sha256"], f"{_CODE}:prompter_review_sha256")
-    return set(members)
+    return set(members), journals
 
 
-def _parties(parties: object, kinds: dict[str, str], minimum: int) -> dict[str, set[str]]:
-    """Sorted, distinct ``{role, kind, identifier, tunes_retrieval}`` rows over ``kinds``, by role."""
-    if not (isinstance(parties, list) and minimum <= len(parties) <= MAX_PARTIES):
-        fail(f"{_CODE}:party_census")
-    encoded = [canonical_bytes(party, ascii_only=True) for party in parties]
-    require(encoded == sorted(set(encoded)), f"{_CODE}:party_order")
-    roles: dict[str, set[str]] = {role: set() for role in kinds}
-    for value in parties:
-        party = check_keys(value, ("role", "kind", "identifier", "tunes_retrieval"), f"{_CODE}:party")
-        role = party["role"]
-        require(role in kinds and party["kind"] == kinds[role], f"{_CODE}:party_role")
-        require(party["tunes_retrieval"] is False, f"{_CODE}:tunes_retrieval")
-        identifier = (digest_value(party["identifier"], f"{_CODE}:dispatch_run") if party["kind"] == "dispatch_run"
-                      else _name(party["identifier"]))
-        require(identifier not in roles[role], f"{_CODE}:party_reused")
-        roles[role].add(identifier)
-    return roles
-
-
-def _case_exposure(section: object, members: set[str]) -> set[str]:
+def _case_exposure(section: object, members: set[str], v3: bool) -> dict[str, set[str]]:
     row = check_keys(section, ("parties", "implementation_dispatch_access", "closed_at"), f"{_CODE}:case_exposure")
     require(row["implementation_dispatch_access"] is False, f"{_CODE}:implementation_access")
     require(row["closed_at"] == "seal", f"{_CODE}:closed_at")
-    roles = _parties(row["parties"], PARTY_KINDS, MIN_PARTIES)
+    kinds = PARTY_KINDS_V3 if v3 else PARTY_KINDS
+    roles = _parties(row["parties"], kinds, MIN_PARTIES)
     require(roles["council_member"] == members, f"{_CODE}:council_parties")
     require(len(roles["prompter"]) == 1, f"{_CODE}:prompter")
     require(all(roles[role] for role in REQUIRED_AUTHOR_ROLES), f"{_CODE}:author_parties")
-    cohort_side = roles["cohort-author"] | roles["cohort-author-review"]
-    require(cohort_side.isdisjoint(roles["direct-author"] | roles["direct-author-review"]), f"{_CODE}:party_reused")
-    return roles["prompter"]
+    sides = [(("cohort-author", "cohort-author-review"), ("direct-author", "direct-author-review")),
+             *((SUPPLEMENT_AUTHOR_SIDES,) if v3 else ())]
+    for left, right in sides:
+        require(set().union(*(roles[role] for role in left)).isdisjoint(set().union(*(roles[role] for role in right))),
+                f"{_CODE}:party_reused")
+    return roles
 
 
 def _counts(value: object, fields: tuple[str, ...], code: str) -> dict[str, int]:
@@ -223,21 +251,24 @@ def _cell_feasibility(section: object, cell_pins: tuple[str, str], eligible: int
         _counts(arms[arm], EXCLUSION_REASONS, f"{_CODE}:excluded_by_arm")
 
 
-def _prior_attempts(section: object) -> None:
-    if not (isinstance(section, list) and len(section) == 1):
-        fail(f"{_CODE}:prior_attempts")
-    row = check_keys(section[0], ("attempt_id", "binding_sha256", "scorecard_sha256", "disposition"),
-                     f"{_CODE}:prior_attempts")
-    require(row["attempt_id"] == PRIOR_ATTEMPT_ID and row["disposition"] == PRIOR_DISPOSITION, f"{_CODE}:prior_attempts")
-    require(digest_value(row["binding_sha256"], f"{_CODE}:prior_binding")
-            != digest_value(row["scorecard_sha256"], f"{_CODE}:prior_scorecard"), f"{_CODE}:prior_attempts")
+def _prior_attempt(row: object) -> None:
+    """Attempt 1's row: its binding and scorecard file digests (distinct) and its disposition."""
+    item = check_keys(row, ("attempt_id", "binding_sha256", "scorecard_sha256", "disposition"),
+                      f"{_CODE}:prior_attempts")
+    require(item["attempt_id"] == PRIOR_ATTEMPT_ID and item["disposition"] == PRIOR_DISPOSITION,
+            f"{_CODE}:prior_attempts")
+    require(digest_value(item["binding_sha256"], f"{_CODE}:prior_binding")
+            != digest_value(item["scorecard_sha256"], f"{_CODE}:prior_scorecard"), f"{_CODE}:prior_attempts")
 
 
-def _outcome_exposure(section: object, prompter: set[str]) -> None:
-    row = check_keys(section, ("parties", "attested_by"), f"{_CODE}:outcome_exposure")
-    require(row["attested_by"] == "custodian", f"{_CODE}:attested_by")
-    roles = _parties(row["parties"], OUTCOME_PARTY_KINDS, len(OUTCOME_PARTY_KINDS))
-    require(roles["prompter"] == prompter and all(roles.values()), f"{_CODE}:outcome_parties")
+def _outcome_exposure(section: object, roles: dict[str, set[str]]) -> None:
+    """Record v3's outcome exposure: the prompter, every design role, ``repository_public`` and no author identifier."""
+    row = check_keys(section, ("parties", "attested_by", "repository_public"), f"{_CODE}:outcome_exposure")
+    require(row["attested_by"] == "custodian" and row["repository_public"] is True, f"{_CODE}:attested_by")
+    outcome = _parties(row["parties"], OUTCOME_PARTY_KINDS_V3, len(OUTCOME_PARTY_KINDS_V3))
+    require(outcome["prompter"] == roles["prompter"] and all(outcome.values()), f"{_CODE}:outcome_parties")
+    authors = set().union(*(roles[role] for role in supplement.AUTHOR_ROLES))
+    require(authors.isdisjoint(set().union(*outcome.values())), f"{_CODE}:outcome_authors")
 
 
 def read_custody_record(
@@ -246,24 +277,32 @@ def read_custody_record(
 ) -> dict[str, Any]:
     """Authenticate the custody record's shape, census arithmetic, pins and ``cohort`` cross-binds.
 
-    ``cell_pins`` (binding v3's ``cell_feasibility`` and ``cell_exclusions`` digests) selects record v2; without it
-    the record must be v1.
+    ``cell_pins`` (binding v3's ``cell_feasibility`` and ``cell_exclusions`` digests) selects record v3; without it
+    the record must be v1. Record v2 is refused either way (``matched_custody:encoding``).
     """
-    v2 = ("cell_feasibility", "prior_attempts", "outcome_exposure") if cell_pins is not None else ()
+    v3 = cell_pins is not None
+    sections = ("cell_feasibility", "prior_attempts", "outcome_exposure", "supplement") if v3 else ()
     record = check_keys(strict_json(raw), (
-        "schema", "construction", "screen", "council", "case_exposure", "cohort", *v2,
+        "schema", "construction", "screen", "council", "case_exposure", "cohort", *sections,
     ), _CODE)
-    require(record["schema"] == (CUSTODY_V2_SCHEMA if v2 else CUSTODY_SCHEMA)
+    require(record["schema"] == (CUSTODY_V3_SCHEMA if v3 else CUSTODY_SCHEMA)
             and raw == canonical_bytes(record, ascii_only=True), f"{_CODE}:encoding")
-    pairs = _construction(record["construction"], allocation_sha256)
-    _screen(record["screen"], pairs)
-    members = _council(record["council"], pairs)
-    prompter = _case_exposure(record["case_exposure"], members)
+    pairs = _construction(record["construction"], allocation_sha256, v3)
+    _screen(record["screen"], pairs, v3)
+    members, journals = _council(record["council"], pairs)
+    roles = _case_exposure(record["case_exposure"], members, v3)
     cohort = check_keys(record["cohort"], ("catalog_sha256", "cases_sha256", "freshness_sha256"), f"{_CODE}:cohort")
     require((cohort["catalog_sha256"], cohort["cases_sha256"], cohort["freshness_sha256"])
             == (catalog_sha256, cases_sha256, freshness_sha256), f"{_CODE}:cohort")
     if cell_pins is not None:
         _cell_feasibility(record["cell_feasibility"], cell_pins, record["construction"]["census"]["eligible"])
-        _prior_attempts(record["prior_attempts"])
-        _outcome_exposure(record["outcome_exposure"], prompter)
+        prior = record["prior_attempts"]
+        if not (isinstance(prior, list) and len(prior) == 2):
+            fail(f"{_CODE}:prior_attempts")
+        _prior_attempt(prior[0])
+        supplement.prior_attempt_2(prior[1], prior[0])
+        _outcome_exposure(record["outcome_exposure"], roles)
+        maintained = supplement.read_supplement(record["supplement"], supplement_pins(), pairs=pairs,
+                                                members=members, journals=journals)
+        require(bool(roles["maintainer"]) == maintained and len(roles["maintainer"]) <= 1, f"{_CODE}:maintainer")
     return record

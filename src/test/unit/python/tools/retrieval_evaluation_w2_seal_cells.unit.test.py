@@ -155,7 +155,10 @@ def test_outcome_parties_name_every_design_dispatch_role(cw: CohortWorld) -> Non
     assert {party["role"] for party in parties} == {"prompter", *cells_fixture.DESIGN_ROLES}
     assert parties == sorted(parties, key=canon)
     outcome = json.loads(cohort.seal(inputs, cw.custodian()).custody)["outcome_exposure"]
-    assert outcome == {"parties": parties, "attested_by": "custodian"}
+    assert outcome == {"parties": parties, "attested_by": "custodian", "repository_public": True}
+    authors = [(role, path) for role, path in cw.runs if role == "supplement-author"]
+    refused("w2_seal:outcome_authors",
+            lambda: cohort.seal(inputs, cw.custodian(outcome_runs=[*runs[:-1], (runs[-1][0], authors[0][1])])))
 
 
 def test_prior_attempt_files_are_hashed_not_parsed(cw: CohortWorld) -> None:
@@ -163,10 +166,20 @@ def test_prior_attempt_files_are_hashed_not_parsed(cw: CohortWorld) -> None:
     refused("w2_seal:prior_attempt", lambda: cohort.seal(inputs, cw.custodian(prior_binding=None)))
     refused("w2_seal:prior_attempt", lambda: cohort.seal(inputs, cw.custodian(prior_scorecard=cw.prior_binding)))
     assert not cw.prior_binding.read_bytes().startswith(b"{")
+    for name in ("attempt2_result", "attempt2_cells", "attempt2_exclusions"):
+        refused("w2_seal:prior_attempt", lambda: cohort.seal(inputs, cw.custodian(**{name: None})))
+        refused("w2_seal:prior_attempt", lambda: cohort.seal(inputs, cw.custodian(**{name: cw.prior_binding})))
+    refused("w2_seal:prior_attempt", lambda: cohort.seal(inputs, cw.custodian(
+        attempt2_cells=cw.supplement_files["attempt2-result"])))
     rows = json.loads(cohort.seal(inputs, cw.custodian()).custody)["prior_attempts"]
+    files = {name: sha(path.read_bytes()) for name, path in cw.supplement_files.items()}
     assert rows == [{"attempt_id": "rc010-w2-heldout-1", "binding_sha256": sha(cw.prior_binding.read_bytes()),
                      "scorecard_sha256": sha(cw.prior_scorecard.read_bytes()),
-                     "disposition": "terminal_not_accepted_superseded"}]
+                     "disposition": "terminal_not_accepted_superseded"},
+                    {"attempt_id": "rc010-w2-heldout-2", "result_sha256": files["attempt2-result"],
+                     "cells_record_sha256": files["attempt2-cells"], "exclusions_sha256": files["attempt2-exclusions"],
+                     "iterations": 2, "binding_sha256": None, "scorecard_sha256": None,
+                     "disposition": "terminal_stopped_pre_seal", "stop_code": "w2_selection:unfilled_slot"}]
 
 
 def test_a_first_iteration_takes_no_prior_record(cw: CohortWorld) -> None:

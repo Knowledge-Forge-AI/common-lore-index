@@ -17,6 +17,8 @@ from pathlib import Path
 import subprocess
 from typing import Any
 
+import pytest
+
 from common_lore_index_test_support.w2_council_intake_world import canon, refused, sha
 import retrieval_evaluation_w2_seal_inputs as seal_inputs
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
@@ -26,11 +28,20 @@ from retrieval_evaluation_w2_closure import matched_closure
 CLOSURE = sha(b"generated closure")
 
 
+SUPPLEMENT_ROLES = ("supplement-author", "supplement-author-review", "supplement-direct-author",
+                    "supplement-direct-author-review")
+
+
 def _runs(root: Path) -> list[tuple[str, Any]]:
+    """The two original author runs, then the four supplement author runs (W2-SUPP-4); the first is the longest."""
     runs = []
     for role in ("cohort-author", "direct-author"):
         path = root / f"{role}.json"
         path.write_bytes(f'{{"generated": "{role} run record"}}\n'.encode())
+        runs.append((role, path))
+    for number, role in enumerate(SUPPLEMENT_ROLES):
+        path = root / f"{role}.json"
+        path.write_bytes(f'{{"generated": "s{number}"}}\n'.encode())
         runs.append((role, path))
     return runs
 
@@ -53,17 +64,37 @@ def test_optional_reviews_are_recorded_and_the_author_roles_are_required(tmp_pat
     review = root / "review.json"
     review.write_bytes(b"generated review run record")
     parties = seal_inputs.dispatch_run_parties([*runs, ("direct-author-review", review)])
-    assert [party["role"] for party in parties] == ["cohort-author", "direct-author", "direct-author-review"]
+    assert [party["role"] for party in parties] == ["cohort-author", "direct-author", *SUPPLEMENT_ROLES,
+                                                     "direct-author-review"]
     refused("w2_seal:author_parties", lambda: seal_inputs.dispatch_run_parties(runs[:1]))
     refused("w2_seal:author_parties", lambda: seal_inputs.dispatch_run_parties(runs[1:]))
     refused("w2_seal:dispatch_run_role", lambda: seal_inputs.dispatch_run_parties([*runs, ("prompter", review)]))
     refused("w2_seal:dispatch_run_reused", lambda: seal_inputs.dispatch_run_parties([*runs, runs[0]]))
     refused("w2_seal:dispatch_run_reused",
-            lambda: seal_inputs.dispatch_run_parties([runs[0], ("direct-author", runs[0][1])]))
+            lambda: seal_inputs.dispatch_run_parties([runs[0], ("direct-author", runs[0][1]), *runs[2:]]))
     refused("w2_seal:dispatch_run_reused",
             lambda: seal_inputs.dispatch_run_parties([*runs, ("cohort-author-review", runs[1][1])]))
     own_review = seal_inputs.dispatch_run_parties([*runs, ("cohort-author-review", runs[0][1])])
-    assert [party["role"] for party in own_review] == ["cohort-author", "direct-author", "cohort-author-review"]
+    assert [party["role"] for party in own_review] == ["cohort-author", "direct-author", *SUPPLEMENT_ROLES,
+                                                       "cohort-author-review"]
+
+
+@pytest.mark.parametrize("role", SUPPLEMENT_ROLES)
+def test_every_supplement_author_role_is_required(tmp_path: Path, role: str) -> None:
+    runs = _runs(tmp_path.resolve())
+    refused("w2_seal:author_parties",
+            lambda: seal_inputs.dispatch_run_parties([run for run in runs if run[0] != role]))
+
+
+def test_one_run_cannot_stand_on_both_supplement_sides(tmp_path: Path) -> None:
+    runs = dict(_runs(tmp_path.resolve()))
+    for left, right in (("supplement-author", "supplement-direct-author"),
+                        ("supplement-author-review", "supplement-direct-author-review"),
+                        ("supplement-author", "supplement-direct-author-review")):
+        edited = {**runs, right: runs[left]}
+        refused("w2_seal:dispatch_run_reused", lambda: seal_inputs.dispatch_run_parties(list(edited.items())))
+    same_side = {**runs, "supplement-author-review": runs["supplement-author"]}
+    assert len(seal_inputs.dispatch_run_parties(list(same_side.items()))) == 6
 
 
 def test_a_supplied_identifier_is_refused(tmp_path: Path) -> None:
@@ -84,7 +115,7 @@ def test_links_missing_oversize_and_non_regular_files_are_refused(tmp_path: Path
     target = runs[0][1]
     link = root / "link.json"
     link.symlink_to(target)
-    refused("w2_seal:custody_file_path", lambda: seal_inputs.dispatch_run_parties([(runs[0][0], link), runs[1]]))
+    refused("w2_seal:custody_file_path", lambda: seal_inputs.dispatch_run_parties([(runs[0][0], link), *runs[1:]]))
     (root / "real").mkdir()
     (root / "real" / "run.json").write_bytes(target.read_bytes())
     (root / "parent").symlink_to(root / "real")
@@ -100,7 +131,7 @@ def test_links_missing_oversize_and_non_regular_files_are_refused(tmp_path: Path
     monkeypatch.setattr(seal_inputs, "MAX_RUN_RECORD_BYTES", len(target.read_bytes()) - 1)
     refused("w2_seal:custody_file", lambda: seal_inputs.dispatch_run_parties(runs))
     monkeypatch.setattr(seal_inputs, "MAX_RUN_RECORD_BYTES", len(target.read_bytes()))
-    assert len(seal_inputs.dispatch_run_parties(runs)) == 2
+    assert len(seal_inputs.dispatch_run_parties(runs)) == 6
     fifo = root / "fifo"
     os.mkfifo(fifo)
     refused("w2_seal:custody_file", lambda: seal_inputs.read_custody_file(fifo, 1024))
