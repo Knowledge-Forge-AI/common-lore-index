@@ -1,8 +1,10 @@
 # W5 primary attempt recovery (v1)
 
 Status: selected by [ADR 0244](../adr/2026/12/0244-w5-primary-recovery.md),
-as revised by phase CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN2 and amended by
-phase CLOE-RC010-W5REC-R0. This spec carries the mechanics of that ADR. It
+as revised by phase CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN2, amended by
+phase CLOE-RC010-W5REC-R0, and amended again by phase
+CLOE-RC010-W5REC-R0B after implementation phase R1 stopped. This spec
+carries the mechanics of that ADR. It
 amends the implementation of
 [the matched held-out protocol](cloe-w5-matched-heldout-v1.md) ("the
 protocol"); it changes none of the protocol's thresholds, cases, treatments
@@ -12,7 +14,10 @@ needs its own operator approval. Appendix A records how the DESIGN2
 revision disposes of each finding of the independent review of DESIGN1.
 Appendix B records the dispositions of the DESIGN2 work review. Appendix C
 records where the R0 amendment resolves each finding of the second
-independent review, which passed with non-blocking findings.
+independent review, which passed with non-blocking findings. Appendix D
+records why R1 stopped, the prompter's rulings on its findings, and where
+the R0B amendment applies each ruling. R1 stays held until the prompter
+confirms how the B1 ruling treats `T6` (Appendix D, B1).
 
 ## 0. Terms
 
@@ -227,8 +232,11 @@ prohibitions:
 - they assign to no attribute or subscript of any object;
 - they read only `pair`, `runtime.fit`, `runtime.baselines`,
   `runtime.postgres`, `plan.expected_measurement_sha256`,
+  `expected_plan_sha256` (the detailed `T7` test, section 4.2),
   `attempt.preflight` (a read-only property, `attempt.py:215-217`), the
-  `Preflight` enum, the v2 locals and the evaluation's result.
+  `Preflight` enum, the `FitObservation` class (which `launch.py:19`
+  already imports, and which the floor module takes as a parameter;
+  section 8.1, item 6), the v2 locals and the evaluation's result.
 
 The replaced mapping and cleanup override assign only `status` and call
 nothing except the builtins `all`, `any` and `sum`. Step 5's count of 64
@@ -266,8 +274,12 @@ precedence (protocol lines 244-256) in this order:
 The detailed verdict is never less severe than the journal preflight.
 Both evaluate the same `pair` and `fit`. The detailed evaluation only
 splits an unreachable baseline into F or T names, and it adds `T9` and
-`T10`. If the detailed verdict is more severe, steps 3 and 4 take the
-more severe one.
+`T10`. The two evaluations apply the same `T7` test, except that only the
+detailed one also requires the shortfall binding's plan digest to equal
+`expected_plan_sha256`. The one case where they could differ, a fit bound
+to another plan digest, is refused while `MatchedAttempt` is constructed
+and never reaches either evaluation in launch (section 4.2). If the
+detailed verdict is more severe, steps 3 and 4 take the more severe one.
 
 The journal schema `cloe-w5-matched-ranking-v1` does not change.
 
@@ -290,6 +302,9 @@ The journal schema `cloe-w5-matched-ranking-v1` does not change.
   `technical_failure`. It passes the worker predicate, reaches launch, and
   closes as a `technical_failure` terminal v2 that names `T7`. No place
   refuses it before the attempt exists.
+- The tests are split by phase (Appendix D, N4). R1 tests this path up to
+  the journal close with 72 `unstarted` rows, because the terminal v2 does
+  not exist before R2. R2 tests that the terminal v2 names `T7`.
 
 ### 3.2 Host acceptance
 
@@ -507,7 +522,7 @@ rules move to the new module `tools/retrieval_w5_matched_floor.py`.
   only. Any `False` reachability boolean counts as a baseline shortfall
   there, so it yields `below_floor`, exactly as at `43d6659c`.
 - **The detailed evaluation** (section 4.3) adds the reachability detail.
-  It attributes each unreachable slot to `F3`, `F4`, `T1` or `T3`.
+  It attributes each unreachable slot to `F3`, `T1` or `T3`.
 
 In both, technical conditions are evaluated first, and any technical
 condition gives `technical_failure`.
@@ -523,7 +538,6 @@ condition is technical.
 | `F1_eligible_files` | fewer than 22 fit-eligible files | floor | `len(eligible) < 22` |
 | `F2_binding_spread` | fewer than two public bindings hold an eligible file | floor | eligible binding set ≠ public bindings (equivalent; section 4.2) |
 | `F3_native_plan_empty` | a required native slot's frozen plan has no patterns | floor | unreachable baseline |
-| `F4_lexical_plan_refused` | the lexical service's immediate admission envelope refuses a frozen plan with an F4 code | floor | unreachable baseline |
 | `F5_multi_entry_file` | a scoped file has more than one lexical projection entry | floor | `lexical_entries != 1` |
 | `F6_document_records` | more than 80 document records | floor | `> 80` |
 | `F7_combined_records` | more than 500 combined records | floor | `> 500` |
@@ -532,14 +546,18 @@ condition is technical.
 | `T0_census_shape` | no fit exists, or the fit's document, query or baseline keys do not match the inputs | technical | already technical (`attempt.py:48-49`, `:60-63`) |
 | `T1_native_binding_missing` | a selected binding is absent from the native capture | technical | unreachable baseline |
 | `T2_baseline_unobservable` | native reachability is `None` (no git identity) | technical | already technical |
-| `T3_lexical_scope` | lexical admission shows pre-omissions, admitted bindings ≠ selected, or an immediate refusal whose code is not an F4 code | technical | unreachable baseline |
+| `T3_lexical_scope` | lexical admission shows pre-omissions, admitted bindings ≠ selected, or any immediate refusal envelope | technical | unreachable baseline |
 | `T4_zero_token_record` | a record has 0 tokens (invariant; section 4.2) | technical | `min == 0` |
 | `T5_query_census` | more than 24 queries (invariant; section 4.2) | technical | `> 24` |
 | `T6_zero_entry_projection_gap` | a file has 0 lexical entries but at least one fit document record | technical | `lexical_entries != 1` |
 | `T7_fusion_component_unready` | the fit is bound as a partial-generation shortfall and `F8` does not hold (invariant; section 4.2) | technical | none |
-| `T8_fusion_projection_gap` | a file has at least one lexical entry but no fit document record, and no declared preparation exclusion covers it | technical | none |
 | `T9_reachability_disagreement` | the reachability detail disagrees with a frozen reachability boolean | technical | none |
 | `T10_measurement_drift` | the approved plan carries an expected measurement digest, and the evaluated digest differs from it or is `null` | technical | none |
+
+The R0B amendment retired `F4_lexical_plan_refused` and
+`T8_fusion_projection_gap` (Appendix D, N1 and B1). Neither name is
+reused. Their numbers stay unassigned, so `F5` to `F9` and `T9` to `T10`
+keep their meaning.
 
 `T9` is evaluated only in the detailed evaluation. `T10` is evaluated only
 in launch, and there whenever the detailed evaluation runs and the
@@ -571,10 +589,67 @@ therefore ends in a pre-journal refusal, never in `inconclusive_floor`.
   (e) (section 7.2).
 - Branch (b) never rests on `F6` or `F7`.
 
-`F4` covers only the refusal codes that the protocol names for plan
-eligibility (protocol lines 84-87): no distinct eligible content term, and
-the byte and style rules. R1 fixes that code list from the lexical
-service's closed enumeration. Any other immediate refusal is `T3`.
+**Where a lexical plan that breaks the protocol's plan rules surfaces**
+(Appendix D, N1). The protocol requires each question shape to be
+printable ASCII, at most 256 UTF-8 bytes, with at least one distinct
+eligible content term "under the actual comparator", and all executable
+lexical text to obey its byte and style rules (protocol lines 84-87). The
+actual comparator is `plan_lexical_comparator`
+(`tools/retrieval_lexical_comparator.py:58-80`). It raises `ValueError` for
+a style mismatch (`:67-68`), an empty or over-long query or an invalid
+encoding (`:31-41`), a request that fails service validation (`:72-75`),
+a question that is not printable ASCII (`:45-46`) and a question with no
+distinct eligible term (`:53-54`), as well as for its other contract
+checks (`:64-70`, `:76-77`).
+
+- **When it runs.** `load_matched_input` (`retrieval_w5_matched_inputs.py:268`)
+  calls `_check_lexical`, which calls `_lexical_for`, which plans every
+  frozen lexical plan through the comparator and requires the archived plan
+  to equal the result (`:158-190`).
+- **What a violation gives.** In the rank guest, `load_matched_input` runs at
+  `retrieval_w5_matched_launch.py:227`, while `stage` is still `evaluator`.
+  The stage is set at `:221` and becomes `runtime` only at `:229`. The
+  `ValueError` therefore ends the run before `open_runtime`, any fit or any
+  journal exists. Its terminal is a v2 `technical_failure` at stage
+  `evaluator`, with empty `technical_conditions` (section 3.1). That is the
+  existing technical rule for a failure at that stage, so no condition
+  name is needed.
+- **In the diagnostic.** P decodes the cases through the same input loader,
+  so the same violation stops P. The diagnostic is then not complete
+  (section 5.4).
+- **Admission cannot produce a plan-rule refusal.**
+  `resolve_lexical_query_scope`
+  (`src/main/python/common_lore_index/retrieval/lexical_envelopes.py:108-187`)
+  re-runs `request.validate()` at `:117`. Its immediate envelopes carry
+  only three kinds of code:
+  - graph privacy (`:133-138`);
+  - a binding exclusion reason, or `unresolved_inherit_policy` (`:145-164`);
+  - `projection_absent` (`:165-182`). This one is unreachable here, because
+    `validate()` requires a non-empty binding list (`:69-72`).
+
+  None of these is a plan rule. Every immediate refusal envelope is
+  therefore `T3`, and R1 fixes `T3`'s closed code list from those lines.
+  The binding-exclusion code at `:147-148` is a value of
+  `lexical_policy.excluded_binding_reasons`. Those values are set from
+  `ExclusionReason` (`lexical_policy.py:233-241`, including
+  `BINDING_NOT_SELECTED` at `:238`), and that enum
+  (`src/main/python/common_lore_index/retrieval/projection_policy.py:47-64`)
+  is the source of the list's binding-exclusion members.
+- **`empty_lexical_tsquery` is outside preflight.** It comes only from
+  `build_lexical_query_envelope`, after the database query has run
+  (`:249-253`), so admission never sees it.
+- **Residual.** A question whose terms the comparator accepts but whose
+  text configuration drops all of them (for example, PostgreSQL stop words
+  outside the comparator's function-word list) passes the comparator. It
+  surfaces only at execution, as an `empty_lexical_tsquery` refusal
+  envelope. That path exists at `43d6659c` and does not change. This spec
+  treats the comparator as the authority for protocol lines 84-87, and
+  discloses this residual (section 10).
+- **Attempt 1.** It reached preflight, so every frozen lexical plan of
+  this cohort passed the comparator.
+
+No reachable path yields a floor-class lexical plan refusal at preflight,
+so `F4` is retired.
 
 ### 4.2 Rulings
 
@@ -589,6 +664,24 @@ service's closed enumeration. Any other immediate refusal is `T3`.
     Fusion must be ready on the same PostgreSQL publication as lexical
     (protocol lines 151-152), so a file that one component sees and the
     other cannot is a correspondence fault, not an eligibility shortfall.
+    The B1 ruling does not name `T6`, so it stays. The ruling's text calls
+    a zero-entry file "neither a floor nor a technical condition", which
+    conflicts with this bullet, so R1 is held until the prompter confirms
+    it (Appendix D, B1).
+  - **A file with at least one lexical entry and no fit document record
+    raises no condition in either evaluation** (Appendix D, B1). The
+    run-time classifier cannot tell such a file from a declared preparation
+    exclusion. `FitObservation` carries no exclusion field
+    (`retrieval_w5_matched_attempt.py:33-43`). `matched_worker_fit` gives
+    every input file an empty token list (`retrieval_w5_matched_exact.py:235-237`)
+    and fills it only from the strict zip of prepared documents
+    (`:238-242`), so an excluded file and a projection gap look the same.
+    Item 6 of section 8.1 freezes `FitObservation`, and `exact.py` stays
+    byte-identical. No new technical rule that the protocol does not back
+    may change the outcome. Such a file therefore has no token counts, is
+    not fit-eligible, and counts toward `F1` and `F2` exactly as at
+    `43d6659c`. If it has more than one lexical entry, it is `F5` as
+    before. The diagnostic discloses these files (section 5.3).
 - **Binding spread is not a defect.** The held-out path admits exactly two
   public bindings: `w5_heldout_study_inputs.py:57` and `:101` refuse any
   other count. With two public bindings, the `43d6659c` clause "the
@@ -598,7 +691,9 @@ service's closed enumeration. Any other immediate refusal is `T3`.
   90-91). The two are therefore the same rule for this cohort. `F2` keeps
   the protocol's wording, and the `43d6659c` clause stays in the predicate
   replica. A binding whose files reach the lexical projection but not the
-  fit is `T8`.
+  fit gains no eligible file from them. If it holds no other eligible
+  file, it counts toward `F2`. It raises no technical condition, and the
+  section 5.3 disclosure reports those files.
 - **Partial generation.** On the partial-generation path every record is
   counted, because `exact.py:239` zips strictly, so F1-F9 are all measured
   validly there.
@@ -615,6 +710,29 @@ service's closed enumeration. Any other immediate refusal is `T3`.
     the 512 ceiling ever diverge, a shortfall-bound fit without `F8` is
     technical and can never surface as a floor.
   - `exact.py` does not change.
+  - **What "shortfall-bound" means in each evaluation** (Appendix D, N2).
+    `matched_worker_fit` binds `_shortfall_binding` to
+    `(id(fit), launch_plan_sha256)` only when the capture has no vector
+    generation (`exact.py:206-207,256-257`).
+    - The boolean-level evaluation has no plan digest, so it treats a fit
+      as shortfall-bound when `_shortfall_binding` is set and its first
+      element is `id(fit)`.
+    - The detailed evaluation also requires the second element to equal
+      `expected_plan_sha256`.
+    - The boolean-level test is therefore stricter, but the difference is
+      harmless. `MatchedAttempt.__init__` treats a fit as shortfall-bound
+      only on the full pair (`attempt.py:199`). For any other fit it calls
+      `require_ranking_ready` (`:200-201`). That call refuses when no
+      vector generation exists (`retrieval_w5_matched_publications.py:198-200`),
+      which is the only state in which a binding is set. So a fit bound to
+      another plan digest is refused inside the `MatchedAttempt`
+      construction at `retrieval_w5_matched_launch.py:260`, at launch stage
+      `runtime` (`stage` becomes `ranking` only at `:261`). That gives a
+      `technical_failure` terminal v2 with empty `technical_conditions`
+      and no journal (section 3.1). In the rank guest the worker binds the
+      fit to the approved plan digest (`w5_native_rank_worker.py:107-108`),
+      and launch passes that same digest (`launch.py:260`), so the case
+      arises only in a forced test.
 - **Invariants.**
   - `T4`: `check_embedding` requires `before > 0` for every verified record
     (`retrieval_public_text_response.py:157-158`).
@@ -646,8 +764,7 @@ code from the same inputs that `attest_matched_baselines` used
   are tracked `retrieval_w5_matched_postgres.py:132-143` and the
   rank-guest overlay `tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py:93-104`.
   - The result is `T3` for pre-omissions or admitted bindings ≠ selected.
-  - An immediate refusal envelope gives `F4` with its code if the code is
-    on the F4 list, and `T3` otherwise.
+  - Any immediate refusal envelope gives `T3` with its code (section 4.1).
   - Otherwise the result is `reachable`.
 
   The floor module calls the public `admits_lexical` before and after
@@ -949,8 +1066,10 @@ contains:
 - **Every condition in section 4:** a held/failed boolean and a count of
   offending files, slots, bindings or records.
   - `F9` is a boolean only.
-  - `F4` and `T3` add counts per refusal-code name from the lexical
-    service's closed enumeration.
+  - `T3` adds a count per immediate-refusal code, from the closed code list
+    that R1 fixes (section 4.1). It also adds one count of slots with
+    pre-omissions or admitted bindings ≠ selected and no immediate
+    envelope.
 - **Disclosure counts:**
   - the eligible-file count;
   - the count of public bindings, and the count of those with no eligible
@@ -959,6 +1078,37 @@ contains:
     with files with or without fit document records;
   - the count of declared preparation exclusions per closed reason
     category;
+  - **the fusion-projection-gap disclosure** (Appendix D, B1). It reports
+    two counts:
+    - `gap`: files with at least one lexical entry and no fit document
+      record;
+    - `gap_covered`: those `gap` files that at least one declared
+      preparation exclusion covers.
+
+    An exclusion is a `PairExclusion(canonical_key, source_binding_id, reason)`
+    (`tools/retrieval_public_text_contracts.py:207-217`), held on
+    `PublicTextPreparation.exclusions`
+    (`tools/retrieval_public_text_descriptors.py:160`). It names a graph
+    canonical key and a binding, not a file. An exclusion covers the file
+    `(alias, relative_path)` when its `source_binding_id` is the binding
+    id of `alias` in the publication pair, and the admitted pair that it
+    was recorded for (`retrieval_public_text_descriptors.py:357,375`) has
+    that `source_relative_path`. The same function also records
+    exclusions with no admitted pair, when `admit_document_pair` refuses a
+    verified representation (`retrieval_public_text_descriptors.py:317-325`;
+    `tools/retrieval_public_text_admission.py:144-199`). Its first four
+    gates refuse before a path is selected (`:165-178`), and none of its
+    exclusions records the path (`:161-163`), so such an
+    exclusion carries no file. R5a must map each of these to a file
+    deterministically, or stop and return for a design decision. It must not treat one as covering no file merely
+    because it has no admitted pair. R5a fixes this join from inputs P
+    already holds. An exclusion that maps to no file of the universe covers none,
+    and one that maps to several files covers each. If R5a cannot make the
+    join deterministic without new access or a change to a frozen module,
+    it stops and returns for a design decision.
+
+    The disclosure is not a condition, and it is not part of `C`
+    (section 7.1);
   - whether any record was truncated.
 - **Request caps:** `request_caps_passed`, the result of the
   `0 < documents <= 80` census and `check_request_caps` on the combined
@@ -983,11 +1133,13 @@ only by type:
   example, document records saturate at 81 (cap 80) and combined records
   at 501 (cap 500), so a count cannot carry an arbitrary value;
 - booleans must be strict JSON booleans;
-- the per-refusal-code keys of `F4` and `T3` must come from the closed
-  enumeration;
+- the per-refusal-code keys of `T3` must come from its closed code list;
 - cross-sums must be consistent. The 3×2 table sums to the file census,
   each condition's boolean agrees with its count, and `P_old` agrees with
-  its ten clauses.
+  its ten clauses. In the fusion-projection-gap disclosure,
+  `gap_covered` ≤ `gap`, and `gap` equals the sum of the table's two
+  cells for 1 and more than 1 lexical entries without fit document
+  records.
 
 **Residual channel: `measurement_sha256`.** The digest is 256 bits that
 the host cannot recompute, because it decodes no case. A P that encoded
@@ -1235,7 +1387,9 @@ It names:
 
 - the two diagnostics it relies on, and their clause-by-clause comparison;
 - `P_old`;
-- `C`, the section 4 classification, as sets of F and T names;
+- `C`, the section 4 classification, as sets of F and T names. The
+  section 5.3 fusion-projection-gap disclosure is recorded in the review
+  but is not part of `C`;
 - the attribution of every `P_old`/`C` difference to a section 4.2 ruling;
 - the branch it reaches;
 - for branch (e), its cause, from a closed set that R4b fixes. The set
@@ -1450,13 +1604,33 @@ decide the carry-forward.
      - `tools/w5_role_sources/source-map-v1.json` and
        `tools/w5_role_templates/**`;
      - `tools/w5_native_qualification_host_closure.json`;
-     - `tools/ci/python_retention_inventory.json`, under a constraint.
+     - `tools/ci/python_retention_inventory.json`, under a constraint
+       (Appendix D, B2). Two validators force it to change.
        `tools/ci/python_retention_inventory.py:151-164` requires every
-       tracked Python file to have an entry, so every new module and test
-       changes this file. Between the two trees its entries may only be
-       added: no existing entry may change or disappear, any other
-       top-level field must be identical, and every added entry's path
-       must itself be on this allow-list;
+       tracked Python file to have a `files` entry.
+       `validate_cohorts` (`tools/ci/python_retention_cohorts.py`) builds
+       the set of eligible current files (`:99-106`) and refuses any that
+       no cohort record lists (`:199-203`). It also requires cohort ids to
+       be unique and sorted (`:194-197`), so a new record may sit between
+       existing ones. Between the two trees, only `files` and `cohorts`
+       may change, and only by addition:
+       - every `43d6659c` `files` entry is present and unchanged;
+       - every added `files` entry has a path that is new in H and on this
+         allow-list;
+       - every `43d6659c` cohort record is present, identical as canonical
+         JSON, and in the same relative order;
+       - every added cohort record has an id that no `43d6659c` record
+         has, and every member is the path of an added `files` entry;
+       - every other top-level field (`cohort_schema`, `decompositions`,
+         `dynamic_boundaries`, `dynamic_schema`,
+         `historical_revise10_counts`, `metadata`, `schema` and `version`)
+         is identical.
+
+       W2-SUPP-6 (`a2fe9199`) changed this file in the same way. It added
+       two `files` entries and two cohort records, and every other
+       top-level field stayed identical. If a phase needs any other change
+       to this file, such as a new member in an existing cohort record, it
+       stops and returns for a design decision;
      - test modules directly under `src/test/unit/python/tools/` or
        `src/test/int/python/tools/` whose file name contains `w5`,
        excluding any file whose name starts with
@@ -1548,8 +1722,8 @@ decide the carry-forward.
 
    | Path | Roles | Allowed change |
    |---|---|---|
-   | `tools/retrieval_w5_matched_attempt.py` | rank, grade | One added import from `retrieval_w5_matched_floor`. The body of `classify_preflight` becomes a delegation, with an `ast.dump`-identical signature and return annotation. In `MatchedAttempt.__init__`, only the shortfall-check statement changes, and it becomes "not `READY`". No definition is added, removed or reordered, and `MatchedAttempt` gains no method, property, attribute declaration or decorator. |
-   | `tools/retrieval_w5_matched_floor.py` | rank, grade | Added. The bound covers every `Import` and `ImportFrom` node in the module, wherever it appears, because `static_closure` follows every import node that `ast.walk` finds (`tools/w5_static_import_closure.py:22-32`), including imports inside functions and under `typing.TYPE_CHECKING`. **`tools/` imports** must already be in all five of these sets at `43d6659c`: the `roles.rank`, `roles.grade` and `owner` key sets, and the item 5 host-view and rank-effective closures of T. That is the intersection that items 5 and 6 together allow. **`src/main/python` imports** must already be in both item 5 closures of T at `43d6659c`; the role key sets are not consulted for them, because the role-source map has no `src/main/python` keys. `resolve_lexical_query_scope` (`src/main/python/common_lore_index/retrieval/lexical_envelopes.py:108`) qualifies, because both the tracked postgres module and its rank overlay import it (`:14` in each). **Standard-library imports** are not bounded. **`TYPE_CHECKING` imports get no exemption.** They count as imports under the rules above, so the module imports neither the readiness nor the postgres types, even for annotations; those parameters are unannotated or typed `object`. It imports no module that imports `retrieval_w5_matched_attempt` directly or transitively, so not `baselines`, `postgres` or `launch`, at any level. `retrieval_w5_matched_baselines.py:21` imports `attempt` at module level, so such an import would form a cycle through `attempt.py`'s new import. It takes the readiness and postgres objects as parameters. |
+   | `tools/retrieval_w5_matched_attempt.py` | rank, grade | One added import from `retrieval_w5_matched_floor`. The body of `classify_preflight` becomes a delegation that passes the `FitObservation` class to the floor module, with an `ast.dump`-identical signature and return annotation. In `MatchedAttempt.__init__`, only the shortfall-check statement changes, and it becomes "not `READY`". No definition is added, removed or reordered, and `MatchedAttempt` gains no method, property, attribute declaration or decorator. |
+   | `tools/retrieval_w5_matched_floor.py` | rank, grade | Added. The bound covers every `Import` and `ImportFrom` node in the module, wherever it appears, because `static_closure` follows every import node that `ast.walk` finds (`tools/w5_static_import_closure.py:22-32`), including imports inside functions and under `typing.TYPE_CHECKING`. **`tools/` imports** must already be in all five of these sets at `43d6659c`: the `roles.rank`, `roles.grade` and `owner` key sets, and the item 5 host-view and rank-effective closures of T. That is the intersection that items 5 and 6 together allow. **`src/main/python` imports** must already be in both item 5 closures of T at `43d6659c`; the role key sets are not consulted for them, because the role-source map has no `src/main/python` keys. `resolve_lexical_query_scope` (`src/main/python/common_lore_index/retrieval/lexical_envelopes.py:108`) qualifies, because both the tracked postgres module and its rank overlay import it (`:14` in each). **Standard-library imports** are not bounded. **`TYPE_CHECKING` imports get no exemption.** They count as imports under the rules above, so the module imports neither the readiness nor the postgres types, even for annotations; those parameters are unannotated or typed `object`. It imports no module that imports `retrieval_w5_matched_attempt` directly or transitively, so not `baselines`, `postgres` or `launch`, at any level. `retrieval_w5_matched_baselines.py:21` imports `attempt` at module level, so such an import would form a cycle through `attempt.py`'s new import. For the same reason it does not import `retrieval_w5_matched_attempt` itself. It takes the readiness and postgres objects, and the `FitObservation` class, as parameters (Appendix D, N3). |
    | `tools/retrieval_w5_matched_launch.py` | rank, grade | In `MatchedLaunchPlan`, one optional field `expected_measurement_sha256`, plus the matching inserted branch in `identity()`. In `run_matched_ranking`, exactly the section 3.1 launch allowance: one initializer inserted immediately before the outer `try` at `:224`; the inserted detailed-evaluation and gate statements inside the inner `try` at `:262`, before the loop; the `while` at `:263-264` replaced by one `if <gate name>:` with no `else` whose body is that `while`, `ast.dump`-identical; and the replaced status mapping (`:271-280`), cleanup override (`:287-288`) and publish (`:298-300`). Inserted statements obey the section 3.1 allow-list: assignments to the closed name set only, calls only to names imported from `retrieval_w5_matched_floor`, no attribute or subscript assignment, and reads only of the listed names. No `run_next` call exists outside the guarded `while`. The nested `rank()` and `current()` definitions, the initializer at `:221`, every statement of the runtime-opening block up to the `MatchedAttempt` construction, `:265-270`, `:289-297`, and every other top-level definition stay `ast.dump`-identical. |
    | `tools/w5_native_rank_worker.py` | rank | In `bind_worker_ranking_runtime`, only the `require_match` statement at `:109`, and only its comparison against `Preflight.BELOW_FLOOR`. Every other statement of that function and of the module stays `ast.dump`-identical. |
    | `tools/w5_role_sources/source-map-v1.json` | (the map) | `base_head`, `manifest_sha256`, and the entries for the paths above. |
@@ -1723,21 +1897,40 @@ role-source-map member regenerates both in the same change.
        detailed evaluations, the reachability detail and the measurement
        digest. Its imports meet the section 8.1, item 6 bound: `tools/`
        imports in the five-set intersection, `src/main/python` imports in
-       both T closures, and no `TYPE_CHECKING` exemption;
+       both T closures, and no `TYPE_CHECKING` exemption. It does not
+       import `retrieval_w5_matched_attempt`, and it takes the
+       `FitObservation` class as a parameter (Appendix D, N3);
      - `classify_preflight` delegates to it;
      - the `MatchedAttempt.__init__` shortfall rule;
-     - the predicate at `w5_native_rank_worker.py:109`.
+     - the predicate at `w5_native_rank_worker.py:109`;
+     - the retention inventory's added `files` entries and cohort records
+       for the new floor module and its tests, within section 8.1, item
+       4(c) (Appendix D, B2).
    - **Tests:**
      - a generated `FitObservation` and reachability detail for each F and
        T condition;
      - precedence;
      - at-most-one, with zero-entry files that have and lack document
        records;
+     - a file with lexical entries and no fit document record, with and
+       without a covering exclusion: no condition in either evaluation,
+       and the file is not fit-eligible (section 4.2, Appendix D, B1);
      - binding spread, with both bindings eligible and with one;
      - partial generation with `F8`; and a forced shortfall-bound fit
-       without `F8` (`T7`), which classifies `technical_failure`, passes
-       the worker predicate and closes as a `technical_failure` terminal
-       v2 naming `T7` (section 3.1);
+       without `F8` (`T7`). It classifies `technical_failure`, passes the
+       worker predicate and constructs `MatchedAttempt`. The journal
+       preflight is `technical_failure`, no slot is issued, and the journal
+       closes with 72 `unstarted` rows. The terminal v2 that names `T7`
+       is tested in R2 (section 3.1; Appendix D, N4);
+     - the `T7` test in each evaluation (section 4.2; Appendix D, N2): the
+       boolean-level evaluation finds `T7` whatever plan digest the fit is
+       bound to; the detailed evaluation finds it only when the digest
+       equals `expected_plan_sha256`; and a fit bound to another digest is
+       refused by `require_ranking_ready` inside the `MatchedAttempt`
+       construction, before any journal exists;
+     - every immediate-refusal code that `resolve_lexical_query_scope` can
+       produce gives `T3`, and its code is on `T3`'s closed list (section
+       4.1; Appendix D, N1);
      - a partial fit with a T condition, accepted by the worker predicate;
      - `T9` for each disagreement kind;
      - digest stability under reordering, and exclusion of run-dependent
@@ -1771,6 +1964,16 @@ role-source-map member regenerates both in the same change.
        `technical_failure`;
      - a failure at stage `evaluator` and at stage `runtime`, each writing
        a v2 terminal from the initialized v2 locals;
+     - a generated evaluator archive with a frozen lexical plan that the
+       comparator refuses. It ends at stage `evaluator` with status
+       `technical_failure`, a v2 terminal and empty `technical_conditions`
+       (section 4.1; Appendix D, N1);
+     - the forced `T7` fit from R1 closing as a `technical_failure` terminal
+       v2 that names `T7` (moved from R1; Appendix D, N4);
+     - a fit whose shortfall binding names another plan digest, ending at
+       stage `runtime` with status `technical_failure`, a v2 terminal,
+       empty `technical_conditions` and no journal (section 4.2; Appendix
+       D, N2);
      - a complete run with a matching expected digest;
      - the three unchanged readers refusing v2.
 3. **R3a. Persistence.**
@@ -1870,8 +2073,16 @@ role-source-map member regenerates both in the same change.
      - static and AST exclusions in P: no parser import, no call to a
        native or lexical executor, no `MatchedPostgres.query`, and no
        similarity code;
+     - the fusion-projection-gap disclosure on generated cohorts with a gap
+       file that an exclusion covers and one that none covers: both
+       counted, no condition raised, and `C` unchanged (section 5.3;
+       Appendix D, B1). The covering exclusion is exercised once as one
+       recorded for an admitted pair and once as one recorded before
+       admission;
      - output values outside their ranges, non-strict booleans, unknown
-       refusal-code keys and inconsistent cross-sums, each refused;
+       refusal-code keys and inconsistent cross-sums, each refused. These
+       include `gap_covered` above `gap`, and a `gap` that differs from
+       the 3×2 table's cells;
      - a scan proving no path, term or vector bytes appear in the output.
 8. **R5b. Diagnostic orchestration.**
    - **Code:**
@@ -1944,16 +2155,23 @@ role-source-map member regenerates both in the same change.
         one inside its runtime-opening block, each of which must fail;
       - a change to any statement of `bind_worker_ranking_runtime` other
         than the `:109` predicate;
-      - a floor module that imports `retrieval_w5_matched_baselines` at any
-        level, a `tools/` module outside the item 6 intersection, a
+      - a floor module that imports `retrieval_w5_matched_baselines` or
+        `retrieval_w5_matched_attempt` at any level, a `tools/` module
+        outside the item 6 intersection, a
         `src/main/python` module outside the T closures, and a postgres
         type imported under `TYPE_CHECKING`;
       - a changed `PUBLICATION_PROGRAM` file, and a changed non-map
         `OPERATIONAL_DATA` member (item 7);
       - a `PROGRAM_ENTRIES` change other than the one addition (item 7);
       - a changed grading handoff;
-      - an inventory entry changed rather than added;
-      - an added inventory entry for a path outside the allow-list;
+      - for the retention inventory (item 4(c); Appendix D, B2): an
+        existing `files` entry changed or removed; an added `files` entry
+        whose path is outside the allow-list or not new; an existing
+        cohort record changed, removed or reordered; an added cohort record
+        with a reused id, or with a member whose path has a `43d6659c`
+        `files` entry or is not the path of an added `files` entry; and a change
+        to any other top-level field. A passing case adds cohort records
+        between existing ones in sorted id order;
       - a changed protocol file;
       - a dynamic import added to a W4 closure member.
     - R8 runs last, because it guards the final tree.
@@ -2075,6 +2293,26 @@ detected and who detects it.
   result.** Detection: the reviewer's ruling attribution and the
   attribution of each correction to a defect code (sections 4.2, 7.1 and
   7.2).
+- **A frozen lexical plan that the comparator refuses reaches
+  preflight.** Section 4.1 would then be wrong to retire `F4`. Detection:
+  R2's stage-`evaluator` test, and the item 5 carry-forward check. That
+  check keeps `retrieval_w5_matched_inputs.py` and
+  `retrieval_lexical_comparator.py` byte-identical, because T reaches them
+  (`retrieval_w5_matched_baselines.py:23`;
+  `retrieval_w5_matched_inputs.py:13`).
+  A plan that the comparator accepts but whose terms the PostgreSQL text
+  configuration drops is a disclosed residual. It surfaces only at
+  execution, as `empty_lexical_tsquery`, on a path that this spec does not
+  change (section 4.1).
+- **A fusion projection gap is a protocol technical fault, not an
+  ineligible file.** Under the B1 ruling it raises no condition, so it
+  cannot enter `C` (section 4.2). Detection: the section 5.3 disclosure,
+  which the rank-blind review records. Treating such files as technical
+  would need a new ruling and a new design decision, not a change made in
+  an R phase.
+- **The inventory amendment admits a change outside the added `files`
+  entries and cohort records.** Detection: R8's failing cases, and the O2
+  reviewer's own `jq` reproduction of item 4(c).
 
 ## Appendix A. Review dispositions
 
@@ -2190,3 +2428,90 @@ closeout:
   an expected digest is present (§3.1, §4.1, row M1; ADR Decision 1).
 - ADR Decision 4 (e) now says "a further diagnostic or review", matching
   §5.4, §7.2 and the readiness W5 row.
+
+## Appendix D. R1 stop and prompter rulings (R0B amendment)
+
+**The stop.** Implementation phase R1 (floor classifier) stopped before
+it changed anything, because the spec could not be implemented as written.
+It reported two blockers and four non-blocking points, and asked for
+rulings instead of inventing a rule. The CLOE v0.1.0 prompter ruled on all
+six on 2026-12-15. Phase CLOE-RC010-W5REC-R0B (docs only) wrote each ruling
+into this spec and ADR 0244 as shown below. It changed nothing under
+`tools/` or `src/`.
+
+The stop report cites spec line numbers from commit `bdaf703e`: line 422
+for `T8` and lines 1150-1156 for the item 4(c) inventory bullet. Later
+revisions moved that text, and both blockers still held on the text that
+R0B amended. This appendix therefore cites sections, not line numbers.
+
+| Item | R1 finding | Ruling | Applied |
+|---|---|---|---|
+| B1 | `T8` cannot be evaluated. Its exclusion test needs the declared preparation exclusions, but neither evaluation receives them. `FitObservation` has no field for them, and item 6 freezes it. `exact.py` gives every input file an empty token list, so an excluded file looks the same as a projection gap. | Verbatim: "option (iii). The protocol requires "at most one" eligible lexical entry per file, so a zero-entry file is permitted by the protocol and is neither a floor nor a technical condition in the rank run. T8 is removed from the run-time classifier (quick and detailed checks) and becomes a diagnostic-only disclosure in R5: the diagnostic reports the count of zero-entry files visible to fusion but absent from the lexical projection, alongside the count covered by declared preparation exclusions. Rationale: no new protocol-unbacked technical rule may change the outcome; FitObservation and exact.py stay frozen." R0B applies it to `T8` and keeps `T6`; R1 is held on that point (below). | §4.1 (row removed, name retired), §4.2 (at-most-one and binding-spread bullets), §5.3 (disclosure, join, closed ranges), §7.1, R1 and R5a tests, §10; ADR Decision 2 and "would be wrong if" |
+| B2 | The item 4(c) inventory rule contradicts `validate_cohorts`. Every new eligible file must be in a cohort record, but the rule kept `cohorts` identical. | The narrow amendment is accepted. The inventory may gain new cohort records whose members are all newly added, allow-listed paths. Every existing cohort record and every other top-level field stays byte-identical. The R8 carry-forward check enforces exactly this. | §8.1 item 4(c), R1 code, R8 tests, §10; ADR Decision 5 |
+| N1 | `F4` cannot occur. An invalid query raises `ValueError` during validation, before `empty_lexical_tsquery` can be produced, so the spec's account of `F4` does not match the code. | Document the actual code path. Record the stage where an invalid lexical query surfaces, and classify it under that stage's existing technical rule. Keep `F4` only if a reachable path exists; otherwise remove it and say why. | §4.1 (the account of the code path; `F4` retired, and every immediate refusal is `T3`), §4.3, §5.3, R1 and R2 tests, §10; ADR Decision 2 |
+| N2 | The boolean-level `T7` test matches `id(fit)` only, while the detailed test also matches the plan digest. | Accepted as stricter but harmless. Document it and test it. | §3.1 (never less severe), §4.2 (partial-generation bullet, with the stage), R1 and R2 tests |
+| N3 | The floor module must take `FitObservation` as a parameter, because importing it would create a cycle. | Accepted. | §3.1 (read allow-list), §8.1 item 6 (`attempt.py` and floor rows), R1 code, R8 tests |
+| N4 | The test that the terminal names `T7` depends on R2. | Accepted. R1 tests up to the journal close with 72 `unstarted` rows. | §3.1 (second-caller bullets), R1 and R2 tests |
+
+**What N1 found in the code.** A frozen lexical plan that breaks the
+protocol's plan rules raises inside `plan_lexical_comparator`, which
+`load_matched_input` calls at `retrieval_w5_matched_launch.py:227` while
+the launch stage is `evaluator`. The run ends as a `technical_failure`
+terminal v2 with empty `technical_conditions`. That is the existing rule
+for that stage, so no new name is needed. Admission's immediate envelopes
+carry only privacy, binding-exclusion and unresolved-binding codes, none of
+which is a plan rule. No reachable path therefore yields `F4`, and it is
+retired. Section 4.1 gives the citations, and the residual for plans that
+the comparator accepts but the text configuration empties.
+
+**How B1's wording is read, and the open point.** The ruling describes
+the disclosed files as "zero-entry files visible to fusion but absent from
+the lexical projection". B1 concerns `T8`, whose files have at least one
+lexical entry and no fit document record, so they are visible to the
+lexical projection and absent from fusion. The ruling's second count, the
+files that declared preparation exclusions cover, makes sense only for
+files absent from fusion, because a preparation exclusion removes a file
+from the fit, not from the lexical projection. R0B therefore applies the
+ruling to the `T8` population and reads "zero-entry" as zero fit document
+records.
+
+Read literally, the wording instead describes `T6`'s population: zero
+lexical entries and at least one fit document record. The ruling's
+rationale also says that "a zero-entry file ... is neither a floor nor a
+technical condition in the rank run", which directly contradicts `T6`
+(section 4.2, at-most-one bullet). The ruling neither names nor removes
+`T6`, so R0B keeps it. That is a second interpretive choice that this
+docs phase cannot settle. Either reading's count is disclosed. The literal
+population is the 3×2 table's cell for 0 lexical entries with fit document
+records, which is also `T6`'s count, and the `T8` population is the new
+`gap` count (section 5.3).
+
+**R1 hold.** R1 must not resume until the prompter confirms whether `T6`
+stays. If `T6` stays, R1 proceeds on this spec unchanged. If it does not,
+a further docs-only amendment removes it first (ADR 0244, Status).
+
+**Closeout corrections.** The R0B work review raised three advisory
+findings, each accepted: the B1 ruling is quoted verbatim above and R1 is
+held on the `T6` point; the section 5.3 join now covers exclusions recorded
+before admission, which carry no admitted pair; and section 4.1 cites the
+`ExclusionReason` enum as the source of `T3`'s binding-exclusion codes.
+
+**Plan-review findings folded in.** The R0B plan review raised five
+advisory findings. Each was accepted and written in:
+
+- the second B1 reading (`T6`) is flagged above, and its count is named;
+- the join from an exclusion to a file, and its closed behaviour, are
+  defined (section 5.3);
+- the N1 falsifier is narrowed to plans that the comparator refuses, and
+  the residual for plans that the comparator accepts but the text
+  configuration empties is disclosed (sections 4.1 and 10);
+- the historical note below names only the rows that use a retired
+  condition name;
+- the N2 account states the stage (`runtime`) at which a fit bound to
+  another plan digest is refused, and the tests assert it (section 4.2,
+  R2).
+
+**Historical rows.** Appendix A row 4 is historical, and its `F4` is the
+retired condition name. In Appendices B and C, "F4" is a review-finding
+label, not a condition name, and Appendix B row F7 concerns `T7`, which is
+not retired. Those rows are unchanged.
