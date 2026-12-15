@@ -13,10 +13,11 @@ from common_lore_index_test_support.retrieval_w5_matched_fixture import EVALUATO
 from retrieval_supplement_primitives import canonical_bytes, digest_json
 from retrieval_w5_matched_attempt import MatchedAttempt
 from retrieval_w5_matched_baselines import MatchedBaselineReadiness
-from retrieval_w5_matched_design import Arm, Outcome, Postflight, Slot
+from retrieval_w5_matched_design import Arm, Outcome, Postflight, Preflight, Slot
 from retrieval_w5_matched_publications import (
     GradeConfigurationBinding, bind_matched_publications, grade_publication_pair_sha256, publication_pair_sha256,
 )
+import retrieval_w5_matched_launch as launch_module
 from retrieval_w5_matched_launch import EVALUATOR_MEMBER as LAUNCH_EVALUATOR_MEMBER
 from retrieval_w5_matched_launch import (
     MatchedLaunchPlan, MatchedRankingRuntime, MatchedRankingTerminal, MatchedRuntimeWitness,
@@ -28,7 +29,9 @@ from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_syn
 
 
 @pytest.mark.parametrize("when", ("opened_capture", "after_rank"))
-def test_ranking_refuses_configuration_drift(tmp_path: Path, when: str) -> None:
+def test_ranking_refuses_configuration_drift(tmp_path: Path, when: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    # This double has no lexical-admission owner; the detailed evaluation (W5 recovery R2) is stubbed as ready.
+    monkeypatch.setattr(launch_module, "launch_preflight", lambda *_, **__: (Preflight.READY, (), (), None))
     pair, archive, attempt, captures, *_ = _bind(tmp_path)
     authority, evaluator, grading = (tmp_path / name for name in ("authority", "evaluator", "grading"))
     for path in (authority, evaluator, grading):
@@ -86,7 +89,9 @@ def test_ranking_refuses_configuration_drift(tmp_path: Path, when: str) -> None:
             cleanup_verified=lambda: closed, observe_rank_config=lambda: observed_config,
         )
     terminal = json.loads((authority / f"terminal-{plan.identity()}.json").read_bytes())["report"]
-    assert terminal["status"] == "technical_failure" and terminal["cleanup"] == "proven"
+    # Since W5 recovery R2 an inadmissible journal postflight gives status inadmissible on the exception path too.
+    expected = "technical_failure" if when == "opened_capture" else "inadmissible"
+    assert terminal["status"] == expected and terminal["cleanup"] == "proven"
     assert terminal["ranked_slots"] == 0
     if when == "opened_capture":
         assert not executed and terminal["journal_sha256"] is None and not (attempt / "ranking").exists()

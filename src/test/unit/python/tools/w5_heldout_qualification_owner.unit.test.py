@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from hashlib import sha256
+import json
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -29,14 +30,20 @@ def reservation(mode="held_out", plan=PLAN):
                             "mode": mode, "planned_slots": 72})
 
 
-def rank_terminal(status, *, ranked=0, mode="held_out", plan=PLAN):
-    """The writer's real wire shape (retrieval_w5_matched_launch.MatchedRankingTerminal)."""
-    return canonical_bytes({"schema": "cloe-w5-matched-ranking-terminal-v1", "mode": mode,
+TERMINAL_V2_NULLS: dict[str, object] = {"preflight": None, "postflight": None, "detailed_preflight": None, "floor_conditions": [],
+                     "technical_conditions": [], "measurement_sha256": None}
+
+
+def rank_terminal(status, *, ranked=0, mode="held_out", plan=PLAN, schema=None):
+    """The writer's real wire shape (retrieval_w5_matched_launch): v1 for ranking_complete, v2 otherwise."""
+    version = schema or ("v1" if status == "ranking_complete" else "v2")
+    return canonical_bytes({"schema": f"cloe-w5-matched-ranking-terminal-{version}", "mode": mode,
                             "stage": "runtime" if ranked == 0 else "cleanup", "report": {
                                 "plan_sha256": plan, "elapsed_ns": 1, "status": status,
                                 "cleanup": "unverified" if status == "cleanup_unverified" else "proven",
                                 "planned_slots": 72, "ranked_slots": ranked, "refused_slots": 0,
-                                "journal_sha256": None if ranked == 0 else "e" * 64, "journal_owner": None}})
+                                "journal_sha256": None if ranked == 0 else "e" * 64, "journal_owner": None},
+                            } | (TERMINAL_V2_NULLS if version == "v2" else {}))
 
 
 class Engine:
@@ -229,6 +236,13 @@ def test_failure_keeps_spent_record_and_leaves_no_grade_output_or_owned_residue(
     (rank_terminal("cleanup_unverified", mode="synthetic"), "w5_heldout_qualification_terminal"),
     (rank_terminal("cleanup_unverified", plan="8" * 64), "w5_heldout_qualification_terminal"),
     (b'{"report":{"status":"cleanup_unverified"}}', "w5_heldout_qualification_terminal"),
+    # W5 recovery R2: v1 is only ranking_complete and v2 is every other status, each with its exact key set.
+    (rank_terminal("cleanup_unverified", schema="v1"), "w5_heldout_qualification_terminal$"),
+    (rank_terminal("ranking_complete", ranked=72, schema="v2"), "w5_heldout_qualification_terminal$"),
+    (canonical_bytes(json.loads(rank_terminal("technical_failure")) | {"extra": None}),
+     "w5_heldout_qualification_terminal$"),
+    (canonical_bytes({key: value for key, value in json.loads(rank_terminal("technical_failure")).items()
+                      if key != "measurement_sha256"}), "w5_heldout_qualification_terminal$"),
 ])
 def test_before_observer_failure_refuses_an_ineffective_interrupt(tmp_path, raw, code):
     _engine, _roots, arguments = _failed_world(tmp_path, "before_observer")

@@ -8,6 +8,7 @@ candidate manifest became ``c35af327`` (``14da5f85`` before CI175-FIXES1). PRIOR
 row to the render of the CI176 receipt ``de9069f1`` (the v11 receipt with only the release wheel replaced by
 ``f378e4ce``): entry ``b9cba1fa``, candidate manifest ``d30123c1``. W5REC-R1B then re-hashed the tracked
 ``retrieval_w5_matched_attempt.py`` row and added ``retrieval_w5_matched_floor.py``: candidate manifest ``76abf6dd``.
+W5REC-R2 re-hashed the launch and floor rows: candidate manifest ``7e939051``.
 The entry and the other tracked members are unchanged.
 """
 
@@ -31,8 +32,8 @@ BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91
 GRADE_ENTRY = "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703"
 # Executed as 35d3109e; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
 # against the executed manifest in w5_native_source_projection), PRIOR-REFRESH1 only the entry row, and W5REC-R1B
-# (d30123c1 before) the attempt row and the added floor row.
-GRADE_MANIFEST = "76abf6ddc91efc3d4b77118327e06e19aaa11dcc95c1a1341b729f3873a306b2"
+# (d30123c1 before) the attempt row and the added floor row, and W5REC-R2 (76abf6dd before) the launch and floor rows.
+GRADE_MANIFEST = "7e9390514c1e3a35cdbb3e461d71635a32847479ad044ef5161fd084446f0c21"
 CI176_ENTRY = "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff"
 CI176_RUNTIME_SHA256 = "de9069f15b1a61e80d1269b6ecb0915871d2733956417fc10ce19f3068eee5d6"
 CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"

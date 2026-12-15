@@ -28,8 +28,9 @@ REPO = Path(capsules.__file__).resolve().parents[1]
 # Executed by NATIVE8 as 8dc6744a; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel
 # rows. CI175-FIXES3 (28b6009f before) re-rendered the tracked closure after the tools -> test-support layering
 # fix; W5REC-R1B (905af806 before) re-hashed retrieval_w5_matched_attempt.py and added retrieval_w5_matched_floor.py;
+# W5REC-R2 (589a268c before) re-hashed the launch, floor, interrupt-probe and qualification-owner rows;
 # w5_native_source_projection proves the map plus the recorded row deltas is the executed manifest.
-OWNER_MANIFEST = "589a268c38cb38f69b60e8424e5ef38a8370e269d7da7d0419270f90255f179d"
+OWNER_MANIFEST = "316fe6f685f265bf988dd3266ac9811db4934a87e25f61784420f5a5edc157bd"
 
 
 def sha(raw: bytes) -> str:
