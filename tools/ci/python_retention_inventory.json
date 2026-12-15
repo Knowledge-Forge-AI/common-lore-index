@@ -21008,6 +21008,32 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r4b.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_generated_recovery_ledger.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_ledger.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_records.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_review.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r4b.tools",
+      "members": [
+        "tools/w5_generated_recovery_ledger.py",
+        "tools/w5_recovery_ledger.py",
+        "tools/w5_recovery_records.py",
+        "tools/w5_recovery_review.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -78031,6 +78057,78 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_w5_matched_floor_imports.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R1 floor classifier: the protocol floor and technical conditions (F1-F9 without F4, T0-T9 without T6 and T8) split out of classify_preflight, an exact replica of the 43d6659c preflight verdict, per-slot reachability detail with the closed T3 refusal-code list, the detailed evaluation with T9 disagreement and the run-independent measurement digest; MatchedAttempt and the rank worker now accept any non-READY partial fit, so a technical partial closes with 72 unstarted slots; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_recovery_ledger.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_ledger.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_records.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_review.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_recovery_ledger.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_ledger.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_records.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_review.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R4b recovery-record validators: exact canonical-JSON shapes for the three O0 custodian records and their superseding chains, the attempt dispositions, the rank-blind review with the section 7.2 branch rules and the closed branch (e) cause set, and the successor decision binding H; the private append-only recovery ledger root checks, a locked validating loader and the validating exclusive-create writer; and the generated reservation and recovery ledger builder for generated diagnostics; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }
