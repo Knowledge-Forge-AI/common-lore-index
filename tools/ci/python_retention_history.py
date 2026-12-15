@@ -21,6 +21,9 @@ from ci.python_retention_cohorts import (
     validate_cohort_transition,
     validate_cohorts,
 )
+from ci.python_retention_rationale_allowance import (
+    candidate_move_permit, candidate_permit, lineage_move_permit, lineage_permit,
+)
 from ci.retained_python_namespace_history import namespace_path_successors
 from ci.retained_python_git import is_ancestor
 from ci.python_retention_support_projection import (
@@ -273,14 +276,20 @@ def validate_path_history(
                     "inventory lineage history is not append-only"
                 )
             validate_cohort_transition(older, newer, older_support=projections_by_commit[older_commit],
-                                       newer_support=projections_by_commit[newer_commit])
+                                       newer_support=projections_by_commit[newer_commit],
+                                       rationale_permit=lineage_permit(newer_commit),
+                                       move_permit=lineage_move_permit(newer_commit))
     for commit, document in zip(predecessor_commits, previous_documents, strict=True):
         _, _, old_transitions, old_decompositions = _parse_history(document)
         if not _subsequence(old_transitions, transitions) or not _subsequence(
             old_decompositions, decompositions
         ):
             raise HistoryValidationError("inventory lineage history is not append-only")
-        validate_cohort_transition(document, data, older_support=projections_by_commit[commit], newer_support=support)
+        validate_cohort_transition(
+            document, data, older_support=projections_by_commit[commit], newer_support=support,
+            rationale_permit=candidate_permit(repo_root, commit, basis.candidate_commit, git_runner),
+            move_permit=candidate_move_permit(repo_root, commit, basis.candidate_commit, git_runner),
+        )
     if not previous_documents:
         if support is not None:
             raise HistoryValidationError("test-support projection requires an audited predecessor")

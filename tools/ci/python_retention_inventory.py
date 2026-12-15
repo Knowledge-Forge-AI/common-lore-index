@@ -25,6 +25,7 @@ from ci.python_retention_cohort_evidence import evaluate_cohorts
 from ci.python_retention_cohort_checks import compact_cohort_records
 from ci.python_retention_environment import bind_environment
 from ci.python_quality_profiles import check_paths
+from ci.python_retention_rationale_allowance import excuse_pinned_findings
 from ci.python_quality_ownership import attribute_product_dependencies
 from ci.python_fixture_authority import FixtureAuthorityError, validate_fixture_manifest
 from ci.python_retention_authorities import (
@@ -326,9 +327,8 @@ def check_inventory(result: dict[str, Any], repo_root: Path, ratchet_path: Path)
                 "checks": {"retained_ratchet": document, "type_ownership": type_result},
             }
         else:
-            checks[root] = compact_profile_result(
-                check_paths(tuple(paths), repo_root=repo_root, raise_on_error=False)
-            )
+            checks[root] = excuse_pinned_findings(compact_profile_result(
+                check_paths(tuple(paths), repo_root=repo_root, raise_on_error=False)), repo_root)
             if sorted(checks[root].get("paths", [])) != sorted(paths):
                 checks[root] = {"status": "failed", "reason": "profile path attestation mismatch"}
     if not candidate_unchanged():
