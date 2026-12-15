@@ -11,21 +11,33 @@ CLOE-RC010-W5REC-INV3 moved the census SQL column and postgres payload pin tests
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-import importlib
 import json
 import re
 import sqlite3
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
 
+import common_lore_index.ops.lexical_service as lexical_service
+import common_lore_index.retrieval.projection_query as projection_query
 from common_lore_index.retrieval.query_contracts import EvaluationLocator, MatchSurface
+import common_lore_index.server.investigation_read_store as investigation_read_store
+import common_lore_index.server.sqlite_read_binding as sqlite_read_binding
+import common_lore_index.storage.sqlite_local.navigation_queries as navigation_queries
 from common_lore_index.storage.sqlite_local.node_location_queries import _location_from_vector
+import common_lore_index.storage.sqlite_local.node_location_queries as node_location_queries
+import retrieval_evaluation_correspondence_graph_scope as graph_scope
 from retrieval_evaluation_correspondence_observation_records import _snapshot_map, _validate_metadata
+import retrieval_evaluation_current_observations as current_observations
+import retrieval_evaluation_fts as fts_adapter
+import retrieval_evaluation_git_grep as git_grep
 from retrieval_evaluation_graph_records import _locator_from_observation_row
-from retrieval_evaluation_observation_contracts import CurrentObservationReadError
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
+import retrieval_evaluation_mixed_store_route as mixed_store_route
+import retrieval_evaluation_native as native_adapter
+from retrieval_evaluation_observation_contracts import CurrentObservationReadError
+import retrieval_evaluation_reference as reference_adapter
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 from retrieval_evaluation_w2_cohort_rows import FTS, GRAPH_ARMS, NATIVE, PROJECTION_ARMS
 import retrieval_evaluation_w2_query_paths as paths
@@ -36,30 +48,31 @@ import retrieval_evaluation_w2_route_reach as route_reach
 import retrieval_evaluation_w2_route_sql as route_sql
 from retrieval_evaluation_w2_route_sql import GraphRouteRow, ObservationRow
 from retrieval_evaluation_w2_setup import SetupResult
+import retrieval_evaluation_w2_view_probes as view_probes
 from retrieval_supplement_primitives import SupplementError
 
 CORE, COMPANION, FEEDS = (binding_id_for_alias(alias) for alias in ("core", "companion", "feeds"))
 NOTES, TEXT, OTHER = "fixture/g00/notes.md", "fixture/g00/body.txt", "fixture/g00/other.md"
 VECTOR = json.dumps([[CORE, 1, "snap-core"], [COMPANION, 1, "snap-companion"]])
-SPY_TARGETS: tuple[tuple[str, str, str | None], ...] = (
-    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "navigation_search"),
-    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "node_locations"),
-    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "navigation_search"),
-    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "node_locations"),
-    ("common_lore_index.storage.sqlite_local.navigation_queries", "navigation_candidates", None),
-    ("common_lore_index.storage.sqlite_local.node_location_queries", "node_locations", None),
-    ("common_lore_index.ops.lexical_service", "query_graph_lexical_generation", None),
-    ("retrieval_evaluation_fts", "query_graph_lexical_generation", None),
-    ("common_lore_index.retrieval.projection_query", "query_captured_text", None),
-    ("retrieval_evaluation_reference", "query_captured_text", None),
-    ("retrieval_evaluation_mixed_store_route", "MixedStoreRoute", "execute"),
-    ("retrieval_evaluation_w2_view_probes", "_execute", None),
-    ("retrieval_evaluation_native", "execute_native_baseline_task", None),
-    ("retrieval_evaluation_native", "execute_native_baseline_task_with_breakdown", None),
-    ("retrieval_evaluation_native", "run_git_grep_process", None),
-    ("retrieval_evaluation_git_grep", "run_git_grep_process", None),
-    ("retrieval_evaluation_correspondence_graph_scope", "query_fenced_current_observations", None),
-    ("retrieval_evaluation_current_observations", "query_fenced_current_observations", None),
+SPY_TARGETS: tuple[tuple[ModuleType, str, str | None], ...] = (
+    (investigation_read_store, "PostgresInvestigationReadStore", "navigation_search"),
+    (investigation_read_store, "PostgresInvestigationReadStore", "node_locations"),
+    (sqlite_read_binding, "SqliteInvestigationReadStore", "navigation_search"),
+    (sqlite_read_binding, "SqliteInvestigationReadStore", "node_locations"),
+    (navigation_queries, "navigation_candidates", None),
+    (node_location_queries, "node_locations", None),
+    (lexical_service, "query_graph_lexical_generation", None),
+    (fts_adapter, "query_graph_lexical_generation", None),
+    (projection_query, "query_captured_text", None),
+    (reference_adapter, "query_captured_text", None),
+    (mixed_store_route, "MixedStoreRoute", "execute"),
+    (view_probes, "_execute", None),
+    (native_adapter, "execute_native_baseline_task", None),
+    (native_adapter, "execute_native_baseline_task_with_breakdown", None),
+    (native_adapter, "run_git_grep_process", None),
+    (git_grep, "run_git_grep_process", None),
+    (graph_scope, "query_fenced_current_observations", None),
+    (current_observations, "query_fenced_current_observations", None),
 )
 
 
@@ -337,8 +350,9 @@ def test_sqlite_json_pairs_rebuild_each_value_with_its_json_type() -> None:
 @pytest.fixture
 def spies(monkeypatch: Any) -> Iterator[list[str]]:
     calls: list[str] = []
-    for module_name, attribute, method in SPY_TARGETS:
-        owner: Any = importlib.import_module(module_name)
+    for module, attribute, method in SPY_TARGETS:
+        module_name = module.__name__
+        owner: Any = module
         if method is not None:
             owner, attribute = getattr(owner, attribute), method
         assert callable(getattr(owner, attribute))

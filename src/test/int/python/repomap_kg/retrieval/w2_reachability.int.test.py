@@ -23,18 +23,29 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-import importlib
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
 
+import common_lore_index.ops.lexical_service as lexical_service
+import common_lore_index.retrieval.projection_query as projection_query
 from common_lore_index.retrieval.query_contracts import EvaluationLocator
+import common_lore_index.server.investigation_read_store as investigation_read_store
+import common_lore_index.server.sqlite_read_binding as sqlite_read_binding
+import common_lore_index.storage.sqlite_local.navigation_queries as navigation_queries
+import common_lore_index.storage.sqlite_local.node_location_queries as node_location_queries
 from common_lore_index_test_support.postgres_harness import temporary_postgres
 from common_lore_index_test_support.w2_cohort_world import CohortWorld, cohort_rows
 from common_lore_index_test_support.w2_council_intake_world import sha, words
 from common_lore_index_test_support.w2_selection_world import source
+import retrieval_evaluation_correspondence_graph_scope as graph_scope
+import retrieval_evaluation_fts as fts_adapter
+import retrieval_evaluation_git_grep as git_grep
 from retrieval_evaluation_mixed_policy import binding_id_for_alias
+import retrieval_evaluation_mixed_store_route as mixed_store_route
+import retrieval_evaluation_native as native_adapter
+import retrieval_evaluation_reference as reference_adapter
 from retrieval_evaluation_scope import W3_DEFAULT_ARMS
 import retrieval_evaluation_w2_cell_feasibility as feasibility
 import retrieval_evaluation_w2_cohort as cohort
@@ -47,6 +58,7 @@ import retrieval_evaluation_w2_route_reach as route_reach
 import retrieval_evaluation_w2_route_sql as route_sql
 import retrieval_evaluation_w2_selection as selection
 import retrieval_evaluation_w2_setup as setup
+import retrieval_evaluation_w2_view_probes as view_probes
 
 CORE, COMPANION = binding_id_for_alias("core"), binding_id_for_alias("companion")
 NOTES_LINES = 14
@@ -58,24 +70,24 @@ def notes(index: int) -> str:
     tag = f"cn{index}"
     return (f"# {tag}h0 {tag}h1\n\n{tag}w0 {tag}w1\n\n## {tag}h2 {tag}h3\n\n{tag}w2 {tag}w3\n{tag}w4 {tag}w5\n\n"
             f"## {tag}h4 {tag}h5\n\n{tag}w6 {tag}w7\n{tag}w8 {tag}w9\n{tag}w10 {tag}w11\n")
-SPY_TARGETS: tuple[tuple[str, str, str | None], ...] = (
-    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "navigation_search"),
-    ("common_lore_index.server.investigation_read_store", "PostgresInvestigationReadStore", "node_locations"),
-    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "navigation_search"),
-    ("common_lore_index.server.sqlite_read_binding", "SqliteInvestigationReadStore", "node_locations"),
-    ("common_lore_index.storage.sqlite_local.navigation_queries", "navigation_candidates", None),
-    ("common_lore_index.storage.sqlite_local.node_location_queries", "node_locations", None),
-    ("common_lore_index.ops.lexical_service", "query_graph_lexical_generation", None),
-    ("retrieval_evaluation_fts", "query_graph_lexical_generation", None),
-    ("common_lore_index.retrieval.projection_query", "query_captured_text", None),
-    ("retrieval_evaluation_reference", "query_captured_text", None),
-    ("retrieval_evaluation_mixed_store_route", "MixedStoreRoute", "execute"),
-    ("retrieval_evaluation_w2_view_probes", "_execute", None),
-    ("retrieval_evaluation_native", "execute_native_baseline_task", None),
-    ("retrieval_evaluation_native", "execute_native_baseline_task_with_breakdown", None),
-    ("retrieval_evaluation_native", "run_git_grep_process", None),
-    ("retrieval_evaluation_git_grep", "run_git_grep_process", None),
-    ("retrieval_evaluation_correspondence_graph_scope", "query_fenced_current_observations", None),
+SPY_TARGETS: tuple[tuple[ModuleType, str, str | None], ...] = (
+    (investigation_read_store, "PostgresInvestigationReadStore", "navigation_search"),
+    (investigation_read_store, "PostgresInvestigationReadStore", "node_locations"),
+    (sqlite_read_binding, "SqliteInvestigationReadStore", "navigation_search"),
+    (sqlite_read_binding, "SqliteInvestigationReadStore", "node_locations"),
+    (navigation_queries, "navigation_candidates", None),
+    (node_location_queries, "node_locations", None),
+    (lexical_service, "query_graph_lexical_generation", None),
+    (fts_adapter, "query_graph_lexical_generation", None),
+    (projection_query, "query_captured_text", None),
+    (reference_adapter, "query_captured_text", None),
+    (mixed_store_route, "MixedStoreRoute", "execute"),
+    (view_probes, "_execute", None),
+    (native_adapter, "execute_native_baseline_task", None),
+    (native_adapter, "execute_native_baseline_task_with_breakdown", None),
+    (native_adapter, "run_git_grep_process", None),
+    (git_grep, "run_git_grep_process", None),
+    (graph_scope, "query_fenced_current_observations", None),
 )
 
 
@@ -236,8 +248,9 @@ def _spy(calls: list[str], name: str) -> Callable[..., Any]:
 def test_no_search_or_execute_entry_point_is_called_on_the_live_stores(live: SimpleNamespace,
                                                                        monkeypatch: Any) -> None:
     calls: list[str] = []
-    for module_name, attribute, method in SPY_TARGETS:
-        owner: Any = importlib.import_module(module_name)
+    for module, attribute, method in SPY_TARGETS:
+        module_name = module.__name__
+        owner: Any = module
         if method is not None:
             owner, attribute = getattr(owner, attribute), method
         assert callable(getattr(owner, attribute))
@@ -311,8 +324,9 @@ def test_the_observation_path_is_classified_from_the_raw_observation_census(live
 def test_route_returnability_over_every_catalog_route_calls_no_search(live: SimpleNamespace,
                                                                       monkeypatch: Any) -> None:
     calls: list[str] = []
-    for module_name, attribute, method in SPY_TARGETS:
-        owner: Any = importlib.import_module(module_name)
+    for module, attribute, method in SPY_TARGETS:
+        module_name = module.__name__
+        owner: Any = module
         if method is not None:
             owner, attribute = getattr(owner, attribute), method
         monkeypatch.setattr(owner, attribute, _spy(calls, f"{module_name}.{attribute}"))

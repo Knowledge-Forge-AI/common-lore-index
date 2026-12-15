@@ -11,6 +11,10 @@ Amended on 2026-12-15 by approved phase CLOE-RC010-W5REC-INV3, on the same
 authority, to add decisions 7 (the member moves in `22e85fae`) and 8 (a pinned
 ratchet allowance for one sealed W2 module), and to narrow decision 6.
 
+Amended on 2026-12-15 by approved phase CLOE-RC010-W5REC-INV4, on the same
+authority, to record how the open residual of INV3 was cleared. This is a
+documentation-only amendment; no decision above changes.
+
 ## Context
 
 The retained-Python inventory check
@@ -242,30 +246,50 @@ this commit.
   removed from `retrieval_evaluation_w2_replacement_probe_static.unit.test.py`.
   No test, assertion or helper was edited, and the collected test IDs are
   unchanged.
-- **Open residual, not decided here.** With decisions 7 and 8 and the splits
-  in place, the check on the CI toolchain (Linux, pre-review tool root) passes
-  every history rule and every root check, but still reports
+- **The INV3 residual, cleared in INV4.** With decisions 7 and 8 and the
+  splits in place, the check on the CI toolchain (Linux, pre-review tool root)
+  passed every history rule and every root check, but still reported
   `ratchet-regression` for three admitted cohorts:
   `zzzzzzzzzzzz.cloe_rc010_w2_rerun2.test_owners`,
   `zzzzzzzzzzzz.cloe_rc010_w2_rerun2a.test_owners` and
-  `zzzzzzzzzzzz.cloe_rc010_w2_rerun6.test_owners`. Their only blocker is
+  `zzzzzzzzzzzz.cloe_rc010_w2_rerun6.test_owners`. Their only blocker was
   `dynamic import uncertainty`: `importlib.import_module` spies in
   `w2_reach_diagnosis.int.test.py`, `w2_reachability.int.test.py`,
   `retrieval_evaluation_w2_reachability.unit.test.py` and
-  `retrieval_evaluation_w2_route_reach.unit.test.py`. That blocker predates
-  INV3, and INV3 did not change three of the four files. None of them is in
-  a sealed-study closure. Clearing it needs either an edit to those spies or
-  new `dynamic_boundaries` records. The first goes beyond the
-  unused-import and split edits that INV3 authorized; the second changes an
-  inventory field that Appendix D, B2 holds fixed. Either needs its own
-  prompter decision.
+  `retrieval_evaluation_w2_route_reach.unit.test.py`. The blocker predates
+  INV3. The prompter decided to rewrite the spies, not to add
+  `dynamic_boundaries` records, which Appendix D, B2 holds fixed. INV4
+  therefore imports each spied module statically and keys each spy target by
+  the module object, not by its name string. Spy names still come from the
+  module's `__name__`, so every recorded name, every `PASS_THROUGH` key and
+  every assertion is unchanged. No `dynamic_boundaries` record and no
+  inventory entry was added. With INV4 in place, the check on the CI
+  toolchain passes: classification `passed`, no cohort regressions, and all
+  three cohorts above effectively enforced.
+  INV4 checked its own four files against every sealed-study closure:
+
+  | File | Closures |
+  |---|---|
+  | `src/test/unit/python/tools/retrieval_evaluation_w2_reachability.unit.test.py` | none |
+  | `src/test/unit/python/tools/retrieval_evaluation_w2_route_reach.unit.test.py` | none |
+  | `src/test/int/python/repomap_kg/retrieval/w2_reachability.int.test.py` | none |
+  | `src/test/int/python/repomap_kg/retrieval/w2_reach_diagnosis.int.test.py` | none |
+
+  No static-closure root is under `src/test`. W4's candidate closure walks
+  `src/test/int/python/repomap_kg/retrieval` but takes only
+  `retrieval_evaluation_context*` and `context_evaluation*` files. The W5
+  treatment closure and role-source map name none of the four.
 - The inventory changed only by appended `files` entries and cohort records
-  in INV3. INV2, however, added `tools/ci/python_retention_rationale_allowance.py`
-  as a new member of the existing `tools-ci.python_retention` cohort, and
-  INV2 and INV3 change `tools/ci` modules and W2 test files. None of these
-  paths is on the W5 recovery spec's section 8.1, item 4(c) allow-list, and
-  Appendix D, B2 forbids a new member in an existing cohort. While the INV
-  commits are in the `43d6659c..H` range, R8's item 4(c) check fails until
+  in INV3. Each INV phase nonetheless changes paths that are not on the W5
+  recovery spec's section 8.1, item 4(c) allow-list:
+  - INV2 added `tools/ci/python_retention_rationale_allowance.py` as a new
+    member of the existing `tools-ci.python_retention` cohort, which
+    Appendix D, B2 forbids, and changed `tools/ci` modules.
+  - INV3 changed `tools/ci` modules and split W2 test files.
+  - INV4 changed two W2 unit tests and two W2 integration tests.
+
+  While the INV commits are in the `43d6659c..H` range, R8's item 4(c)
+  check fails until
   ADR 0244 and that spec are amended, or the INV commits are kept out of
   that range.
 
@@ -293,3 +317,8 @@ this commit.
 - `excuse_pinned_findings` removes a finding from any file other than a
   pinned one, or from a pinned file whose bytes or findings differ from the
   pin.
+- In INV4, a spied module's `__name__` under the test runner's import path
+  differs from the name string it replaced, for example a `tools/` module
+  imported under a package prefix. Spy names, the `PASS_THROUGH` keys and the
+  `node_location_queries.node_locations` suffix filter would then stop
+  matching without an import error.
