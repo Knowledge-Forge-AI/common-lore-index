@@ -47,11 +47,16 @@ class Engine:
 
 
 def _terminal(status, ranked):
-    return canonical_bytes({"schema": "cloe-w5-matched-ranking-terminal-v1", "mode": "held_out",
-                            "stage": "runtime" if ranked == 0 else "cleanup", "report": {
+    """v1 for ranking_complete, v2 for every other status (W5 recovery R2)."""
+    complete = status == "ranking_complete"
+    return canonical_bytes({"schema": f"cloe-w5-matched-ranking-terminal-{'v1' if complete else 'v2'}",
+                            "mode": "held_out", "stage": "runtime" if ranked == 0 else "cleanup", "report": {
                                 "plan_sha256": PLAN, "elapsed_ns": 1, "status": status, "cleanup": "proven",
                                 "planned_slots": 72, "ranked_slots": ranked, "refused_slots": 0,
-                                "journal_sha256": None if ranked == 0 else "e" * 64, "journal_owner": None}})
+                                "journal_sha256": None if ranked == 0 else "e" * 64, "journal_owner": None},
+                            } | ({} if complete else {
+                                "preflight": None, "postflight": None, "detailed_preflight": None,
+                                "floor_conditions": [], "technical_conditions": [], "measurement_sha256": None}))
 
 
 class Harness:

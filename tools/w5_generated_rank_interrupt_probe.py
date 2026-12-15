@@ -18,6 +18,9 @@ _PHASE = "rc010-w5-generated-execution1"
 _ID = re.compile(r"[a-f0-9]{64}")
 _IMAGE = re.compile(r"sha256:[a-f0-9]{64}")
 _RANK_NAME = re.compile(r"/cloe-w5-rank-[a-f0-9]{32}")
+# The rank guest writes terminal v2 for every status but ranking_complete (W5 recovery spec section 3.1).
+_TERMINAL_V2_KEYS = frozenset({"schema", "mode", "stage", "report", "preflight", "postflight", "detailed_preflight",
+                               "floor_conditions", "technical_conditions", "measurement_sha256"})
 
 
 def interrupt_owned_generated_rank(*, identifier, image, phase, rank_sha256, authority, transport, inspect):
@@ -89,9 +92,12 @@ def verify_generated_interruption_terminal(*, rank_sha256, authority, grade_auth
     raw = read_member(authority, f"terminal-{plan}.json", max_bytes=8192)
     terminal = strict_json(raw, maximum_bytes=8192)
     require_match(type(terminal) is dict and raw == canonical_bytes(terminal)
-                  and set(terminal) == {"schema", "mode", "stage", "report"}
-                  and terminal["schema"] == "cloe-w5-matched-ranking-terminal-v1"
-                  and terminal["mode"] == "synthetic" and terminal["stage"] == "runtime",
+                  and set(terminal) == _TERMINAL_V2_KEYS
+                  and terminal["schema"] == "cloe-w5-matched-ranking-terminal-v2"
+                  and terminal["mode"] == "synthetic" and terminal["stage"] == "runtime"
+                  and all(terminal[key] is None
+                          for key in ("preflight", "postflight", "detailed_preflight", "measurement_sha256"))
+                  and terminal["floor_conditions"] == [] and terminal["technical_conditions"] == [],
                   "w5_generated_interrupt_terminal")
     report = terminal["report"]
     require_match(type(report) is dict and set(report) == {field.name for field in fields(MatchedRankingTerminal)}

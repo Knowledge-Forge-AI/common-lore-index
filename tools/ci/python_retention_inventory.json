@@ -21008,6 +21008,18 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r2.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_w5_matched_launch_allowance.unit.test.py",
+        "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_terminal_v2_readers.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R2 terminal v2 and launch mapping: launch runs the detailed floor evaluation before slot 1 and calls run_next only when the journal preflight, the detailed verdict and the plan's optional expected measurement digest (launch plan v5, T10) allow it; the status mapping puts inadmissible before cleanup_unverified on both paths and counts 64 ranked plus 8 control-checked events; every status but ranking_complete writes terminal v2 with the condition names and the measurement digest; the generated interrupt probe and the held-out qualification owner read v2, and the rank-exit witness, grading handoff and grade predecessor are shown to refuse it; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -78031,6 +78043,33 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_w5_matched_floor_imports.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R1 floor classifier: the protocol floor and technical conditions (F1-F9 without F4, T0-T9 without T6 and T8) split out of classify_preflight, an exact replica of the 43d6659c preflight verdict, per-slot reachability detail with the closed T3 refusal-code list, the detailed evaluation with T9 disagreement and the run-independent measurement digest; MatchedAttempt and the rank worker now accept any non-READY partial fit, so a technical partial closes with 72 unstarted slots; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_launch_allowance.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R2 terminal v2 and launch mapping: launch runs the detailed floor evaluation before slot 1 and calls run_next only when the journal preflight, the detailed verdict and the plan's optional expected measurement digest (launch plan v5, T10) allow it; the status mapping puts inadmissible before cleanup_unverified on both paths and counts 64 ranked plus 8 control-checked events; every status but ranking_complete writes terminal v2 with the condition names and the measurement digest; the generated interrupt probe and the held-out qualification owner read v2, and the rank-exit witness, grading handoff and grade predecessor are shown to refuse it; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R2 terminal v2 and launch mapping: launch runs the detailed floor evaluation before slot 1 and calls run_next only when the journal preflight, the detailed verdict and the plan's optional expected measurement digest (launch plan v5, T10) allow it; the status mapping puts inadmissible before cleanup_unverified on both paths and counts 64 ranked plus 8 control-checked events; every status but ranking_complete writes terminal v2 with the condition names and the measurement digest; the generated interrupt probe and the held-out qualification owner read v2, and the rank-exit witness, grading handoff and grade predecessor are shown to refuse it; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_terminal_v2_readers.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R2 terminal v2 and launch mapping: launch runs the detailed floor evaluation before slot 1 and calls run_next only when the journal preflight, the detailed verdict and the plan's optional expected measurement digest (launch plan v5, T10) allow it; the status mapping puts inadmissible before cleanup_unverified on both paths and counts 64 ranked plus 8 control-checked events; every status but ranking_complete writes terminal v2 with the condition names and the measurement digest; the generated interrupt probe and the held-out qualification owner read v2, and the rank-exit witness, grading handoff and grade predecessor are shown to refuse it; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

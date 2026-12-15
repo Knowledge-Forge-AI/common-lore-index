@@ -21,6 +21,7 @@ from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthor
 from retrieval_w5_matched_baselines import MatchedBaselineReadiness, VectorReader, execute_matched_fusion
 from retrieval_w5_matched_custody import check_matched_custody
 from retrieval_w5_matched_design import DRY_COHORT, Arm, ObservationState, Postflight, Preflight
+from retrieval_w5_matched_floor import launch_preflight
 from retrieval_w5_matched_inputs import InputCommitment, MatchedInput, digest_value, load_matched_input, require_match
 from retrieval_w5_matched_postgres import MatchedPostgres
 from retrieval_w5_matched_publications import MatchedPublications
@@ -58,6 +59,7 @@ class MatchedLaunchPlan:
     grade_authority_owner: tuple[int, int]
     rank_config_sha256: str | None = None
     split_runtime: SplitRuntimeAuthority | None = None
+    expected_measurement_sha256: str | None = None
 
     def identity(self) -> str:
         require_match(type(self.commitment) is InputCommitment and type(self.runtime) is MatchedRuntimeWitness,
@@ -85,6 +87,12 @@ class MatchedLaunchPlan:
             require_match(self.mode == "synthetic", "launch_configuration_scope")
             digest_value(self.rank_config_sha256)
             schema = "cloe-w5-matched-launch-v3"
+        if self.expected_measurement_sha256 is None:
+            del plan["expected_measurement_sha256"]
+        else:
+            require_match(self.split_runtime is not None and self.mode == "held_out", "launch_measurement_scope")
+            digest_value(self.expected_measurement_sha256)
+            schema = "cloe-w5-matched-launch-v5"
         return digest_json({
             "schema": schema, "plan": plan, "planned_slots": 72,
         }).removeprefix("sha256:")
@@ -221,6 +229,7 @@ def run_matched_ranking(
     status, cleanup, stage = "technical_failure", "unstarted", "evaluator"
     journal: ClosedRanking | None = None
     runtime_entered = False
+    detailed_verdict, floor_conditions, technical_conditions, measurement_sha256 = None, None, None, None
     try:
         verify_custody()
         verify_runtime()
@@ -260,31 +269,57 @@ def run_matched_ranking(
             attempt = MatchedAttempt(pair, runtime.fit, journal_root=ledger, launch_plan_sha256=expected_plan_sha256)
             stage = "ranking"
             try:
-                while attempt.run_next(rank, check_owner=current):
-                    pass
+                detailed_verdict, floor_conditions, technical_conditions, measurement_sha256 = launch_preflight(
+                    pair, runtime.fit, FitObservation, runtime.baselines, runtime.postgres,
+                    expected_plan_sha256=expected_plan_sha256,
+                    expected_measurement_sha256=plan.expected_measurement_sha256,
+                )
+                ranking_gate = (
+                    attempt.preflight is Preflight.READY and detailed_verdict is Preflight.READY
+                    and (plan.expected_measurement_sha256 is None
+                         or plan.expected_measurement_sha256 == measurement_sha256)
+                )
+                if ranking_gate:
+                    while attempt.run_next(rank, check_owner=current):
+                        pass
                 current()
             except BaseException:
                 journal = attempt.close(postflight=Postflight.TECHNICAL_FAILURE)
                 raise
             journal = attempt.close(postflight=Postflight.VERIFIED)
             stage = "cleanup"
-        if (
-            journal.preflight is Preflight.READY and journal.postflight is Postflight.VERIFIED
-            and all(event.state in (ObservationState.RANKED, ObservationState.CONTROL_CHECKED)
-                    for event in journal.events)
+        # Recovery spec section 3.1, steps 1 and 3-6; step 2 (cleanup) is applied in the finally.
+        if journal.postflight is Postflight.INADMISSIBLE or journal.preflight is Preflight.INADMISSIBLE:
+            status = "inadmissible"
+        elif (
+            journal.preflight is Preflight.TECHNICAL_FAILURE or journal.postflight is Postflight.TECHNICAL_FAILURE
+            or detailed_verdict is Preflight.TECHNICAL_FAILURE or technical_conditions
+        ):
+            status = "technical_failure"
+        elif (
+            journal.preflight is Preflight.BELOW_FLOOR and detailed_verdict is Preflight.BELOW_FLOOR
+            and all(event.state is ObservationState.UNSTARTED for event in journal.events)
+            and floor_conditions and not technical_conditions
+        ):
+            status = "inconclusive_floor"
+        elif (
+            journal.preflight is Preflight.READY and detailed_verdict is Preflight.READY
+            and journal.postflight is Postflight.VERIFIED
+            and sum(event.state is ObservationState.RANKED for event in journal.events) == 64
+            and sum(event.state is ObservationState.CONTROL_CHECKED for event in journal.events) == 8
         ):
             status = "ranking_complete"
-        elif journal.postflight is Postflight.INADMISSIBLE:
-            status = "inadmissible"
-        elif journal.preflight is Preflight.BELOW_FLOOR:
-            status = "inconclusive_floor"
     finally:
         if runtime_entered:
             try:
                 cleanup = "proven" if cleanup_verified() is True else "unverified"
             except Exception:
                 cleanup = "unverified"
-            if cleanup != "proven":
+            if journal is not None and (
+                journal.postflight is Postflight.INADMISSIBLE or journal.preflight is Preflight.INADMISSIBLE
+            ):
+                status = "inadmissible"
+            elif cleanup != "proven":
                 status = "cleanup_unverified"
         events = journal.events if journal is not None else ()
         report = MatchedRankingTerminal(
@@ -297,5 +332,13 @@ def run_matched_ranking(
         require_match(root_identity(authority_root) == plan.authority_owner, "launch_authority_drift")
         publish_member(authority_root, f"terminal-{expected_plan_sha256}.json", canonical_bytes({
             "schema": "cloe-w5-matched-ranking-terminal-v1", "mode": plan.mode, "stage": stage, "report": asdict(report),
+        } if status == "ranking_complete" else {
+            "schema": "cloe-w5-matched-ranking-terminal-v2", "mode": plan.mode, "stage": stage, "report": asdict(report),
+            "preflight": journal.preflight.value if journal is not None else None,
+            "postflight": journal.postflight.value if journal is not None else None,
+            "detailed_preflight": detailed_verdict.value if detailed_verdict is not None else None,
+            "floor_conditions": sorted(floor_conditions or ()),
+            "technical_conditions": sorted(technical_conditions or ()),
+            "measurement_sha256": measurement_sha256,
         }))
     return report

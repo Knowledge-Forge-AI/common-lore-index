@@ -47,7 +47,8 @@ def test_launch_admission_spends_only_the_bound_grant_before_opening_input(tmp_p
     )
     expected = plan.identity()
     legacy_fields = asdict(plan)
-    del legacy_fields["rank_config_sha256"], legacy_fields["split_runtime"]
+    # W5 recovery R2 added the optional expected_measurement_sha256; absent, it leaves the v2 identity unchanged.
+    del legacy_fields["rank_config_sha256"], legacy_fields["split_runtime"], legacy_fields["expected_measurement_sha256"]
     assert expected == digest_json(
         {"schema": "cloe-w5-matched-launch-v2", "plan": legacy_fields, "planned_slots": 72}
     ).removeprefix("sha256:")
@@ -90,7 +91,8 @@ def test_launch_admission_spends_only_the_bound_grant_before_opening_input(tmp_p
     (evaluator / LAUNCH_EVALUATOR_MEMBER).write_bytes((fixture_root / EVALUATOR).read_bytes())
     with pytest.raises(ValueError, match="destination_exists"):
         launch()
-    with pytest.raises(ValueError, match="grade_terminal_scope"):
+    # Since W5 recovery R2 this evaluator-stage failure terminal is v2, which the unchanged handoff refuses by keys.
+    with pytest.raises(ValueError, match="matched_terminal:unknown_fields"):
         reopen_released_ranking(
             plan, expected_plan_sha256=expected, expected_terminal_sha256=sha256(terminal).hexdigest(),
             authority_root=authority, attempt_root=attempt, publications=pair,
@@ -103,7 +105,7 @@ def test_launch_admission_spends_only_the_bound_grant_before_opening_input(tmp_p
         expected, sha256(terminal).hexdigest(), "f" * 64, grader,
         root_identity(grade_root), root_identity(grading_authority),
     )
-    with pytest.raises(ValueError, match="grade_terminal_scope"):
+    with pytest.raises(ValueError, match="matched_terminal:unknown_fields"):
         run_matched_grading(
             grade_plan, expected_grade_plan_sha256=grade_plan.identity(), ranking_plan=plan,
             ranking_authority_root=authority, attempt_root=attempt, evaluator_root=evaluator, grade_root=grade_root,

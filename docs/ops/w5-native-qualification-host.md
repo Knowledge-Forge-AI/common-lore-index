@@ -789,15 +789,16 @@ owner's tracked closure differs too (see "Layering re-pin" below), and since
 `CLOE-RC010-W5-PRIOR-REFRESH1` the rank and grade entries are the CI176 renders
 (see "CI176 re-pin" below), and since `CLOE-RC010-W5REC-R1B` the rank, grade
 and owner tracked closures carry the W5 floor classifier (see "W5 recovery R1
-re-pin" below). The in-tree `project_role_source` reader accepts all four
+re-pin" below), re-hashed for the launch gate and terminal v2 by
+`CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
-| grade | `76abf6dd…` (W5REC-R1B; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
+| grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `589a268c…` (W5REC-R1B; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
-| rank | `20f387f4…` (W5REC-R1B; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
+| owner | `316fe6f6…` (W5REC-R2; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
   `.yaml`) has tracked origin `src/main/resources/rdbms/<path>`. All 19 members
@@ -999,8 +1000,32 @@ roles with no exception specific to the generated run.
   accepts all four roles. `w5_native_source_projection.unit.test.py` swaps the
   R1 rows back to their pre-R1 values (the floor row removed), checks the
   PRIOR-REFRESH1 manifests, and then still reproduces every executed manifest.
-- **Map digest and `base_head`.** The map's own digest is now `268d3d10…`
-  (W5REC-R1B; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R2 re-pin (W5REC-R2).** ADR 0244 phase R2 added the launch
+  gate, status mapping and terminal v2. It changed four tracked rows, and no
+  membership:
+  - `tools/retrieval_w5_matched_launch.py`: `715196fe…` to `fe911365…`;
+  - `tools/retrieval_w5_matched_floor.py` (`launch_preflight` and `T10`):
+    `a309300a…` to `cbcc1eac…`;
+  - the owner-only `tools/w5_generated_rank_interrupt_probe.py`:
+    `c64cb4ed…` to `7346e5c1…`;
+  - the owner-only `tools/w5_heldout_qualification_owner.py`: `1d623fa8…`
+    to `95cfe3b9…`.
+
+  The rank section re-hashes the launch and floor rows (1017 rows; manifest
+  `20f387f4…` to `66461233…`). So does the grade section (1011 rows;
+  `76abf6dd…` to `7e939051…`). The owner section re-hashes all four rows
+  (237 tracked members; `589a268c…` to `316fe6f6…`). The entries, the rank
+  auxiliary, the bootstrap, every `installed/` and `resources/` row and the
+  model section are unchanged. The rank operational golden render is now
+  manifest `4a63e2f9…`, command shape `0029cd39…` (`81478106…`/`8e43f126…`
+  before).
+
+  The host import census re-hashes the launch and floor rows and keeps 651
+  members. `--check` reports `7310fc64…` (`21b29198…` before).
+  `w5_native_source_projection.unit.test.py` first swaps the R2 rows back
+  and checks the R1 manifests, then reverts the R1 rows as before.
+- **Map digest and `base_head`.** The map's own digest is now `9d7f1a47…`
+  (W5REC-R2; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from

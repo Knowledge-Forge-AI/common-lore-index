@@ -36,13 +36,15 @@ T4_ZERO_TOKEN_RECORD = "T4_zero_token_record"
 T5_QUERY_CENSUS = "T5_query_census"
 T7_FUSION_COMPONENT_UNREADY = "T7_fusion_component_unready"
 T9_REACHABILITY_DISAGREEMENT = "T9_reachability_disagreement"
+T10_MEASUREMENT_DRIFT = "T10_measurement_drift"
 REACHABLE = "reachable"
 
 FLOOR_CONDITIONS = (
     F1_ELIGIBLE_FILES, F2_BINDING_SPREAD, F3_NATIVE_PLAN_EMPTY, F5_MULTI_ENTRY_FILE, F6_DOCUMENT_RECORDS,
     F7_COMBINED_RECORDS, F8_RECORD_TOKENS, F9_MODEL_TEXT,
 )
-# T10_measurement_drift is evaluated only in launch (spec section 4.1).
+# T10_measurement_drift is evaluated only for launch, by ``launch_preflight``, whose only caller is
+# ``run_matched_ranking`` (spec sections 3.1 and 4.1). It is therefore not one of the detailed evaluation's names.
 TECHNICAL_CONDITIONS = (
     T0_CENSUS_SHAPE, T1_NATIVE_BINDING_MISSING, T2_BASELINE_UNOBSERVABLE, T3_LEXICAL_SCOPE, T4_ZERO_TOKEN_RECORD,
     T5_QUERY_CENSUS, T7_FUSION_COMPONENT_UNREADY, T9_REACHABILITY_DISAGREEMENT,
@@ -312,3 +314,22 @@ def detailed_preflight(
             technical.add(code)
     return DetailedPreflight(_verdict(floor, technical), tuple(sorted(floor)), tuple(sorted(technical)), detail,
                              measurement_sha256(publications, fit, detail))
+
+
+def launch_preflight(
+    publications: MatchedPublications, fit: Any, fit_class: Any, readiness, postgres, *, expected_plan_sha256: str,
+    expected_measurement_sha256: str | None,
+) -> tuple[Preflight, tuple[str, ...], tuple[str, ...], str | None]:
+    """Launch's detailed evaluation, as the v2 terminal records it (spec section 3.1).
+
+    Returns the detailed verdict, the floor and technical names, and the measurement digest. ``T10`` is evaluated
+    exactly when the approved plan carries an expected digest, whatever the verdict, and holds when the evaluated
+    digest differs or is ``None``. It joins the technical names but not the verdict: launch's status mapping and
+    gate apply it themselves. Only ``run_matched_ranking`` calls this; the section 5 diagnostic does not.
+    """
+    result = detailed_preflight(publications, fit, fit_class, readiness, postgres,
+                                expected_plan_sha256=expected_plan_sha256)
+    technical = result.technical
+    if expected_measurement_sha256 is not None and result.measurement_sha256 != expected_measurement_sha256:
+        technical = tuple(sorted((*technical, T10_MEASUREMENT_DRIFT)))
+    return result.verdict, result.floor, technical, result.measurement_sha256

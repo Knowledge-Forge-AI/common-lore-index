@@ -249,6 +249,41 @@ nothing that `:298-300` does not already call, apart from the builtins
 `sorted` and `list`. R8 pins these allowances as checker constants
 (section 8.1, item 6).
 
+**What R2 fixed (phase CLOE-RC010-W5REC-R2).**
+
+- The closed name set is `detailed_verdict`, `floor_conditions`,
+  `technical_conditions`, `measurement_sha256` and the gate name
+  `ranking_gate`.
+- The one floor name that launch imports and calls is `launch_preflight`.
+  It is added to the module body as one `from retrieval_w5_matched_floor
+  import launch_preflight` statement, the import that the allow-list above
+  presupposes. It runs the detailed evaluation and returns the verdict, the
+  floor names, the technical names and the digest. It adds `T10` to the
+  technical names exactly as stated above, and does not fold it into the
+  verdict. Launch is its only caller, so `T10` is still evaluated only for
+  launch (section 4.1).
+- The initializer binds all four v2 locals to `None`, and the publish writes
+  `sorted(... or ())`. A `()` initializer is typed as an empty tuple by
+  mypy, so the later binding would not type-check.
+- Step 4 is read literally: both preflights must be `below_floor`. A journal
+  `ready` with a detailed `below_floor` cannot occur, because a detailed
+  `F3` needs a `False` boolean, which makes the journal `below_floor` too.
+  An `F3` code against a `True` boolean is `T9`. If the case were forced, it
+  would map to `technical_failure` under step 6, with no slot issued.
+- The pinned statement paths, by `43d6659c` index, are in
+  `retrieval_w5_matched_launch_allowance.unit.test.py`:
+  - inserted: the initializer, and the two statements before the guarded
+    loop;
+  - replaced: the `while`, the mapping, the cleanup override and the
+    publish.
+- **Rank-plan wire.** `asdict(MatchedLaunchPlan)` now carries
+  `"expected_measurement_sha256": null`. The unchanged
+  `retrieval_w5_matched_rank_plan` decoder requires the dataclass's exact
+  field set, so a rank-plan wire written before R2 is refused with
+  `rank_plan:missing_fields`. No in-tree path decodes attempt 1's plan
+  with H code. O0 recomputes that identity at `43d6659c` (section 6), and
+  attempt 2's plan is issued on H.
+
 **Status mapping** (`retrieval_w5_matched_launch.py`) applies the protocol's
 precedence (protocol lines 244-256) in this order:
 
@@ -562,9 +597,11 @@ is reused. Their numbers stay unassigned, so `F5` to `F9`, `T7` and `T9`
 to `T10` keep their meaning.
 
 `T9` is evaluated only in the detailed evaluation. `T10` is evaluated only
-in launch, and there whenever the detailed evaluation runs and the
-approved plan carries an expected digest, whatever the preflight (section
-3.1). A failure before the detailed evaluation runs leaves no `T10`. With no fit, both evaluations give
+in launch, through the floor module's `launch_preflight`, which only launch
+calls (section 3.1, "What R2 fixed"). It is evaluated whenever the detailed
+evaluation runs there and the approved plan carries an expected digest,
+whatever the preflight (section 3.1). A failure before the detailed
+evaluation runs leaves no `T10`. With no fit, both evaluations give
 `technical_failure` with `T0_census_shape`, and the measurement digest is
 `null`; with an expected digest present, launch adds `T10`.
 
@@ -1784,7 +1821,7 @@ decide the carry-forward.
    |---|---|---|
    | `tools/retrieval_w5_matched_attempt.py` | rank, grade | One added import from `retrieval_w5_matched_floor`. The body of `classify_preflight` becomes a delegation that passes the `FitObservation` class to the floor module, with an `ast.dump`-identical signature and return annotation. In `MatchedAttempt.__init__`, only the shortfall-check statement changes, and it becomes "not `READY`". No definition is added, removed or reordered, and `MatchedAttempt` gains no method, property, attribute declaration or decorator. |
    | `tools/retrieval_w5_matched_floor.py` | rank, grade | Added. The bound covers every `Import` and `ImportFrom` node in the module, wherever it appears, because `static_closure` follows every import node that `ast.walk` finds (`tools/w5_static_import_closure.py:22-32`), including imports inside functions and under `typing.TYPE_CHECKING`. **`tools/` imports** must already be in all five of these sets at `43d6659c`: the `roles.rank`, `roles.grade` and `owner` key sets, and the item 5 host-view and rank-effective closures of T. That is the intersection that items 5 and 6 together allow. **`src/main/python` imports** must already be in both item 5 closures of T at `43d6659c`; the role key sets are not consulted for them, because the role-source map has no `src/main/python` keys. `resolve_lexical_query_scope` (`src/main/python/common_lore_index/retrieval/lexical_envelopes.py:108`) qualifies, because both the tracked postgres module and its rank overlay import it (`:14` in each). **Standard-library imports** are not bounded. **`TYPE_CHECKING` imports get no exemption.** They count as imports under the rules above, so the module imports neither the readiness nor the postgres types, even for annotations; those parameters are unannotated or typed `object`. It imports no module that imports `retrieval_w5_matched_attempt` directly or transitively, so not `baselines`, `postgres` or `launch`, at any level. `retrieval_w5_matched_baselines.py:21` imports `attempt` at module level, so such an import would form a cycle through `attempt.py`'s new import. For the same reason it does not import `retrieval_w5_matched_attempt` itself. It takes the readiness and postgres objects, and the `FitObservation` class, as parameters (Appendix D, N3). |
-   | `tools/retrieval_w5_matched_launch.py` | rank, grade | In `MatchedLaunchPlan`, one optional field `expected_measurement_sha256`, plus the matching inserted branch in `identity()`. In `run_matched_ranking`, exactly the section 3.1 launch allowance: one initializer inserted immediately before the outer `try` at `:224`; the inserted detailed-evaluation and gate statements inside the inner `try` at `:262`, before the loop; the `while` at `:263-264` replaced by one `if <gate name>:` with no `else` whose body is that `while`, `ast.dump`-identical; and the replaced status mapping (`:271-280`), cleanup override (`:287-288`) and publish (`:298-300`). Inserted statements obey the section 3.1 allow-list: assignments to the closed name set only, calls only to names imported from `retrieval_w5_matched_floor`, no attribute or subscript assignment, and reads only of the listed names. No `run_next` call exists outside the guarded `while`. The nested `rank()` and `current()` definitions, the initializer at `:221`, every statement of the runtime-opening block up to the `MatchedAttempt` construction, `:265-270`, `:289-297`, and every other top-level definition stay `ast.dump`-identical. |
+   | `tools/retrieval_w5_matched_launch.py` | rank, grade | One added import from `retrieval_w5_matched_floor` (`launch_preflight`, recorded by R2; section 3.1). In `MatchedLaunchPlan`, one optional field `expected_measurement_sha256`, plus the matching inserted branch in `identity()`. In `run_matched_ranking`, exactly the section 3.1 launch allowance: one initializer inserted immediately before the outer `try` at `:224`; the inserted detailed-evaluation and gate statements inside the inner `try` at `:262`, before the loop; the `while` at `:263-264` replaced by one `if <gate name>:` with no `else` whose body is that `while`, `ast.dump`-identical; and the replaced status mapping (`:271-280`), cleanup override (`:287-288`) and publish (`:298-300`). Inserted statements obey the section 3.1 allow-list: assignments to the closed name set only, calls only to names imported from `retrieval_w5_matched_floor`, no attribute or subscript assignment, and reads only of the listed names. No `run_next` call exists outside the guarded `while`. The nested `rank()` and `current()` definitions, the initializer at `:221`, every statement of the runtime-opening block up to the `MatchedAttempt` construction, `:265-270`, `:289-297`, and every other top-level definition stay `ast.dump`-identical. |
    | `tools/w5_native_rank_worker.py` | rank | In `bind_worker_ranking_runtime`, only the `require_match` statement at `:109`, and only its comparison against `Preflight.BELOW_FLOOR`. Every other statement of that function and of the module stays `ast.dump`-identical. |
    | `tools/w5_role_sources/source-map-v1.json` | (the map) | `base_head`, `manifest_sha256`, and the entries for the paths above. |
 
