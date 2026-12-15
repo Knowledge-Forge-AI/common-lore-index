@@ -1,26 +1,92 @@
 # W5 primary attempt recovery (v1)
 
-Status: selected by [ADR 0244](../adr/2026/12/0244-w5-primary-recovery.md).
-This spec carries the mechanics of that ADR. It amends the implementation of
+Status: selected by [ADR 0244](../adr/2026/12/0244-w5-primary-recovery.md),
+as revised by phase CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN2. This spec
+carries the mechanics of that ADR. It amends the implementation of
 [the matched held-out protocol](cloe-w5-matched-heldout-v1.md) ("the
 protocol"); it changes none of the protocol's thresholds, cases, treatments
-or grading rules. Every phase below uses generated data only. Each operator
-step on the sealed cohort (section 9) needs its own operator approval.
+or grading rules. Every implementation phase below uses generated data
+only. Each operator or custodian step on the sealed cohort (section 9)
+needs its own operator approval. Appendix A records how this revision
+disposes of each finding of the independent review of DESIGN1. Appendix B
+records the dispositions of the DESIGN2 work review.
 
-## 1. Primary attempt record
+## 0. Terms
+
+- **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
+  candidate `43d6659c`. **Attempt 2** is `successor-1-<S1>.json` on the new
+  head **H**. Protocol line 129 makes "the first complete admissible
+  attempt" the primary, so the word *primary* is a protocol label, not a
+  slot name (section 7.5).
+- **Deployments.** The same in-tree entry point runs in three contexts.
+  - **D1** is the in-tree operational path with a host `roles_root`.
+    `w5_heldout_native_owner.py:192` calls `run_docker_native_study` with
+    no outer supervisor (`verify_outer_authority` is `None`, `:142,153`).
+    The rank guest's `/attempt` is `<roles_root>/shared-attempt`, created by
+    `w5_generated_role_roots.py:31-35` from
+    `w5_heldout_operational_provisioner.py:220`, and the sequential
+    supervisor reads the journal from that host directory
+    (`w5_native_sequential_supervisor.py:112-118`).
+  - **D2** is the custodian's out-of-tree Linux supervisor launcher. It
+    mounts the entry point's `roles_root` and `work_root` as private tmpfs
+    inside a privileged supervisor container, because guest UID ownership
+    changes do not work on the macOS file share. After the entry point
+    exits it exports named members and removes the supervisor. Attempt 1
+    ran under D2.
+  - **G** is in-tree generated qualification
+    (`run_w5_generated_qualification.py`), whose outer supervisor container
+    has a tmpfs `/work` and a closed list of read-only host binds
+    (`w5_generated_supervisor_envelope.py:8-29`).
+- **Ledgers.**
+  - The **reservation ledger** is the existing operational ledger root. It
+    holds reservation slots only: `primary-<P>.json` and, later,
+    `successor-1-<S1>.json`. Nothing else in this spec writes there.
+  - The **recovery ledger** is a new custodian-owned root. It is
+    append-only, members are exclusive-create, mode 0600 and never
+    rewritten, and it shares no backing with the reservation ledger,
+    authorization root, outboxes, evidence roots, cohort inputs or role
+    roots. Every recovery record is named `w5r-*` and lives there. No
+    in-tree census lists either ledger by prefix except
+    `w5_heldout_qualification_owner.py:236-237` (generated qualification
+    home only) and the stage probe at
+    `w5_heldout_qualification_diagnostic.py:103-104`. Neither is affected,
+    because no `w5r-*` record is written into a qualification home.
+
+## 1. Attempt 1 record
 
 | Field | Value |
 |---|---|
 | Candidate | `43d6659c` |
+| Label | attempt 1 |
 | Slot | `primary-<P>.json`, P = `sha256("cloe-w5-matched-heldout-v1\n<cohort>\n")` (`tools/w5_heldout_primary_reservation.py:10-30`) |
+| Deployment | D2: custodian launcher sha256 `904bd828…`. The generated rehearsals used the same launcher at `064cd612…` with a 60 s wait timeout. |
 | Guest terminal | v1; mode `held_out`; stage `cleanup`; status `inconclusive_floor`; 72 planned, 0 ranked, 0 refused; cleanup `proven`; journal digest and owner present |
+| Host witness | Refused with `w5_native_rank_report` after passing the checks listed below; journal digest never observed; grade not run |
 | Implied by `43d6659c` code | preflight `below_floor`; 72 `unstarted` rows in schedule order; event chain `prepared` then `closed`; guest-side journal readback passed. Postflight is `verified` or `technical_failure`; which one is unwitnessed. |
-| Host | rank-exit witness refused `w5_native_rank_report`; journal digest never observed; grade not run |
-| Journal | lost at teardown; only its digest and owner survive |
+| Journal | Not exported: the launcher exported only `shared-rank-authority/terminal-<plan>.json` and then removed the supervisor, so no copy survives. This is recorded custodian evidence held privately; O0 verifies it from the launcher run record (section 6). |
 | Initial classification | `incomplete_technical` (independent review) |
 | Exposure | `none`: no score, rank or metric |
 
-The "implied" row follows from these points in the `43d6659c` code:
+**What the witness verified before refusing**
+(`tools/w5_native_rank_exit_witness.py`):
+
+- `:31-33`: the approved container identity, exit code 0, no OOM and no
+  interrupt;
+- `:34-35`: the plan's identity equals the approved plan digest, and the
+  plan has a split runtime;
+- `:37-42`: rank and worker cleanup, and the host backing of the rank
+  authority;
+- `:44-50`: the terminal's canonical bytes, schema
+  `cloe-w5-matched-ranking-terminal-v1`, the plan's mode, and stage
+  `cleanup`.
+
+The code `w5_native_rank_report` has two sources: the report key-set check
+at `:51-52`, and the gate at `:53-57`, which tests the plan digest, status
+`ranking_complete`, cleanup and the 72/64/8 counts in one predicate. The
+refusal alone therefore does not show that `report.plan_sha256` matched.
+O0's provenance record settles that by recomputation (section 6).
+
+**Why the "implied" row holds** (`43d6659c` code):
 
 - `inconclusive_floor` at stage `cleanup` requires journal preflight
   `below_floor` (`tools/retrieval_w5_matched_launch.py:271-280`).
@@ -30,15 +96,16 @@ The "implied" row follows from these points in the `43d6659c` code:
 - `ClosedRanking.revalidate` re-reads the published bytes under the digest
   before the terminal is written (`:396`).
 - `close` turns postflight into `technical_failure` on an `OSError`
-  (`:369`). A postflight of `inadmissible` would have produced status
-  `inadmissible`, so it is excluded.
+  (`:369-371`). A postflight of `inadmissible` would have produced status
+  `inadmissible` (`launch.py:277-278`), so it is excluded.
 
-The ledger never rewrites this record. Section 7 appends dispositions after
-it.
+The recovery ledger never rewrites this record. Section 7 appends
+dispositions after it.
 
 ## 2. Exposure states
 
-The ledger records each attempt with one state from this closed set:
+The recovery ledger records each attempt with one state from this closed
+set:
 
 - `none`;
 - `ranks_produced_unopened`: a journal holding ranked rows was retained by
@@ -46,51 +113,101 @@ The ledger records each attempt with one state from this closed set:
 - `ranks_opened`;
 - `scores_exposed`.
 
-A diagnostic adds a cohort-level `structural_floor_disclosure` entry. That
-entry is not an attempt exposure state.
+Each diagnostic adds a cohort-level `structural_floor_disclosure` entry.
+It is not an attempt exposure state. Section 5.4 records the query
+encoding that each diagnostic performs.
 
 ## 3. Host terminal handling
 
-### 3.1 Guest terminal v2
+### 3.1 Guest terminal and launch mapping
 
-`cloe-w5-matched-ranking-terminal-v2` keeps the v1 fields. It adds these:
+**Schemas.** A `ranking_complete` terminal keeps schema
+`cloe-w5-matched-ranking-terminal-v1` and its exact v1 key set. Every other
+status writes `cloe-w5-matched-ranking-terminal-v2`. Keeping complete
+terminals at v1 keeps every grade-side reader byte-identical (section 8.1,
+item 6). V2 keeps the v1 keys `schema`, `mode`, `stage` and `report`, and
+`MatchedRankingTerminal` does not change. It adds these top-level keys:
 
-- `preflight` and `postflight`, as enum values;
-- `floor_conditions` and `technical_conditions`, each a sorted list of
-  condition names from section 4. They hold names only, never counts.
+- `preflight` and `postflight`: the journal's enum values, or `null` if no
+  journal was opened;
+- `detailed_preflight`: the verdict of the detailed evaluation below, or
+  `null`;
+- `floor_conditions` and `technical_conditions`: sorted lists of condition
+  names from section 4. They hold names only, never counts;
+- `measurement_sha256`: the section 4.4 digest, or `null`.
 
-The condition names reach terminal v2 like this. After it constructs
-`MatchedAttempt`, `launch.py` calls the floor module's evaluation directly
-on the same `pair` and `runtime.fit` it passed to the attempt. It already
-holds both (`retrieval_w5_matched_launch.py:254-260`). It requires the
-evaluation's verdict to equal the attempt's recorded preflight; a mismatch
-is `technical_failure`, with an empty `floor_conditions`. It copies the
-names into the terminal. If the attempt was never constructed, both lists
-are empty. `MatchedAttempt` gains no attribute, property or method for
-this purpose (section 8.1, item 5).
+**Detailed evaluation.** After it constructs `MatchedAttempt`, and before
+it calls `run_next`, launch calls the floor module's detailed evaluation
+on the same `pair`, `runtime.fit`, `runtime.baselines` and
+`runtime.postgres` that it already holds
+(`retrieval_w5_matched_launch.py:231-260`). The evaluation returns the
+verdict, the condition names, the reachability detail (section 4.3) and
+the measurement digest. `MatchedAttempt` gains no attribute, property or
+method for this purpose (section 8.1, item 6).
 
-The launch mapping (`retrieval_w5_matched_launch.py`) applies the
-protocol's precedence (protocol lines 244-256) in this order:
+**Gate before slot 1.** Launch calls `run_next` only if all of these hold:
+
+- the journal preflight is `ready`;
+- the detailed verdict is `ready`;
+- the approved plan's `expected_measurement_sha256` (section 7.6) is absent
+  or equals the evaluated digest.
+
+Otherwise launch issues no slot and closes the attempt with postflight
+`verified`. The journal then holds 72 `unstarted` rows, as it does for any
+non-ready preflight. A digest mismatch adds the technical condition
+`T10_measurement_drift`.
+
+**Status mapping** (`retrieval_w5_matched_launch.py`) applies the protocol's
+precedence (protocol lines 244-256) in this order:
 
 1. Postflight `inadmissible` or preflight `inadmissible` gives
-   `inadmissible`, whatever the cleanup result. The terminal's existing
-   `cleanup` field still records an unverified cleanup, so an integrity
-   or forbidden-work finding is never masked. This reverses the
-   `43d6659c` order, which lets `cleanup_unverified` overwrite every status
-   (`retrieval_w5_matched_launch.py:287-288`).
-2. Otherwise, if cleanup is not proven, the status is `cleanup_unverified`.
-   Like `technical_failure`, it is a protocol `incomplete_technical`
-   outcome.
-3. Otherwise, preflight `technical_failure` or postflight
-   `technical_failure` gives `technical_failure`.
-4. Otherwise, preflight `below_floor` gives `inconclusive_floor`, but only
-   when every event is `unstarted` and `floor_conditions` is non-empty.
-   Otherwise it gives `technical_failure`.
-5. Otherwise, preflight `ready`, postflight `verified` and 64 `ranked` plus
-   8 `control_checked` events give `ranking_complete`.
+   `inadmissible`, whatever the cleanup result. The terminal's `cleanup`
+   field still records an unverified cleanup, so an integrity or
+   forbidden-work finding is never masked. This reverses the `43d6659c`
+   order, in which `cleanup_unverified` overwrites every status
+   (`launch.py:287-288`).
+2. Otherwise, if cleanup is not proven, the status is
+   `cleanup_unverified`. Like `technical_failure`, it is a protocol
+   `incomplete_technical` outcome.
+3. Otherwise, the status is `technical_failure` if any of these is
+   `technical_failure`: the journal preflight, the journal postflight, or
+   the detailed verdict. `T10` gives the same status.
+4. Otherwise, journal and detailed preflight both `below_floor` give
+   `inconclusive_floor`, but only if every event is `unstarted`,
+   `floor_conditions` is non-empty and `technical_conditions` is empty.
+   Otherwise the status is `technical_failure`.
+5. Otherwise, the status is `ranking_complete` if all of these hold:
+   journal and detailed preflight both `ready`, postflight `verified`, and
+   64 `ranked` plus 8 `control_checked` events.
 6. Anything else gives `technical_failure`.
 
+The detailed verdict is never less severe than the journal preflight.
+Both evaluate the same `pair` and `fit`. The detailed evaluation only
+splits an unreachable baseline into F or T names, and it adds `T9` and
+`T10`. If the detailed verdict is more severe, steps 3 and 4 take the
+more severe one.
+
 The journal schema `cloe-w5-matched-ranking-v1` does not change.
+
+**Second `classify_preflight` caller.** On the partial-generation path,
+`w5_native_rank_worker.py:109` requires `classify_preflight` to return
+`BELOW_FLOOR` before `MatchedAttempt` exists. R1 changes that predicate to
+"not `READY`".
+
+- A partial fit with any T condition then reaches launch, which constructs
+  the attempt.
+- That attempt's journal records preflight `technical_failure`, so no slot
+  is issued.
+- The rank guest closes at stage `cleanup` with status `technical_failure`
+  and a terminal v2 that carries the condition names.
+- The `__init__` check (`attempt.py:205`) becomes "a shortfall-bound fit is
+  not `READY`". Under the section 4 rules this is an invariant, because a
+  partial fit always carries `F8` or `T7`.
+- A partial fit with `T7` (no `F8`) is one such technical fit. The floor
+  module evaluates it among the technical conditions, so it classifies
+  `technical_failure`. It passes the worker predicate, reaches launch, and
+  closes as a `technical_failure` terminal v2 that names `T7`. No place
+  refuses it before the attempt exists.
 
 ### 3.2 Host acceptance
 
@@ -98,76 +215,98 @@ The host accepts exactly these statuses: `ranking_complete`,
 `inconclusive_floor`, `technical_failure`, `inadmissible` and
 `cleanup_unverified`.
 
-- `issue_rank_exit_evidence` stays complete-only. It reads v2 and still
-  produces `RankExitEvidence`.
-- A new `issue_rank_terminal_evidence` produces `RankTerminalEvidence` for
-  every other status. No grade binder, grade plan or grading handoff
-  accepts that type.
-
-`retrieval_w5_matched_grading_handoff.py` keeps its complete-only gate.
+- `issue_rank_exit_evidence` is unchanged. It accepts only a v1
+  `ranking_complete` terminal and produces `RankExitEvidence`.
+- A new `issue_rank_terminal_evidence`, in the same module, accepts only a
+  v2 terminal with any other status and produces `RankTerminalEvidence`.
+  No grade binder, grade plan or grading handoff accepts that type.
+- `retrieval_w5_matched_grading_handoff.py` and
+  `w5_generated_grade_predecessor.py` stay byte-identical. Both accept only
+  v1 `ranking_complete`. R2 adds tests that both refuse every v2 terminal.
 
 ### 3.3 Journal persistence before teardown
 
-**Export channel.** The sequential supervisor reads `roots.attempt` inside
-the outer supervisor container (`tools/w5_native_sequential_supervisor.py:112-118`).
-That container's `/work` is tmpfs, and its host binds are a closed,
-read-only list, `MEMBERS` and `_QUALIFICATION_MEMBERS`, with no ledger
-mount (`tools/w5_generated_supervisor_envelope.py:8-29` and `:85`). A copy
-made only inside the container would therefore be lost as the primary's
-journal was. R3 adds exactly one writable member, `rank-evidence`:
+The journal-persistence requirement holds in every deployment. The rank
+guest has no evidence mount and does not change. The copy is made on the
+owner side, by the sequential supervisor (an `owner`-role module).
 
-- It is bound read-write to a fresh, empty, custodian-owned host directory
-  `<slot-stem>.rank-evidence/` under the operational ledger root. The
-  operational caller creates it exclusively before it launches the outer
-  container.
-- It is mounted at one fixed container path outside `/inputs`, which R3
-  sets. No role guest mounts it, and it is the outer container's only
-  writable host bind.
-- The realized-mount verifier and the rendered create command expect it
-  exactly. It is part of the reviewed envelope for H (section 8.3), for
-  generated qualification and for the operational caller alike.
+**Evidence root.** It is a fresh, empty, custodian-owned directory for one
+attempt, distinct from, and sharing no backing with, `roles_root`,
+`work_root`, cohort inputs, both ledgers, the outbox and the authorization
+root.
+
+- **D1:** a host directory named by a new provisioning field
+  `evidence_root` (provisioning record v5). The provisioning parser
+  refuses it unless it is empty and non-overlapping, as it already does for
+  `work_root`.
+- **D2:** the same field names a directory inside the supervisor container.
+  The custodian launcher **must** export every member of that directory
+  together with the terminal, before it removes the supervisor. Its run
+  record lists each exported member with its SHA-256 digest. A launcher
+  revision that does this is reviewed at O2 (section 9).
+- **G:** the outer supervisor envelope gains exactly one writable member,
+  `rank-evidence`. It is bound read-write to a fresh, empty host directory
+  at one fixed container path outside `/inputs`, set by R3a. No role guest
+  mounts it, and it is the outer container's only writable host bind. The
+  rendered create command and the realized-mount verifier expect it
+  exactly.
 
 **Copy.** After the rank guest exits, and before any role root, scratch
-space or supervisor tmpfs is removed, the supervisor copies two things
-from `roots.attempt` into `rank-evidence`:
+space or supervisor tmpfs is removed, the sequential supervisor copies
+these from `roots.attempt` into the evidence root:
 
 - `ranking/matched-ranking.json`;
-- every event-chain member under `ranking/`.
+- every member under `ranking/events/`, which `MatchedJournal` writes as
+  `.lock` and `NNNNN.json` (`retrieval_w5_matched_journal.py:19-37`).
 
-Copies are exclusive-create, mode 0600, read back and digest-checked. The
-journal copy must match the terminal's `journal_sha256`. After the outer
-container is torn down, the host re-reads the copies from the host
-directory and checks their digests again. Only these host-side copies feed
-the checks below. NATIVE10-A proves that they survive outer-container
-teardown (section 8.3).
+It also writes `evidence-manifest.json`, which lists each copied member
+with its digest.
 
-What happens next depends on the terminal:
+- Copies are exclusive-create and mode 0600. Each is read back and
+  digest-checked.
+- The journal copy must match the terminal's `journal_sha256`.
+- If no journal exists (the guest stopped before `MatchedAttempt`), the
+  manifest says so and lists no members.
+
+**Re-read.** After the copy, the host reads only the evidence-root copies.
+
+- D1 and G re-read them after teardown. In G that is after the outer
+  container is gone. They re-check each digest against the manifest.
+- In D2, the custodian compares the exported members' digests with the
+  manifest and the launcher run record at O8 (section 9).
+- NATIVE10-A proves that the copies survive teardown in G and through the
+  launcher's export (section 8.3).
+
+**What happens next depends on the terminal:**
 
 - **`ranking_complete`:** the grade path does not change. It still reads
-  the journal from `roots.attempt` as the `43d6659c` supervisor does
-  (`:112-118` and `:120-138`). The persisted copy is kept by digest. The
-  exposure state is `ranks_produced_unopened` at rank exit. It becomes
-  `ranks_opened` when the grade authorization is issued and the grade
-  guest receives the journal. It becomes `scores_exposed` when any
-  assessment value or metric is emitted.
+  the journal from `roots.attempt`, as the `43d6659c` supervisor does
+  (`:112-118` and `:120-138`). The evidence copy is retained by digest.
+  - The exposure state is `ranks_produced_unopened` at rank exit.
+  - It becomes `ranks_opened` when the grade authorization is issued and
+    the grade guest receives the journal.
+  - It becomes `scores_exposed` when any assessment value or metric is
+    emitted.
 - **Any other status except `inconclusive_floor`:** the host keeps the
-  persisted copy by digest and does not parse it. The exposure state is
+  copy by digest and does not parse it. The exposure state is
   `ranks_produced_unopened` if the terminal reports `ranked_slots > 0`,
   and `none` otherwise.
-- **`inconclusive_floor`:** the host parses the persisted journal and
-  requires all of the following:
+- **`inconclusive_floor`:** the host parses the copy and requires all of
+  the following:
   - schema `cloe-w5-matched-ranking-v1`;
   - evaluation, cases, grading and publication-pair digests equal to the
     launch plan's commitment;
   - preflight `below_floor` and postflight `verified`;
-  - exactly 72 rows, in the schedule order recomputed from ordinals 1-24 and
-    the design module's fixed permutation order;
+  - exactly 72 rows, in the schedule order recomputed from ordinals 1-24
+    and the design module's fixed permutation order;
   - every row `unstarted`, with empty hits, null coverage, effective mode
     and observed publication, `refusal_correct` null and `fallback` false;
-  - an event chain that seals to the journal's `event_seal` and holds
-    exactly `prepared` (preflight `below_floor`, 72 planned slots) and then
-    `closed` (postflight `verified`, `observed_slots` 0, `pending_slot`
-    false).
+  - an event chain that `revalidate_event_seal`
+    (`retrieval_w5_matched_journal.py:73`) accepts against the journal's
+    `event_seal`, with expected events exactly:
+    - `prepared`, with preflight `below_floor` and 72 planned slots;
+    - then `closed`, with postflight `verified`, `observed_slots` 0 and
+      `pending_slot` false.
 
   The schedule recomputation is case-free. It is a new helper outside
   `retrieval_w5_matched_design.py`, and a test proves it equal to
@@ -178,7 +317,8 @@ accepting it:
 
 - the guest exited 0, with no OOM and no interrupt;
 - the terminal is v2, at stage `cleanup`, with cleanup `proven`, counts
-  72/0/0, a non-empty `floor_conditions` and an empty
+  72/0/0, journal and detailed preflight `below_floor`, postflight
+  `verified`, a non-empty `floor_conditions` and an empty
   `technical_conditions`;
 - the rank authority holds exactly the reservation and the terminal;
 - the grade authority and assessment roots are empty;
@@ -187,21 +327,51 @@ accepting it:
 Any failure in these checks makes the host record a `technical_failure`
 observation, not a floor observation.
 
+**Retention.** Each evidence copy is held under custodian custody by
+digest.
+
+- A journal with ranked rows is never opened outside the grade path.
+- A floor journal, whose rows are all `unstarted` and hold no ranks, is
+  opened only for the checks above.
+- No copy is destroyed under this ADR. Protocol line 222 retains original
+  ranks for any graded attempt, and lines 136-137 require all earlier
+  attempts and exposure states to be recorded.
+- Any later destruction needs a recorded maintainer decision that cites
+  those lines and is appended to the recovery ledger.
+
+**The writable bind in G.** That bind goes into a `--privileged` outer
+container. The risk is accepted and bounded:
+
+- the bind is the only writable host member;
+- after teardown, the host requires the directory's exact member census:
+  the manifest, the journal and the listed event members, and nothing
+  else;
+- every member must be a regular file owned by the custodian, with mode
+  0600.
+
 ### 3.4 Grade stays closed
 
 On every non-complete terminal:
 
 - No grade observation, approval request or grade authorization is issued.
-- The observer login is never enabled, and `grade.tar` is never staged.
+- The observer login is never enabled, and `grade.tar` is never staged for
+  grading.
 - The administrator still removes the observer login, if present, and the
   study catalog (ADR 0233). `close_scope` runs unchanged.
 
-The operational caller writes these records:
+The operational caller writes the outbox record
+`rank-terminal-observation.json` (`cloe-w5-heldout-rank-terminal-observation-v1`).
+It holds only digests, status, counts, condition names, the measurement
+digest, the evidence manifest digest and the exposure state.
 
-- the outbox record `rank-terminal-observation.json`, with schema
-  `cloe-w5-heldout-rank-terminal-observation-v1`. It holds only digests,
-  status, counts, condition names and the exposure state;
-- the append-only ledger record `<slot-stem>.terminal.json`.
+- Every attempt uses a fresh, empty outbox. The existing refusal at
+  `w5_heldout_operational_caller.py:154` stays.
+- The successor caller (section 7.6) also appends
+  `w5r-attempt-2-terminal.json` to the recovery ledger.
+- The primary-mode caller, now used only for generated qualification,
+  writes no ledger record. The qualification home census at
+  `w5_heldout_qualification_owner.py:236-237` is therefore unchanged. R4
+  tests that it still holds after a floor run.
 
 The caller then exits with a dedicated non-zero status, fixed in R4, that
 is distinct from refusal, and prints the code
@@ -213,9 +383,18 @@ outcome only through a disposition record (section 7).
 ## 4. Floor classification
 
 `classify_preflight` keeps its signature and its `Preflight` result. Its
-rules move to the new module `tools/retrieval_w5_matched_floor.py`, which
-returns the verdict and the condition names. Technical conditions are
-evaluated first, and any technical condition gives `technical_failure`.
+rules move to the new module `tools/retrieval_w5_matched_floor.py`.
+
+- **The boolean-level evaluation**, `classify_preflight`, uses `(pair, fit)`
+  only. Any `False` reachability boolean counts as a baseline shortfall
+  there, so it yields `below_floor`, exactly as at `43d6659c`.
+- **The detailed evaluation** (section 4.3) adds the reachability detail.
+  It attributes each unreachable slot to `F3`, `F4`, `T1` or `T3`.
+
+In both, technical conditions are evaluated first, and any technical
+condition gives `technical_failure`.
+
+### 4.1 Conditions
 
 Only conditions that the protocol names as eligibility requirements are
 floor conditions (protocol lines 28-33, 79-91 and 160-166). Every other
@@ -224,111 +403,379 @@ condition is technical.
 | Name | Condition | Class | `43d6659c` predicate it came from |
 |---|---|---|---|
 | `F1_eligible_files` | fewer than 22 fit-eligible files | floor | `len(eligible) < 22` |
-| `F2_binding_spread` | fewer than two selected public bindings hold an eligible file | floor | eligible binding set ≠ public bindings (stricter; see the rulings) |
+| `F2_binding_spread` | fewer than two public bindings hold an eligible file | floor | eligible binding set ≠ public bindings (equivalent; section 4.2) |
 | `F3_native_plan_empty` | a required native slot's frozen plan has no patterns | floor | unreachable baseline |
-| `F4_lexical_plan_refused` | the lexical service's immediate admission envelope refuses a frozen plan | floor | unreachable baseline |
+| `F4_lexical_plan_refused` | the lexical service's immediate admission envelope refuses a frozen plan with an F4 code | floor | unreachable baseline |
 | `F5_multi_entry_file` | a scoped file has more than one lexical projection entry | floor | `lexical_entries != 1` |
 | `F6_document_records` | more than 80 document records | floor | `> 80` |
 | `F7_combined_records` | more than 500 combined records | floor | `> 500` |
 | `F8_record_tokens` | a record has more than 512 tokens | floor | `max > 512` |
 | `F9_model_text` | model text over 8 MiB | floor | `> 8 MiB` |
-| `T0_census_shape` | the fit's document, query or baseline keys do not match the inputs | technical | already technical |
+| `T0_census_shape` | no fit exists, or the fit's document, query or baseline keys do not match the inputs | technical | already technical (`attempt.py:48-49`, `:60-63`) |
 | `T1_native_binding_missing` | a selected binding is absent from the native capture | technical | unreachable baseline |
 | `T2_baseline_unobservable` | native reachability is `None` (no git identity) | technical | already technical |
-| `T3_lexical_scope` | lexical admission shows pre-omissions, or admitted bindings ≠ selected | technical | unreachable baseline |
-| `T4_zero_token_record` | a record has 0 tokens | technical | `min == 0` |
-| `T5_query_census` | more than 24 queries (cannot happen once T0 passes; kept as an invariant) | technical | `> 24` |
+| `T3_lexical_scope` | lexical admission shows pre-omissions, admitted bindings ≠ selected, or an immediate refusal whose code is not an F4 code | technical | unreachable baseline |
+| `T4_zero_token_record` | a record has 0 tokens (invariant; section 4.2) | technical | `min == 0` |
+| `T5_query_census` | more than 24 queries (invariant; section 4.2) | technical | `> 24` |
 | `T6_zero_entry_projection_gap` | a file has 0 lexical entries but at least one fit document record | technical | `lexical_entries != 1` |
-| `T7_fusion_component_unready` | the fit is bound as a partial-generation shortfall and `F8` does not hold (an invariant; unreachable at `43d6659c`, see the rulings) | technical | none |
+| `T7_fusion_component_unready` | the fit is bound as a partial-generation shortfall and `F8` does not hold (invariant; section 4.2) | technical | none |
 | `T8_fusion_projection_gap` | a file has at least one lexical entry but no fit document record, and no declared preparation exclusion covers it | technical | none |
+| `T9_reachability_disagreement` | the reachability detail disagrees with a frozen reachability boolean | technical | none |
+| `T10_measurement_drift` | the evaluated measurement digest differs from the approved plan's expected digest | technical | none |
 
-The rulings:
+`T9` is evaluated only in the detailed evaluation, and `T10` only in
+launch. With no fit, both evaluations give `technical_failure` with
+`T0_census_shape`, and the measurement digest is `null`.
 
-- **At most one.** A file with 0 lexical entries and no fit document
-  record is a disclosure count, not a condition. A file with 0 lexical
-  entries that fusion does measure is `T6`, because the protocol requires
-  exact projection correspondence (lines 145-149).
-- **Binding spread.** The protocol requires at least 22 rank-eligible
-  files "across at least two selected source bindings" (protocol lines
-  90-91). The `43d6659c` clause requires every public binding to hold an
-  eligible file (`attempt.py:73`). That is stricter whenever the cohort
-  has more than two public bindings, and the frozen binding count is not
-  known in this checkout. The protocol's wording governs, as it does for
-  "at most one". `F2` holds only when fewer than two selected public
-  bindings hold an eligible file. A public binding with no eligible file
-  is a disclosure count (section 5.2), not a condition. The `43d6659c`
-  clause stays in the predicate replica, so `P_old` still reproduces it.
-  A binding whose files reach the lexical projection but not the fit
-  remains `T8`.
+**Floors the rank guest cannot witness.** `F6`, `F7` and part of `F9` are
+protocol floors, but the rank guest refuses them before any fit or
+journal exists. `build_matched_worker_request` requires
+`0 < documents <= 80` (`retrieval_w5_matched_exact.py:133`) and then calls
+`check_request_caps` (`:151`). That enforces at most `MAX_BATCH_SIZE`
+(500) records and at most `MAX_TOTAL_TEXT_BYTES` (8 MiB) of record text
+(`retrieval_public_text_request.py:171,178-181`;
+`retrieval_semantic_generator_kernel_contracts.py:26-28`). Such a cohort
+therefore ends in a pre-journal refusal, never in `inconclusive_floor`.
+
+- `F6` and `F7` are never witnessable in the guest.
+- `F9` is witnessable only in a narrow window: record text of at most
+  8 MiB whose model text exceeds 8 MiB. Model text adds `QUERY_PREFIX` to
+  each query record (`retrieval_public_text_response.py:165-167`).
+- Attempt 1 reached preflight, so its request passed both checks. For this
+  cohort, `F6`, `F7` and the request-cap check were therefore all false.
+- The diagnostic runs the same census and cap checks on the combined record
+  tuple without sending it, and reports `request_caps_passed` (section
+  5.3). A diagnostic that reports `F6` or `F7`, or a failed
+  `request_caps_passed`, has failed to reproduce attempt 1. That is branch
+  (e) (section 7.2).
+- Branch (b) never rests on `F6` or `F7`.
+
+`F4` covers only the refusal codes that the protocol names for plan
+eligibility (protocol lines 84-87): no distinct eligible content term, and
+the byte and style rules. R1 fixes that code list from the lexical
+service's closed enumeration. Any other immediate refusal is `T3`.
+
+### 4.2 Rulings
+
+- **At most one.** The protocol states "at most one eligible lexical
+  projection entry per file" (lines 28-33). "Naturally single-chunk file
+  scope" excludes only multi-chunk files. The `43d6659c` clause
+  `lexical_entries != 1` (`attempt.py:75`) also rejects zero-entry files;
+  that is an implementation defect.
+  - A file with 0 lexical entries and no fit document record is a
+    disclosure count, not a condition.
+  - A file with 0 lexical entries that fusion does measure is `T6`.
+    Fusion must be ready on the same PostgreSQL publication as lexical
+    (protocol lines 151-152), so a file that one component sees and the
+    other cannot is a correspondence fault, not an eligibility shortfall.
+- **Binding spread is not a defect.** The held-out path admits exactly two
+  public bindings: `w5_heldout_study_inputs.py:57` and `:101` refuse any
+  other count. With two public bindings, the `43d6659c` clause "the
+  eligible binding set equals the public bindings" (`attempt.py:73`) holds
+  exactly when both bindings hold an eligible file. The protocol rule is
+  "at least 22 … across at least two selected source bindings" (lines
+  90-91). The two are therefore the same rule for this cohort. `F2` keeps
+  the protocol's wording, and the `43d6659c` clause stays in the predicate
+  replica. A binding whose files reach the lexical projection but not the
+  fit is `T8`.
 - **Partial generation.** On the partial-generation path every record is
-  counted, because `exact.py:239` zips strictly. F1-F9 are therefore all
-  measured validly there. The fit records each record's
-  `token_count_before_limit` (`exact.py:242-244`). A record is truncated
-  exactly when that count exceeds `MODEL_MAX_TOKENS`
-  (`retrieval_public_text_response.py:159`), and `MODEL_MAX_TOKENS` is 512
-  (`retrieval_semantic_generator_kernel_contracts.py:24`). This is the
-  protocol's per-record ceiling (protocol lines 80-83). Every verified
-  partial generation therefore has `F8`, and the operator-approved
-  over-limit rule is the protocol's own statement that truncation
-  invalidates the fixed input. `T7` is an invariant, not a reachable
-  class. If the model limit and the 512 ceiling ever diverge, a
-  shortfall-bound fit without `F8` is technical and can never surface as
-  a floor. `MatchedAttempt.__init__` enforces this in place of the
-  `fit_shortfall` check; `exact.py` does not change.
-- **Native reachability.** It is split into `F3` and `T1`.
-- **Lexical admission.** It is split into `F4` and `T3`.
+  counted, because `exact.py:239` zips strictly, so F1-F9 are all measured
+  validly there.
+  - The fit records each record's `token_count_before_limit`
+    (`exact.py:242`). A record is truncated exactly when that count
+    exceeds `MODEL_MAX_TOKENS` (`retrieval_public_text_response.py:157-159`).
+  - `MODEL_MAX_TOKENS` is 512
+    (`retrieval_semantic_generator_kernel_contracts.py:24`), which is the
+    protocol's per-record ceiling (protocol lines 80-83).
+  - Every verified partial generation therefore has `F8`. The
+    operator-approved over-limit rule is the protocol's own statement that
+    truncation invalidates the fixed input.
+  - `T7` is an invariant, not a reachable class. If the model limit and
+    the 512 ceiling ever diverge, a shortfall-bound fit without `F8` is
+    technical and can never surface as a floor.
+  - `exact.py` does not change.
+- **Invariants.**
+  - `T4`: `check_embedding` requires `before > 0` for every verified record
+    (`retrieval_public_text_response.py:157-158`).
+  - `T5`: once `T0` passes, the query census equals the inputs' fusion
+    slots, which number 24 or fewer.
+  - These rules stay as invariants so that a future change cannot surface
+    them as floors.
+- **No collateral effect.** The rank-blind review (section 7.1) must show
+  that, on this cohort's diagnostics, every difference between the
+  `43d6659c` verdict `P_old` and the classification `C` is attributable to
+  a named ruling in this section. It must also show that the T rules, which
+  are new, can move the outcome only toward branch (c), never toward a
+  successor.
 
-`F4` covers only refusal codes that the protocol names for plan
-eligibility: no distinct eligible content term, and the byte and style
-rules. R1 fixes that code list. Any other immediate refusal is `T3`.
+### 4.3 Reachability detail
+
+For each required baseline slot, the floor module recomputes a detail
+code from the same inputs that `attest_matched_baselines` used
+(`retrieval_w5_matched_baselines.py:175-185`).
+
+- **Native:** `T2` if the readiness object's `git_identity` is `None`;
+  otherwise `T1` if the selected binding ids are not a subset of the
+  native capture's bindings (`pair.sqlite_capture`); otherwise `F3` if the
+  task has no native patterns; otherwise `reachable`.
+- **Lexical:** the floor module calls `resolve_lexical_query_scope` with
+  the same three inputs that `MatchedPostgres.admits_lexical` uses: graph
+  resolution from the reader's configuration, the graph's lexical
+  generation policy, and the request with the selected binding ids. Those
+  are tracked `retrieval_w5_matched_postgres.py:132-143` and the
+  rank-guest overlay `tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py:93-104`.
+  - The result is `T3` for pre-omissions or admitted bindings ≠ selected.
+  - An immediate refusal envelope gives `F4` with its code if the code is
+    on the F4 list, and `T3` otherwise.
+  - Otherwise the result is `reachable`.
+
+  The floor module calls the public `admits_lexical` before and after
+  this, which also applies its configuration guard. Both results must
+  equal the frozen boolean.
+
+Neither postgres file changes. The detail must agree with
+`fit.reachable_baselines`: `reachable` exactly where the boolean is `True`,
+and `T2` exactly where it is `None`. Any disagreement is `T9`.
+
+### 4.4 Measurement digest
+
+`measurement_sha256(pair, fit, detail)` in the floor module is the SHA-256
+of these canonical bytes:
+
+```text
+{"schema": "cloe-w5-preflight-measurement-v1",
+ "evaluation_sha256": <commitment>,
+ "documents": [[alias, relative_path, [token counts in fit order]], ...],
+ "queries": [[ordinal, token count], ...],
+ "model_text_bytes": <int>,
+ "lexical_entries": [[alias, relative_path, <count>], ...],
+ "reachability": [[ordinal, arm, <detail code>], ...]}
+```
+
+Lists are sorted by their leading fields. The digest excludes every
+run-dependent value: publication, snapshot, run and binding ids, worker
+attempt ids and timings. It is therefore a function of the sealed cohort,
+the publication program and the model alone.
+
+- The rank guest computes it in launch.
+- The diagnostic computes it with the same function (section 5).
+- The digest is rank-free. It is computed before any request executes and
+  depends on no gold.
 
 ## 5. Preflight diagnostic
 
-### 5.1 What runs
+### 5.1 Processes and what each holds
 
 The diagnostic runs `tools/run_w5_heldout_preflight_diagnostic.py`. Only
 the custodian (ADR 0233 role) runs it, under a reviewed diagnostic
 envelope and an operator approval.
 
-It runs:
+The worker has no tokenizer-only mode. It exposes only `generate`
+(`retrieval_semantic_generator_kernel.py:70`), and the fit's token counts
+are the worker's own `token_count_before_limit` values. A separate
+tokenizer would be a new model program, with no proven equality to the
+worker's counts. The diagnostic therefore runs full embedding. It splits
+the request by mode, so that **no process ever holds query vectors and
+document vectors together**.
 
-- a fresh disposable SQLite and PostgreSQL publication of the sealed cohort;
-- `attest_matched_baselines`;
-- the model worker on the matched worker request, binding the diagnostic
-  plan digest where the request takes a launch-plan digest;
-- `verify_matched_worker_generation`.
+- **Host controller.** The entry point is host-side and never decodes a
+  case row, so the owner-side invariant at `w5_heldout_study_inputs.py:92`
+  ("never decoded on the owner side") holds. It does four things:
+  - it runs the unchanged publication program of H (section 5.2), which
+    publishes fresh, disposable SQLite and PostgreSQL publications of the
+    sealed cohort;
+  - it launches the one-use containers below;
+  - it moves request and response bytes between them as opaque bytes;
+  - it validates the measurement guest's output against the section 5.3
+    schema and value types before writing it.
+- **Measurement guest P** is a one-use container under the diagnostic
+  envelope. It decodes the cases, as the rank guest does.
+  - **Access.** P gets read-only publication access, and no publication
+    write, catalog or retirement authority. Its PostgreSQL login is limited
+    to what `admits_lexical` and `resolve_lexical_query_scope` need. R5
+    establishes whether that includes any read of the lexical projection,
+    and the envelope review (section 5.6) records the answer.
+  - **No responses.** P has no network and no response-directory mount. It
+    never parses a worker response, and never imports
+    `retrieval_semantic_generator_output_parser` or
+    `retrieval_semantic_generator_output_receipt`.
+  - **What it holds:** the publications, the preparation and the
+    document-to-file map.
 
-It builds a diagnostic measurement directly from the verified generation,
-using the fit's document-to-file mapping. It does not call
-`matched_worker_fit`, because that function requires either a bound vector
-generation or a partial one (`exact.py:207-219`). A test proves that on
-generated cohorts the measurement equals what `matched_worker_fit` yields
-on the provisioned path.
+  P does the following:
+  - It runs `attest_matched_baselines` and the section 4.3 detail.
+  - It builds the record tuple with the reused
+    `matched_document_records(preparation)` and
+    `matched_worker_queries(publications)`
+    (`retrieval_w5_matched_worker_queries.py:19,85`). That tuple has the
+    same record ids, texts and order as the guest's combined request
+    (`retrieval_w5_matched_exact.py:132-140`).
+  - It runs the `0 < documents <= 80` census and `check_request_caps` on
+    the combined tuple without sending it, and records
+    `request_caps_passed` (section 4.1).
+  - It partitions the tuple into a document-only request **R_D** and a
+    query-only request **R_Q**. Each carries the same input,
+    representation, publication and artifact-profile identities as
+    `build_matched_worker_request`, and binds the diagnostic plan digest
+    where that function takes a launch-plan digest.
+- **Worker runs W_D and W_Q** are two separate, one-use worker containers
+  under the diagnostic envelope. Each has its own attempt id and response
+  directory. P's container never mounts either response directory.
+  - The frozen worker admits a request of 1 to 500 records of either mode,
+    with no mode-mix requirement
+    (`retrieval_semantic_generator_worker_protocol.py:151-177`).
+  - R5 proves on generated data that both single-mode requests succeed.
+    If they do not, R5 stops: the worker closure cannot change.
+- **Verifier children V_D and V_Q** are separate one-use containers, one
+  per response. P has no access to either.
+  - **Inputs:** one response directory, the exact request bytes, and the
+    expected request, controller-admission and artifact-profile pins.
+  - **Reused code:** `parse_verified_worker_response`
+    (`retrieval_semantic_generator_output_parser.py:30`), then
+    `check_embedding` per record and `check_generation_cost`
+    (`retrieval_public_text_response.py:144,178`).
+  - **Output:** only the ordered `(record_id, mode, token_count_before_limit,
+    truncated)` tuples, `cost.model_input_bytes`, `partial`, and the
+    response's identity digests and counts.
+  - **Cleanup:** the child removes its response directory, verifies the
+    removal, and exits.
+  - **What each child holds:**
+    - V_D holds document vectors and document texts. Those texts include
+      relative paths (`retrieval_public_text_excerpt.py:198-202`). V_D
+      never receives R_Q, the query response or any slot plan.
+    - V_Q holds query vectors and clue texts. It never receives R_D, the
+      document response, the preparation or any file map.
+- **P then measures.** The host controller passes P only each child's
+  output tuple.
+  - It requires each child's record-id sequence to equal its partition.
+  - It requires the document response's representation identity to equal
+    `digest_json(preparation.comparable_state())`, which is the check
+    `retrieval_w5_matched_worker_queries.py:117-118` makes.
+  - It builds a `FitObservation` exactly as `matched_worker_fit` does
+    (`exact.py:234-257`):
+    - per-`(alias, path)` token tuples, from a strict zip of
+      `preparation.documents` with the document records;
+    - query counts by ordinal;
+    - `model_text_bytes` as the sum of the two children's
+      `model_input_bytes`;
+    - `reachable_baselines` from `readiness.observations(publications)`.
+  - It then evaluates section 4 and `P_old`, and computes the section 4.4
+    digest.
 
-It never runs:
+**Why the split measures what the guest measures.**
+
+- `token_count_before_limit` is a per-record tokenizer output.
+- `model_input_bytes` is the sum of per-record `_model_bytes`, and
+  `check_generation_cost` enforces that sum
+  (`retrieval_public_text_response.py:165-167,184-186`).
+- Neither depends on how records are batched.
+- R5 proves equality with `matched_worker_fit`, over a combined request,
+  on generated cohorts. NATIVE10-C and NATIVE10-B prove it on the native
+  worker (section 8.3).
+
+**Ranking capability, arm by arm.**
+
+- **Fusion: none.** No process holds query vectors and document vectors
+  together, so no vector or fusion rank can be formed. This guarantee
+  rests on the container split. The static-import and AST test that no
+  diagnostic code computes a similarity is supporting evidence only.
+- **Native and lexical: present, bounded and disclosed.** P holds the
+  cohort files, the decoded cases (clues, native patterns and lexical
+  requests) and the publications. It imports the native and lexical
+  execution paths through `retrieval_w5_matched_baselines.py:12,24`. A
+  native or lexical rank is therefore one call away in P, as it is in the
+  rank guest. The diagnostic does not remove that capability. It bounds
+  it in four ways:
+  - P holds no gold: `grade.tar` is absent (section 5.2), so no rank could
+    be scored.
+  - P's only output is the section 5.3 record, which the host controller
+    validates by schema and value type. P has no network and no other
+    writable mount.
+  - The static and AST tests of R5 show that P never calls the native or
+    lexical executors. They are supporting evidence, not proof.
+  - The diagnostic envelope review (section 5.6) records this residual
+    native and lexical capability explicitly, and the operator approves
+    the envelope with that disclosure.
+
+**What never runs:**
 
 - the rank or grade guest;
 - `provision_matched_worker_batch`;
+- `verify_matched_worker_generation`, `bind_matched_query_vectors` and
+  `matched_worker_fit`;
 - `MatchedAttempt`, `run_matched_ranking` or `run_next`;
 - `execute_matched_*`;
 - `MatchedPostgres.query`;
 - any grade, grading or assessment module.
 
-Its input directory holds only `evaluator.tar` and the publication inputs.
-It refuses if `grade.tar` or any grading member is present.
+### 5.2 Pins and inputs
 
-Static-import and code-structure (AST) tests enforce both lists.
+**Byte-identical to attempt 1's approved envelope:**
 
-The worker produces document and query vectors. The diagnostic destroys the
-response directory, with removal verified, before it emits anything.
+- `oci_archive` and `release_wheel`;
+- the model bootstrap, the model source manifest and requirements, and the
+  artifact profile;
+- the worker source closure (`roles.model`);
+- the 11 `PUBLICATION_PROGRAM` files
+  (`w5_heldout_publication_inputs.py:44-56`) and the projection limits.
 
-### 5.2 Output
+**May differ:** the `publication_inputs` pin. It hashes two things
+(`w5_heldout_publication_inputs.py:58-70,92-104`):
+
+- the static closure of `run_w5_heldout_primary` and
+  `w5_heldout_publisher_child`;
+- the `OPERATIONAL_DATA` members.
+
+That closure includes modules that R2 to R4 change, such as
+`run_w5_heldout_primary.py`, the operational provisioning, provisioner and
+caller, the sequential supervisor and the rank-exit witness. Section 8.1,
+item 7 states the exact set of members that may differ. The 11
+`PUBLICATION_PROGRAM` files and every `OPERATIONAL_DATA` member other than
+the role-source map stay byte-identical, and the checker enforces that.
+
+**Custodian check.** The custodian checks that every run-independent
+content identity in the diagnostic's publications equals the
+corresponding identity in attempt 1's approved rank plan. This covers the
+policy, projection, file universe and per-case input digests.
+
+**Input.** A fresh custodian directory that holds only `evaluator.tar`,
+digest-checked against the commitment.
+
+- The custodian copies it out of custody with a documented single-member
+  extraction that never opens `grade.tar`.
+- The diagnostic refuses if `grade.tar`, or any member other than
+  `evaluator.tar` and the publication inputs, is present.
+
+**`grade.tar` on the rank side.** In-tree staging puts `evaluator.tar` and
+`grade.tar` in one `cohort_inputs` directory
+(`w5_heldout_operational_provisioning.py:85,179`).
+
+- `stage_heldout_study_inputs` (`w5_heldout_study_inputs.py:117-131`) is
+  host-side. It reads both files, digest-checks `grade.tar`, and copies it
+  as opaque bytes into the grade-only `/grader`.
+- It refuses if any rank mount aliases `/grader` (`:119-124`). The rank
+  guest therefore cannot read `grade.tar`. The host-side provisioner can.
+- Attempt 2 keeps that staging unchanged, because it is a grade-side
+  input path that the recovery must not alter. The diagnostic, which needs
+  no grade input, uses the separate custody directory above.
+
+**Catalog and retirement scope.** The diagnostic shares none with any
+attempt:
+
+- it publishes under its own catalog identity;
+- its retirement scope is its own;
+- its worker attempt ids differ from every attempt's.
+
+Attempt 2 never reuses a diagnostic vector, response or publication.
+
+### 5.3 Output
 
 The output schema is `cloe-w5-heldout-preflight-diagnostic-v1`. It
 contains:
 
 - **Digests:** the cohort and commitment digests, the publication content
-  identities, and the diagnostic plan and envelope digests.
+  identities, the diagnostic plan and envelope digests, the H commit, and
+  `measurement_sha256`.
 - **Every condition in section 4:** a held/failed boolean and a count of
   offending files, slots, bindings or records.
   - `F9` is a boolean only.
@@ -336,449 +783,889 @@ contains:
     service's closed enumeration.
 - **Disclosure counts:**
   - the eligible-file count;
-  - the count of selected public bindings, and the count of those with no
-    eligible file;
+  - the count of public bindings, and the count of those with no eligible
+    file;
   - a 3×2 table: files with 0, 1 or more than 1 lexical entries, crossed
     with files with or without fit document records;
   - the count of declared preparation exclusions per closed reason
     category;
   - whether any record was truncated.
+- **Request caps:** `request_caps_passed`, the result of the
+  `0 < documents <= 80` census and `check_request_caps` on the combined
+  tuple (section 4.1).
 - **The `43d6659c` predicate:** the ten original clauses of
-  `classify_preflight`, each as a boolean, and the verdict they give.
+  `classify_preflight`, each as a boolean, and the verdict they give
+  (`P_old`).
+- **Query encoding:** the count of query records encoded, and the W_Q
+  attempt id digest.
 
 It never contains paths, binding aliases, terms, texts, per-task or
-per-ordinal values, or token values.
+per-ordinal values, token values or vectors.
 
 The diagnostic reports measurements, not a verdict. The reviewer applies
 section 4.
 
-### 5.3 Ledger names and attempt isolation
+### 5.4 Ledger state machine
 
-Diagnostic `n` is recorded as `diagnostic-<n>-<Dn>.json`, where
-Dn = `sha256("cloe-w5-matched-heldout-v1\ndiagnostic-<n>\n<cohort>\n")`,
-in the operational ledger root.
+Diagnostic `n` is recorded in the recovery ledger as
+`w5r-diagnostic-<n>-<Dn>.json`, where
+Dn = `sha256("cloe-w5-matched-heldout-v1\ndiagnostic-<n>\n<cohort>\n")`.
 
-The diagnostic has these preconditions:
+**Preconditions**, checked by the entry point:
 
-- the primary slot exists;
-- no `successor-` slot exists;
-- every `diagnostic-<m>` for m < n exists.
+- the reservation ledger holds `primary-<P>.json` and no `successor-`
+  slot;
+- the recovery ledger holds the three O0 records (section 6) and
+  `w5r-attempt-1-disposition-1.json`;
+- it holds no `w5r-decision-*` record, and no disposition later than
+  `disposition-1`;
+- every `w5r-diagnostic-<m>` for m < n exists;
+- n ≤ 4.
 
-It never writes a `primary-` or `successor-` member. Its plan schema is
-`cloe-w5-heldout-preflight-diagnostic-plan-v1`. `MatchedLaunchPlan`, the
-operational caller and every grade binder refuse that schema.
+**Dispositions.** Under this ADR the recovery ledger holds dispositions
+only at these points:
 
-If a diagnostic fails, diagnostic n+1 may run under a fresh approval.
+- `disposition-1` (O0);
+- exactly one **terminal disposition**, written at O6, which records one
+  of these:
+  - a branch (c) result;
+  - a branch (d) result;
+  - a branch (e) result once the cap is reached, which records the
+    maintainer's decision;
+- after a successor decision, the O9 disposition recording attempt 2's
+  reviewed outcome.
 
-### 5.4 Why it is not exposure
+A branch (e) result below the cap writes no disposition. The review
+records it, and a further diagnostic or review may follow within the cap.
+So "a disposition later than `disposition-1`" and "a terminal
+disposition" mean the same thing before any decision. Either one ends the
+diagnostic and review sequence under this ADR.
+
+The diagnostic never writes to the reservation ledger. Its plan schema is
+`cloe-w5-heldout-preflight-diagnostic-plan-v1`. `MatchedLaunchPlan`, both
+operational callers and every grade binder refuse that schema.
+
+A **complete diagnostic** is one that finished with every field present.
+If diagnostic n fails, diagnostic n+1 may run under a fresh approval,
+within the cap. The review requires two complete diagnostics on the same
+H. They must agree on all ten `P_old` clauses, every condition boolean and
+count, every disclosure count, `request_caps_passed` and
+`measurement_sha256`.
+
+**Reviews** are `w5r-review-<k>.json`, with k = 1, 2 or 3, in order.
+
+- The latest review supersedes earlier ones.
+- No review may be written after a `w5r-decision-*` record or after any
+  disposition later than `disposition-1`.
+- Reaching the cap on diagnostics or reviews without a branch (a) or (b)
+  result is branch (e).
+
+### 5.5 Why it is not exposure, and what it discloses
 
 The protocol defines exposure as score, rank or metric exposure (lines
 129-137). The diagnostic produces none of these:
 
 - no treatment executes a request;
-- no rank exists;
+- no process can form a fusion rank, and the measurement guest's residual
+  native and lexical capability is bounded, disclosed and never exercised
+  (section 5.1);
 - golds are absent;
 - no metric is computable.
 
-Its outputs are the structural, pre-query facts the protocol requires to be
-verified "independent of terms, scores or golds" (lines 30-31). Recovery
-forbids changing cases or treatments, so the counts cannot feed tuning. The
-ledger still records each diagnostic as `structural_floor_disclosure`.
+Its outputs are the structural, pre-query facts the protocol requires to
+be verified "independent of terms, scores or golds" (lines 30-31), and
+the tokenizer fit it requires to be confirmed (line 88). Recovery forbids
+changing cases or treatments, so the counts cannot feed tuning. The
+recovery ledger records each diagnostic as `structural_floor_disclosure`.
 
-### 5.5 Review of the diagnostic run itself
+**Query encoding is disclosed.** W_Q encodes the clues of the frozen
+fusion queries outside any attempt. Protocol line 182 forbids hidden
+warm-up within an attempt. The diagnostic's encoding is disclosed in its
+record, and it shares no process, container, cache, response, catalog or
+publication with any attempt. It is therefore neither hidden nor a
+warm-up of an attempt. Protocol lines 82-83 ("extra model exchanges
+invalidate the fixed input") govern exchanges within an attempt. Attempt 2
+still makes exactly its own single exchange.
+
+### 5.6 Review of the diagnostic run itself
 
 Before the diagnostic touches the sealed cohort:
 
-- NATIVE10-C (section 8) runs it on a generated cohort;
+- NATIVE10-C (section 8.3) runs it on a generated cohort;
 - an independent reviewer reviews its envelope, which covers the worker,
-  artifact closure, publication lifecycle and one-use command (protocol
-  lines 213-217);
+  artifact closure, publication lifecycle, the measurement guest, both
+  one-use worker commands and the two verifier children (protocol lines
+  215-217). The review records the measurement guest's residual native and
+  lexical capability (section 5.1) and its PostgreSQL privileges;
 - the operator approves that exact envelope.
 
-## 6. Residual-custody check (O0)
+## 6. Custodian records for attempt 1 (O0)
 
-This check runs before the diagnostic, and the custodian does it
-rank-blind. The custodian lists whether any retained copy of the primary's
-`/attempt/ranking/` exists:
+O0 depends on no R-phase artifact. Its record shapes are defined here, and
+R6's validators must accept exactly these shapes. Every record is canonical
+JSON, written exclusive-create into the recovery ledger. The custodian
+writes them, and none contains case material.
 
-- a host backup or a surviving supervisor root;
-- any other retained copy.
+1. **`w5r-o0-launcher-<P>.json`** (`cloe-w5-recovery-launcher-record-v1`).
+   The custodian reads attempt 1's launcher run record and records:
+   - `launcher_sha256` (`904bd828…`, full value) and
+     `run_record_sha256`;
+   - `exported_members`, as listed by the run record. It must be exactly
+     `["shared-rank-authority/terminal-<plan>.json"]`, with that member's
+     digest;
+   - `supervisor_removed: true`;
+   - `residual_journal: "none"`.
 
-For each candidate, the custodian compares only its SHA-256 digest with
-the terminal's journal digest, without opening it otherwise.
+   If the run record lists any other export, or no removal, the record
+   says so, and the review treats it as branch (e) until the custodian
+   resolves it.
+2. **`w5r-o0-provenance-<P>.json`** (`cloe-w5-recovery-provenance-v1`). The
+   custodian recomputes `MatchedLaunchPlan.identity()` at `43d6659c` from
+   attempt 1's approved plan record. It requires that value to equal three
+   things: the approval pin, the terminal file name `terminal-<plan>.json`,
+   and `report.plan_sha256`. It records the three digests and whether they
+   matched. It also records that the run record names the approved image
+   and wheel digests.
+3. **`w5r-o0-exposure-<P>.json`** (`cloe-w5-recovery-exposure-scan-v1`). The
+   custodian mechanically scans attempt 1's retained logs, the outbox and
+   the exported terminal for these pattern classes:
+   - any public relative path or gold identity of the cohort;
+   - metric names (`ndcg`, `mrr`, `recall`) with numeric values;
+   - journal row keys (`hits`, `"ranked"` states);
+   - float arrays of the model dimension.
 
-The custodian records `primary-<P>.residual.json`
-(`cloe-w5-heldout-residual-custody-v1`) with the candidates it found and
-whether any matched.
+   It records only the scanned members' digests and a zero or non-zero
+   count per class. The reviewer sees only this record.
 
-If a copy matches, the section 3.3 floor checks run on it. Their result
-settles the primary's postflight. Otherwise the record says that
-postflight is unwitnessed.
+Then the operator writes **`w5r-attempt-1-disposition-1.json`**
+(`cloe-w5-heldout-attempt-disposition-v1`). It records section 1 with the
+initial classification `incomplete_technical`, the exposure state from the
+exposure record (`none` when every count is zero), and the digests of the
+three O0 records.
 
-## 7. Rank-blind review and successor protocol
+No residual journal exists, so no section 3.3 floor check can run on
+attempt 1. Branch (d) (section 7.2) remains defined in case a copy is ever
+found.
+
+## 7. Rank-blind review, decision and successor
 
 ### 7.1 Review
 
 The reviewer is independent and has had no case, gold or treatment-output
 access. They read only these:
 
-- the primary record (section 1);
-- the residual-custody record;
-- every diagnostic record;
-- this spec;
-- the source diff from `43d6659c` to the new head H;
-- the runtime review receipt and review result that the operational caller
-  pinned for the primary, and the cohort's custody and approval records,
-  limited to the question of whether "exactly one lexical entry" or
+- the attempt 1 record (section 1) and the three O0 records;
+- disposition-1;
+- the diagnostic records;
+- this spec and ADR 0244;
+- the source diff from `43d6659c` to H, with the item 6 table;
+- the runtime review receipt and review result that the operational
+  caller pinned for attempt 1, and the cohort's custody and approval
+  records, limited to one question: whether "exactly one lexical entry" or
   "every public binding holds an eligible file" was adopted as the
   reviewed floor.
 
-They issue `cloe-w5-heldout-recovery-review-v1` as
-`review-<n>-<Dn>.json`. It names:
+They issue `cloe-w5-heldout-recovery-review-v1` as `w5r-review-<k>.json`.
+It names:
 
-- the diagnostic it relies on;
-- `P_old`: the `43d6659c` predicate's verdict over that diagnostic;
-- `C`: the section 4 classification, as sets of F and T names;
+- the two diagnostics it relies on, and their clause-by-clause comparison;
+- `P_old`;
+- `C`, the section 4 classification, as sets of F and T names;
+- the attribution of every `P_old`/`C` difference to a section 4.2 ruling;
 - the branch it reaches;
-- the defect codes.
+- the defect codes;
+- the expected `measurement_sha256`.
 
 ### 7.2 Decision tree
 
+In every branch, attempt 1 stays `incomplete_technical`. Every branch
+shares one diagnosed technical defect: the host could not witness and
+record a protocol-sanctioned rank terminal, and it did not persist the
+journal. The common defect codes are `host_rank_terminal_unwitnessed` and
+`rank_journal_not_persisted`.
+
 | Branch | Condition | Result |
 |---|---|---|
-| (e) indeterminate | the diagnostic is incomplete; or `P_old` is not `below_floor` (the primary does not reproduce); or two complete diagnostics disagree | No disposition change. A further diagnostic may run. If the non-reproduction or disagreement persists, the maintainer decides; no successor under this ADR. |
-| (a) code defect only | `P_old` is `below_floor` and `C` is empty | The operator may issue `cloe-w5-heldout-recovery-decision-v1` (`decision-1-<S1>.json`), authorizing `successor-1` on the exact same cohort. The defect codes name the `43d6659c` rule that misfired. |
-| (b) genuine shortfall | `C` has F names and no T names, and the primary's postflight is not witnessed `technical_failure` | Append `primary-<P>.disposition-2.json`: reviewed outcome `inconclusive_floor`, under the ADR 0244 exception for the unwitnessed postflight. No successor. |
-| (c) technical present | `C` has any T name, with or without F names; or (b) fails only on a witnessed technical postflight | The reviewed outcome stays `incomplete_technical`, with the F names disclosed. No successor under this ADR. Correcting a T condition needs a new design decision, after which a fresh diagnostic re-enters this tree. |
+| (e) indeterminate | any of: fewer than two complete diagnostics; diagnostics that disagree on any compared field; attempt 1 does not reproduce, because `P_old` is not `below_floor`, or `F6` or `F7` holds, or `request_caps_passed` is false (section 4.1); an O0 record that is inconsistent or unresolved; the cap reached | No decision. Below the cap no disposition is written, and a further diagnostic or review may follow (section 5.4). At the cap, the maintainer decides, and O6 records that decision as the terminal disposition. No successor under this ADR. |
+| (a) implementation defect only | `P_old` is `below_floor` and `C` is empty | The operator may issue `w5r-decision-1-<S1>.json` (`cloe-w5-heldout-recovery-decision-v1`), authorizing `successor-1` on the exact same cohort with the corrected code. The defect codes are the common codes plus each `43d6659c` rule that misfired, for example `R_lexical_entries_exactly_one`. The expected witnessed outcome is a complete ranking. |
+| (b) genuine floor | `P_old` is `below_floor`, `request_caps_passed` is true, and `C` has F names, no T names, and neither `F6` nor `F7` | The operator may issue the same decision for `successor-1` on the exact same cohort with the corrected code. The defect codes are the common codes. The F names are disclosed in the review and the decision. The expected witnessed outcome is `inconclusive_floor`. Once it is witnessed and reviewed (O8), it becomes the reviewed W5 outcome. |
+| (c) technical condition | `C` has any T name, with or without F names | No successor under this ADR. The F and T names are disclosed. O6 writes the terminal disposition. Correcting a T condition needs a new design decision, which defines its own diagnostics and records. Nothing more is recorded under this ADR's state machine. |
+| (d) residual integrity | a journal copy of attempt 1 is found whose digest matches the terminal but which fails a section 3.3 floor check | The integrity path. The finding is recorded, and integrity, ownership and cleanup must be independently restored (protocol lines 135-136). A new design decision is needed. No successor under this ADR. |
 
 Branch (a) has one further check. The review may find that "exactly one
 lexical entry", or "every public binding holds an eligible file", was the
 reviewed floor (ADR 0244, first item under "This decision would be wrong
-if"). If it does, and the `43d6659c` clause concerned is one that fails
-over the diagnostic, the result is (e), and the maintainer decides.
+if"). If the `43d6659c` clause concerned is one that fails over the
+diagnostics, the result is (e), and the maintainer decides.
 
-### 7.3 Records
+### 7.3 Decision
 
-All records are exclusive-create members of the operational ledger. None is
-ever rewritten.
+The decision record names:
 
-- `primary-<P>.disposition-1.json` (`cloe-w5-heldout-attempt-disposition-v1`)
-  records section 1 with the initial classification `incomplete_technical`
-  and exposure `none`. R6 writes it from the prompter-supplied sanitized
-  facts.
-- Each later disposition names the digest of the one before it, the review
-  it rests on, and the new reviewed outcome. Earlier classifications stay
-  readable.
-- The new host path never re-witnesses the primary.
+- the reservation slot `primary-<P>.json` and disposition-1;
+- the branch, (a) or (b);
+- the latest review and its digest, and the two diagnostics' digests;
+- the defect codes;
+- the F names (branch (b));
+- the expected `measurement_sha256`;
+- index 1.
 
-### 7.4 Successor
-
-The successor slot is `successor-1-<S1>.json`, with
 S1 = `sha256("cloe-w5-matched-heldout-v1\nsuccessor-1\n<cohort>\n")`.
-Because the name is deterministic, a second decision cannot spend it twice.
+Because the decision and the slot name are deterministic, a second decision
+cannot spend the successor twice. Index 2 or higher needs a new ADR.
 
-The successor launches through `tools/run_w5_heldout_successor.py`. The
-primary caller keeps refusing successor keys. The successor caller pins one
-extra member, the recovery decision, outside the inherited members that
-`refuse_non_operational` scans.
+### 7.4 Records
 
-The successor caller's precheck requires:
+All recovery records are exclusive-create members of the recovery ledger.
+None is ever rewritten.
 
-- the primary slot exists;
-- `primary-<P>.disposition-1.json` exists;
-- a branch (a) review exists;
-- a decision exists that names the primary slot, the diagnostic and review
-  digests, the defect codes and index 1;
-- no successor slot exists.
+- Each disposition after disposition-1 names three things: the digest of
+  the disposition before it, the review it rests on, and the new reviewed
+  outcome. Earlier classifications stay readable.
+- The new host path never re-witnesses attempt 1.
 
-Index 2 or higher needs a new ADR.
+### 7.5 Labels
 
-The successor binds the identical commitment: evaluation, cases and
-grading digests. Its runtime envelope, review receipt, review result and
-activation decision are reissued for H.
+- Attempt 1 is recorded as attempt 1, with outcome `incomplete_technical`
+  and exposure `none`.
+- If attempt 2 reaches a reviewed `ranking_complete` that is admissible,
+  it is the protocol's primary (line 129). Its graded outcome is W5's
+  outcome.
+- If attempt 2's reviewed outcome is `inconclusive_floor`, it is recorded
+  as attempt 2 with that outcome. That outcome is W5's reviewed outcome.
+- Any other attempt 2 outcome is recorded as such, and the maintainer
+  decides.
 
-The successor's preflight measurements must equal the diagnostic's. A
-difference is an `inadmissible` integrity finding unless it is fully
-explained by the corrected defect.
+### 7.6 Successor
 
-Its terminal is handled by section 3 and recorded as
-`successor-1-<S1>.terminal.json`.
+Attempt 2 launches through `tools/run_w5_heldout_successor.py`.
+
+- The primary caller keeps refusing successor keys.
+- The successor caller pins two extra members, outside the inherited
+  members that `refuse_non_operational` scans:
+  - the recovery decision;
+  - the recovery ledger root identity.
+
+**Precheck:**
+
+- the reservation ledger holds `primary-<P>.json` and no `successor-` slot;
+- the recovery ledger holds disposition-1, the three O0 records and a
+  decision;
+- the decision names the latest review;
+- that review reaches branch (a) or (b);
+- no disposition later than disposition-1 exists.
+
+**Binding.**
+
+- Attempt 2 binds the identical commitment: evaluation, cases and grading
+  digests. Its runtime envelope, review receipt, review result and
+  activation decision are reissued for H.
+- Its approved `MatchedLaunchPlan` sets
+  `expected_measurement_sha256` to the decision's value.
+- That optional plan field selects plan schema
+  `cloe-w5-matched-launch-v5`, which requires a split runtime and mode
+  `held_out`. The field is part of the plan identity, so the operator
+  approves the exact expected digest.
+
+**Why the drift gate is within the protocol.** It changes no case,
+treatment, threshold or grading rule. It refuses to start ranking unless
+attempt 2's measured inputs are exactly the inputs the review classified.
+That enforces "corrects only the diagnosed technical defect" (protocol
+lines 133-134). A refusal is `technical_failure`, issued before any slot,
+under precedence item 2 (a required preflight failure). It is never a
+floor.
+
+Attempt 2's terminal is handled by section 3 and recorded as
+`w5r-attempt-2-terminal.json`. O8 reviews it; O9 appends the disposition.
 
 ## 8. Release consequences
 
 ### 8.1 Carry-forward check
 
 The check is `tools/w5_recovery_carry_forward_check.py <H>`, added in R8.
-The custodian runs it from a clean checkout of H. It extracts
-`43d6659c` and H with `git archive` into two scratch trees, and it passes
-only if every item below holds.
+The custodian runs it from a clean checkout of H. It extracts `43d6659c`
+and H with `git archive` into two scratch trees. It passes only if every
+item below holds. Its JSON output includes its own SHA-256.
+
+**Independent reproduction at O2.** The checker is new code in H that
+certifies H, so the O2 reviewer does not rely on it for the items that
+decide the carry-forward.
+
+- **Checker digest.** The reviewer computes the SHA-256 of
+  `git show H:tools/w5_recovery_carry_forward_check.py` and requires it to
+  equal the digest in the JSON output. The digest goes into the O2 review
+  record.
+- **Items reproduced without the checker:** 1, 2, 3, 4(c), 6 and 7. The
+  reviewer uses plain `git`, `jq`, `ast.dump`, and the `43d6659c` copies of
+  `matched_closure`, `source_digests` and `read_publication_program`.
+- **Items that rest on the checker:** 4(a), 4(b), 4(d) and 5. The reason is
+  that 4(a) and 5 call `static_closure` from
+  `tools/w5_static_import_closure.py`, which 4(c) keeps byte-identical, and
+  4(b) calls each tree's own frozen function. For those items the checker
+  adds only the map comparison, and R8's synthetic-failure tests exercise
+  that comparison. The 4(d) hit list is emitted in full, and the reviewer
+  reads it.
 
 1. **Ancestry:** `git merge-base --is-ancestor 43d6659c H` succeeds.
-2. **Product unchanged:** `git diff --name-only 43d6659c H -- src/main src/test/support pyproject.toml requirements.txt requirements-dev.txt uv.lock poetry.lock Pipfile.lock tools/ci/pre_review_python.in tools/ci/pre_review_python.lock`
+2. **Product unchanged:** `git diff --name-only 43d6659c H -- src/main src/test/support src/test/fixtures pyproject.toml requirements.txt requirements-dev.txt uv.lock poetry.lock Pipfile.lock tools/ci/pre_review_python.in tools/ci/pre_review_python.lock`
    prints nothing. This also keeps the CI176 wheel and the PRIOR-REFRESH1
    inputs valid.
-3. **W2:** `source_digests(matched_closure(tree))`
-   (`tools/retrieval_evaluation_w2_closure.py`) is identical for both trees.
-   This catches any new `tools/retrieval_evaluation*.py` file.
+3. **W2:** `source_digests(matched_closure(tree))` is identical for both
+   trees.
+   - `matched_closure` is `tools/retrieval_evaluation_w2_closure.py:107`.
+   - `source_digests` is the one at
+     `tools/retrieval_evaluation_source_closure.py:90`. The checker imports
+     it explicitly from that module, because a different function of the
+     same name exists at `tools/ci/qualification_rust_shape.py:29`.
+   - This catches any new `tools/retrieval_evaluation*.py` file.
 4. **W4:** all three of the following hold.
    - **(a)** `static_closure(tree, ("tools", "src/main/python", "src/test/support/python"), W4_ENTRIES)`
-     gives identical path-to-digest maps for both trees. W4_ENTRIES is this
-     fixed list of the 26 modules `tools/retrieval_evaluation_context*.py`
-     at `43d6659c`:
-
-     ```text
-     retrieval_evaluation_context
-     retrieval_evaluation_context_admission
-     retrieval_evaluation_context_arm_request
-     retrieval_evaluation_context_arms
-     retrieval_evaluation_context_assessment
-     retrieval_evaluation_context_calibration_custody
-     retrieval_evaluation_context_catalog
-     retrieval_evaluation_context_custodian_catalog
-     retrieval_evaluation_context_custody
-     retrieval_evaluation_context_grade_projection
-     retrieval_evaluation_context_grade_readback
-     retrieval_evaluation_context_grade_release
-     retrieval_evaluation_context_grading
-     retrieval_evaluation_context_graph_execution
-     retrieval_evaluation_context_manifest
-     retrieval_evaluation_context_native
-     retrieval_evaluation_context_observation
-     retrieval_evaluation_context_prepare
-     retrieval_evaluation_context_projection_manifest
-     retrieval_evaluation_context_request
-     retrieval_evaluation_context_request_projection
-     retrieval_evaluation_context_retention
-     retrieval_evaluation_context_retention_outcome
-     retrieval_evaluation_context_schedule
-     retrieval_evaluation_context_terminal
-     retrieval_evaluation_context_transport
-     ```
-
-     At `43d6659c` this closure has 489 files and contains no
-     `retrieval_w5_*` or `w5_*` module.
-   - **(b)** `context_candidate_source_files()`, run from each tree's own
-     copy (byte-identical by (a)) and restricted to paths that do not
-     match `tools/**/*.py`, is identical for both trees.
-   - **(c)** Every path in `git diff --name-only 43d6659c H` is on the W5
+     (`tools/w5_static_import_closure.py:76`) gives identical
+     path-to-digest maps for both trees. `W4_ENTRIES` is every
+     `tools/retrieval_evaluation*.py` module at `43d6659c` (149 modules).
+     W4's held-out entry points are not in this checkout: no
+     `retrieval_evaluation_context*` module has a `__main__`. The custodian
+     therefore attests, from W4's private run record, that every module
+     W4's sealed run executed from `tools/` is in that set. The attestation
+     digest is recorded in the output.
+   - **(b)** `context_candidate_source_files()`
+     (`tools/retrieval_evaluation_context_custody.py:35`), run from each
+     tree's own copy and restricted to paths that do not match
+     `tools/**/*.py`, is identical for both trees. Its only in-tree caller
+     is the public calibration (`tools/retrieval_evaluation_context.py:218`).
+     No in-tree W4 held-out readback recomputes it. The custodian attests,
+     with the same run-record attestation, whether W4's sealed readback
+     recomputes it. If it does, the whole-`tools` difference below is
+     reviewed at O2 as a W4 change, not merely accepted.
+   - **(c)** Every path in `git diff --name-only 43d6659c H` is on this
      allow-list:
-     - `tools/retrieval_w5_matched_{attempt,launch,grading_handoff,floor}.py`;
+     - `tools/retrieval_w5_matched_{attempt,launch,floor}.py`;
      - `tools/w5_*.py` and `tools/run_w5_*.py`, except
-       `w5_static_import_closure.py` and `w5_study_publication_reader_core.py`;
-     - `tools/w5_role_sources/**` and `tools/w5_role_templates/**`;
+       `w5_static_import_closure.py`,
+       `w5_study_publication_reader_core.py` and the 11
+       `PUBLICATION_PROGRAM` files (item 7);
+     - `tools/w5_role_sources/source-map-v1.json` and
+       `tools/w5_role_templates/**`;
      - `tools/w5_native_qualification_host_closure.json`;
      - `tools/ci/python_retention_inventory.json`, under a constraint.
        `tools/ci/python_retention_inventory.py:151-164` requires every
        tracked Python file to have an entry, so every new module and test
        changes this file. Between the two trees its entries may only be
        added: no existing entry may change or disappear, any other
-       top-level field must be identical, and every added entry's path must
-       itself be on this allow-list;
-     - unit tests whose file name contains `w5`;
-     - `docs/**`.
+       top-level field must be identical, and every added entry's path
+       must itself be on this allow-list;
+     - test modules directly under `src/test/unit/python/tools/` or
+       `src/test/int/python/tools/` whose file name contains `w5`,
+       excluding any file whose name starts with
+       `retrieval_evaluation_context`, `test_retrieval_evaluation_context`
+       or `context_evaluation`. Item 2 still keeps `src/test/support` and
+       `src/test/fixtures` byte-identical (section 8.2);
+     - `docs/**`, except `docs/specs/cloe-w5-matched-heldout-v1.md`,
+       which must be byte-identical. Its digest is the launch `protocol`
+       pin (`w5_heldout_pre_guest_bindings.py:42`). The custodian checks
+       that digest against the envelope's `protocol` pin.
 
-     At `43d6659c` the only tracked files outside `*.py` and `docs/**`
+     At `43d6659c`, the only tracked files outside `*.py` and `docs/**`
      that name a W5 tool module are this inventory and
-     `tools/w5_role_sources/source-map-v1.json` (`git grep`, done for this
-     spec). The check repeats that search on H. If a new tracked artifact
-     outside the allow-list names a changed path, 4(c) fails.
+     `tools/w5_role_sources/source-map-v1.json`. A `git grep` done for this
+     spec established that. The check repeats the search on H. If a new
+     tracked artifact outside the allow-list names a changed path, 4(c)
+     fails. The rank overlays under `tools/w5_role_sources/rank/` are not
+     on the allow-list.
+   - **(d) Dynamic reach.** The checker scans every member of the W2
+     closure and the 4(a) closure on H for three things: `importlib`,
+     `__import__`, `runpy`, `exec(` and `eval(`; string literals naming any
+     changed module; and `sys.path` mutation. Each hit fails 4(d) unless it
+     is identical at `43d6659c` and names no changed module. At `43d6659c`,
+     `git grep` finds no `importlib`, `__import__` or `runpy` in
+     `tools/retrieval_evaluation*.py`.
 5. **W5 treatment closure.** T is the seven modules
    `retrieval_w5_matched_{baselines,postgres,exact,publications,worker_queries,vector_read,observer}`.
-   Every comparison below runs on each tree, and every map must be
-   identical for both trees, except for two paths:
-   `tools/retrieval_w5_matched_attempt.py` and the new
-   `tools/retrieval_w5_matched_floor.py`.
+   Every comparison below runs on each tree. Every map must be identical
+   for both trees except for two paths:
+   - `tools/retrieval_w5_matched_attempt.py`, which T reaches statically,
+     and whose diff item 6 bounds;
+   - the new `tools/retrieval_w5_matched_floor.py`, which T reaches through
+     `attempt.py`.
+
+   At `43d6659c`, the host-view closure has 90 `tools/` files, including
+   `attempt.py`, `retrieval_w5_matched_journal.py` and
+   `retrieval_w5_matched_design.py`. A read-only `static_closure` run done
+   for this revision established that.
    - **(a) Host view.** `static_closure(tree, ("tools", "src/main/python"), T)`.
      The diagnostic and host-side publication run this code.
    - **(b) Rank-effective view.** The rank guest does not run the tracked
      `tools/retrieval_w5_matched_postgres.py`. Its role-source map maps
      that path to the overlay
-     `tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py`, which
-     imports `w5_matched_vector_batch` (line 38) and
-     `w5_rank_existing_study_role_read` (line 112). For each tree, build
-     a view from that tree's own `tools/w5_role_sources/source-map-v1.json`:
-     for every `roles.rank` key under `tools/`, place the bytes at its
-     `tracked_origin` at the key; otherwise use the tree. Then take
-     `static_closure(view, ("tools", "src/main/python"), T)`, mapped to
-     each member's `tracked_origin` and its digest. At `43d6659c`, this
-     closure has 92 `tools/` files, two more than (a):
-     `w5_matched_vector_batch.py` and `w5_rank_existing_study_role_read.py`.
-     The postgres member resolves to the overlay. Every member is a
-     `roles.rank` key. In both trees every closure member must be a
-     `roles.rank` key, and the map's `sha256` must equal the bytes placed.
+     `tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py`
+     (`source-map-v1.json:12627`). That overlay imports
+     `w5_matched_vector_batch` and `w5_rank_existing_study_role_read`.
+     - For each tree, build a view from that tree's own
+       `tools/w5_role_sources/source-map-v1.json`. For every `roles.rank`
+       key under `tools/`, place the bytes of its `tracked_origin` at the
+       key; otherwise use the tree.
+     - Then take `static_closure(view, ("tools", "src/main/python"), T)`,
+       mapped to each member's `tracked_origin` and its digest.
+     - At `43d6659c`, this closure has 92 `tools/` files, two more than
+       (a): `w5_matched_vector_batch.py` and
+       `w5_rank_existing_study_role_read.py`. The postgres member resolves
+       to the overlay.
+     - In both trees, every closure member must be a `roles.rank` key, and
+       the map's `sha256` must equal the bytes placed.
    - **(c) Rank overlays.** Every file under `tools/w5_role_sources/rank/`
-     is byte-identical in both trees, including overlays outside (b), such
-     as `w5_matched_admission_bytes.py` and
-     `w5_retained_publication_runtime.py`.
+     is byte-identical in both trees.
    - **(d) Worker sources.** Every `roles.model` entry has an identical key
      set, `sha256` and `tracked_origin` bytes in both trees.
-   - **(e) `attempt.py`.** Its top-level statements must be the same
-     sequence in both trees, with two exceptions: `classify_preflight` and
-     `MatchedAttempt` may differ, and one import from
-     `retrieval_w5_matched_floor` may be added. Every other statement must
-     be `ast.dump`-identical, so no definition is added, removed or
-     reordered. `classify_preflight` keeps an `ast.dump`-identical
-     signature and return annotation. The `MatchedAttempt` class body must
-     be the same sequence of `ast.dump`-identical statements, except for
-     the body of `__init__`. This forbids any new method, property,
-     attribute declaration or decorator.
+6. **Rank and grade role-source closures.** For `roles.rank` and
+   `roles.grade` separately, the key sets, each entry's `sha256`, and each
+   entry's `tracked_origin` bytes are identical for both trees, except for
+   the paths in this table. Each listed path's diff must stay within its
+   stated AST bound.
+
+   **How the bound is checked: statement by statement.**
+   - The module body and every class body are compared statement by
+     statement. Every statement that the row does not name is
+     `ast.dump`-identical and in the same order.
+   - Some functions are allowed to change: `classify_preflight`,
+     `MatchedAttempt.__init__`, `MatchedLaunchPlan.identity`,
+     `run_matched_ranking` and `bind_worker_ranking_runtime`.
+   - Inside each of those, the body is compared statement by statement, and
+     the comparison recurses into compound statements (`if`, `for`,
+     `while`, `with` and `try`).
+   - Every statement must be `ast.dump`-identical, except the exact
+     statements in that function's pinned allowance. An allowance lists
+     the statements replaced (by their index path at `43d6659c`) and the
+     statements inserted (by their index path in H).
+   - Nested function definitions, such as `rank()` and `current()` inside
+     `run_matched_ranking`, are compared whole, and no allowance may name
+     them or any statement inside them.
+   - The allowances are constants in the checker, printed in its JSON
+     output and reviewed at O2. R8 sets them, and nothing derives them from
+     the diff.
+
+   | Path | Roles | Allowed change |
+   |---|---|---|
+   | `tools/retrieval_w5_matched_attempt.py` | rank, grade | One added import from `retrieval_w5_matched_floor`. The body of `classify_preflight` becomes a delegation, with an `ast.dump`-identical signature and return annotation. In `MatchedAttempt.__init__`, only the shortfall-check statement changes, and it becomes "not `READY`". No definition is added, removed or reordered, and `MatchedAttempt` gains no method, property, attribute declaration or decorator. |
+   | `tools/retrieval_w5_matched_floor.py` | rank, grade | Added. Every module it imports at module level must already be in all five of these sets at `43d6659c`: the `roles.rank`, `roles.grade` and `owner` key sets, and the item 5 host-view and rank-effective closures of T. That is the intersection that items 5 and 6 together allow. It imports no module that imports `retrieval_w5_matched_attempt` directly or transitively, so not `baselines`, `postgres` or `launch`. `retrieval_w5_matched_baselines.py:21` imports `attempt` at module level, so such an import would form a cycle through `attempt.py`'s new import. It takes the readiness and postgres objects as parameters, with any annotations for them under `typing.TYPE_CHECKING`. |
+   | `tools/retrieval_w5_matched_launch.py` | rank, grade | In `MatchedLaunchPlan`, one optional field `expected_measurement_sha256`, plus the matching inserted branch in `identity()`. In `run_matched_ranking`, only three kinds of statement: inserted statements for the detailed evaluation and gate, between the `MatchedAttempt` construction and the `run_next` loop; the replaced status-mapping statements; and the replaced terminal-writing statements, for v2. The nested `rank()` and `current()` definitions, every statement of the runtime-opening block up to the `MatchedAttempt` construction, and every other top-level definition stay `ast.dump`-identical. |
+   | `tools/w5_native_rank_worker.py` | rank | In `bind_worker_ranking_runtime`, only the `require_match` statement at `:109`, and only its comparison against `Preflight.BELOW_FLOOR`. Every other statement of that function and of the module stays `ast.dump`-identical. |
+   | `tools/w5_role_sources/source-map-v1.json` | (the map) | `base_head`, `manifest_sha256`, and the entries for the paths above. |
+
+   Everything else is byte-identical. That includes the grading modules,
+   `retrieval_w5_matched_grading_handoff.py`, `retrieval_w5_matched_journal.py`,
+   `retrieval_w5_matched_design.py`, `w5_guest_mount_policy.py`,
+   `w5_rank_custody_envelope.py`, `w5_role_command_envelope.py` and the
+   rendered role entries.
+
+   **Pins that change on H, stated explicitly.**
+   - The rank, grade and owner role-source manifest pins all change,
+     because `attempt.py` and `launch.py` are keys of all three roles.
+     `floor.py` becomes a key of all three.
+   - The `owner` role also changes in the modules R2-R4 touch:
+     `w5_native_rank_exit_witness.py`, `w5_native_sequential_supervisor.py`,
+     `w5_heldout_qualification_owner.py` and
+     `w5_generated_rank_interrupt_probe.py`. The `owner` diff is listed
+     path by path for the O2 review, but it is not AST-bounded, because
+     owner code is host custody, not rank or grade behavior.
+   - The `publication_inputs` pin changes, within item 7.
+   - The `model` role and its pin do not change.
+7. **Publication program and `publication_inputs`.** The checker runs the
+   `43d6659c` copy of `read_publication_program`
+   (`tools/w5_heldout_publication_inputs.py:92-104`) on both trees, so H's
+   own copy cannot redefine the program. It then requires three things.
+   - Every `PUBLICATION_PROGRAM` file (`:44-56`) is byte-identical in both
+     trees.
+   - Every `OPERATIONAL_DATA` member (`:62-70`) except
+     `tools/w5_role_sources/source-map-v1.json` is byte-identical.
+   - Every member whose digest differs between the two maps, or that is in
+     only one map, is either the role-source map or a `tools/` path on the
+     4(c) allow-list. No such path may be a `PUBLICATION_PROGRAM` file.
+
+   The output lists each differing member, for the O2 review. This is the
+   complete set of changes allowed in the `publication_inputs` pin. It
+   enforces mechanically the freeze that section 8.2 states.
 
 W4's recorded whole-closure digest differs only in `tools/**/*.py` paths
-outside 4(a). ADR 0244 accepts that difference explicitly.
+outside 4(a). ADR 0244 accepts that difference explicitly, subject to the
+4(b) attestation.
 
 If any item fails, neither W2 nor W4 carries forward, and the maintainer
-decides. The check's JSON output is retained with the successor's
-activation record.
+decides. The check's JSON output is retained with attempt 2's activation
+record.
 
 ### 8.2 Forbidden during R1 to R8
 
-- `src/**`;
+- `src/**`, except new or changed test modules directly under
+  `src/test/unit/python/tools/` or `src/test/int/python/tools/` that are
+  on the 4(c) allow-list. Existing W5 tests live there; 53 unit and 4
+  integration modules have `w5` in their names at `43d6659c`.
+  - `src/test/support/**` and `src/test/fixtures/**` stay byte-identical
+    (item 2).
+  - New fixtures are of two kinds. Test-only helpers are built by
+    generators inside those test modules, or in new `w5`-named helper
+    modules beside them. Fixtures that qualification code needs live in
+    `tools/w5_generated_*.py`, which is on the allow-list. R7's generated
+    below-floor cohort is one of these.
+  - R4's fake-engine runs use the existing, unchanged test support. If a
+    phase would need a change to `src/test/support`, it stops and returns
+    for a design decision;
 - the six W2-closure W5 modules;
 - any new or changed `tools/retrieval_evaluation*.py`;
-- the W5 treatment closure outside item 5's two paths, in both the host
-  and the rank-effective view. That covers the rank overlays under
-  `tools/w5_role_sources/rank/`, `tools/w5_matched_vector_batch.py` and
+- the W5 treatment closure in both views of item 5, outside that item's
+  two paths. That covers the rank overlays under `tools/w5_role_sources/rank/`,
+  `tools/w5_matched_vector_batch.py` and
   `tools/w5_rank_existing_study_role_read.py`;
 - the worker closure, meaning the `roles.model` sources;
+- the 11 `PUBLICATION_PROGRAM` files. If R3a's provisioning change would
+  require editing one of them, R3a stops and returns for a design decision;
+- any rank or grade role path outside the item 6 table;
 - cases and grading rules.
 
 ### 8.3 Requalification on H (NATIVE10)
 
-Each leg runs through the supervisor launcher with generated data. Each
-needs an operator approval.
+Each leg uses generated data, and each needs an operator approval.
 
-- **NATIVE10-A (below floor).** A generated cohort with one file that
-  naturally projects two lexical entries (`F5`). The run expects
-  `inconclusive_floor` and the section 3 host path, and it produces a
-  `FLOOR-QUALIFIED` record. That record requires the host to re-read the
-  persisted journal and event chain from the `rank-evidence` host
-  directory after the outer container is gone, with matching digests.
-- **NATIVE10-B (complete).** A generated complete run. It produces a passed
-  RESULT and TERMINAL, as NATIVE9 did.
-- **NATIVE10-C (diagnostic).** The diagnostic on a generated cohort with a
-  known condition set. Its output must equal the expected booleans and
-  counts.
+- **NATIVE10-A (below floor).**
+  - **Cohort:** a generated cohort with one file that naturally projects
+    two lexical entries (`F5`).
+  - **Runs:** once through G, and once through the reviewed custodian
+    launcher revision (D2).
+  - **Expected result:** `inconclusive_floor` through the section 3 host
+    path.
+  - **Record:** it produces a `FLOOR-QUALIFIED` record, which requires two
+    things. In G, the host re-reads the persisted journal and event chain
+    from the `rank-evidence` host directory after the outer container is
+    gone. In D2, the launcher's run record lists the exported evidence
+    members with digests equal to the manifest.
+- **NATIVE10-C (diagnostic).**
+  - **Cohort:** a generated cohort with a known condition set.
+  - **Expected result:** its output must equal the expected booleans and
+    counts.
+  - **Purpose:** it exercises the two single-mode worker runs and both
+    verifier children.
+- **NATIVE10-B (complete).**
+  - **Cohort:** a generated complete run on the NATIVE10-C cohort, whose
+    approved plan sets `expected_measurement_sha256` to NATIVE10-C's
+    digest.
+  - **Expected result:** a passed RESULT and TERMINAL, as NATIVE9 produced.
+  - **Purpose:** passing proves, on the native worker, that the guest's
+    combined-request measurement equals the diagnostic's split
+    measurement, and that the drift gate passes on equal inputs.
 
-After that, the host import census, the role-source map, the reviewed
-envelope (v2 or later, with the `rank-evidence` member) and the diagnostic
-envelope are regenerated and independently reviewed for H.
+The order is A, then C, then B.
 
-R4 covers the partial-generation floor path end to end with the fake engine.
-The earlier generated over-limit response covered it on the native path
-before H.
+After that, these are regenerated and independently reviewed for H:
+
+- the host import census;
+- the role-source map;
+- the reviewed envelope (v2 or later, with the `rank-evidence` member);
+- the diagnostic envelope.
+
+R4 covers the partial-generation floor path end to end with the fake
+engine. The earlier generated over-limit response covered it on the
+native path before H.
 
 ## 9. Implementation phases and operator sequence
 
-Each phase is one dispatch, uses generated data only, and records exact
-scoped unit selectors. A phase that edits a host-census or role-source-map
-member regenerates both in the same change.
+Each phase is one dispatch. Each uses generated data only and records
+exact scoped unit selectors. A phase that edits a host-census or
+role-source-map member regenerates both in the same change.
 
 1. **R1. Floor classifier.**
-   - **Code:** `retrieval_w5_matched_floor.py`; `classify_preflight`
-     delegates to it; the shortfall rule in `MatchedAttempt.__init__`.
-   - **Tests:** a generated `FitObservation` for each F and T condition;
-     precedence; at-most-one with zero-entry files that have and lack
-     document records; binding spread with two eligible bindings and a
-     third without one (not `F2`), and with one (`F2`); partial generation
-     with `F8`, and a forced shortfall-bound fit without `F8` (`T7`);
-     equality of the `43d6659c` predicate replica.
+   - **Code:**
+     - `retrieval_w5_matched_floor.py`, holding the boolean-level and
+       detailed evaluations, the reachability detail and the measurement
+       digest;
+     - `classify_preflight` delegates to it;
+     - the `MatchedAttempt.__init__` shortfall rule;
+     - the predicate at `w5_native_rank_worker.py:109`.
+   - **Tests:**
+     - a generated `FitObservation` and reachability detail for each F and
+       T condition;
+     - precedence;
+     - at-most-one, with zero-entry files that have and lack document
+       records;
+     - binding spread, with both bindings eligible and with one;
+     - partial generation with `F8`; and a forced shortfall-bound fit
+       without `F8` (`T7`), which classifies `technical_failure`, passes
+       the worker predicate and closes as a `technical_failure` terminal
+       v2 naming `T7` (section 3.1);
+     - a partial fit with a T condition, accepted by the worker predicate;
+     - `T9` for each disagreement kind;
+     - digest stability under reordering, and exclusion of run-dependent
+       ids;
+     - equality of the `43d6659c` predicate replica.
 2. **R2. Terminal v2 and launch mapping.**
-   - **Code:** the section 3.1 mapping; the direct floor evaluation in
-     launch; terminal v2; v2 readers in the grading handoff (still
-     complete-only), the interruption probe, and the qualification owner
-     and supervisor readers.
-   - **Tests:** each status, including `below_floor` with postflight
-     `technical_failure` (which maps to `technical_failure`), and
-     `inadmissible` with unverified cleanup (which stays `inadmissible`
-     with cleanup `unverified`); a launch-evaluation verdict mismatch.
-3. **R3. Host rank-terminal witness.**
-   - **Code:** `issue_rank_terminal_evidence`; the `rank-evidence` envelope
-     member in the generated and operational supervisor envelopes and
-     their realized-mount verifiers; journal persistence; the case-free
-     schedule helper; the supervisor's branch with no grade step.
-   - **Tests:** the rendered and realized mounts with the one writable
-     member, and refusal of any second writable bind; persisted copies
-     re-read from the host directory after a simulated outer teardown; a
-     generated floor journal, plus forged variants:
-     - a ranked row;
-     - a pending slot;
-     - reordered rows;
-     - a digest mismatch;
-     - a technical postflight;
-     - an extra event;
-     - a non-empty grade authority;
-     - persistence attempted after teardown.
-4. **R4. Operational caller.**
-   - **Code:** the rank-terminal observation; the ledger terminal record;
-     the exit status.
-   - **Tests:** a generated below-floor end-to-end run through
-     `run_w5_heldout_primary.main` with the fake engine (F5 and the
-     partial-generation F8 path); a generated `technical_failure` run; the
-     complete path shown unchanged.
-5. **R5. Preflight diagnostic.**
-   - **Code:** the entry point; the diagnostic plan and output schemas; the
-     ledger naming; sanitization; the diagnostic envelope inputs.
-   - **Tests:** static and AST exclusions; the `grade.tar` refusal;
-     preconditions on primary, successor and diagnostic slots; one
-     generated cohort per condition; equality with `matched_worker_fit`
-     measurements; a scan proving no path or term bytes appear in the
-     output.
-6. **R6. Recovery records and successor launcher.**
-   - **Code:** the disposition, residual, review and decision schemas;
-     `run_w5_heldout_successor.py`; successor-1 naming.
-   - **Tests:** refusals for a missing decision, index 2, a branch (b), (c)
-     or (e) review, an existing slot, and a changed commitment.
-7. **R7. Generated qualification support.**
-   - **Code:** the expected-floor outcome in `run_w5_generated_qualification.py`;
-     the runner-written `FLOOR-QUALIFIED` record; a `floor_qualified`
-     predecessor kind in the attempt binding and successor boundary; a
-     generated below-floor cohort fixture; diagnostic qualification wiring.
+   - **Code:**
+     - the section 3.1 gate and mapping, including the plan field and
+       schema v5;
+     - terminal v2 for non-complete statuses;
+     - v2 readers in `w5_generated_rank_interrupt_probe.py:93` and
+       `w5_heldout_qualification_owner.py:211`.
+   - **Unchanged by design:** `w5_native_rank_exit_witness.py:48`
+     (`issue_rank_exit_evidence` stays v1-complete-only),
+     `retrieval_w5_matched_grading_handoff.py:42` and
+     `w5_generated_grade_predecessor.py:46`.
+   - **Tests:**
+     - each status, including `below_floor` with postflight
+       `technical_failure` (which maps to `technical_failure`), and
+       `inadmissible` with unverified cleanup (which stays `inadmissible`
+       with cleanup `unverified`);
+     - the gate: detailed-verdict escalation with no slot issued, and
+       `T10` with no slot issued;
+     - a complete run with a matching expected digest;
+     - the three unchanged readers refusing v2.
+3. **R3a. Persistence.**
+   - **Code:**
+     - provisioning record v5 with `evidence_root`. Its reader census is
+       `w5_heldout_operational_provisioning.py` (parser),
+       `w5_heldout_operational_provisioner.py`,
+       `w5_heldout_operational_caller.py`, `run_w5_heldout_primary.py`,
+       `w5_heldout_catalog_publisher.py` and `w5_heldout_role_programs.py`.
+       None is a role-source key. The last two must not need edits
+       (section 8.2);
+     - the G envelope member `rank-evidence` and its realized-mount
+       verifier;
+     - the supervisor's copy and `evidence-manifest.json`;
+     - the post-teardown re-read;
+     - the census of the evidence directory.
+   - **Tests:**
+     - the rendered and realized mounts with the one writable member, and
+       refusal of any second writable bind;
+     - copies re-read from the host directory after a simulated outer
+       teardown;
+     - a missing journal recorded as such;
+     - persistence attempted after teardown, refused;
+     - an extra member in the evidence directory, refused;
+     - a non-empty or overlapping `evidence_root`, refused.
+4. **R3b. Host rank-terminal witness.**
+   - **Code:**
+     - `issue_rank_terminal_evidence`;
+     - the `inconclusive_floor` journal and chain checks;
+     - the case-free schedule helper;
+     - the supervisor's branch with no grade step.
+   - **Tests:** a generated floor journal, and forged variants: a ranked
+     row; a pending slot; reordered rows; a digest mismatch; a technical
+     postflight; an extra event; a non-empty grade authority; a v1
+     terminal.
+5. **R4. Operational caller.**
+   - **Code:** the rank-terminal observation in a fresh outbox, and the exit
+     status.
+   - **Tests:**
+     - a generated below-floor end-to-end run through
+       `run_w5_heldout_primary.main` with the fake engine, on the `F5` path
+       and the partial-generation `F8` path;
+     - a generated `technical_failure` run, including a partial fit with a
+       T condition;
+     - the complete path shown unchanged;
+     - the qualification home census at
+       `w5_heldout_qualification_owner.py:236-237` still holding;
+     - a non-empty outbox, refused.
+6. **R5. Preflight diagnostic.**
+   - **Code:**
+     - the host controller entry point, which decodes no case row;
+     - the measurement guest P, W_D and W_Q, and V_D and V_Q, each a
+       one-use container;
+     - `request_caps_passed`;
+     - the plan and output schemas;
+     - the section 5.4 state machine, including terminal dispositions;
+     - sanitization, and the host-side output validation;
+     - the diagnostic envelope inputs, including P's PostgreSQL
+       privileges. R5 records whether `admits_lexical` needs any read of
+       the lexical projection.
+   - **Tests:**
+     - static and AST exclusions, including no parser import in P, no
+       call to a native or lexical executor in P, and no similarity code;
+     - no case decoding in the host controller;
+     - no response-directory mount in P's rendered container;
+     - the input-directory refusal;
+     - every state-machine precondition and cap, including a refusal after
+       a terminal disposition and no disposition for (e) below the cap;
+     - one generated cohort per condition, including cohorts that fail
+       `request_caps_passed` through `F6` and `F7`;
+     - equality with `matched_worker_fit` over a combined request, on
+       partial and complete generated cohorts;
+     - the frozen worker accepting both single-mode requests;
+     - a scan proving no path, term or vector bytes appear in the output.
+7. **R6. Recovery records and successor launcher.**
+   - **Code:**
+     - validators for the section 6 shapes, the disposition, review and
+       decision schemas;
+     - `run_w5_heldout_successor.py`;
+     - successor-1 naming;
+     - the recovery ledger root checks;
+     - `w5r-attempt-2-terminal.json`.
+   - **Tests:**
+     - acceptance of exactly the section 6 shapes;
+     - refusals for a missing decision, index 2, a superseded review, a
+       review of branch (c), (d) or (e), an existing slot, a changed
+       commitment, a missing O0 record, and a decision that lacks the
+       expected digest.
+8. **R7. Generated qualification support.**
+   - **Code:**
+     - the expected-floor outcome in `run_w5_generated_qualification.py`;
+     - the runner-written `FLOOR-QUALIFIED` record;
+     - a `floor_qualified` predecessor kind in the attempt binding and
+       successor boundary;
+     - a generated below-floor cohort fixture;
+     - diagnostic qualification wiring;
+     - a generated plan field for the expected digest.
    - **Tests:** one for each of these pieces.
-8. **R8. Carry-forward check and closeout.**
-   - **Code:** `tools/w5_recovery_carry_forward_check.py`; updates to
-     `docs/ops/w5-native-qualification-host.md`.
+9. **R8. Carry-forward check and closeout.**
+   - **Code:**
+     - `tools/w5_recovery_carry_forward_check.py`;
+     - updates to `docs/ops/w5-native-qualification-host.md`, including
+       the launcher export contract.
    - **Tests:** synthetic Git repositories that pass and that fail each item
-     of section 8.1. These include a changed rank overlay, a changed
-     `w5_matched_vector_batch.py`, a role-source map pointing a treatment
-     key at a different origin, a new `MatchedAttempt` method, an
-     inventory entry changed rather than added, and an added inventory
-     entry for a path outside the allow-list.
+     of section 8.1. These include:
+     - a changed rank overlay;
+     - a changed `w5_matched_vector_batch.py`;
+     - a role-source map pointing a treatment key at a different origin;
+     - a new `MatchedAttempt` method;
+     - a change in `MatchedAttempt.__init__` outside the shortfall check;
+     - a launch change outside the item 6 bound;
+     - a change inside the nested `rank()` in `run_matched_ranking`, and
+       one inside its runtime-opening block, each of which must fail;
+     - a change to any statement of `bind_worker_ranking_runtime` other
+       than the `:109` predicate;
+     - a floor module that imports `retrieval_w5_matched_baselines` at
+       module level, or a module outside the item 6 intersection;
+     - a changed `PUBLICATION_PROGRAM` file, and a changed non-map
+       `OPERATIONAL_DATA` member (item 7);
+     - a changed grading handoff;
+     - an inventory entry changed rather than added;
+     - an added inventory entry for a path outside the allow-list;
+     - a changed protocol file;
+     - a dynamic import added to a W4 closure member.
    - R8 runs last, because it guards the final tree.
 
-The operator sequence after R8 needs a separate approval at each sealed
-step:
+**Operator and custodian sequence.** Each sealed step needs its own
+approval.
 
-1. **O0.** Residual-custody check (section 6). It may run before R1.
-2. **O1.** Freeze H and run the carry-forward check.
-3. **O2.** Independent review of the H runtime and diagnostic envelopes.
-4. **O3.** NATIVE10-A, then NATIVE10-B, then NATIVE10-C.
-5. **O4.** Diagnostic 1 on the sealed cohort.
-6. **O5.** Rank-blind review.
-7. **O6.** Disposition, or the operator's recovery decision.
-8. **O7.** For branch (a) only: fresh activation for H, then `successor-1`.
+1. **O0.** Custodian records (section 6), then the operator writes
+   disposition-1. O0 depends on no R phase and may run at any time before
+   O4.
+2. **R1 to R8.**
+3. **O1.** Freeze H and run the carry-forward check.
+4. **O2.** Independent review of:
+   - the H runtime and diagnostic envelopes;
+   - the `owner` diff;
+   - the custodian launcher revision that exports the evidence root;
+   - the checker's digest, computed independently from H, and the
+     reviewer's own reproduction of items 1, 2, 3, 4(c), 6 and 7 (section
+     8.1);
+   - the checker's pinned item 6 allowances and item 7 differing-member
+     list;
+   - the measurement guest's residual native and lexical capability and
+     its PostgreSQL privileges (section 5.1).
+5. **O3.** NATIVE10-A (G and D2), then NATIVE10-C, then NATIVE10-B.
+6. **O4.** Diagnostics 1 and 2 on the sealed cohort.
+7. **O5.** Rank-blind review.
+8. **O6.** The operator does one of three things:
+   - writes the decision, for branches (a) and (b);
+   - writes the terminal disposition (section 5.4), for branches (c) and
+     (d), and for (e) at the cap;
+   - writes nothing, for (e) below the cap, and O4 or O5 continues within
+     the cap.
+9. **O7.** Branches (a) and (b) only: fresh activation for H, then
+   `successor-1`.
+10. **O8.** Independent review of attempt 2's terminal observation and
+    evidence. In D2, this includes the launcher's export record.
+11. **O9.** The operator appends the disposition recording attempt 2's
+    reviewed outcome and label (section 7.5).
+
+Any code change forced at O2, at O3 or later restarts the sequence at O1.
+Diagnostics already run on a superseded H do not count toward the two the
+review needs, but they do count toward the cap.
 
 ## 10. Falsifiers
 
-This spec is wrong if any of the following holds. Each item says how it
-would be detected.
+This spec is wrong if any of the following holds. Each item says how it is
+detected and who detects it.
 
 - **"Exactly one" or "every public binding" was the reviewed floor.** The
-  pinned runtime review or the cohort custody records adopted it. The
-  section 7.1 review detects this, and the result is branch (e).
-- **The rank guest runs treatment code outside item 5's views.** For
-  example, a role other than `rank` executes ranking, or code is loaded
-  dynamically. The H census and role-source map review detect this.
-- **Publication measurements vary across runs of the same cohort and
-  treatment closure.** Disagreeing diagnostics or a non-reproducing
-  `P_old` detect this.
-- **The diagnostic's aggregates reveal golds or case content, or vectors
-  outlive the response directory.** The R5 scan, the NATIVE10-C review and
-  the envelope review guard against this.
-- **The primary exposed a score, rank or metric.** That would change its
-  exposure state. The review checks the outbox and the retained logs.
-- **The primary's terminal was not produced by `43d6659c` code.** Section
-  1's implied facts then fail, and the integrity path applies.
-- **W4 or W2 reach code dynamically outside the checked closures, and the
-  recovery changed that code.**
-- **A successor's preflight differs from the diagnostic for a reason other
-  than the corrected defect.**
+  pinned runtime review or the cohort custody records adopted it.
+  Detection: the section 7.1 reviewer reads those records, and the result
+  is branch (e).
+- **Attempt 1's terminal was not produced by the frozen code.**
+  Detection: the custodian's O0 provenance record. The recomputed plan
+  identity differs from `report.plan_sha256`, the file name or the
+  approval pin, or the run record names other image or wheel digests. The
+  integrity path applies.
+- **A journal copy of attempt 1 survives.** The O0 launcher record is then
+  wrong. Detection: the custodian's run-record check, and any later
+  finding, which leads to branch (d) or a re-witness decision.
+- **Attempt 1 exposed a score, rank or metric.** Detection: the
+  custodian's mechanical exposure scan; the reviewer sees only the
+  sanitized counts.
+- **Measurements are not deterministic.** Detection: the two diagnostics
+  disagree on any `P_old` clause, condition count, disclosure count,
+  `request_caps_passed` or `measurement_sha256`, which is branch (e).
+- **Split measurement differs from the guest's.** Detection: the R5
+  equality test, NATIVE10-B's drift gate, or attempt 2's gate (`T10`).
+- **The diagnostic can rank by fusion or leaks.** A process holds both
+  vector kinds, or the output reveals golds or case content. Detection:
+  the rendered container mounts, which the envelope review checks against
+  section 5.1; the R5 static, AST and output scans; and the NATIVE10-C
+  review.
+- **The measurement guest exercises its native or lexical capability, or
+  holds more than section 5.1 allows.** Examples are a gold, a writable
+  publication or a lexical query privilege that the envelope did not
+  disclose. Detection: the envelope review, with R5's privilege record;
+  and the host's schema and type validation of P's only output.
+- **The rank guest runs treatment code outside item 5's views**, for
+  example code loaded dynamically. Detection: the H census and the
+  role-source map review at O2.
+- **W4 or W2 reach changed code dynamically.** Detection: the checker's
+  item 4(d) scan, and the custodian's W4 entry attestation.
+- **A rule change other than the diagnosed one alters this cohort's
+  result.** Detection: the reviewer's ruling attribution (sections 4.2 and
+  7.1).
+
+## Appendix A. Review dispositions
+
+The independent review of DESIGN1 ("W5-RECOVERY-DESIGN FAIL", disposition
+reject) raised 21 findings. Prompter rulings A to G of DESIGN2 settled the
+disputed facts.
+
+| # | Finding (short) | Disposition | Where |
+|---|---|---|---|
+| 1 | Journal "lost at teardown" does not hold on the operational path | Fixed per ruling A. D1 and D2 are described. Attempt 1 ran under D2, whose launcher exported only the terminal and removed the supervisor. Persistence is required in D1, D2 and G, and the launcher must export the evidence root. O0 verifies the launcher run record. The review's proposal to list `<roles_root>/shared-attempt/ranking/` applies only to D1, which attempt 1 did not use. | §0, §1, §3.3, §6; ADR Context and Decision 1 |
+| 2 | Branch (b) precedence exception has no protocol basis | Fixed per ruling B. The exception is removed, and attempt 1 stays `incomplete_technical` in every branch. A common technical defect is named. (b) allows one same-cohort successor whose expected witnessed outcome is `inconclusive_floor`. The F names are disclosed. Folding (b) into (c) is rejected, per the ruling. | §7.2; ADR Decision 4 |
+| 3 | Fingerprint check does not cover rank or grade wiring | Fixed per ruling C. Item 6 bounds `roles.rank` and `roles.grade` with an enumerated, AST-bounded path table. The grading handoff and grade modules stay byte-identical. The pin changes are stated. | §8.1 item 6; ADR Decision 5 |
+| 4 | F3/F4/T1/T3 not computable from `(pair, fit)` | Fixed. A reachability detail is recomputed by the floor module. It must agree with the frozen booleans, and disagreement is `T9`. | §4.3 |
+| 5 | Second `classify_preflight` caller at `w5_native_rank_worker.py:109` | Fixed. The predicate becomes "not `READY`". The technical partial path, including `T7`, is specified: it closes as a `technical_failure` terminal v2. | §3.1, §4.2, R1 |
+| 6 | Successor drift check has no place to run | Fixed. A gate before slot 1 compares the measurement digest with the approved plan's `expected_measurement_sha256` (schema v5). | §3.1, §4.4, §7.6 |
+| 7 | Diagnostic not pinned to attempt 1's runtime | Fixed. The byte-identical pins are listed, and the custodian checks run-independent identities. | §5.2 |
+| 8 | Ledger state-machine gaps | Fixed. Preconditions on O0 and disposition-1, refusal after a decision, a cap of 4 diagnostics and 3 reviews, latest-review supersession, and a precheck naming the latest review. | §5.4, §7.6 |
+| 9 | New ledger and outbox members collide with census checks | Fixed. A separate recovery ledger with `w5r-*` names. The reservation ledger holds slots only. The qualification census is unchanged and tested. Each attempt gets a fresh outbox. | §0, §3.4, R4 |
+| 10 | No branch for a residual journal that fails the checks | Fixed. Branch (d), the integrity path, with restoration under protocol lines 135-136. | §7.2 |
+| 11 | No-exposure argument overstated | Fixed per ruling D. Tokenizer-only measurement is unavailable, with the reason given. Full embedding is split into document-only and query-only worker runs and verifier containers, so no process holds both vector kinds and no fusion rank can be formed. The measurement guest's residual native and lexical capability is disclosed and bounded (Appendix B, F1). The query encoding is disclosed, and the diagnostic shares no catalog or retirement scope with any attempt. | §5.1, §5.2, §5.5 |
+| 12 | Falsifiers not checkable | Fixed. Every falsifier has a detection method and an owner: plan-identity recomputation, a custodian scan, a dynamic-reach scan, and a clause-by-clause determinism comparison. | §6, §10 |
+| 13 | Carry-forward gaps | Fixed. The protocol file is byte-identical, the checker's digest is recorded and independently recomputed, independent reproduction of items 1, 2, 3, 4(c), 6 and 7 is required, `W4_ENTRIES` is all `retrieval_evaluation*` modules plus a custodian attestation, the 4(b) readback is attested, and a 4(d) scan is added. | §8.1 items 3-4 |
+| 14 | Phases and operator steps incomplete | Fixed per ruling E. R2 covers all five v1 readers (three change, two stay unchanged and tested). R3 is split into R3a and R3b. O0 has no R dependence. Disposition-1 is an operator step. A forced code change restarts at O1. | §9 |
+| 15 | T6 cites the wrong lines; collateral rule changes | Fixed. T6 cites lines 151-152. The review must attribute every `P_old`/`C` difference to a ruling. | §4.2, §7.1 |
+| 16 | W2 release row contradicts the split-head outcome | Fixed per ruling F. W2 and W4 are accepted on `43d6659c` and carried forward only if the check passes. | release readiness W2 and W4 rows |
+| 17 | W5 release row omits branches and presents statements as evidence | Fixed per ruling F. Branches (a) to (e) are listed, and the prompter's statements are phrased as recorded custodian evidence held privately. | release readiness W5 row |
+| 18 | Retained journal copy has no retention or opening policy; privileged writable bind | Fixed. A retention and opening policy, with no destruction absent a maintainer decision citing protocol lines 136-137 and 222. The G bind is accepted with an exact post-teardown census. | §3.3 |
+| 19 | ADR should cite what the witness verified | Fixed. `:31-50` are listed, and the two sources of `w5_native_rank_report` are explained. | §1; ADR Context |
+| 20 | Labeling and custody of `evaluator.tar` | Fixed per ruling G. Attempt 1 and attempt 2 labels; a complete admissible attempt 2 is the protocol primary. `grade.tar` is unreadable by the rank guest but co-located host-side, so the diagnostic uses a separate custody directory with single-member extraction. | §0, §5.2, §7.5 |
+| 21 | Wrong `source_digests` citation | Fixed. The citation is `retrieval_evaluation_source_closure.py:90`, with an explicit import. | §8.1 item 3 |
+
+## Appendix B. DESIGN2 work-review dispositions
+
+The independent work review of the DESIGN2 revision raised nine advisory
+findings. Each was checked against `tools/` at `43d6659c` and accepted.
+The closeout amended the spec and ADR as shown.
+
+| # | Finding (short) | Disposition | Where |
+|---|---|---|---|
+| F1 | The no-ranking claim was overstated for the native and lexical arms, and P decoded cases on the host | Amended. The claim is limited to the fusion arm. Case decoding moves into a one-use measurement guest P with read-only publications, a limited PostgreSQL login, no network and no response mount. The host controller decodes no case row, so `w5_heldout_study_inputs.py:92` holds. P's residual native and lexical capability is stated, bounded and disclosed in the envelope review. | §5.1, §5.5, §5.6, §9 O2, §10; ADR Decision 3 |
+| F2 | F6, F7 and part of F9 cannot be witnessed as floors in the rank guest | Amended. The request census and caps (`exact.py:133`, `check_request_caps`) refuse such a cohort before any journal exists. The diagnostic reports `request_caps_passed`. `F6`, `F7` or a failed cap check is a reproduction failure (branch (e)), and branch (b) never rests on `F6` or `F7`. | §4.1, §5.1, §5.3, §5.4, §7.2 |
+| F3 | The item 6 AST bound did not reach inside the changed functions | Amended. The comparison is statement by statement inside each allowed function, recursing into compound statements, against pinned per-function allowances. Nested `rank()` and `current()` are compared whole. R8 adds failing cases for `rank()`, the runtime-opening block, `__init__` and `bind_worker_ranking_runtime`. | §8.1 item 6, R8 |
+| F4 | The `publication_inputs` bound contradicted the phases, and the publication-program freeze was not enforced | Amended. New item 7 states the exact members allowed to differ. It requires the 11 `PUBLICATION_PROGRAM` files and the non-map `OPERATIONAL_DATA` members to be byte-identical, and it removes those files from the 4(c) allow-list. | §5.2, §8.1 items 4(c) and 7, R8 |
+| F5 | The test-file scope contradicted itself | Amended. `w5` test modules under `src/test/unit/python/tools/` and `src/test/int/python/tools/` are allowed. `src/test/support` and `src/test/fixtures` stay byte-identical, and the spec says where new fixtures live. | §8.1 items 2 and 4(c), §8.2; ADR Scope |
+| F6 | The ledger state machine conflicted with the decision tree | Amended. Terminal dispositions are defined. Branch (e) below the cap writes no disposition, and branch (c) ends this ADR's state machine. O6 is aligned. | §5.4, §7.2, §9 O6 |
+| F7 | The R1 `T7` test text contradicted section 3.1 | Amended. A `T7` fit passes the worker predicate and closes as a `technical_failure` terminal v2. | §3.1, R1, Appendix A row 5 |
+| F8 | The floor-module import bound was too narrow, with an import-cycle risk | Amended. The bound is the intersection of the rank, grade and owner key sets and both item 5 closures. The module imports nothing that reaches `attempt.py`, and it takes the readiness and postgres objects as parameters. | §8.1 item 6, R8 |
+| F9 | Carry-forward self-certification was only partly mitigated | Amended. The O2 reviewer recomputes the checker digest from H and reproduces items 1, 2, 3, 4(c), 6 and 7 without the checker. The spec says why 4(a), 4(b), 4(d) and 5 rest on it. | §8.1, §9 O2 |
