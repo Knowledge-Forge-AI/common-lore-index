@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 if TYPE_CHECKING:
     from ci.python_retention_support_projection import SupportNamespaceProjection
@@ -257,8 +257,13 @@ def validate_cohort_transition(
     *,
     older_support: SupportNamespaceProjection | None = None,
     newer_support: SupportNamespaceProjection | None = None,
+    rationale_permit: Callable[[Mapping[str, tuple[str, str]]], bool] | None = None,
 ) -> None:
-    """Enforce cohort immutability and monotonic admission across a lineage edge."""
+    """Enforce cohort immutability and monotonic admission across a lineage edge.
+
+    ``rationale_permit`` receives every changed rationale on this edge, keyed by
+    cohort id as ``(old, new)``; only a committed ADR allowance may accept it.
+    """
     try:
         validate_dynamic_transition(older_data, newer_data, older_support=older_support, newer_support=newer_support)
     except ValueError as error:
@@ -288,14 +293,22 @@ def validate_cohort_transition(
         if old_id not in newer_by_id:
             raise HistoryValidationError(f"cohort cannot disappear: {old_id}")
 
+    rationale_changes = {
+        cid: (c["rationale"], newer_by_id[cid]["rationale"])
+        for cid, c in older_by_id.items() if newer_by_id[cid]["rationale"] != c["rationale"]
+    }
+    rationale_allowed: bool | None = None
     for old_id, old_c in older_by_id.items():
         new_c = newer_by_id[old_id]
         if new_c["root"] != old_c["root"]:
             raise HistoryValidationError(f"cohort root cannot change: {old_id}")
         if new_c["governing_profile"] != old_c["governing_profile"]:
             raise HistoryValidationError(f"cohort governing_profile cannot change: {old_id}")
-        if new_c["rationale"] != old_c["rationale"]:
-            raise HistoryValidationError(f"cohort rationale cannot change: {old_id}")
+        if old_id in rationale_changes:
+            if rationale_allowed is None:
+                rationale_allowed = rationale_permit is not None and rationale_permit(rationale_changes)
+            if not rationale_allowed:
+                raise HistoryValidationError(f"cohort rationale cannot change: {old_id}")
 
         if old_c["admission"] == "admitted" and new_c["admission"] != "admitted":
             raise HistoryValidationError(
