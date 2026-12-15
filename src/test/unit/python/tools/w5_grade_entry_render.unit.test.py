@@ -6,7 +6,9 @@ runtime receipt ``97283454`` (public artifact digests only, null model profile a
 checkout. UNIT-REGRESSIONS1 and CI175-FIXES1 changed three installed release-wheel rows of the map, so the map's
 candidate manifest became ``c35af327`` (``14da5f85`` before CI175-FIXES1). PRIOR-REFRESH1 then re-pinned the entry
 row to the render of the CI176 receipt ``de9069f1`` (the v11 receipt with only the release wheel replaced by
-``f378e4ce``): entry ``b9cba1fa``, candidate manifest ``d30123c1``. Tracked members are unchanged.
+``f378e4ce``): entry ``b9cba1fa``, candidate manifest ``d30123c1``. W5REC-R1B then re-hashed the tracked
+``retrieval_w5_matched_attempt.py`` row and added ``retrieval_w5_matched_floor.py``: candidate manifest ``76abf6dd``.
+The entry and the other tracked members are unchanged.
 """
 
 import ast
@@ -28,8 +30,9 @@ TEMPLATE_SHA256 = "9dbecc4c5b0efc8d75b596676ff14cc1a0c146f10bf27e1077a25a9c25e45
 BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903"
 GRADE_ENTRY = "d0ee688c3e535dd705bbcb9e6feaa872ce8b415cf6a30e215004bb6cec917703"
 # Executed as 35d3109e; UNIT-REGRESSIONS1 and CI175-FIXES1 changed only three installed release-wheel rows (proved
-# against the executed manifest in w5_native_source_projection), and PRIOR-REFRESH1 only the entry row.
-GRADE_MANIFEST = "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb"
+# against the executed manifest in w5_native_source_projection), PRIOR-REFRESH1 only the entry row, and W5REC-R1B
+# (d30123c1 before) the attempt row and the added floor row.
+GRADE_MANIFEST = "76abf6ddc91efc3d4b77118327e06e19aaa11dcc95c1a1341b729f3873a306b2"
 CI176_ENTRY = "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff"
 CI176_RUNTIME_SHA256 = "de9069f15b1a61e80d1269b6ecb0915871d2733956417fc10ce19f3068eee5d6"
 CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"

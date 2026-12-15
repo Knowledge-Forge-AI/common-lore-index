@@ -2,8 +2,9 @@
 
 Status: selected by [ADR 0244](../adr/2026/12/0244-w5-primary-recovery.md),
 as revised by phase CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN2, amended by
-phase CLOE-RC010-W5REC-R0, and amended again by phase
-CLOE-RC010-W5REC-R0B after implementation phase R1 stopped. This spec
+phase CLOE-RC010-W5REC-R0, amended again by phase
+CLOE-RC010-W5REC-R0B after implementation phase R1 stopped, and amended by
+phase CLOE-RC010-W5REC-R1B for the prompter's `T6` ruling. This spec
 carries the mechanics of that ADR. It
 amends the implementation of
 [the matched held-out protocol](cloe-w5-matched-heldout-v1.md) ("the
@@ -16,8 +17,9 @@ Appendix B records the dispositions of the DESIGN2 work review. Appendix C
 records where the R0 amendment resolves each finding of the second
 independent review, which passed with non-blocking findings. Appendix D
 records why R1 stopped, the prompter's rulings on its findings, and where
-the R0B amendment applies each ruling. R1 stays held until the prompter
-confirms how the B1 ruling treats `T6` (Appendix D, B1).
+the R0B amendment applies each ruling. R1 was held until the prompter
+ruled on `T6`. The 2026-12-15 ruling removes `T6`, and phase
+CLOE-RC010-W5REC-R1B applied it and lifted the hold (Appendix D, T6).
 
 ## 0. Terms
 
@@ -549,15 +551,15 @@ condition is technical.
 | `T3_lexical_scope` | lexical admission shows pre-omissions, admitted bindings ≠ selected, or any immediate refusal envelope | technical | unreachable baseline |
 | `T4_zero_token_record` | a record has 0 tokens (invariant; section 4.2) | technical | `min == 0` |
 | `T5_query_census` | more than 24 queries (invariant; section 4.2) | technical | `> 24` |
-| `T6_zero_entry_projection_gap` | a file has 0 lexical entries but at least one fit document record | technical | `lexical_entries != 1` |
 | `T7_fusion_component_unready` | the fit is bound as a partial-generation shortfall and `F8` does not hold (invariant; section 4.2) | technical | none |
 | `T9_reachability_disagreement` | the reachability detail disagrees with a frozen reachability boolean | technical | none |
 | `T10_measurement_drift` | the approved plan carries an expected measurement digest, and the evaluated digest differs from it or is `null` | technical | none |
 
 The R0B amendment retired `F4_lexical_plan_refused` and
-`T8_fusion_projection_gap` (Appendix D, N1 and B1). Neither name is
-reused. Their numbers stay unassigned, so `F5` to `F9` and `T9` to `T10`
-keep their meaning.
+`T8_fusion_projection_gap` (Appendix D, N1 and B1). The R1B amendment
+retired `T6_zero_entry_projection_gap` (Appendix D, T6). No retired name
+is reused. Their numbers stay unassigned, so `F5` to `F9`, `T7` and `T9`
+to `T10` keep their meaning.
 
 `T9` is evaluated only in the detailed evaluation. `T10` is evaluated only
 in launch, and there whenever the detailed evaluation runs and the
@@ -565,6 +567,26 @@ approved plan carries an expected digest, whatever the preflight (section
 3.1). A failure before the detailed evaluation runs leaves no `T10`. With no fit, both evaluations give
 `technical_failure` with `T0_census_shape`, and the measurement digest is
 `null`; with an expected digest present, launch adds `T10`.
+
+**Evaluation order** (fixed by R1).
+- Both evaluations raise exactly where `43d6659c` raises: the fit-binding
+  check, then the baseline, document, query and measurement shape checks,
+  with the same `matched_input:` codes and in the same order.
+- A fit whose document, query or baseline keys do not match the inputs is
+  `T0` and nothing else. The detailed evaluation then computes no
+  reachability detail, and the measurement digest is `null`, as with no
+  fit.
+- The boolean-level evaluation returns `technical_failure` at the first
+  `T0` or `T2` finding, exactly where `43d6659c` returns. The detailed
+  evaluation records `T2` and continues, so it names every other condition
+  as well. Its baseline shape check therefore accepts `None`, and it
+  applies the later shape checks that `43d6659c` skipped after a `None`.
+  A malformed fit can raise there instead of returning. In launch that is
+  an exception in the detailed evaluation, so the outcome is technical
+  either way (section 3.1).
+- An empty token list raises neither `T4` nor `F8`. `43d6659c` never
+  evaluates `min` or `max` on one, because fewer than 22 eligible files
+  short-circuits its predicate first.
 
 **Floors the rank guest cannot witness.** `F6`, `F7` and part of `F9` are
 protocol floors, but the rank guest refuses them before any fit or
@@ -658,16 +680,16 @@ so `F4` is retired.
   scope" excludes only multi-chunk files. The `43d6659c` clause
   `lexical_entries != 1` (`attempt.py:75`) also rejects zero-entry files;
   that is an implementation defect.
-  - A file with 0 lexical entries and no fit document record is a
-    disclosure count, not a condition.
-  - A file with 0 lexical entries that fusion does measure is `T6`.
-    Fusion must be ready on the same PostgreSQL publication as lexical
-    (protocol lines 151-152), so a file that one component sees and the
-    other cannot is a correspondence fault, not an eligibility shortfall.
-    The B1 ruling does not name `T6`, so it stays. The ruling's text calls
-    a zero-entry file "neither a floor nor a technical condition", which
-    conflicts with this bullet, so R1 is held until the prompter confirms
-    it (Appendix D, B1).
+  - **A file with 0 lexical entries raises no condition in either
+    evaluation, whether or not the fit holds document records for it**
+    (Appendix D, T6). Protocol lines 28-33 allow "at most one" entry, so
+    zero is allowed. Lines 145-152 require captured-text equality between
+    native and PostgreSQL, and fusion-component readiness. They do not
+    require per-file lexical coverage. The file is fit-eligible exactly
+    when the fit holds document records for it, as at `43d6659c`.
+  - Both zero-entry populations are disclosure counts (section 5.3): the
+    files that the fit measures, and those it does not.
+  - A file with more than one lexical entry is `F5`.
   - **A file with at least one lexical entry and no fit document record
     raises no condition in either evaluation** (Appendix D, B1). The
     run-time classifier cannot tell such a file from a declared preparation
@@ -746,6 +768,11 @@ so `F4` is retired.
   a named ruling in this section. It must also show that the T rules, which
   are new, can move the outcome only toward branch (c), never toward a
   successor.
+  - The at-most-one ruling, as the `T6` ruling completes it, is the one
+    ruling here that can move the outcome toward a successor. A zero-entry
+    file that makes `P_old` `below_floor` raises no condition in `C`. The
+    review attributes each such difference to those two rulings by name,
+    and reads it against the section 5.3 zero-entry disclosure.
 
 ### 4.3 Reachability detail
 
@@ -753,7 +780,13 @@ For each required baseline slot, the floor module recomputes a detail
 code from the same inputs that `attest_matched_baselines` used
 (`retrieval_w5_matched_baselines.py:175-185`).
 
-- **Native:** `T2` if the readiness object's `git_identity` is `None`;
+- **Binding.** The floor module first calls the readiness object's public
+  `observations(pair)` (`retrieval_w5_matched_baselines.py:139-141`), which
+  refuses a readiness object that was not issued for this publications
+  object.
+- **Native:** `T2` if the readiness object's `_git_identity` field
+  (`retrieval_w5_matched_baselines.py:135`; the class has no public
+  accessor) is `None`;
   otherwise `T1` if the selected binding ids are not a subset of the
   native capture's bindings (`pair.sqlite_capture`); otherwise `F3` if the
   task has no native patterns; otherwise `reachable`.
@@ -765,6 +798,14 @@ code from the same inputs that `attest_matched_baselines` used
   rank-guest overlay `tools/w5_role_sources/rank/retrieval_w5_matched_postgres.py:93-104`.
   - The result is `T3` for pre-omissions or admitted bindings ≠ selected.
   - Any immediate refusal envelope gives `T3` with its code (section 4.1).
+    The code is the envelope's `refusal_code` when its capability state is
+    `refused`, and its `unavailable_reason` when the state is
+    `unavailable`, which is how `projection_absent` arrives
+    (`query_contracts.py:297-298,374-390`).
+  - The module fails closed. An immediate envelope in any other state, or
+    a code outside `T3`'s closed list, raises `ValueError`. The detailed
+    evaluation then fails, and launch treats that as an exception in the
+    detailed evaluation (section 3.1). It never yields a condition name.
   - Otherwise the result is `reachable`.
 
   The floor module calls the public `admits_lexical` before and after
@@ -790,7 +831,13 @@ of these canonical bytes:
  "reachability": [[ordinal, arm, <detail code>], ...]}
 ```
 
-Lists are sorted by their leading fields. The digest excludes every
+Lists are sorted by their leading fields. Each `<detail code>` is the
+slot's section 4.3 result: `reachable`, or the full condition name
+`F3_native_plan_empty`, `T1_native_binding_missing`,
+`T2_baseline_unobservable` or `T3_lexical_scope`. A `T3` entry carries no
+refusal code; the per-code counts are the diagnostic's (section 5.3). The
+digest is bare lowercase hex. It is `null` with no fit, or with a `T0`
+key mismatch (section 4.1). The digest excludes every
 run-dependent value: publication, snapshot, run and binding ids, worker
 attempt ids and timings. It is therefore a function of the sealed cohort,
 the publication program and the model alone.
@@ -1109,6 +1156,14 @@ contains:
 
     The disclosure is not a condition, and it is not part of `C`
     (section 7.1);
+  - **the zero-entry disclosure** (Appendix D, T6). It reports two counts:
+    - `zero_entry_measured`: files with 0 lexical entries and at least one
+      fit document record. This is the population of the retired `T6`;
+    - `zero_entry_unmeasured`: files with 0 lexical entries and no fit
+      document record.
+
+    Neither count is a condition, and neither is part of `C` (section
+    7.1);
   - whether any record was truncated.
 - **Request caps:** `request_caps_passed`, the result of the
   `0 < documents <= 80` census and `check_request_caps` on the combined
@@ -1139,7 +1194,9 @@ only by type:
   its ten clauses. In the fusion-projection-gap disclosure,
   `gap_covered` ≤ `gap`, and `gap` equals the sum of the table's two
   cells for 1 and more than 1 lexical entries without fit document
-  records.
+  records. In the zero-entry disclosure, `zero_entry_measured` and
+  `zero_entry_unmeasured` equal the table's two cells for 0 lexical
+  entries, with and without fit document records.
 
 **Residual channel: `measurement_sha256`.** The digest is 256 bits that
 the host cannot recompute, because it decodes no case. A P that encoded
@@ -1388,9 +1445,12 @@ It names:
 - the two diagnostics it relies on, and their clause-by-clause comparison;
 - `P_old`;
 - `C`, the section 4 classification, as sets of F and T names. The
-  section 5.3 fusion-projection-gap disclosure is recorded in the review
-  but is not part of `C`;
-- the attribution of every `P_old`/`C` difference to a section 4.2 ruling;
+  section 5.3 fusion-projection-gap and zero-entry disclosures are
+  recorded in the review but are not part of `C`;
+- the attribution of every `P_old`/`C` difference to a section 4.2 ruling.
+  A difference that a zero-entry file causes is attributed to the
+  at-most-one and `T6` rulings by name (section 4.2, "No collateral
+  effect");
 - the branch it reaches;
 - for branch (e), its cause, from a closed set that R4b fixes. The set
   includes `o0_error_after_disposition_1`, the only (e) cause that permits
@@ -1910,8 +1970,10 @@ role-source-map member regenerates both in the same change.
      - a generated `FitObservation` and reachability detail for each F and
        T condition;
      - precedence;
-     - at-most-one, with zero-entry files that have and lack document
-       records;
+     - at-most-one: a zero-entry file that has fit document records and
+       one that lacks them raise no condition in either evaluation
+       (section 4.2; Appendix D, T6), and a file with two entries is
+       `F5`;
      - a file with lexical entries and no fit document record, with and
        without a covering exclusion: no condition in either evaluation,
        and the file is not fit-eligible (section 4.2, Appendix D, B1);
@@ -2079,10 +2141,15 @@ role-source-map member regenerates both in the same change.
        Appendix D, B1). The covering exclusion is exercised once as one
        recorded for an admitted pair and once as one recorded before
        admission;
+     - the zero-entry disclosure on generated cohorts with a zero-entry
+       file that the fit measures and one that it does not: both counted,
+       no condition raised, and `C` unchanged (section 5.3; Appendix D,
+       T6);
      - output values outside their ranges, non-strict booleans, unknown
        refusal-code keys and inconsistent cross-sums, each refused. These
-       include `gap_covered` above `gap`, and a `gap` that differs from
-       the 3×2 table's cells;
+       include `gap_covered` above `gap`, a `gap` that differs from the
+       3×2 table's cells, and a zero-entry count that differs from its
+       table cell;
      - a scan proving no path, term or vector bytes appear in the output.
 8. **R5b. Diagnostic orchestration.**
    - **Code:**
@@ -2310,6 +2377,13 @@ detected and who detects it.
   which the rank-blind review records. Treating such files as technical
   would need a new ruling and a new design decision, not a change made in
   an R phase.
+- **A zero-entry file that fusion measures is a protocol technical
+  fault.** Under the `T6` ruling it raises no condition, so it cannot enter
+  `C`, and a zero-entry file can move `P_old` toward a successor (section
+  4.2). Detection: the section 5.3 zero-entry disclosure, which the
+  rank-blind review records and reads against every `P_old`/`C`
+  difference. Treating such files as technical would need a new ruling,
+  not a change made in an R phase.
 - **The inventory amendment admits a change outside the added `files`
   entries and cohort records.** Detection: R8's failing cases, and the O2
   reviewer's own `jq` reproduction of item 4(c).
@@ -2437,7 +2511,10 @@ It reported two blockers and four non-blocking points, and asked for
 rulings instead of inventing a rule. The CLOE v0.1.0 prompter ruled on all
 six on 2026-12-15. Phase CLOE-RC010-W5REC-R0B (docs only) wrote each ruling
 into this spec and ADR 0244 as shown below. It changed nothing under
-`tools/` or `src/`.
+`tools/` or `src/`. R0B left one point open, `T6`, and held R1 on it. The
+prompter ruled on that point on 2026-12-15 as well (row T6). Phase
+CLOE-RC010-W5REC-R1B wrote that ruling in, lifted the hold, and then
+implemented R1 in the same change.
 
 The stop report cites spec line numbers from commit `bdaf703e`: line 422
 for `T8` and lines 1150-1156 for the item 4(c) inventory bullet. Later
@@ -2446,12 +2523,13 @@ R0B amended. This appendix therefore cites sections, not line numbers.
 
 | Item | R1 finding | Ruling | Applied |
 |---|---|---|---|
-| B1 | `T8` cannot be evaluated. Its exclusion test needs the declared preparation exclusions, but neither evaluation receives them. `FitObservation` has no field for them, and item 6 freezes it. `exact.py` gives every input file an empty token list, so an excluded file looks the same as a projection gap. | Verbatim: "option (iii). The protocol requires "at most one" eligible lexical entry per file, so a zero-entry file is permitted by the protocol and is neither a floor nor a technical condition in the rank run. T8 is removed from the run-time classifier (quick and detailed checks) and becomes a diagnostic-only disclosure in R5: the diagnostic reports the count of zero-entry files visible to fusion but absent from the lexical projection, alongside the count covered by declared preparation exclusions. Rationale: no new protocol-unbacked technical rule may change the outcome; FitObservation and exact.py stay frozen." R0B applies it to `T8` and keeps `T6`; R1 is held on that point (below). | §4.1 (row removed, name retired), §4.2 (at-most-one and binding-spread bullets), §5.3 (disclosure, join, closed ranges), §7.1, R1 and R5a tests, §10; ADR Decision 2 and "would be wrong if" |
+| B1 | `T8` cannot be evaluated. Its exclusion test needs the declared preparation exclusions, but neither evaluation receives them. `FitObservation` has no field for them, and item 6 freezes it. `exact.py` gives every input file an empty token list, so an excluded file looks the same as a projection gap. | Verbatim: "option (iii). The protocol requires "at most one" eligible lexical entry per file, so a zero-entry file is permitted by the protocol and is neither a floor nor a technical condition in the rank run. T8 is removed from the run-time classifier (quick and detailed checks) and becomes a diagnostic-only disclosure in R5: the diagnostic reports the count of zero-entry files visible to fusion but absent from the lexical projection, alongside the count covered by declared preparation exclusions. Rationale: no new protocol-unbacked technical rule may change the outcome; FitObservation and exact.py stay frozen." R0B applies it to `T8`. It kept `T6` and held R1 on that point; row T6 settles it. | §4.1 (row removed, name retired), §4.2 (at-most-one and binding-spread bullets), §5.3 (disclosure, join, closed ranges), §7.1, R1 and R5a tests, §10; ADR Decision 2 and "would be wrong if" |
 | B2 | The item 4(c) inventory rule contradicts `validate_cohorts`. Every new eligible file must be in a cohort record, but the rule kept `cohorts` identical. | The narrow amendment is accepted. The inventory may gain new cohort records whose members are all newly added, allow-listed paths. Every existing cohort record and every other top-level field stays byte-identical. The R8 carry-forward check enforces exactly this. | §8.1 item 4(c), R1 code, R8 tests, §10; ADR Decision 5 |
 | N1 | `F4` cannot occur. An invalid query raises `ValueError` during validation, before `empty_lexical_tsquery` can be produced, so the spec's account of `F4` does not match the code. | Document the actual code path. Record the stage where an invalid lexical query surfaces, and classify it under that stage's existing technical rule. Keep `F4` only if a reachable path exists; otherwise remove it and say why. | §4.1 (the account of the code path; `F4` retired, and every immediate refusal is `T3`), §4.3, §5.3, R1 and R2 tests, §10; ADR Decision 2 |
 | N2 | The boolean-level `T7` test matches `id(fit)` only, while the detailed test also matches the plan digest. | Accepted as stricter but harmless. Document it and test it. | §3.1 (never less severe), §4.2 (partial-generation bullet, with the stage), R1 and R2 tests |
 | N3 | The floor module must take `FitObservation` as a parameter, because importing it would create a cycle. | Accepted. | §3.1 (read allow-list), §8.1 item 6 (`attempt.py` and floor rows), R1 code, R8 tests |
 | N4 | The test that the terminal names `T7` depends on R2. | Accepted. R1 tests up to the journal close with 72 `unstarted` rows. | §3.1 (second-caller bullets), R1 and R2 tests |
+| T6 | Raised by R0B: the B1 ruling calls a zero-entry file "neither a floor nor a technical condition", but `T6` is a technical condition on zero-entry files that fusion measures. R1 was held on it. | Verbatim: "T6 is also removed from the run-time classifier. Protocol lines 28-33 allow "at most one" eligible lexical entry per file, so zero is allowed; lines 145-152 require captured-text equality between native and PostgreSQL and fusion-component readiness, not per-file lexical coverage. A file that fusion measures but that has zero lexical entries is a diagnostic disclosure count (reported with the zero-entry/no-fit-record count), not a floor or technical condition. Same principle as B1: no protocol-unbacked rule may change the outcome." R1B applies it and lifts the R1 hold. | §4.1 (row removed, name retired), §4.2 (at-most-one and "No collateral effect" bullets), §5.3 (zero-entry disclosure and cross-sum), §7.1, R1 and R5a tests, §10; spec header; ADR Status, Decision 2 and "would be wrong if" |
 
 **What N1 found in the code.** A frozen lexical plan that breaks the
 protocol's plan rules raises inside `plan_lexical_comparator`, which
@@ -2464,7 +2542,9 @@ which is a plan rule. No reachable path therefore yields `F4`, and it is
 retired. Section 4.1 gives the citations, and the residual for plans that
 the comparator accepts but the text configuration empties.
 
-**How B1's wording is read, and the open point.** The ruling describes
+**How B1's wording is read, and the open point (resolved by row T6).**
+This paragraph and the next record R0B's reading as it stood before the
+`T6` ruling. The ruling describes
 the disclosed files as "zero-entry files visible to fusion but absent from
 the lexical projection". B1 concerns `T8`, whose files have at least one
 lexical entry and no fit document record, so they are visible to the
@@ -2486,9 +2566,32 @@ population is the 3×2 table's cell for 0 lexical entries with fit document
 records, which is also `T6`'s count, and the `T8` population is the new
 `gap` count (section 5.3).
 
-**R1 hold.** R1 must not resume until the prompter confirms whether `T6`
-stays. If `T6` stays, R1 proceeds on this spec unchanged. If it does not,
-a further docs-only amendment removes it first (ADR 0244, Status).
+**R1 resumption.** R0B held R1 until the prompter ruled on whether `T6`
+stays. The `T6` ruling removes it, on the B1 principle that no
+protocol-unbacked rule may change the outcome. Both readings of B1 now
+agree: no zero-entry file and no gap file raises a condition, and each
+population is disclosed. The literal population is
+`zero_entry_measured`, and the `T8` population is `gap` (section 5.3).
+Phase CLOE-RC010-W5REC-R1B removed `T6` first and then implemented R1 on
+the amended text.
+
+**R1B plan-review findings folded in.** The R1B plan review raised eight
+advisory findings. The ones that touch this spec were accepted and written
+in:
+
+- the evaluation order, the `null` digest on a `T0` key mismatch, and the
+  boolean-level early return at `T0` and `T2` are now normative (section
+  4.1);
+- the readiness binding through `observations(pair)`, the private
+  `_git_identity` field that the native detail reads, the envelope field
+  that carries each `T3` code, and the fail-closed rule for an unknown code
+  (section 4.3);
+- the reachability entry form and the digest encoding (section 4.4);
+- the attribution of zero-entry `P_old`/`C` differences to the
+  at-most-one and `T6` rulings (sections 4.2 and 7.1).
+
+The others bound how R1 verifies its own change; they are recorded in the
+R1B commit message.
 
 **Closeout corrections.** The R0B work review raised three advisory
 findings, each accepted: the B1 ruling is quoted verbatim above and R1 is
@@ -2512,6 +2615,7 @@ advisory findings. Each was accepted and written in:
   R2).
 
 **Historical rows.** Appendix A row 4 is historical, and its `F4` is the
-retired condition name. In Appendices B and C, "F4" is a review-finding
+retired condition name. Appendix A row 15 is historical too, and its `T6`
+is the condition name that the R1B amendment retired. In Appendices B and C, "F4" is a review-finding
 label, not a condition name, and Appendix B row F7 concerns `T7`, which is
 not retired. Those rows are unchanged.

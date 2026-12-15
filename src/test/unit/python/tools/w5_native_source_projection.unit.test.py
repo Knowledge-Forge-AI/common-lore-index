@@ -180,11 +180,27 @@ _EXECUTED_TO_CANDIDATE_ENTRIES = {
     "rank": ("entry/rank.py", "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3",
              "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"),
 }
-_CANDIDATE = {
+_PRE_R1_CANDIDATE = {
     "grade": "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb",
     "model": _EXECUTED["model"],
     "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
     "rank": "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840",
+}
+# CLOE-RC010-W5REC-R1B (W5 recovery R1, ADR 0244): classify_preflight delegates to the new floor module, and the
+# MatchedAttempt and rank-worker shortfall checks became "not READY". Each tracked row the change touched, as
+# (pre-R1 sha256 or None when the row is new, candidate sha256); reverting them gives the pre-R1 candidate.
+_ATTEMPT = ("tools/retrieval_w5_matched_attempt.py", "df2536778c47bb82b77e7a75c9067a1c03f1caede294e60bda6b42bb32539acc",
+            "0a872e3f4af2557091c26ea9a32a8f5c0a52e62c6d8b0a0a18baf2c73b14728f")
+_FLOOR = ("tools/retrieval_w5_matched_floor.py", None,
+          "a309300aa54af5da388d8351ab55b966489e6bd816b00f928bcac5cab7123f29")
+_WORKER = ("tools/w5_native_rank_worker.py", "792d2cfc1034e4465ce6662f307cb09b118b3867acecc1310ea4c61a015d4ee4",
+           "279ace1370f987147878cacba3a72576937702c02d1df5377ad608ea5f91d9f0")
+_R1_ROWS = {"grade": (_ATTEMPT, _FLOOR), "model": (), "owner": (_ATTEMPT, _FLOOR), "rank": (_ATTEMPT, _FLOOR, _WORKER)}
+_CANDIDATE = {
+    "grade": "76abf6ddc91efc3d4b77118327e06e19aaa11dcc95c1a1341b729f3873a306b2",
+    "model": _EXECUTED["model"],
+    "owner": "589a268c38cb38f69b60e8424e5ef38a8370e269d7da7d0419270f90255f179d",
+    "rank": "20f387f49bfc78feb4cce9a40c5d91348fa2752a34d4854b9a9116c378b2a414",
 }
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
@@ -202,6 +218,12 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
     for role in _ROLES:
         rows = mapping["roles"][role]
         assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
+        rows = dict(rows)
+        for member, before, after in _R1_ROWS[role]:
+            assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
+            if before is not None:
+                rows[member] = {"sha256": before, "tracked_origin": member}
+        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R1_CANDIDATE[role]
         executed = dict(rows)
         for member, (before, after) in _EXECUTED_TO_CANDIDATE_ROWS.items():
             if member in rows:

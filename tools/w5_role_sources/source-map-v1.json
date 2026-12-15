@@ -1,10 +1,10 @@
 {
   "base_head": "3f2761c678c26e8a90d583d872d3d7d5d0abf867",
   "manifest_sha256": {
-    "grade": "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb",
+    "grade": "76abf6ddc91efc3d4b77118327e06e19aaa11dcc95c1a1341b729f3873a306b2",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "905af8060c32d2130714e78ee1623b215b2538aef9161ce9318822cd52b71eff",
-    "rank": "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840"
+    "owner": "589a268c38cb38f69b60e8424e5ef38a8370e269d7da7d0419270f90255f179d",
+    "rank": "20f387f49bfc78feb4cce9a40c5d91348fa2752a34d4854b9a9116c378b2a414"
   },
   "roles": {
     "grade": {
@@ -3889,7 +3889,7 @@
         "tracked_origin": "tools/retrieval_w5_matched_archive.py"
       },
       "tools/retrieval_w5_matched_attempt.py": {
-        "sha256": "df2536778c47bb82b77e7a75c9067a1c03f1caede294e60bda6b42bb32539acc",
+        "sha256": "0a872e3f4af2557091c26ea9a32a8f5c0a52e62c6d8b0a0a18baf2c73b14728f",
         "tracked_origin": "tools/retrieval_w5_matched_attempt.py"
       },
       "tools/retrieval_w5_matched_authority.py": {
@@ -3907,6 +3907,10 @@
       "tools/retrieval_w5_matched_design.py": {
         "sha256": "4ef1f0045dccb1faae6ee6392bf7235149f87daf1a0152633294ac083536f59e",
         "tracked_origin": "tools/retrieval_w5_matched_design.py"
+      },
+      "tools/retrieval_w5_matched_floor.py": {
+        "sha256": "a309300aa54af5da388d8351ab55b966489e6bd816b00f928bcac5cab7123f29",
+        "tracked_origin": "tools/retrieval_w5_matched_floor.py"
       },
       "tools/retrieval_w5_matched_grade_plan.py": {
         "sha256": "9398f5b998ef803592681618c61a502e705b2b552d0908a29c381f44584a2283",
@@ -8157,7 +8161,7 @@
         "tracked_origin": "tools/retrieval_w5_matched_archive.py"
       },
       "tools/retrieval_w5_matched_attempt.py": {
-        "sha256": "df2536778c47bb82b77e7a75c9067a1c03f1caede294e60bda6b42bb32539acc",
+        "sha256": "0a872e3f4af2557091c26ea9a32a8f5c0a52e62c6d8b0a0a18baf2c73b14728f",
         "tracked_origin": "tools/retrieval_w5_matched_attempt.py"
       },
       "tools/retrieval_w5_matched_authority.py": {
@@ -8175,6 +8179,10 @@
       "tools/retrieval_w5_matched_design.py": {
         "sha256": "4ef1f0045dccb1faae6ee6392bf7235149f87daf1a0152633294ac083536f59e",
         "tracked_origin": "tools/retrieval_w5_matched_design.py"
+      },
+      "tools/retrieval_w5_matched_floor.py": {
+        "sha256": "a309300aa54af5da388d8351ab55b966489e6bd816b00f928bcac5cab7123f29",
+        "tracked_origin": "tools/retrieval_w5_matched_floor.py"
       },
       "tools/retrieval_w5_matched_grade_plan.py": {
         "sha256": "9398f5b998ef803592681618c61a502e705b2b552d0908a29c381f44584a2283",
@@ -12583,7 +12591,7 @@
         "tracked_origin": "tools/retrieval_w5_matched_archive.py"
       },
       "tools/retrieval_w5_matched_attempt.py": {
-        "sha256": "df2536778c47bb82b77e7a75c9067a1c03f1caede294e60bda6b42bb32539acc",
+        "sha256": "0a872e3f4af2557091c26ea9a32a8f5c0a52e62c6d8b0a0a18baf2c73b14728f",
         "tracked_origin": "tools/retrieval_w5_matched_attempt.py"
       },
       "tools/retrieval_w5_matched_authority.py": {
@@ -12605,6 +12613,10 @@
       "tools/retrieval_w5_matched_exact.py": {
         "sha256": "26837f11612d1336ae7934897c00d3e34d74691ff323eeddfd66b98bac8c16a6",
         "tracked_origin": "tools/retrieval_w5_matched_exact.py"
+      },
+      "tools/retrieval_w5_matched_floor.py": {
+        "sha256": "a309300aa54af5da388d8351ab55b966489e6bd816b00f928bcac5cab7123f29",
+        "tracked_origin": "tools/retrieval_w5_matched_floor.py"
       },
       "tools/retrieval_w5_matched_inputs.py": {
         "sha256": "39f2dd009bdec010aa077fe4de8f538540a990fe994d73c4f342155dff6d9670",
@@ -12691,7 +12703,7 @@
         "tracked_origin": "tools/w5_native_rank_entry.py"
       },
       "tools/w5_native_rank_worker.py": {
-        "sha256": "792d2cfc1034e4465ce6662f307cb09b118b3867acecc1310ea4c61a015d4ee4",
+        "sha256": "279ace1370f987147878cacba3a72576937702c02d1df5377ad608ea5f91d9f0",
         "tracked_origin": "tools/w5_native_rank_worker.py"
       },
       "tools/w5_native_role_inspection.py": {

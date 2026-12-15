@@ -19,17 +19,18 @@ docs-only phase CLOE-RC010-W5REC-R0B amended this ADR and the spec to
 apply those rulings. Spec Appendix D records the stop, each ruling, and
 where it is applied.
 
-The B1 ruling's text conflicts with the spec's `T6` condition: it calls a
-zero-entry file "neither a floor nor a technical condition", but `T6` is a
-technical condition on files with zero lexical entries. R0B kept `T6`
-because the ruling does not name it. **R1 must not resume until the
-prompter confirms whether `T6` stays.** If it does not, a further docs-only
-amendment comes first (spec Appendix D, B1).
+R0B kept the spec's `T6` condition, because the B1 ruling did not name it,
+and held R1 on that point. On 2026-12-15 the prompter ruled that `T6` is
+also removed from the run-time classifier: a zero-entry file that fusion
+measures is a diagnostic disclosure count, not a floor or technical
+condition. Operator-approved phase CLOE-RC010-W5REC-R1B applied that
+ruling to this ADR and the spec, which lifted the R1 hold, and then
+implemented R1 (spec Appendix D, T6).
 
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R5a,
 R5b and R6 to R8 of
-[the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md), with R1
-held as stated above. Those phases use generated data only. The ADR does not authorize any run on the
+[the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
+phases use generated data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own
 operator approval. That includes the custodian records, each
 requalification, each diagnostic and any successor attempt. O0 runs after
@@ -261,6 +262,12 @@ grading handoff applies the same complete-only gate
      that declared exclusions cover.
    - **At most one.** The ruling is *at most one*. The code's "exactly one"
      is an implementation defect.
+   - **Zero-entry files.** A file with no lexical entry raises no condition,
+     whether or not the fit measures it. The protocol allows zero entries,
+     and it requires captured-text equality and fusion-component readiness,
+     not per-file lexical coverage. The diagnostic discloses both
+     zero-entry populations. The rank-blind review attributes any outcome
+     difference they cause to this ruling.
    - **Binding spread.** At two public bindings, the code's clause is the
      protocol's rule, so it is not a defect.
    - **Unreachable baselines.** They are split into floor and technical
@@ -545,9 +552,10 @@ to each.
 - **A lexical plan that the comparator refuses reaches preflight.**
   Detection: the generated stage-`evaluator` test, and the carry-forward
   check, which keeps the input loader and comparator byte-identical.
-- **A fusion projection gap is a protocol technical fault.** Detection:
-  the diagnostic's disclosure, which the rank-blind review records.
-  Treating it as technical would need a new ruling.
+- **A fusion projection gap, or a zero-entry file that fusion measures, is
+  a protocol technical fault.** Detection: the diagnostic's gap and
+  zero-entry disclosures, which the rank-blind review records. Treating
+  either as technical would need a new ruling.
 - **The inventory allowance admits more than new `files` entries and
   cohort records.** Detection: the carry-forward check's failing cases
   and the O2 reviewer's own reproduction.

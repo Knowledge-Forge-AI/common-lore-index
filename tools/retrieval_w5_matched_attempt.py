@@ -14,6 +14,7 @@ from retrieval_semantic_fusion import FileIdentityTuple
 from retrieval_semantic_representation import RepresentationValidationError
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_design import Arm, ObservationState, Postflight, Preflight, Slot
+from retrieval_w5_matched_floor import boolean_preflight
 from retrieval_w5_matched_inputs import digest_value, TaskInput, require_match
 from retrieval_w5_matched_journal import MatchedJournal, revalidate_event_seal
 from retrieval_w5_matched_publications import (
@@ -45,38 +46,7 @@ class FitObservation:
 
 def classify_preflight(publications: MatchedPublications, fit: FitObservation | None) -> Preflight:
     """Require an exhaustive document and scoped fusion-query census before ranking."""
-    if fit is None:
-        return Preflight.TECHNICAL_FAILURE
-    require_match(type(fit) is FitObservation
-                  and fit.evaluation_sha256 == publications.inputs.commitment.evaluation_sha256
-                  and fit.publication_pair_sha256 == publication_pair_sha256(publications), "fit_binding")
-    documents = {(file.binding, file.path) for file in publications.inputs.files}
-    queries = {task.case.ordinal for task in publications.inputs.tasks if refusal_for(task, Arm.FUSION) is None}
-    baselines = {
-        slot for slot in publications.inputs.slots
-        if slot.arm is not Arm.FUSION
-        and refusal_for(publications.inputs.tasks[slot.ordinal - 1], slot.arm) is None
-    }
-    if (fit.document_tokens.keys() != documents or fit.query_tokens.keys() != queries
-            or fit.reachable_baselines.keys() != baselines
-            or any(value is None for value in fit.reachable_baselines.values())):
-        return Preflight.TECHNICAL_FAILURE
-    require_match(all(type(value) is bool for value in fit.reachable_baselines.values()), "fit_baseline_shape")
-    counts = tuple(fit.document_tokens.values())
-    require_match(all(type(values) is tuple for values in counts), "fit_document_shape")
-    require_match(all(type(key) is int for key in fit.query_tokens), "fit_query_identity")
-    document_tokens = tuple(value for values in counts for value in values)
-    all_tokens = document_tokens + tuple(fit.query_tokens.values())
-    require_match(all(type(value) is int and value >= 0 for value in all_tokens)
-                  and type(fit.model_text_bytes) is int and fit.model_text_bytes > 0, "fit_measurement")
-    eligible = {key for key, counts in fit.document_tokens.items() if counts}
-    if (len(eligible) < 22 or {alias for alias, _ in eligible} != set(publications.inputs.public_bindings)
-            or not all(fit.reachable_baselines.values())
-            or any(row.lexical_entries != 1 for row in publications.postgres_capture.files)
-            or len(document_tokens) > 80 or len(queries) > 24
-            or len(all_tokens) > 500 or min(all_tokens) == 0 or max(all_tokens) > 512 or fit.model_text_bytes > 8 * 1024 * 1024):
-        return Preflight.BELOW_FLOOR
-    return Preflight.READY
+    return boolean_preflight(publications, fit, FitObservation)
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,7 +172,7 @@ class MatchedAttempt:
         self._publications = publications
         publications.revalidate()
         self._preflight = classify_preflight(publications, fit)
-        require_match(not shortfall or self._preflight is Preflight.BELOW_FLOOR, "fit_shortfall")
+        require_match(not shortfall or self._preflight is not Preflight.READY, "fit_shortfall")
         self._journal = MatchedJournal(
             journal_root, _prepared_event(publications, self._preflight, launch_plan_sha256=launch_plan_sha256),
         )

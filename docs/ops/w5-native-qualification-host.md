@@ -787,15 +787,17 @@ executed: three installed release-wheel rows differ (see "Unit-regression
 re-pin" and "Retention re-pin" below), since `CLOE-RC010-CI175-FIXES3` the
 owner's tracked closure differs too (see "Layering re-pin" below), and since
 `CLOE-RC010-W5-PRIOR-REFRESH1` the rank and grade entries are the CI176 renders
-(see "CI176 re-pin" below). The in-tree `project_role_source` reader accepts all four
+(see "CI176 re-pin" below), and since `CLOE-RC010-W5REC-R1B` the rank, grade
+and owner tracked closures carry the W5 floor classifier (see "W5 recovery R1
+re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
-| grade | `d30123c1…` (PRIOR-REFRESH1; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
+| grade | `76abf6dd…` (W5REC-R1B; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `905af806…` (CI175-FIXES3; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
-| rank | `c3bd3bb0…` (PRIOR-REFRESH1; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
+| owner | `589a268c…` (W5REC-R1B; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| rank | `20f387f4…` (W5REC-R1B; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
   `.yaml`) has tracked origin `src/main/resources/rdbms/<path>`. All 19 members
@@ -977,8 +979,28 @@ roles with no exception specific to the generated run.
   `w5_native_source_projection.unit.test.py` swaps the two entry rows back with
   the three wheel rows and the owner rows, and still reproduces every executed
   manifest.
-- **Map digest and `base_head`.** The map's own digest is now `a2fbb026…`
-  (PRIOR-REFRESH1; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R1 re-pin (W5REC-R1B).** ADR 0244 phase R1 added
+  `tools/retrieval_w5_matched_floor.py` (`a309300a…`), changed
+  `tools/retrieval_w5_matched_attempt.py` (`df253677…` to `0a872e3f…`) and
+  changed one comparison in `tools/w5_native_rank_worker.py` (`792d2cfc…` to
+  `279ace13…`). The rank section re-hashes both changed rows and gains the floor
+  row (1016 to 1017 rows; manifest `c3bd3bb0…` to `20f387f4…`). The grade
+  section re-hashes the attempt row and gains the floor row (1010 to 1011;
+  `d30123c1…` to `76abf6dd…`). The owner tracked closure gains the floor
+  module (236 to 237 tracked members) and re-hashes the attempt row (manifest
+  `905af806…` to `589a268c…`). The entries, the rank auxiliary, the bootstrap,
+  every `installed/` and `resources/` row and the model section are unchanged.
+  The rank operational golden render is now manifest `81478106…`, command shape
+  `8e43f126…` (`65befaa6…`/`3ade30df…` before). The host import census
+  re-hashes the attempt row and gains the floor row (650 to 651 members);
+  `--check` reports `21b29198…` (`5c66c9d6…` before). The rank and grade rows
+  were derived from the static closure of the rendered entry imports, and the
+  owner rows from `closure_members(repo, OWNER_ENTRIES)`; `project_role_source`
+  accepts all four roles. `w5_native_source_projection.unit.test.py` swaps the
+  R1 rows back to their pre-R1 values (the floor row removed), checks the
+  PRIOR-REFRESH1 manifests, and then still reproduces every executed manifest.
+- **Map digest and `base_head`.** The map's own digest is now `268d3d10…`
+  (W5REC-R1B; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from

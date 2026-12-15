@@ -263,8 +263,8 @@ def test_the_derivation_reproduces_the_v11_receipts_and_the_map_pins_the_ci176_r
     mapping = json.loads((REPO / producer.MAP).read_bytes())
     assert producer.entry_pins(REPO, mapping, ci176) == {
         "rank": {"entry_sha256": "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376",
-                 "source_manifest_sha256": "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840"},
+                 "source_manifest_sha256": "20f387f49bfc78feb4cce9a40c5d91348fa2752a34d4854b9a9116c378b2a414"},
         "grade": {"entry_sha256": "b9cba1fa3a40b693bdcbdb003688fcd4ed5659f2dd76df0efd12808fbc1b1fff",
-                  "source_manifest_sha256": "d30123c162b83d38ac7e91376f18d521beab4ce000e47f968f45bd37528bd0bb"}}
+                  "source_manifest_sha256": "76abf6ddc91efc3d4b77118327e06e19aaa11dcc95c1a1341b729f3873a306b2"}}
     with pytest.raises(ValueError, match="w5_prior_successor_entry_pin$"):
         producer.entry_pins(REPO, mapping, v11)

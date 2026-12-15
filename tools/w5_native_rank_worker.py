@@ -106,7 +106,7 @@ def bind_worker_ranking_runtime(
         baselines = attest_baselines(pair)
         fit = matched_worker_fit(pair, postgres, preparation, response, baseline_readiness=baselines,
                                  launch_plan_sha256=approved_plan_sha256, **pins)
-        require_match(classify_preflight(pair, fit) is Preflight.BELOW_FLOOR, "w5_native_worker_partial_fit")
+        require_match(classify_preflight(pair, fit) is not Preflight.READY, "w5_native_worker_partial_fit")
 
         def refuse_vector(_):
             raise ValueError("w5_native_worker_partial_vector")

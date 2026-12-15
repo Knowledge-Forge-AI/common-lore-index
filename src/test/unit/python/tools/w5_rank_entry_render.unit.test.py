@@ -11,7 +11,7 @@ receipt, is golden (auxiliary ``1856a477``, entry ``368697c3``, manifest ``65bef
 it differs from the map's qualification manifest in the entry row only. UNIT-REGRESSIONS1 and CI175-FIXES1 changed
 three installed release-wheel rows of the map (executed manifest ``6cbc2a43``; operational ``49511f85``/``f311b26d``
 before UNIT-REGRESSIONS1 and ``35b6c3d2``/``e41fccb1`` before CI175-FIXES1); the entry, auxiliary and tracked
-members are unchanged.
+members are unchanged. W5REC-R1B changed tracked rows: manifest ``20f387f4``, operational ``81478106``/``8e43f126``.
 """
 
 import ast
@@ -36,8 +36,8 @@ BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91
 AUXILIARY_SHA256 = "e880c6afce85851f618bf23f6c4f42c5b74cf128ad505c73b8fceb3a832d086f"
 QUALIFICATION_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
 SYNTHETIC_ENTRY = "faf64d18cb59c71d7580dc3a546a1dafd940eb8877b3ecd6ea0670842aa3b9c3"
-# Executed as 6cbc2a43; since then three installed rows and the entry row changed (w5_native_source_projection).
-RANK_MANIFEST = "c3bd3bb02b44860f38eac1338e4734d4fb713be2879ce228f1c98cc222414840"
+# Executed as 6cbc2a43; since then installed, entry and W5REC-R1B tracked rows changed (w5_native_source_projection).
+RANK_MANIFEST = "20f387f49bfc78feb4cce9a40c5d91348fa2752a34d4854b9a9116c378b2a414"
 CI176_ENTRY = "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"
 CI176_RUNTIME_SHA256 = "466dcca411aad0ff6f9c0a747cce5625342130aefbca4ef4039bddf72eefe626"
 CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"
@@ -53,8 +53,8 @@ OPERATIONAL_ATTEMPT = "rc010-w5-operational-golden1"
 OPERATIONAL_MARKERS = ("GOLDEN_FIXTURE_PRIVATE_MARKER",)
 OPERATIONAL_AUXILIARY = "1856a4772c4eff8b9f399c6a0c9085ee55bf048daf9b713192d87178bbaa3f1c"
 OPERATIONAL_ENTRY = "368697c307e9b3ae30c5ec6f04835050f9ffdbd2698a7e80c532ddb754742d46"
-OPERATIONAL_MANIFEST = "65befaa69174041ca8e454e756551be02f2c07dc2279872d4feb9bc16d66cb17"
-OPERATIONAL_SHAPE = "sha256:3ade30df2511c0511455b255dcce33dc5303ab2a01704e54e2a5fd451d6d5f45"
+OPERATIONAL_MANIFEST = "81478106f8807708d5625ace5a5be439e935598a4d13378a3cb262984ba05cb3"
+OPERATIONAL_SHAPE = "sha256:8e43f1260eb9e3c45a3b87a9d2fa5ddf5567444f682f9b19d38cb8c04ceae825"
 
 
 def sha(raw: bytes) -> str:
