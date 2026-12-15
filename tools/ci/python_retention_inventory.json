@@ -17116,6 +17116,16 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "src-test-unit-python-tools-ci.python_retention_move_allowance.unit.test",
+      "members": [
+        "src/test/unit/python/tools/ci/python_retention_move_allowance.unit.test.py"
+      ],
+      "rationale": "Contract owner python_retention_move_allowance.unit.test in src/test/unit/python/tools/ci; fixed existing test responsibility boundary.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "src-test-unit-python-tools-ci.python_retention_product_progress.unit.test",
       "members": [
         "src/test/unit/python/tools/ci/python_retention_product_progress.unit.test.py"
@@ -17141,6 +17151,16 @@
         "src/test/unit/python/tools/ci/python_retention_public_lineage.unit.test.py"
       ],
       "rationale": "Unit tests for public retention lineage.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "src-test-unit-python-tools-ci.python_retention_ratchet_allowance.unit.test",
+      "members": [
+        "src/test/unit/python/tools/ci/python_retention_ratchet_allowance.unit.test.py"
+      ],
+      "rationale": "Contract owner python_retention_ratchet_allowance.unit.test in src/test/unit/python/tools/ci; fixed existing test responsibility boundary.",
       "root": "test_owners"
     },
     {
@@ -20992,6 +21012,26 @@
       ],
       "rationale": "ADR0233 split PostgreSQL runtime authority and generated fixture proof.",
       "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_inv3.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_evaluation_w2_cohort_rows_mapping.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_council_intake_cli.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_lint_gold.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_classes.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_receipts.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_rounds.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_teardown.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_static_allocation.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt_finals.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_route_reach_sql.unit.test.py",
+        "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_compose_inputs.unit.test.py"
+      ],
+      "rationale": "CLOE-RC010-W5REC-INV3 W2 test-owner splits: cohesive groups of tests moved unchanged out of eight over-limit W2 unit tests, whose original paths and cohort records stay as they were, so every module meets the 400-line file-length profile; no test, assertion or helper was edited.",
+      "root": "test_owners"
     },
     {
       "admission": "admitted",
@@ -49408,6 +49448,123 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/repomap_kg/storage/rust_prepared_publication.unit.test.py",
       "rationale": "ADR 0232 opt-in configured PostgreSQL Rust refresh and observed syntax readback.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/python_retention_move_allowance.unit.test.py",
+      "rationale": "ADR 0245 member-move allowance focused regression owner; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/ci/python_retention_ratchet_allowance.unit.test.py",
+      "rationale": "ADR 0245 pinned ratchet allowance focused regression owner; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_cohort_rows_mapping.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_cohort_rows.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_council_intake_cli.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_council_intake.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_lint_gold.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_lint.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_classes.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_probe.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_receipts.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_probe.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_rounds.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_probe.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_cli_teardown.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_probe.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_probe_static_allocation.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_probe_static.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt_finals.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_replacement_receipt.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_route_reach_sql.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_route_reach.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_evaluation_w2_supplement_compose_inputs.unit.test.py",
+      "rationale": "CLOE-RC010-W5REC-INV3: a cohesive group of tests moved unchanged from retrieval_evaluation_w2_supplement_compose.unit.test.py so that module stays within the file-length profile; quality obligations apply.",
       "root": "test_owners",
       "status": "active_unit_test"
     },

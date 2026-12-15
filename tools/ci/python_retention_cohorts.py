@@ -258,11 +258,13 @@ def validate_cohort_transition(
     older_support: SupportNamespaceProjection | None = None,
     newer_support: SupportNamespaceProjection | None = None,
     rationale_permit: Callable[[Mapping[str, tuple[str, str]]], bool] | None = None,
+    move_permit: Callable[[Mapping[str, tuple[str, str]]], bool] | None = None,
 ) -> None:
     """Enforce cohort immutability and monotonic admission across a lineage edge.
 
     ``rationale_permit`` receives every changed rationale on this edge, keyed by
-    cohort id as ``(old, new)``; only a committed ADR allowance may accept it.
+    cohort id as ``(old, new)``; ``move_permit`` receives every reassigned member,
+    keyed by path as ``(old id, new id)``. Only committed ADR allowances may accept.
     """
     try:
         validate_dynamic_transition(older_data, newer_data, older_support=older_support, newer_support=newer_support)
@@ -298,6 +300,15 @@ def validate_cohort_transition(
         for cid, c in older_by_id.items() if newer_by_id[cid]["rationale"] != c["rationale"]
     }
     rationale_allowed: bool | None = None
+    moves = {m: (cid, newer_by_member[m]["id"]) for cid, c in older_by_id.items()
+             for m in c["members"] if m in newer_by_member and newer_by_member[m]["id"] != cid}
+    move_allowed: list[bool] = []
+
+    def moved_ok(member: str) -> bool:
+        if member in moves and not move_allowed:
+            move_allowed.append(move_permit is not None and move_permit(moves))
+        return member in moves and move_allowed[0]
+
     for old_id, old_c in older_by_id.items():
         new_c = newer_by_id[old_id]
         if new_c["root"] != old_c["root"]:
@@ -321,7 +332,8 @@ def validate_cohort_transition(
 
         if old_c["admission"] == "admitted":
             for member in sorted(removed):
-                _validate_admitted_replacement(member, new_c, newer_data, newer_support)
+                if not moved_ok(member):
+                    _validate_admitted_replacement(member, new_c, newer_data, newer_support)
         else:
             if removed:
                 newer_transitions = {
@@ -342,7 +354,7 @@ def validate_cohort_transition(
                         )
 
         for m in old_members:
-            if m in newer_by_member and newer_by_member[m]["id"] != old_id:
+            if m in newer_by_member and newer_by_member[m]["id"] != old_id and not moved_ok(m):
                 raise HistoryValidationError(
                     f"cohort member cannot be reassigned: {m} from {old_id} to {newer_by_member[m]['id']}"
                 )

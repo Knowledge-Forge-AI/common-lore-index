@@ -1,11 +1,18 @@
-"""Committed, digest-pinned allowances for recorded cohort-rationale changes.
+"""Committed, pinned allowances for recorded cohort-history exceptions.
 
-Cohort rationales are immutable (``validate_cohort_transition``). ADR 0245
-records one historical exception that cannot be removed without rewriting
-sealed history. The exception is data in this module, never an environment
-switch: a rationale change is permitted only when the compared pair crosses
-the recorded commit and the changed cohort ids, with their old and new
-rationale digests, equal the recorded set exactly.
+Cohort rationales and cohort membership are immutable
+(``validate_cohort_transition``). ADR 0245 records the historical exceptions
+that cannot be removed without rewriting sealed history. Each exception is data
+in this module, never an environment switch: a change is permitted only when
+the compared pair crosses the recorded commit and the observed changes equal
+the recorded set exactly. Rationale changes are pinned by cohort id and old
+and new rationale digests; member moves by path, old cohort id and new
+cohort id.
+
+ADR 0245 also records quality findings in files that sealed-study results
+bind byte-identically, so the files cannot be edited. Such findings are
+excused from a root's profile result only while the file's sha256 and its
+observed (check, code) findings equal the recorded pin exactly.
 """
 
 from __future__ import annotations
@@ -13,12 +20,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
-from typing import Callable, Mapping
+from typing import Any, Callable, Mapping
 
 from ci.python_retention_history_git import GitRunner, HistoryValidationError, _run_git
 
 RationaleChanges = Mapping[str, tuple[str, str]]
 RationalePermit = Callable[[RationaleChanges], bool]
+MemberMoves = Mapping[str, tuple[str, str]]
+MovePermit = Callable[[MemberMoves], bool]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +55,57 @@ ALLOWANCES: tuple[RationaleAllowance, ...] = (
         },
     ),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class MoveAllowance:
+    """One recorded commit transition that moved admitted cohort members."""
+
+    commit: str
+    parent: str
+    adr: str
+    moves: Mapping[str, tuple[str, str]]
+
+
+_W2_SUPP1 = "zzzzzzzzzzzz.cloe_rc010_w2_supp1"
+_W2_SUPP2B = "zzzzzzzzzzzz.cloe_rc010_w2_supp2b"
+
+MOVE_ALLOWANCES: tuple[MoveAllowance, ...] = (
+    MoveAllowance(
+        commit="22e85faeecb9bb279f203620f0dcaf91951e5bc8",
+        parent="231e7fa3fcc723998a881f9491c2061bbb3024d4",
+        adr="docs/adr/2026/12/0245-retention-inventory-rationale-allowance.md",
+        moves={
+            "src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py": (
+                f"{_W2_SUPP1}.test_owners", f"{_W2_SUPP2B}.test_owners",
+            ),
+            "tools/retrieval_evaluation_w2_replacement_receipt.py": (
+                f"{_W2_SUPP1}.tools", f"{_W2_SUPP2B}.tools",
+            ),
+        },
+    ),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RatchetAllowance:
+    """One sealed-closure file whose exact bytes carry recorded quality findings."""
+
+    path: str
+    sha256: str
+    findings: tuple[tuple[str, str], ...]
+    adr: str
+
+
+RATCHET_ALLOWANCES: tuple[RatchetAllowance, ...] = (
+    RatchetAllowance(
+        path="tools/retrieval_evaluation_w2_cohort.py",
+        sha256="83a138d2ee0eb0f4c4bcce772a6879d3ff39beeef3c75ed7ae042e1fd01d8ff0",
+        findings=(("ruff", "F401"), ("ruff", "F401")),
+        adr="docs/adr/2026/12/0245-retention-inventory-rationale-allowance.md",
+    ),
+)
+_PROFILE_CHECKS = ("ruff", "mypy", "file_length")
 
 
 def rationale_digest(text: str) -> str:
@@ -101,26 +161,125 @@ def candidate_permit(
     """
 
     def permit(changes: RationaleChanges) -> bool:
-        for allowance in ALLOWANCES:
-            if not _digests_match(allowance, changes):
-                continue
-            if not _present(repo_root, allowance.commit, runner):
-                continue
-            if _contains(repo_root, allowance.commit, candidate_commit, runner) and not _contains(
-                repo_root, allowance.commit, older_commit, runner
-            ):
-                return True
-        return False
+        return any(
+            _digests_match(allowance, changes)
+            and _crosses(repo_root, allowance.commit, older_commit, candidate_commit, runner)
+            for allowance in ALLOWANCES
+        )
 
     return permit
 
 
+def _crosses(
+    repo_root: Path, commit: str, older_commit: str, candidate_commit: str, runner: GitRunner
+) -> bool:
+    """Return whether the candidate contains the recorded commit and the older one does not."""
+    if not _present(repo_root, commit, runner):
+        return False
+    return _contains(repo_root, commit, candidate_commit, runner) and not _contains(
+        repo_root, commit, older_commit, runner
+    )
+
+
+def lineage_move_permit(newer_commit: str) -> MovePermit:
+    """Permit a lineage-step member move only on the exact recorded commit."""
+
+    def permit(moves: MemberMoves) -> bool:
+        return any(
+            allowance.commit == newer_commit and dict(moves) == dict(allowance.moves)
+            for allowance in MOVE_ALLOWANCES
+        )
+
+    return permit
+
+
+def candidate_move_permit(
+    repo_root: Path, older_commit: str, candidate_commit: str, runner: GitRunner
+) -> MovePermit:
+    """Permit a checked-versus-candidate member move only across the recorded commit.
+
+    Git is consulted only after the observed moves equal a recorded set.
+    """
+
+    def permit(moves: MemberMoves) -> bool:
+        return any(
+            dict(moves) == dict(allowance.moves)
+            and _crosses(repo_root, allowance.commit, older_commit, candidate_commit, runner)
+            for allowance in MOVE_ALLOWANCES
+        )
+
+    return permit
+
+
+def _finding_code(check: str, finding: Mapping[str, Any]) -> str:
+    return "file-length" if check == "file_length" else str(finding.get("code", ""))
+
+
+def _file_sha256(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def excuse_pinned_findings(result: dict[str, Any], repo_root: Path) -> dict[str, Any]:
+    """Excuse one root profile result's findings that a recorded allowance pins exactly.
+
+    A pinned file's findings are excused only when the file is analyzed, its
+    sha256 equals the pin and its observed (check, code) multiset equals the
+    pin; otherwise nothing of that file is excused. Excused findings move to
+    ``excused_findings`` and each check's status and count are recomputed from
+    what remains. Incomplete or failed tool runs are returned unchanged.
+    """
+    checks = result.get("checks")
+    if (
+        result.get("tool_failure") or not isinstance(checks, dict) or set(checks) != set(_PROFILE_CHECKS)
+        or any(not isinstance(check, dict) or check.get("completed") is not True
+               or not isinstance(check.get("findings"), list) for check in checks.values())
+    ):
+        return result
+    analyzed = set(result.get("analyzed_paths") or ())
+    excused: set[tuple[str, int]] = set()
+    for allowance in RATCHET_ALLOWANCES:
+        if allowance.path not in analyzed:
+            continue
+        own = [(name, index) for name in _PROFILE_CHECKS
+               for index, finding in enumerate(checks[name]["findings"])
+               if isinstance(finding, dict) and finding.get("path") == allowance.path]
+        observed = sorted((name, _finding_code(name, checks[name]["findings"][index])) for name, index in own)
+        if observed == sorted(allowance.findings) and _file_sha256(
+            repo_root / allowance.path
+        ) == allowance.sha256:
+            excused.update(own)
+    if not excused:
+        return result
+    updated: dict[str, Any] = {}
+    for name in _PROFILE_CHECKS:
+        check = checks[name]
+        kept = [f for index, f in enumerate(check["findings"]) if (name, index) not in excused]
+        dropped = [f for index, f in enumerate(check["findings"]) if (name, index) in excused]
+        updated[name] = dict(check, findings=kept, count=len(kept), status="failed" if kept else "passed")
+        if dropped:
+            updated[name]["excused_findings"] = dropped
+    passed = all(check["status"] == "passed" for check in updated.values())
+    return dict(result, checks=updated, status="passed" if passed else "failed")
+
+
 __all__ = [
     "ALLOWANCES",
+    "MOVE_ALLOWANCES",
+    "MemberMoves",
+    "MoveAllowance",
+    "MovePermit",
+    "RATCHET_ALLOWANCES",
+    "RatchetAllowance",
     "RationaleAllowance",
     "RationaleChanges",
     "RationalePermit",
+    "candidate_move_permit",
     "candidate_permit",
+    "excuse_pinned_findings",
+    "lineage_move_permit",
     "lineage_permit",
     "rationale_digest",
 ]

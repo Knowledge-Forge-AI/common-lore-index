@@ -1,4 +1,4 @@
-# ADR 0245: One recorded allowance for the cohort-rationale change in 22e85fae
+# ADR 0245: Recorded retention-inventory allowances for 22e85fae and one sealed W2 module
 
 ## Status
 
@@ -6,6 +6,10 @@ Accepted on 2026-12-15 by the CLOE v0.1.0 prompter, under the maintainer's
 delegated authority over the v0.1.0 CI campaigns and release, as the decision
 of approved phase CLOE-RC010-W5REC-INV2. It is subject to that phase's final
 review.
+
+Amended on 2026-12-15 by approved phase CLOE-RC010-W5REC-INV3, on the same
+authority, to add decisions 7 (the member moves in `22e85fae`) and 8 (a pinned
+ratchet allowance for one sealed W2 module), and to narrow decision 6.
 
 ## Context
 
@@ -42,17 +46,47 @@ rationale changes. All three ids were introduced together in `231e7fa3`, and
 no other commit has changed their rationale. HEAD still carries the
 `22e85fae` text.
 
-The same commit also moved two admitted members, and this ADR does **not**
-cover that move. `tools/retrieval_evaluation_w2_replacement_receipt.py`
-moved from `zzzzzzzzzzzz.cloe_rc010_w2_supp1.tools` to
-`zzzzzzzzzzzz.cloe_rc010_w2_supp2b.tools`.
-`src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py`
-moved from `zzzzzzzzzzzz.cloe_rc010_w2_supp1.test_owners` to
-`zzzzzzzzzzzz.cloe_rc010_w2_supp2b.test_owners`. The check still refuses
-that step with `admitted successor must remain in original cohort` and
-`cohort member cannot be reassigned`. The rationale edit only records this
-move, but whether to allow the move is a separate decision, still open in
-CLOE-RC010-W5REC-INV2.
+The same commit also moved two admitted members to cohorts it added. No
+other member of any cohort changed cohort in that commit:
+
+- `tools/retrieval_evaluation_w2_replacement_receipt.py` moved from
+  `zzzzzzzzzzzz.cloe_rc010_w2_supp1.tools` to
+  `zzzzzzzzzzzz.cloe_rc010_w2_supp2b.tools`.
+- `src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py`
+  moved from `zzzzzzzzzzzz.cloe_rc010_w2_supp1.test_owners` to
+  `zzzzzzzzzzzz.cloe_rc010_w2_supp2b.test_owners`.
+
+`validate_cohort_transition` refuses such a move twice: the removed-member walk
+raises `admitted successor must remain in original cohort`, and the
+reassignment check raises `cohort member cannot be reassigned`. The rationale
+edit above only describes this move. INV2 left the move open; the prompter
+then decided to allow it (decision 7).
+
+Once the history rules pass, the check reaches its ratchet. A
+`ratchet-regression` is the list of admitted cohorts that fail
+`evaluate_cohorts` (`tools/ci/python_retention_cohort_evidence.py`). That
+evaluation compares nothing against a base commit: it checks the candidate
+tree on its own terms, in every context, including the pull request to
+`main`. An admitted cohort fails if a member has a ruff, mypy or file-length
+finding, is over 400 physical lines, has an uncertain dynamic or unresolved
+import, or depends on a cohort that does not pass. The history context only
+changes the history rules.
+
+On the CI toolchain the ratchet findings were all in W2 study files: eight W2
+unit tests over 400 lines, six unused imports in one of them, and two unused
+imports (`F401`) in `tools/retrieval_evaluation_w2_cohort.py`. Each file was
+checked against every sealed-study closure:
+
+| File | Closures | Action |
+|---|---|---|
+| `tools/retrieval_evaluation_w2_cohort.py` | W2 `matched_closure`; W4 fixed-entry static closure; W4 candidate closure | not edited; decision 8 |
+| the eight W2 unit tests | none | split, unused imports removed |
+
+The W2 test files are in no closure: `src/test/unit` is no static-closure
+root, W4's candidate closure takes only `retrieval_evaluation_context*` and
+`context_evaluation*` test files, and the W5 role-source map names no W2 test
+file. The W5 treatment closure and the W5 `roles.rank` and `roles.grade`
+sources contain none of these files.
 
 Because the lineage walk checks every step, the `22e85fae` step fails in
 every context whose lineage contains it. Editing the current inventory cannot
@@ -108,9 +142,78 @@ this commit.
    `governing_profile` checks. Its message is unchanged. The allowance is
    consulted only when a rationale actually differs.
 
-6. **No precedent.** Any further allowance needs its own ADR and its own
-   data entry. Neither this ADR nor its module may be generalized into a
-   cut-off date or a wildcard.
+6. **No precedent.** Any further allowance needs its own data entry and
+   either its own ADR or an amendment of this one made on an explicit
+   prompter decision. Neither this ADR nor its module may be generalized into
+   a cut-off date, a wildcard or a switch.
+
+7. **The member moves in `22e85fae`.** `MOVE_ALLOWANCES`, in the same module,
+   holds one record with the commit and parent of decision 1 and exactly
+   these moves:
+
+   | Path | Old cohort | New cohort |
+   |---|---|---|
+   | `tools/retrieval_evaluation_w2_replacement_receipt.py` | `zzzzzzzzzzzz.cloe_rc010_w2_supp1.tools` | `zzzzzzzzzzzz.cloe_rc010_w2_supp2b.tools` |
+   | `src/test/unit/python/tools/retrieval_evaluation_w2_replacement_receipt.unit.test.py` | `zzzzzzzzzzzz.cloe_rc010_w2_supp1.test_owners` | `zzzzzzzzzzzz.cloe_rc010_w2_supp2b.test_owners` |
+
+   - **Exact match.** On a compared pair, the moves are the members of any
+     older cohort that a different cohort lists in the newer version, each as
+     path, old id and new id. The allowance applies only if that set equals
+     the recorded set exactly. A subset, an extra move, a wrong old or new
+     id, another path, the reverse move, and any later move of the same
+     member are refused with the existing errors.
+   - **Both places the rule runs.** In the lineage walk a step is allowed
+     only when its newer commit is exactly `22e85fae`. In the candidate
+     comparison it is allowed only when the comparison crosses `22e85fae`,
+     with the same crossing rule, absent-commit refusal and dirty-worktree
+     reasoning as decision 4.
+   - **Admitted members only.** A permitted move skips only the removed-member
+     walk of an admitted cohort and the reassignment error. Moves out of a
+     pending cohort are not covered and still fail with
+     `cohort member cannot silently change`.
+   - **Unchanged precedence.** The disappearance, `root`,
+     `governing_profile`, rationale and downgrade checks still run first, and
+     the permit is consulted only when a moved member is about to be refused.
+
+8. **A pinned ratchet allowance for one sealed W2 module.** The W2, W4 and W5
+   results must carry forward byte-identically, so a file in any
+   sealed-study closure is not edited. `RATCHET_ALLOWANCES`, in the same
+   module, records:
+
+   | Path | sha256 | Findings |
+   |---|---|---|
+   | `tools/retrieval_evaluation_w2_cohort.py` | `83a138d2ee0eb0f4c4bcce772a6879d3ff39beeef3c75ed7ae042e1fd01d8ff0` | ruff `F401` ×2 (`MAX_JOURNAL_BYTES`, `read_custody_file`) |
+
+   - **Where it applies.** `check_inventory` passes each non-product root's
+     profile result through `excuse_pinned_findings`. The allowance therefore
+     changes the root check, not only the cohort view: the root status, the
+     cohort direct findings, the reporting closure and the CI evidence
+     projection (`compact_retention_evidence`, which requires a passed root
+     check for a passed source) all see the same result.
+   - **All or nothing per file.** A file's findings are excused only when it
+     is analyzed by that root, its sha256 equals the pin, and its observed
+     (check, code) multiset across ruff, mypy and file length equals the pin.
+     Otherwise nothing of that file is excused. One changed byte, an extra,
+     missing or different code, or a finding in another check excuses
+     nothing. Findings in every other file are untouched.
+   - **Recorded, not hidden.** Excused findings move to the check's
+     `excused_findings`; each check's `count` and `status` and the root
+     `status` are recomputed from what remains. Tool failures and incomplete
+     checks are returned unchanged. The record is in the full `--check` JSON
+     only: the compact summary and CI's compact evidence projection do not
+     report excused findings, so a passing compact artifact does not show
+     that the excusal was applied.
+   - **Toolchain residual.** The codes were recorded with ruff 0.16.2, the
+     version `pre_review_python.lock` pins. If CI ever reports different
+     codes for these bytes, nothing is excused and the check fails closed.
+
+9. **Reading of "closure" for the CI tooling.** W4's candidate closure,
+   read literally, contains every `tools/**/*.py`, including the
+   `tools/ci` modules this ADR edits. This ADR follows the W5 recovery spec
+   (section 8.1, item 4(b)) and ADR 0244, which compare that closure only
+   outside `tools/**/*.py` and accept differences across `tools`. Decision 7
+   could not be carried out under the literal reading, because the rule it
+   amends lives in `tools/ci`.
 
 ## Consequences
 
@@ -125,6 +228,46 @@ this commit.
   allowance does not permit another edit of them.
 - The new module and its test file join the inventory as admitted `tools` and
   `test_owners` members. No existing rationale is touched.
+- `src/test/unit/python/tools/ci/python_retention_move_allowance.unit.test.py`
+  holds the move allowance in every context and checks the production record
+  against this ADR, the current inventory, and the inventory at the recorded
+  parent and commit.
+- `src/test/unit/python/tools/ci/python_retention_ratchet_allowance.unit.test.py`
+  holds the ratchet allowance's all-or-nothing matching and checks the pin
+  against the file's current bytes and this ADR.
+- The eight over-limit W2 unit tests keep their paths and cohort records.
+  Cohesive groups of their tests moved unchanged into eleven sibling files,
+  which form the new admitted cohort
+  `zzzzzzzzzzzz.cloe_rc010_w5rec_inv3.test_owners`. Six unused imports were
+  removed from `retrieval_evaluation_w2_replacement_probe_static.unit.test.py`.
+  No test, assertion or helper was edited, and the collected test IDs are
+  unchanged.
+- **Open residual, not decided here.** With decisions 7 and 8 and the splits
+  in place, the check on the CI toolchain (Linux, pre-review tool root) passes
+  every history rule and every root check, but still reports
+  `ratchet-regression` for three admitted cohorts:
+  `zzzzzzzzzzzz.cloe_rc010_w2_rerun2.test_owners`,
+  `zzzzzzzzzzzz.cloe_rc010_w2_rerun2a.test_owners` and
+  `zzzzzzzzzzzz.cloe_rc010_w2_rerun6.test_owners`. Their only blocker is
+  `dynamic import uncertainty`: `importlib.import_module` spies in
+  `w2_reach_diagnosis.int.test.py`, `w2_reachability.int.test.py`,
+  `retrieval_evaluation_w2_reachability.unit.test.py` and
+  `retrieval_evaluation_w2_route_reach.unit.test.py`. That blocker predates
+  INV3, and INV3 did not change three of the four files. None of them is in
+  a sealed-study closure. Clearing it needs either an edit to those spies or
+  new `dynamic_boundaries` records. The first goes beyond the
+  unused-import and split edits that INV3 authorized; the second changes an
+  inventory field that Appendix D, B2 holds fixed. Either needs its own
+  prompter decision.
+- The inventory changed only by appended `files` entries and cohort records
+  in INV3. INV2, however, added `tools/ci/python_retention_rationale_allowance.py`
+  as a new member of the existing `tools-ci.python_retention` cohort, and
+  INV2 and INV3 change `tools/ci` modules and W2 test files. None of these
+  paths is on the W5 recovery spec's section 8.1, item 4(c) allow-list, and
+  Appendix D, B2 forbids a new member in an existing cohort. While the INV
+  commits are in the `43d6659c..H` range, R8's item 4(c) check fails until
+  ADR 0244 and that spec are amended, or the INV commits are kept out of
+  that range.
 
 ## This decision would be wrong if
 
@@ -140,3 +283,13 @@ this commit.
   occur.
 - The sealed W2 and W4 bindings do not actually depend on `22e85fae`, in
   which case rewriting history would have been possible and preferable.
+- A lineage context reaches a moved member through a step whose newer commit
+  is not `22e85fae`, or the move set allowed in one comparison is not the
+  one `22e85fae` made.
+- A file named in decision 8 is in no sealed-study closure, so it could have
+  been fixed instead of excused.
+- CI's ruff or mypy reports different codes for the pinned bytes. The check
+  then fails closed rather than passing.
+- `excuse_pinned_findings` removes a finding from any file other than a
+  pinned one, or from a pinned file whose bytes or findings differ from the
+  pin.
