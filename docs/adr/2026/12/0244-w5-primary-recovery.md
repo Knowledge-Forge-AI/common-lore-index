@@ -6,15 +6,21 @@ Accepted for design and generated-data implementation on 2026-12-14. This
 ADR records the decision of operator-approved phase
 CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN1, revised by
 CLOE-RC010-W5-PRIMARY-RECOVERY-DESIGN2. The CLOE v0.1.0 prompter took both
-under the maintainer's delegated authority over sealed studies. The ADR is
-subject to DESIGN2's final review.
+under the maintainer's delegated authority over sealed studies. DESIGN2's
+second independent review passed with 22 non-blocking findings. The
+operator-approved, docs-only phase CLOE-RC010-W5REC-R0 then amended this
+ADR and the spec to write each finding's fix point into the design before
+implementation. Spec Appendix C lists where each one is resolved.
 
-The ADR authorizes implementation phases R1, R2, R3a, R3b and R4 to R8 of
+The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R5a,
+R5b and R6 to R8 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
 phases use generated data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own
 operator approval. That includes the custodian records, each
-requalification, each diagnostic and any successor attempt.
+requalification, each diagnostic and any successor attempt. O0 runs after
+R4b, because its records are written through R4b's validators, and before
+O4.
 
 ## Date
 
@@ -132,13 +138,22 @@ grading handoff applies the same complete-only gate
    - A second `classify_preflight` caller,
      `tools/w5_native_rank_worker.py:109`, requires `BELOW_FLOOR` on that
      path before the attempt exists.
-6. **Only complete terminals are readable.** No host reader accepts a rank
-   terminal that did not complete. Five readers check the v1 schema:
+6. **Only complete terminals reach grade, and no reader accepts a floor.**
+   Five host readers check the v1 schema:
    - `grading_handoff.py:42`;
    - `w5_generated_grade_predecessor.py:46`;
    - `w5_generated_rank_interrupt_probe.py:93`;
    - `w5_heldout_qualification_owner.py:211`;
    - `w5_native_rank_exit_witness.py:48`.
+
+   Only a `ranking_complete` terminal yields rank-exit evidence or reaches
+   grade: the witness gate (`:53-57`), the grading handoff (`:45-51`) and
+   the grade predecessor. Two qualification readers do accept failure
+   statuses. `w5_heldout_qualification_owner.py:202,218` accepts
+   `technical_failure` and `cleanup_unverified`, and
+   `w5_generated_rank_interrupt_probe.py:99` accepts `cleanup_unverified`.
+   Both serve generated qualification only. No reader accepts
+   `inconclusive_floor`.
 7. **The worker cannot tokenize alone, and its text names files.**
    - The worker exposes only `generate`
      (`tools/retrieval_semantic_generator_kernel.py:70`).
@@ -191,6 +206,24 @@ grading handoff applies the same complete-only gate
      `inadmissible` comes before `cleanup_unverified`. A gate before slot 1
      refuses ranking unless the detailed verdict is `ready` and any
      expected measurement digest matches.
+   - **Launch bound.** The gate is exactly one guarded `run_next` loop: the
+     unchanged `while` becomes the body of one `if` with no `else`.
+     Statements inserted into `run_matched_ranking` bind only a closed set
+     of new names, call only the floor module, and assign no attribute or
+     subscript. None rebinds `rank`, `current`, `attempt` or the launch
+     state. `T10` is evaluated whenever the detailed evaluation runs and
+     the approved plan carries an expected digest, whatever the preflight.
+     The v2 fields are initialized by one statement before the outer
+     `try`, so the terminal writer has them at every stage. The replaced
+     cleanup override in the `finally` also applies the `inadmissible`
+     precedence from the journal, so an `inadmissible` postflight is kept
+     when `run_next` raises. Spec section 3.1 states the allowance, and the
+     carry-forward check pins it.
+   - **Floor-journal checks.** The host checks the persisted event chain
+     without whole-payload matching, then each event field by field. The
+     journal's publication-pair digest can be checked only against its own
+     `prepared` event, because no commitment carries one. That residual is
+     disclosed.
 2. **Floor classification.**
    - **The rule.** A condition can be an `inconclusive_floor` shortfall
      only if the protocol names it as an eligibility requirement. These
@@ -222,11 +255,27 @@ grading handoff applies the same complete-only gate
      no fusion rank can be formed.
    - **Who decodes cases.** The host-side controller never decodes a case
      row. A one-use measurement guest decodes the cases, as the rank guest
-     does. It has read-only publications and a limited PostgreSQL login,
+     does. It has read-only publications and a read-only PostgreSQL login,
      and it never sees a worker response. That guest can still form a
      native or lexical rank. The diagnostic envelope review discloses and
      bounds that residual capability: the guest holds no gold, and its only
      output is the validated diagnostic record.
+   - **Controller and responses.** The host controller never opens,
+     mounts, lists, copies, exports or inspects a response directory. Each
+     response is a one-use volume attached only to its worker and then its
+     verifier. The controller relays only the two split requests and the
+     verifier outputs. Because the controller holds engine authority, this
+     is behavioural. O2 therefore reviews the controller's engine calls,
+     not only the rendered bindings.
+   - **The measurement guest's reads.** Lexical admission reads only
+     configuration. The guest's one lexical-projection read is the capture
+     readback, which reads document bodies, not only counts. Its login is
+     a read-only, non-limited lexical role, and it reads no vector value.
+   - **A closed output channel.** The two split requests each carry their
+     own input identity. Every value the guest outputs has a closed range
+     taken from public constants. `measurement_sha256` stays a residual
+     256-bit channel. Misuse of it is detected after the fact, by attempt
+     2's gate, and prevention rests on the O2 review of its computation.
    - **Request caps.** The rank guest refuses `F6`, `F7` and most of `F9`
      before any journal exists. A diagnostic that reports `F6` or `F7`, or
      a failed request-cap check, therefore does not reproduce attempt 1.
@@ -248,6 +297,15 @@ grading handoff applies the same complete-only gate
      record, that only the terminal was exported and the supervisor was
      removed. The custodian also records a recomputed plan provenance and a
      mechanical exposure scan. The operator then writes disposition-1.
+     - Every record is validated against its spec section 6 shape before it
+       is written, through R4b's validating writer. So O0 runs after R4b.
+     - An error found before disposition-1 is corrected by an append-only
+       superseding record, at most three per kind. An O0 error found after
+       disposition-1 goes to the maintainer at once.
+     - The exposure scan takes its patterns only from evaluator-side public
+       relative paths, which also cover every gold path. O0 reads no gold.
+     - A non-zero exposure class means that no disposition-1 is written
+       under this ADR, and the maintainer decides.
    - **Review.** An independent rank-blind reviewer compares two agreeing
      diagnostics and applies the spec's decision tree.
      - **(a) Implementation defect only.** The corrected classification
@@ -263,9 +321,26 @@ grading handoff applies the same complete-only gate
        checks. The integrity path and restoration apply (protocol lines
        135-136).
      - **(e) Indeterminate.** This includes a diagnostic that does not
-       reproduce attempt 1. Below the cap, a further diagnostic may run. At
-       the cap, the maintainer decides.
-   - **Disclosure.** The F names are disclosed in (a), (b) and (c).
+       reproduce attempt 1. Below the cap, a further diagnostic or review may
+       run. At the cap, the maintainer decides. An O0 error found after
+       disposition-1 goes to the maintainer at once, below the cap too.
+   - **Attribution.** The review attributes every correction in the new
+     head to a defect code, so that the recovery "corrects only the
+     diagnosed technical defect" (protocol lines 133-134). The
+     `inadmissible`-first reorder falls under the terminal-witness defect.
+     In branch (a), each misfired floor rule gets its own code. In branch
+     (b), only the common codes apply, and the review shows that no other
+     rule change moves the outcome.
+   - **The decision binds the head.** The decision names the frozen
+     recovery head's commit and tree, which must equal the head both
+     diagnostics ran on. The successor precheck requires the same head in
+     the reviewed envelope and the running checkout.
+     - A code change forced before the decision is written restarts the
+       sequence at O1. Diagnostics already run count toward the cap.
+     - After the decision, nothing restarts, and a code change goes to the
+       maintainer.
+   - **Disclosure.** The F names are disclosed in (b) and (c). Branch (a)
+     requires that no condition be found.
    - **Labels.** A complete admissible `successor-1` is the protocol's
      primary (line 129). The spent attempt is recorded as attempt 1.
    - **Ledger.** Recovery records go to a separate append-only recovery
@@ -296,13 +371,33 @@ grading handoff applies the same complete-only gate
      ADR accepts that difference, bounded by those checks.
    - **If the check fails.** Neither result carries forward, and the
      maintainer decides.
+   - **Publication program.** The `publication_inputs` program gains the
+     successor entry point, so its pin covers the code attempt 2 runs. The
+     check bounds that change to the one added entry.
    - **Requalification.** Before any successor, NATIVE10 qualifies the new
      head with three legs, in this order:
-     - a generated below-floor run, through G and through the launcher;
-     - a generated diagnostic run;
-     - a generated complete run gated on that diagnostic's digest.
-6. **Implementation plan.** The plan is the spec's phases R1, R2, R3a, R3b
-   and R4 to R8. Each is one dispatch with generated data and tests.
+     - a generated below-floor run through the in-tree requalification
+       entry point, under G and under the launcher;
+     - a generated diagnostic run on a cohort with no conditions;
+     - a generated complete run on that cohort, gated on the diagnostic's
+       digest.
+   - **Successor caller.** It never runs natively before attempt 2. That is
+     a disclosed residual, covered by an end-to-end fake-engine test, the
+     O2 diff review and the O8 review.
+   - **Census, role map and launcher.** The host import census and the
+     role-source map are committed in the R phases and never rewritten.
+     At O1 the custodian re-derives both from the frozen head and compares
+     them, generates the envelopes, and produces the launcher revision. At
+     O2 an independent reviewer re-derives both again and reviews them
+     with the envelopes and that revision. O3 runs under exactly those.
+6. **Implementation plan.** The plan is the spec's phases R1, R2, R3a, R3b,
+   R4a, R4b, R5a, R5b and R6 to R8. Each is one dispatch with generated
+   data and tests.
+   - R4a is the operational caller.
+   - R4b holds the recovery-record validators, moved ahead of O0 and the
+     diagnostic.
+   - The diagnostic is split into R5a (measurement) and R5b
+     (orchestration).
 
 ## Scope and Non-Scope
 
@@ -383,6 +478,9 @@ the protocol's own wording.
   not a signal.
 - The custodian launcher becomes part of the reviewed runtime surface for
   W5, because its export behavior decides what evidence survives.
+- Once the recovery decision is written, the recovery head is final. A
+  later code change cannot restart the sequence. It goes to the
+  maintainer.
 
 ## This decision would be wrong if
 
@@ -413,4 +511,7 @@ to each.
   carry-forward dynamic-reach scan and the W4 entry attestation.
 - **A new T rule, not the diagnosed defect, changes the result.**
   Detection: the reviewer's attribution of every `P_old` and `C`
-  difference to a named ruling.
+  difference to a named ruling, and of every correction to a defect code.
+- **The measurement guest smuggles information through its digest.**
+  Detection, after the fact: attempt 2's gate recomputes the digest.
+  Prevention rests on the O2 review of the guest's digest computation.
