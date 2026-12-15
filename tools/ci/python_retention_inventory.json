@@ -20989,7 +20989,8 @@
       "members": [
         "src/test/unit/python/tools/retrieval_w5_matched_floor.unit.test.py",
         "src/test/unit/python/tools/retrieval_w5_matched_floor_attempt.unit.test.py",
-        "src/test/unit/python/tools/retrieval_w5_matched_floor_detail.unit.test.py"
+        "src/test/unit/python/tools/retrieval_w5_matched_floor_detail.unit.test.py",
+        "src/test/unit/python/tools/retrieval_w5_matched_floor_imports.unit.test.py"
       ],
       "rationale": "ADR 0244 W5 primary recovery R1 floor classifier: the protocol floor and technical conditions (F1-F9 without F4, T0-T9 without T6 and T8) split out of classify_preflight, an exact replica of the 43d6659c preflight verdict, per-slot reachability detail with the closed T3 refusal-code list, the detailed evaluation with T9 disagreement and the run-independent measurement digest; MatchedAttempt and the rank worker now accept any non-READY partial fit, so a technical partial closes with 72 unstarted slots; all verified with generated data.",
       "root": "test_owners"
@@ -78020,6 +78021,15 @@
       "governing_profile": "clean_test_owners",
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/retrieval_w5_matched_floor_detail.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R1 floor classifier: the protocol floor and technical conditions (F1-F9 without F4, T0-T9 without T6 and T8) split out of classify_preflight, an exact replica of the 43d6659c preflight verdict, per-slot reachability detail with the closed T3 refusal-code list, the detailed evaluation with T9 disagreement and the run-independent measurement digest; MatchedAttempt and the rank worker now accept any non-READY partial fit, so a technical partial closes with 72 unstarted slots; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_floor_imports.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R1 floor classifier: the protocol floor and technical conditions (F1-F9 without F4, T0-T9 without T6 and T8) split out of classify_preflight, an exact replica of the 43d6659c preflight verdict, per-slot reachability detail with the closed T3 refusal-code list, the detailed evaluation with T9 disagreement and the run-independent measurement digest; MatchedAttempt and the rank worker now accept any non-READY partial fit, so a technical partial closes with 72 unstarted slots; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"

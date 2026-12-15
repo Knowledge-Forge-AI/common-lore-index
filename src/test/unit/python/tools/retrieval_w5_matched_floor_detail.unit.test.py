@@ -6,9 +6,7 @@ sequence against a stub PostgreSQL owner whose three service seams return real r
 
 import ast
 from dataclasses import replace
-import json
 from pathlib import Path
-import sys
 from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
@@ -18,18 +16,15 @@ from common_lore_index.retrieval.lexical_envelopes import LexicalScopeResolution
 from common_lore_index.retrieval.query_contracts import (
     OmissionRecord, QueryScope, refused_envelope, stale_envelope, unavailable_envelope,
 )
-from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_synthetic_w5, ready_fit
+from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_synthetic_w5, ready_fit, synthetic_policy
 import retrieval_w5_matched_floor as floor
 from retrieval_w5_matched_attempt import FitObservation, publication_pair_sha256
 from retrieval_w5_matched_baselines import MatchedBaselineReadiness
 from retrieval_w5_matched_design import Arm, Preflight, Slot
-from retrieval_w5_matched_publications import MatchedPublications
-from w5_static_import_closure import static_closure
+from retrieval_w5_matched_publications import MatchedPublications, bind_matched_publications, full_policy_digest
 
 _PLAN = "a" * 64
 _REPO = Path(floor.__file__).resolve().parents[1]
-_T = tuple(f"retrieval_w5_matched_{name}" for name in (
-    "baselines", "postgres", "exact", "publications", "worker_queries", "vector_read", "observer"))
 
 
 class _Postgres:
@@ -89,6 +84,31 @@ def _detailed(pair: MatchedPublications, fit: Any, postgres: Any | None = None, 
 def _setup(tmp_path: Path) -> tuple[MatchedPublications, FitObservation]:
     pair = bind_synthetic_w5(tmp_path)[0]
     return pair, ready_fit(pair)
+
+
+def _rebound(tmp_path: Path, entries: dict[int, int]) -> MatchedPublications:
+    """The synthetic pair, rebound with the given lexical entry counts by inventory index (capture order is input order)."""
+    pair, _, _, captures, _, _ = bind_synthetic_w5(tmp_path)
+    rows = list(captures[1].files)
+    aliases = {binding: alias for alias, binding in pair.binding_ids.items()}
+    assert [(aliases[row.file.binding_id], row.file.source_relative_path) for row in rows] == [
+        (file.binding, file.path) for file in pair.inputs.files]
+    for index, count in entries.items():
+        rows[index] = replace(rows[index], lexical_entries=count)
+    captures[1] = replace(captures[1], files=tuple(rows))
+    policy, _ = synthetic_policy()
+    return bind_matched_publications(
+        pair.inputs, sqlite=pair.sqlite, postgres=pair.postgres, sqlite_policy=policy, postgres_policy=policy,
+        expected_policy_sha256=full_policy_digest(policy),
+        read_sqlite_capture=lambda: captures[0], read_postgres_capture=lambda: captures[1],
+    )
+
+
+def _without(pair: MatchedPublications, fit: FitObservation, gaps: tuple[int, ...]) -> FitObservation:
+    """``fit`` with no document records for the files at the given inventory indexes."""
+    keys = [(file.binding, file.path) for file in pair.inputs.files]
+    return replace(fit, document_tokens={key: () if keys.index(key) in gaps else value
+                                         for key, value in fit.document_tokens.items()})
 
 
 def _slots(fit: Any, arm: Arm) -> list[Slot]:
@@ -271,11 +291,65 @@ def test_every_fit_condition_is_named_in_the_detailed_evaluation(tmp_path: Path,
     for names, change in cases.items():
         result = _detailed(pair, replace(fit, **change))
         assert (result.verdict, result.floor, result.technical) == (Preflight.BELOW_FLOOR, names, ()), names
+    (tmp_path / "multi").mkdir()
+    multi = _rebound(tmp_path / "multi", {0: 2})
+    result = _detailed(multi, ready_fit(multi))
+    assert (result.verdict, result.floor, result.technical) == (Preflight.BELOW_FLOOR, ("F5_multi_entry_file",), ())
     zero = _detailed(pair, replace(fit, query_tokens=dict(fit.query_tokens) | {min(fit.query_tokens): 0}))
     assert (zero.verdict, zero.technical) == (Preflight.TECHNICAL_FAILURE, ("T4_zero_token_record",))
     for missing in (None, replace(fit, query_tokens={})):
         result = _detailed(pair, missing)
         assert (result.technical, result.detail, result.measurement_sha256) == (("T0_census_shape",), None, None)
+
+
+def test_the_query_census_invariant_is_technical_in_the_detailed_evaluation(
+    tmp_path: Path, service: dict, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pair, fit = _setup(tmp_path)
+    monkeypatch.setattr(floor, "MAX_QUERIES", len(fit.query_tokens) - 1)
+    result = _detailed(pair, fit)
+    assert (result.verdict, result.floor, result.technical) == (Preflight.TECHNICAL_FAILURE, (), ("T5_query_census",))
+    below = _detailed(pair, replace(fit, document_tokens=dict.fromkeys(fit.document_tokens, ())))
+    assert (below.verdict, below.technical) == (Preflight.TECHNICAL_FAILURE, ("T5_query_census",))
+    assert below.floor == ("F1_eligible_files", "F2_binding_spread")
+
+
+def test_a_readiness_object_issued_for_another_pair_is_refused(tmp_path: Path, service: dict) -> None:
+    pair, fit = _setup(tmp_path)
+    (tmp_path / "other").mkdir()
+    other = bind_synthetic_w5(tmp_path / "other")[0]
+    postgres = _Postgres()
+    with pytest.raises(ValueError, match="matched_input:baseline_preflight_binding$"):
+        floor.detailed_preflight(pair, fit, FitObservation, _readiness(other, postgres, (1, 2, 3, 4)), postgres,
+                                 expected_plan_sha256=_PLAN)
+    unissued = _readiness(pair, postgres, (1, 2, 3, 4))
+    object.__setattr__(unissued, "_issued_identity", None)
+    with pytest.raises(ValueError, match="matched_input:baseline_preflight_binding$"):
+        floor.detailed_preflight(pair, fit, FitObservation, unissued, postgres, expected_plan_sha256=_PLAN)
+    assert service["calls"] == []
+
+
+@pytest.mark.parametrize("entries,gaps,floor_names", (
+    ({0: 0}, (), ()),                                   # zero entries, measured by the fit
+    ({0: 0}, (0,), ()),                                 # zero entries, no fit record
+    ({0: 0, 1: 0}, (0, 1), ()),
+    ({0: 2}, (), ("F5_multi_entry_file",)),
+    ({0: 2}, (0,), ("F5_multi_entry_file",)),           # F5 without a fit record
+    ({}, (0,), ()),                                     # one entry, no fit record (a gap file)
+    ({}, (0, 12), ()),                                  # a gap file in each binding
+    ({}, (0, 1, 2), ("F1_eligible_files",)),            # gaps count toward F1 as at 43d6659c (21 of 24)
+))
+def test_at_most_one_and_gap_files_in_both_evaluations(
+    tmp_path: Path, service: dict, entries: dict, gaps: tuple, floor_names: tuple,
+) -> None:
+    """Spec section 4.2 (Appendix D, T6 and B1): no condition but F5, and only F1 when gaps leave fewer than 22."""
+    pair = _rebound(tmp_path, entries)
+    fit = _without(pair, ready_fit(pair), gaps)
+    assert sum(1 for counts in fit.document_tokens.values() if counts) == 24 - len(gaps)
+    expected = Preflight.BELOW_FLOOR if floor_names else Preflight.READY
+    result = _detailed(pair, fit)
+    assert (result.verdict, result.floor, result.technical) == (expected, floor_names, ())
+    assert floor.boolean_preflight(pair, fit, FitObservation) is expected
 
 
 def test_the_measurement_digest_is_stable_and_run_independent(tmp_path: Path, service: dict) -> None:
@@ -300,28 +374,3 @@ def test_the_measurement_digest_is_stable_and_run_independent(tmp_path: Path, se
     entries = replace(pair, postgres_capture=replace(pair.postgres_capture, files=(
         replace(pair.postgres_capture.files[0], lexical_entries=0), *pair.postgres_capture.files[1:])))
     assert floor.measurement_sha256(entries, fit, base.detail) != base.measurement_sha256
-
-
-def test_the_import_bound_of_the_floor_module() -> None:
-    """Spec section 8.1 item 6: tools imports in the role and T-closure intersection, src imports in T's closure."""
-    raw = (_REPO / "tools/retrieval_w5_matched_floor.py").read_bytes()
-    nodes = [node for node in ast.walk(ast.parse(raw)) if isinstance(node, (ast.Import, ast.ImportFrom))]
-    names = {alias.name for node in nodes if isinstance(node, ast.Import) for alias in node.names}
-    names |= {node.module or "" for node in nodes if isinstance(node, ast.ImportFrom)}
-    assert b"TYPE_CHECKING" not in raw and all(not isinstance(node, ast.ImportFrom) or node.level == 0 for node in nodes)
-    tools = {name for name in names if (_REPO / "tools" / (name + ".py")).is_file()}
-    source = {name for name in names if name.startswith("common_lore_index.")}
-    assert {name.split(".")[0] for name in names - tools - source} <= set(sys.stdlib_module_names)
-    assert tools == {"retrieval_supplement_primitives", "retrieval_w5_matched_design", "retrieval_w5_matched_inputs",
-                     "retrieval_w5_matched_publications"}
-    roles = json.loads((_REPO / "tools/w5_role_sources/source-map-v1.json").read_bytes())["roles"]
-    host = static_closure(_REPO, ("tools", "src/main/python"), _T)
-    for name in tools:
-        path = f"tools/{name}.py"
-        assert all(path in roles[role] for role in ("rank", "grade", "owner")) and path in host, path
-        assert "tools/retrieval_w5_matched_attempt.py" not in static_closure(_REPO, ("tools", "src/main/python"), (name,))
-    for name in source:
-        assert "src/main/python/" + name.replace(".", "/") + ".py" in host, name
-    forbidden = {"retrieval_w5_matched_" + name for name in ("attempt", "baselines", "postgres", "launch", "exact")}
-    closure = static_closure(_REPO, ("tools", "src/main/python"), ("retrieval_w5_matched_floor",))
-    assert not {f"tools/{name}.py" for name in forbidden} & set(closure)

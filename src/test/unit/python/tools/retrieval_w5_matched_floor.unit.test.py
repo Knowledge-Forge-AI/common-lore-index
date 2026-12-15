@@ -3,14 +3,19 @@
 Every fit is generated from the unrelated synthetic matched cohort (24 files, 12 per public binding).
 """
 
+import ast
+import builtins
 from collections.abc import Callable
 from dataclasses import fields, replace
+import inspect
 from pathlib import Path
+import subprocess
 from typing import Any, cast
 
 import pytest
 
 from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_synthetic_w5, ready_fit, synthetic_policy
+import retrieval_w5_matched_attempt as attempt
 import retrieval_w5_matched_floor as floor
 from retrieval_w5_matched_attempt import FitObservation, classify_preflight, publication_pair_sha256
 from retrieval_w5_matched_design import Arm, Preflight
@@ -18,6 +23,8 @@ from retrieval_w5_matched_inputs import require_match
 from retrieval_w5_matched_publications import MatchedPublications, bind_matched_publications, full_policy_digest, refusal_for
 
 _PLAN = "a" * 64
+_REPO = Path(floor.__file__).resolve().parents[1]
+_ATTEMPT = "tools/retrieval_w5_matched_attempt.py"
 
 
 def _classify_43d6659c(publications: MatchedPublications, fit: FitObservation | None) -> Preflight:
@@ -125,10 +132,11 @@ def _mutations(pair: MatchedPublications) -> dict[str, Any]:
 
 
 def _outcome(function: Callable[[], object]) -> object:
+    """The result, or ``("raised", message)``: ``Preflight`` is a ``StrEnum``, so a bare message would be ambiguous."""
     try:
         return function()
     except ValueError as error:
-        return str(error)
+        return ("raised", str(error))
 
 
 @pytest.mark.parametrize("entries", ({}, {0: 0}, {0: 2}, {0: 0, 13: 3}))
@@ -138,9 +146,9 @@ def test_the_predicate_replica_equals_the_43d6659c_verdict_and_raise_points(tmp_
     for name, fit in _mutations(pair).items():
         old = _outcome(lambda: _classify_43d6659c(pair, fit))
         replica = _outcome(lambda: floor.preflight_43d6659c(pair, fit, FitObservation))
-        if isinstance(old, str):
-            assert replica == old and old.startswith("matched_input:"), name
-            seen.add(old)
+        if isinstance(old, tuple):
+            assert replica == old and old[1].startswith("matched_input:"), name
+            seen.add(old[1])
             continue
         assert isinstance(replica, floor.OldPredicate) and replica.verdict is old, name
         assert (replica.clauses is None) is (old is Preflight.TECHNICAL_FAILURE), name
@@ -156,7 +164,30 @@ def test_the_boolean_evaluation_raises_exactly_where_43d6659c_raises(tmp_path: P
     for name, fit in _mutations(pair).items():
         old = _outcome(lambda: _classify_43d6659c(pair, fit))
         new = _outcome(lambda: classify_preflight(pair, fit))
-        assert isinstance(old, str) is isinstance(new, str) and (not isinstance(old, str) or old == new), name
+        assert isinstance(old, tuple) is isinstance(new, tuple) and (not isinstance(old, tuple) or old == new), name
+
+
+@pytest.mark.parametrize("entries,name,expected", (
+    ({}, "ready", ()), ({}, "two_gap_files", ()), ({}, "below_census", (0, 1)), ({}, "one_binding", (0, 1)),
+    ({}, "unreachable", (2,)), ({0: 2}, "ready", (3,)), ({0: 0}, "ready", (3,)), ({}, "many_records", (4,)),
+    ({}, "combined_records", (4, 6)), ({}, "zero_token", (7,)), ({}, "over_limit", (8,)),
+    ({}, "zero_and_over", (7, 8)), ({}, "model_text", (9,)), ({}, "queries", (5,)),
+))
+def test_each_43d6659c_clause_is_set_by_exactly_its_own_mutation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entries: dict, name: str, expected: tuple[int, ...],
+) -> None:
+    """Spec sections 5.3, 7.2 and 10 use each ``P_old`` clause, so each clause position is pinned, not only ``any``.
+
+    Positions follow the ``43d6659c`` ``or`` order: eligible files, binding set, reachability, lexical entries,
+    document records, queries, all records, zero token, record tokens, model text.
+    """
+    pair = _pair(tmp_path, entries)
+    if name == "queries":
+        monkeypatch.setattr(floor, "MAX_QUERIES", len(ready_fit(pair).query_tokens) - 1)
+        name = "ready"
+    clauses = floor.preflight_43d6659c(pair, _mutations(pair)[name], FitObservation).clauses
+    assert clauses is not None and len(clauses) == 10
+    assert tuple(index for index, value in enumerate(clauses) if value) == expected
 
 
 @pytest.mark.parametrize("name,expected", (
@@ -212,8 +243,8 @@ def test_at_most_one_lexical_entry_is_the_floor(
 def test_a_gap_file_raises_no_condition_and_is_not_fit_eligible(tmp_path: Path, gap: tuple, expected: Preflight) -> None:
     """One lexical entry and no fit record: no condition, and the file does not count toward F1 (22 of 24).
 
-    No exclusion reaches either evaluation (``FitObservation`` has no field for one), so a file a declared preparation
-    exclusion covers and an uncovered one classify identically (spec section 4.2; Appendix D, B1).
+    No exclusion reaches either evaluation (``test_no_exclusion_reaches_either_evaluation``), so a file a declared
+    preparation exclusion covers and an uncovered one classify identically (spec section 4.2; Appendix D, B1).
     """
     pair = _pair(tmp_path)
     fit = replace(ready_fit(pair), document_tokens=_documents(pair, lambda i, v: () if i in gap else v))
@@ -264,3 +295,74 @@ def test_the_condition_names_and_closed_code_list_are_fixed() -> None:
     assert not any(name.startswith(retired) for name in floor.FLOOR_CONDITIONS + floor.TECHNICAL_CONDITIONS)
     assert "projection_absent" in floor.T3_REFUSAL_CODES and "binding_not_selected" in floor.T3_REFUSAL_CODES
     assert list(floor.T3_REFUSAL_CODES) == sorted(set(floor.T3_REFUSAL_CODES)) and len(floor.T3_REFUSAL_CODES) == 16
+
+
+def test_no_exclusion_reaches_either_evaluation() -> None:
+    """Spec section 4.2 (Appendix D, B1): "with and without a covering exclusion" classify identically by construction.
+
+    Declared preparation exclusions live only in ``preparation.exclusions``, which ``matched_worker_fit`` reads for its
+    coverage label alone; neither evaluation nor ``FitObservation`` has a parameter or field that could carry one.
+    """
+    def parameters(function: Callable) -> tuple[str, ...]:
+        return tuple(inspect.signature(function).parameters)
+
+    assert parameters(classify_preflight) == ("publications", "fit")
+    assert parameters(floor.boolean_preflight) == ("publications", "fit", "fit_class")
+    assert parameters(floor.detailed_preflight) == (
+        "publications", "fit", "fit_class", "readiness", "postgres", "expected_plan_sha256")
+    assert tuple(item.name for item in fields(FitObservation)) == (
+        "evaluation_sha256", "publication_pair_sha256", "document_tokens", "query_tokens", "model_text_bytes",
+        "reachable_baselines", "_shortfall_binding")
+
+
+def _git(*args: str) -> bytes:
+    return subprocess.run(("git", "-C", str(_REPO), *args), check=True, capture_output=True).stdout
+
+
+def _definition(tree: ast.Module, name: str) -> ast.FunctionDef | ast.ClassDef:
+    return next(node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name)
+
+
+def _statements(node: ast.FunctionDef | ast.ClassDef) -> list[str]:
+    body = node.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]
+    return [ast.dump(statement) for statement in body]
+
+
+def test_the_replica_is_pinned_to_classify_preflight_at_43d6659c() -> None:
+    """F4: ``_classify_43d6659c`` is ``classify_preflight`` at ``43d6659c`` (from git), with the same global bindings.
+
+    The behavioural tests above then pin ``floor.preflight_43d6659c`` to it.
+    """
+    base = _git("rev-parse", "--verify", "43d6659c^{commit}").decode().strip()
+    old = ast.parse(_git("show", f"{base}:{_ATTEMPT}"))
+    head = ast.parse((_REPO / _ATTEMPT).read_bytes())
+    pinned = _definition(old, "classify_preflight")
+    replica = _definition(ast.parse(Path(__file__).read_bytes()), "_classify_43d6659c")
+    assert isinstance(pinned, ast.FunctionDef) and isinstance(replica, ast.FunctionDef)
+    assert pinned.returns is not None and replica.returns is not None and not replica.decorator_list
+    assert ast.dump(replica.args) == ast.dump(pinned.args) and ast.dump(replica.returns) == ast.dump(pinned.returns)
+    assert _statements(replica) == _statements(pinned)
+    # The attempt module binds exactly the 43d6659c imports plus the one floor import (spec section 8.1, item 6).
+    imports = [ast.dump(node) for node in head.body if isinstance(node, (ast.Import, ast.ImportFrom))]
+    added = [ast.dump(node) for node in ast.parse("from retrieval_w5_matched_floor import boolean_preflight").body]
+    assert [item for item in imports if item not in added] == [
+        ast.dump(node) for node in old.body if isinstance(node, (ast.Import, ast.ImportFrom))]
+    assert len(added) == 1 and imports.count(added[0]) == 1
+    stored = {node.id for node in ast.walk(pinned) if isinstance(node, ast.Name) and not isinstance(node.ctx, ast.Load)}
+    stored |= {argument.arg for argument in pinned.args.args}
+    loaded = {node.id for node in ast.walk(pinned) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    assert loaded - stored >= {"FitObservation", "Preflight", "require_match", "publication_pair_sha256", "refusal_for"}
+    for name in sorted(loaded - stored):
+        here = globals().get(name, vars(builtins).get(name))
+        assert here is not None and here is vars(attempt).get(name, vars(builtins).get(name)), name
+        module = getattr(here, "__module__", "builtins")
+        if module == "builtins":
+            continue
+        if module == attempt.__name__:
+            # Defined in the attempt module itself: the definition is unchanged since 43d6659c.
+            assert ast.dump(_definition(head, name)) == ast.dump(_definition(old, name)), name
+            continue
+        path = f"tools/{module}.py"
+        assert (_REPO / path).read_bytes() == _git("show", f"{base}:{path}"), name
