@@ -44,6 +44,22 @@ ADR and the spec for three open items:
 
 Spec Appendix E records where each item is resolved.
 
+R3a, which persisted the rank journal, found a gap in spec section 3.3: it
+did not say what happens to an event chain whose guest stopped before
+writing the journal. On the checkout `7aa573bd` the prompter ruled that
+such a chain is copied, with the journal recorded as absent, and that it
+supports only `incomplete_technical` or `inadmissible`. Implementation
+phase CLOE-RC010-W5REC-R3b (operator-approved) amended this ADR and the
+spec for that ruling and for three smaller items:
+
+- it named the extra owner keys R3a needed;
+- it corrected two line references;
+- it recorded R5b's write-time refusal of a diagnostic written after the
+  decision.
+
+R3b then implemented the host rank-terminal witness. Spec Appendix F
+records each item and the readings R3b applied.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R8 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
@@ -229,6 +245,11 @@ grading handoff applies the same complete-only gate
      - In D2 the custodian launcher must export the evidence root, with
        digests, before it removes the supervisor.
      - In G it is the one writable `rank-evidence` bind.
+     - If the guest stopped before it wrote the journal, the supervisor
+       still copies every existing event-chain member. The manifest records
+       the journal as absent. Such evidence supports only
+       `incomplete_technical` or `inadmissible` (prompter ruling, spec
+       Appendix F).
    - **Floor acceptance.** An `inconclusive_floor` terminal is accepted
      only after the host verifies the persisted 72-slot all-unstarted
      ledger and its event chain.

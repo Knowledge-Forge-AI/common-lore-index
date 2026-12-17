@@ -5,13 +5,17 @@ space or supervisor tmpfs is removed, the owner-side sequential supervisor copie
 and every ``ranking/events`` member (``.lock`` and the contiguous ``NNNNN.json`` chain) from the attempt root into a
 fresh, empty evidence root, then writes ``evidence-manifest.json`` last. Every copy is exclusive-create, mode 0600
 (directories 0700), owned by the evidence root's owner, and read back against its digest. The journal copy must
-match the terminal's ``journal_sha256``; with no journal the manifest says so and lists no members. A missing
-terminal is recorded as ``terminal_sha256: null`` and any journal is still copied, because nothing then contradicts
-it. The rank guest has no evidence mount and never imports this module.
+match the terminal's ``journal_sha256``. With no journal (W5REC-R3b, prompter ruling (a), spec Appendix F) the
+manifest records ``journal_sha256: null`` and still lists every existing event-chain member: ``.lock`` and the
+contiguous ``NNNNN.json`` chain from ``00000``, or nothing when no chain exists. Such evidence supports no outcome
+but ``incomplete_technical`` or ``inadmissible``. A chain that ``MatchedJournal`` could not have written (a gap, an
+unknown or non-regular member, rows without ``.lock``) refuses the copy. A missing terminal is recorded as
+``terminal_sha256: null`` and any journal is still copied, because nothing then contradicts it. The rank guest has
+no evidence mount and never imports this module.
 
 After teardown the host reads only the copies: the evidence root must be private (0700, owned by the host user) at
-its pinned identity, and its exact member census is the manifest and, with a journal, the directories ``ranking/``
-and ``ranking/events/`` and the listed files, each regular, mode 0600, one link. Every digest is re-checked against
+its pinned identity, and its exact member census is the manifest and, when any member is listed, the directories
+``ranking/`` and ``ranking/events/`` and the listed files, each regular, mode 0600, one link. Every digest is re-checked against
 the manifest and the census is re-taken after the reads. The module imports only the shared bounded readers, so it
 joins no import cycle with the supervisor, the callers or the qualification runner that import it.
 """
@@ -122,13 +126,31 @@ def _event_names(attempt: Path) -> list[str]:
     return rows
 
 
+def _chain_names(attempt: Path) -> list[str]:
+    """A journal-less partial chain: ``.lock`` and ``00000``.. in order, or nothing when no chain was started."""
+    ranking, events = attempt / "ranking", attempt / EVENTS
+    if not os.path.lexists(ranking):
+        return []
+    require_match(not ranking.is_symlink() and ranking.is_dir(), "w5_rank_evidence_events")
+    if not os.path.lexists(events):
+        return []
+    require_match(not events.is_symlink() and events.is_dir(), "w5_rank_evidence_events")
+    names = sorted(os.listdir(events))
+    rows = [name for name in names if name != ".lock"]
+    require_match(all(_EVENT.fullmatch(name) for name in rows) and len(rows) <= MAX_EVENTS
+                  and rows == [f"{index:05d}.json" for index in range(len(rows))]
+                  and (".lock" in names or not rows), "w5_rank_evidence_events")
+    return names
+
+
 def _read_sources(attempt: Path, *, terminal: bytes | None, expected: str | None) -> dict[str, bytes]:
-    """The journal and its whole event chain, or nothing when no journal exists."""
+    """The journal and its whole event chain; without a journal, every existing chain member (ruling (a))."""
     present = os.path.lexists(attempt / JOURNAL)
     if terminal is not None:
         require_match(present is (expected is not None), "w5_rank_evidence_journal_unbound")
     if not present:
-        return {}
+        return {f"{EVENTS}/{name}": read_member(attempt, f"{EVENTS}/{name}", max_bytes=EVENT_LIMIT)
+                for name in _chain_names(attempt)}
     journal = read_member(attempt, JOURNAL, max_bytes=JOURNAL_LIMIT)
     require_match(terminal is None or sha256(journal).hexdigest() == expected, "w5_rank_evidence_journal_digest")
     rows = _event_names(attempt)
@@ -208,7 +230,7 @@ def copy_rank_evidence(
                 parent, name = (events, path.removeprefix(EVENTS + "/")) if path.startswith(EVENTS + "/") \
                     else (ranking, path.removeprefix("ranking/"))
                 rows.append((path, _copy(parent, name, raw, owner)))
-        journal = None if not sources else sha256(sources[JOURNAL]).hexdigest()
+        journal = sha256(sources[JOURNAL]).hexdigest() if JOURNAL in sources else None
         manifest = canonical_bytes({
             "schema": MANIFEST_SCHEMA, "plan_sha256": plan_sha256,
             "terminal_sha256": None if terminal is None else sha256(terminal).hexdigest(), "journal_sha256": journal,
@@ -222,7 +244,8 @@ def copy_rank_evidence(
 
 
 def parse_manifest(raw: bytes) -> RankEvidence:
-    """The canonical manifest; with a journal, exactly the journal, the lock and a contiguous event chain."""
+    """The canonical manifest; with a journal, exactly the journal, the lock and a contiguous event chain of at least
+    one event; without one, no member or the lock and a contiguous chain of zero or more events (ruling (a))."""
     manifest = strict_json(raw, maximum_bytes=_MANIFEST_LIMIT)
     require_match(type(manifest) is dict and set(manifest) == _MANIFEST_FIELDS and raw == canonical_bytes(manifest)
                   and manifest["schema"] == MANIFEST_SCHEMA and _digest(manifest["plan_sha256"])
@@ -236,7 +259,9 @@ def parse_manifest(raw: bytes) -> RankEvidence:
     paths = [path for path, _digest_value in rows]
     events = [path for path in paths if path.startswith(EVENTS + "/") and path != LOCK]
     if manifest["journal_sha256"] is None:
-        require_match(not rows, "w5_rank_evidence_manifest")
+        require_match(not rows or (paths == sorted(set(paths)) and set(paths) == {LOCK, *events}
+                                   and events == [f"{EVENTS}/{index:05d}.json" for index in range(len(events))]
+                                   and len(events) <= MAX_EVENTS), "w5_rank_evidence_manifest")
     else:
         require_match(paths == sorted(set(paths)) and set(paths) == {JOURNAL, LOCK, *events}
                       and events == [f"{EVENTS}/{index:05d}.json" for index in range(len(events))]
@@ -283,7 +308,7 @@ def read_rank_evidence(root: object, *, expected_identity: tuple[int, int]) -> R
     require_match(before.get(MANIFEST, ("",))[0] == "file", "w5_rank_evidence_census")
     evidence = parse_manifest(read_member(path, MANIFEST, max_bytes=_MANIFEST_LIMIT))
     expected = {MANIFEST: "file"}
-    if evidence.journal_sha256 is not None:
+    if evidence.members:
         expected |= {"ranking": "directory", EVENTS: "directory"} | {member: "file" for member, _ in evidence.members}
     require_match({member: row[0] for member, row in before.items()} == expected, "w5_rank_evidence_census")
     for member, digest in evidence.members:

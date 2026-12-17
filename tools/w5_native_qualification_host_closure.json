@@ -656,7 +656,7 @@
     "tools/w5_native_qualification_supervisor.py": "b0b498d61569e8cefcf01fa68577a7b56f6f84e54a724a8a7da888002ec74e50",
     "tools/w5_native_role_inspection.py": "625a483f559f055621e995fe2232f06003d3e4c4edc78247953c4c9873eff072",
     "tools/w5_postgres_grade_transition.py": "5745751a2433d927755859f4e81f444a7f7a8308889b44f8d8c256688f199c59",
-    "tools/w5_rank_evidence_custody.py": "e4fcfb6e7bd9324f87d36e0b2c9a629020d844d6901d67d9fa595198cb2c014e",
+    "tools/w5_rank_evidence_custody.py": "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3",
     "tools/w5_role_command_envelope.py": "50af184e8531726f4d506b7a5bb8c6d2be4dbbcc1f7e232bcd0ceae7f6f044eb"
   },
   "roots": [

@@ -21096,6 +21096,30 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r3b.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_rank_evidence_chain.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_floor_fixtures.py",
+        "src/test/unit/python/tools/w5_rank_floor_journal.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_terminal_owner.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_terminal_witness.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r3b.tools",
+      "members": [
+        "tools/w5_rank_floor_journal.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r4b.test_owners",
       "members": [
         "src/test/unit/python/tools/w5_generated_recovery_ledger.unit.test.py",
@@ -78471,6 +78495,60 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_recovery_later_records.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R4c later recovery records: the terminal disposition (O6), the attempt 2 review (O8) and the O9 disposition with their member names, schemas and validators, the successor slot, the review head field and the corrected section 7.1 cause rules, the decision head equal to the latest review's at write and at load, every section 7.4.1 chain rule in the validating writer and loader, the section 1 record text tied to its constant, and the generated builder extended to each new kind; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_floor_journal.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_evidence_chain.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_floor_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_floor_journal.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_terminal_owner.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_terminal_witness.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

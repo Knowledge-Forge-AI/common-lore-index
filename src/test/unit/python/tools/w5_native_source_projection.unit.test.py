@@ -236,7 +236,21 @@ _R3A_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
     ("tools/w5_native_sequential_supervisor.py", "a15e5eda565bb47d7c3cad77081009ffa932a74ea360d8427531f1a98335caa8",
      "7c3284f1ed23de39d8bf904e2ebf92bff527c69bcc8c569bcfacb8e65d89192e"),
     ("tools/w5_rank_evidence_custody.py", None, "e4fcfb6e7bd9324f87d36e0b2c9a629020d844d6901d67d9fa595198cb2c014e"))}
-_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "02baf469edacd25beac06c9dc5d24280d49ec24ca44535795acf48e312384dfb"}
+_PRE_R3B_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "02baf469edacd25beac06c9dc5d24280d49ec24ca44535795acf48e312384dfb"}
+# CLOE-RC010-W5REC-R3b (W5 recovery R3b, ADR 0244, spec 3.3 and Appendix F): the host rank-terminal witness and the
+# journal-less chain copy. Owner-only rows as (pre-R3b sha256, candidate sha256); rank, grade and model are unchanged.
+_R3B_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_docker_native_study.py", "dcbc1225ce90b9adc0f2be53239700e0ed122940e292ea0a29fe9fc541e3260f",
+     "d6c0f36f7d5da8f44de71b05ff6911b7dfa0e2112042cb02bcb76ebb50b9c5ff"),
+    ("tools/w5_native_rank_exit_witness.py", "a7336371d0bd3bd2f052b160a8ae2240142b00df0a71b287424ca98c61663a6a",
+     "1a14ecff09975e83b618a0c150f03f91c126cf3200923199401602e11eca3a7a"),
+    ("tools/w5_native_sequential_supervisor.py", "7c3284f1ed23de39d8bf904e2ebf92bff527c69bcc8c569bcfacb8e65d89192e",
+     "68a4e7bd729f69177c2ce641c8c0f6e6bd92324b5251c138f279def1a0f3a1b1"),
+    ("tools/w5_rank_evidence_custody.py", "e4fcfb6e7bd9324f87d36e0b2c9a629020d844d6901d67d9fa595198cb2c014e",
+     "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3"),
+    ("tools/w5_separated_owner_handoff.py", "b5513c9596cdfffbb664f7e559d3c485d68c2270db9d51bc4adce1a620c99447",
+     "b78f38fb7e0f523bdace8f318fb8499b5373aad6a1d16f13fd5cb40ebe77b35b"))}
+_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"}
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
 
@@ -254,6 +268,10 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
         rows = mapping["roles"][role]
         assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
         rows = dict(rows)
+        for member, pre_r3b, r3b in _R3B_ROWS[role]:
+            assert rows.pop(member) == {"sha256": r3b, "tracked_origin": member}
+            rows[member] = {"sha256": pre_r3b, "tracked_origin": member}
+        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R3B_CANDIDATE[role]
         for member, before, after in _R3A_ROWS[role]:
             assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
             if before is not None:

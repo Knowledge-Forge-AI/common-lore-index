@@ -10,7 +10,9 @@ from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_grade_process import GraderRuntimeWitness
 from retrieval_w5_matched_launch import MatchedLaunchPlan
-from w5_native_rank_exit_witness import issue_rank_exit_evidence
+from w5_native_rank_exit_witness import (
+    TERMINAL_V2, issue_rank_exit_evidence, issue_rank_terminal_evidence, rank_terminal_schema,
+)
 from w5_host_evidence_backing import host_evidence_identity
 from w5_native_role_lifecycle import RoleCleanupUnverified, RoleExit, RoleOwnershipUnverified
 from w5_rank_evidence_custody import bind_evidence_root, copy_rank_evidence
@@ -30,6 +32,7 @@ class NativeStudyRoots:
     rank_authority: Path
     grade_authority: Path
     attempt: Path
+    assessment: Path | None = None
 
 
 def _run_role(launch, template, plan, *, approved_sha256, image, phase, drive):
@@ -91,6 +94,10 @@ def run_native_supervisor(
     With ``evidence_root`` (W5 recovery spec section 3.3), the rank journal and its event chain are copied there
     after the rank guest exits and before any root is torn down; a raising rank role is still copied, best effort,
     once its lifecycle has removed the guest, and its own error is re-raised unchanged.
+
+    A v2 (non-complete) terminal with persisted evidence goes to ``issue_rank_terminal_evidence`` (phase R3b) and the
+    run returns that witness record with no grade step (section 3.4); every other terminal, including a v2 terminal
+    without an evidence root, goes to the unchanged ``issue_rank_exit_evidence``, which accepts only v1 complete.
     """
     require_match(type(roots) is NativeStudyRoots and type(rank_plan) is MatchedLaunchPlan and rank_plan.split_runtime is not None
                   and rank_plan.identity() == digest_value(rank_approval_sha256), "w5_supervisor_rank_plan")
@@ -134,11 +141,12 @@ def run_native_supervisor(
 
     def persist_rank_evidence():
         if evidence_root is not None and evidence_identity is not None:
-            copy_rank_evidence(
+            return copy_rank_evidence(
                 evidence_root=evidence_root, evidence_identity=evidence_identity, attempt=roots.attempt,
                 attempt_identity=host_attempt_owner, authority=roots.rank_authority,
                 authority_identity=host_rank_owner, plan_sha256=rank_sha,
             )
+        return None
 
     def close_rank(plan):
         nonlocal observed_rank_id, rank_journal
@@ -156,7 +164,15 @@ def run_native_supervisor(
                     error.add_note("w5_supervisor_rank_evidence_unpersisted:" + type(failure).__name__)
             raise
         observed_rank_id = owner[0]
-        persist_rank_evidence()
+        evidence = persist_rank_evidence()
+        if evidence is not None and evidence.terminal_sha256 is not None \
+                and rank_terminal_schema(roots.rank_authority, rank_sha) == TERMINAL_V2:
+            return issue_rank_terminal_evidence(
+                exit_, approved_container=owner, plan=plan, approved_plan_sha256=rank_sha,
+                authority=roots.rank_authority, host_authority_owner=host_rank_owner, guest_uid=guest_uid,
+                verify_rank_and_worker_cleanup=check_rank_cleanup, evidence=evidence,
+                grade_authority=roots.grade_authority, assessment=roots.assessment,
+            )
 
         def observe_journal():
             nonlocal rank_journal
