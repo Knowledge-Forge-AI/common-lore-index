@@ -27,8 +27,25 @@ condition. Operator-approved phase CLOE-RC010-W5REC-R1B applied that
 ruling to this ADR and the spec, which lifted the R1 hold, and then
 implemented R1 (spec Appendix D, T6).
 
-The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R5a,
-R5b and R6 to R8 of
+On the checkout where R1, R2 and R4b were implemented, and where phases
+INV2 to INV4 under
+[ADR 0245](0245-retention-inventory-rationale-allowance.md) were merged,
+the operator-approved, docs-only phase CLOE-RC010-W5REC-R0C amended this
+ADR and the spec for three open items:
+
+- it shaped the O6 terminal disposition, the O8 review and the O9
+  disposition, and added phase R4c to implement them;
+- it confirmed R4b's transcription of the attempt 1 record, and corrected
+  R4b's comparison `head` flag so that the decision's head can be
+  enforced;
+- it allowed the INV2 to INV4 changes in the carry-forward check exactly
+  as ADR 0245 records them, with a check that none enters a W2, W4 or W5
+  closure.
+
+Spec Appendix E records where each item is resolved.
+
+The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
+R5a, R5b and R6 to R8 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
 phases use generated data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own
@@ -366,6 +383,11 @@ grading handoff applies the same complete-only gate
      recovery head's commit and tree, which must equal the head both
      diagnostics ran on. The successor precheck requires the same head in
      the reviewed envelope and the running checkout.
+     - The review records that head too. The decision's head must equal
+       the latest review's, and the review's head must equal the head of
+       its diagnostics and of the latest diagnostic.
+     - Two diagnostics on different heads are not a disagreement. They are
+       fewer than two complete diagnostics, as a restart already implies.
      - A code change forced before the decision is written restarts the
        sequence at O1. Diagnostics already run count toward the cap.
      - After the decision, nothing restarts, and a code change goes to the
@@ -374,6 +396,21 @@ grading handoff applies the same complete-only gate
      requires that no condition be found.
    - **Labels.** A complete admissible `successor-1` is the protocol's
      primary (line 129). The spent attempt is recorded as attempt 1.
+     - A reviewed `inconclusive_floor` is recorded as attempt 2, and it is
+       W5's outcome.
+     - Any other outcome is recorded as attempt 2, and the maintainer
+       decides.
+     - So does an O0 error found after the decision, in which case no
+       label is assigned.
+   - **Later records.** The spec defines three of them:
+     - the O6 terminal disposition, for (c), (d), and (e) at the cap or
+       from an O0 error. In (e) it carries the digest of the maintainer's
+       decision;
+     - the O8 review of attempt 2. It ties the kept outcome to the
+       decision's branch, and the exposure to what was observed;
+     - the O9 disposition, which records the label.
+
+     After O6 or O9, nothing more is written under this ADR.
    - **Ledger.** Recovery records go to a separate append-only recovery
      ledger. The reservation ledger holds only reservation slots.
 5. **Release consequences.**
@@ -390,6 +427,18 @@ grading handoff applies the same complete-only gate
        inventory gain only `files` entries and cohort records for new
        allow-listed files. Every existing entry and record, and every other
        top-level field, stays identical;
+     - one recorded exception: the changes of phases INV2 to INV4 under
+       ADR 0245. They are allowed as an enumerated table of 29 paths, each
+       with its recorded status and frozen at its INV4 contents. Those
+       paths are `tools/ci` retention tooling, its tests, and W2 test files
+       that were split or had their spies rewritten. The inventory's one
+       exception is the single recorded member that INV2 added to an
+       existing cohort. The `files` entries and cohort records that INV2
+       and INV3 added also stay frozen at their INV4 contents. The check
+       also proves that none of those paths is
+       in a W2, W4 or W5 closure, the role-source map, the host census or
+       the publication program. The `tools/ci` paths are in W4's
+       whole-`tools` difference only, which is accepted below;
      - an identical W5 treatment closure, in both the host view and the
        rank-effective view, apart from the bounded `attempt.py` change and
        the new floor module that it imports;
@@ -425,11 +474,13 @@ grading handoff applies the same complete-only gate
      O2 an independent reviewer re-derives both again and reviews them
      with the envelopes and that revision. O3 runs under exactly those.
 6. **Implementation plan.** The plan is the spec's phases R1, R2, R3a, R3b,
-   R4a, R4b, R5a, R5b and R6 to R8. Each is one dispatch with generated
-   data and tests.
+   R4a, R4b, R4c, R5a, R5b and R6 to R8. Each is one dispatch with
+   generated data and tests.
    - R4a is the operational caller.
    - R4b holds the recovery-record validators, moved ahead of O0 and the
      diagnostic.
+   - R4c, added by R0C, holds the later records and the review's head. It
+     runs before R5b and R6, which write through it.
    - The diagnostic is split into R5a (measurement) and R5b
      (orchestration).
 
@@ -449,8 +500,9 @@ In scope:
 Out of scope:
 
 - `src/**`, except `w5` test modules under `src/test/unit/python/tools/`
-  and `src/test/int/python/tools/`. `src/test/support` and
-  `src/test/fixtures` stay unchanged;
+  and `src/test/int/python/tools/`, and the test files that ADR 0245
+  recorded, which stay frozen at their INV4 contents (spec section 8.1,
+  item 4(c)). `src/test/support` and `src/test/fixtures` stay unchanged;
 - the W2-closure modules and any new `tools/retrieval_evaluation*.py` file;
 - the W5 treatment modules, their rank-guest overlays and the overlays'
   imports;
@@ -557,5 +609,15 @@ to each.
   zero-entry disclosures, which the rank-blind review records. Treating
   either as technical would need a new ruling.
 - **The inventory allowance admits more than new `files` entries and
-  cohort records.** Detection: the carry-forward check's failing cases
-  and the O2 reviewer's own reproduction.
+  cohort records,** apart from the one recorded ADR 0245 member, or lets
+  an entry or record that INV2 or INV3 added change after INV4.
+  Detection: the carry-forward check's failing cases and the O2
+  reviewer's own reproduction.
+- **An ADR 0245 path is in a W2, W4 or W5 closure, or the allowance admits
+  more than ADR 0245 records.** That would include W4's sealed readback
+  recomputing its whole-`tools` candidate set. Detection: the
+  carry-forward check's ADR 0245 table and closure-exclusion items, the
+  custodian's W4 attestation, and the O2 reproduction.
+- **The decision binds a head other than the one its diagnostics ran on.**
+  Detection: the review's recorded head, and the checks that tie it to the
+  decision and to the diagnostics.

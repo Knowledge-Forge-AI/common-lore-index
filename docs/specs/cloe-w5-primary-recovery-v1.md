@@ -20,6 +20,18 @@ records why R1 stopped, the prompter's rulings on its findings, and where
 the R0B amendment applies each ruling. R1 was held until the prompter
 ruled on `T6`. The 2026-12-15 ruling removes `T6`, and phase
 CLOE-RC010-W5REC-R1B applied it and lifted the hold (Appendix D, T6).
+The operator-approved, docs-only phase CLOE-RC010-W5REC-R0C then amended
+this spec and the ADR for three open items:
+
+- the shapes of the O6 terminal disposition, the O8 review and the O9
+  disposition;
+- R4b's encoding of section 1, and of the comparison's `head` flag;
+- the commits of phases INV2 to INV4 under
+  [ADR 0245](../adr/2026/12/0245-retention-inventory-rationale-allowance.md)
+  in the carry-forward check.
+
+It adds implementation phase R4c. Appendix E records where each item is
+resolved.
 
 ## 0. Terms
 
@@ -111,6 +123,38 @@ O0's provenance record settles that by recomputation (section 6).
 
 The recovery ledger never rewrites this record. Section 7 appends
 dispositions after it.
+
+**Ledger transcription (confirmed by R0C).** Disposition-1 (section 6)
+carries this record in two places. Candidate, slot, initial
+classification and exposure are its top-level fields `candidate_commit`
+(the full `43d6659c2cf4843b4bc9f41ed69999ef3203efbe`),
+`reservation_slot`, `classification` and `exposure`. Every other row is in
+its `attempt_record` field, which must equal this object exactly as
+canonical JSON (`ATTEMPT_1_RECORD`, `tools/w5_recovery_records.py:52-63`):
+
+```json
+{"deployment":"D2","guest_terminal":{"cleanup":"proven","journal_digest":"present","journal_owner":"present","mode":"held_out","planned":72,"ranked":0,"refused":0,"stage":"cleanup","status":"inconclusive_floor","version":1},"host_witness":{"grade":"not_run","journal_digest":"not_observed","refusal":"w5_native_rank_report"},"implied":{"events":["prepared","closed"],"journal_readback":"passed","postflight":"verified_or_technical_failure_unwitnessed","preflight":"below_floor","rows":{"count":72,"order":"schedule","state":"unstarted"}},"journal":"not_exported","label":"attempt 1"}
+```
+
+Its canonical bytes are 583 bytes long, with SHA-256
+`d231c73c165808fd4a80237612c5336f30089a8e14ba68c518584edca5b330f6`.
+
+Three things in the table are deliberately not transcribed:
+
+- **The launcher digest.** This section gives it only as the prefix
+  `904bd828…`. Its full value is in the O0 launcher record
+  (`launcher_sha256`), which disposition-1 names by digest. No validator
+  compares that value with the prefix, because the section 6 shapes are
+  frozen. The section 7.1 reviewer checks it instead.
+- **The rehearsal launcher** (`064cd612…`, 60 s timeout). It describes the
+  generated rehearsals, not attempt 1.
+- **The witness's passed checks.** They are code citations, not observed
+  values, and the section 7.1 reviewer reads them here.
+
+No transcribed value contradicts the table. This shape is final. Changing
+it would also invalidate any disposition-1 that O0 has already written, so
+no later phase changes `ATTEMPT_1_RECORD`. R4c adds a test that the JSON
+above equals it (section 9).
 
 ## 2. Exposure states
 
@@ -532,7 +576,12 @@ digest, the evidence manifest digest and the exposure state.
 - Every attempt uses a fresh, empty outbox. The existing refusal at
   `w5_heldout_operational_caller.py:154` stays.
 - The successor caller (section 7.6) also appends
-  `w5r-attempt-2-terminal.json` to the recovery ledger.
+  `w5r-attempt-2-terminal.json` to the recovery ledger. Unlike the outbox
+  record, it does this for **every** attempt 2 status, including
+  `ranking_complete`. For a complete terminal it does so at rank exit,
+  before any grade step, with exposure `ranks_produced_unopened`. The
+  member holds the same fields as the observation record, and R6 fixes its
+  schema. The O8 review (section 7.4.3) names it.
 - The primary caller writes no ledger record. It never runs generated
   qualification: it refuses the native qualification cohort
   (`w5_heldout_operational_caller.py:145`) and any authorization, ledger or
@@ -1283,8 +1332,8 @@ The preconditions apply unchanged; there is no test-only bypass.
 only at these points:
 
 - `disposition-1` (O0);
-- exactly one **terminal disposition**, written at O6, which records one
-  of these:
+- exactly one **terminal disposition**, `w5r-attempt-1-disposition-2.json`
+  (section 7.4.2), written at O6, which records one of these:
   - a branch (c) result;
   - a branch (d) result;
   - a branch (e) result once the cap is reached, which records the
@@ -1293,8 +1342,10 @@ only at these points:
     disposition-1 (section 6), written at once, below the cap too, which
     records the maintainer's decision. The review it rests on names the
     (e) cause `o0_error_after_disposition_1` (section 7.1);
-- after a successor decision, the O9 disposition recording attempt 2's
-  reviewed outcome.
+- after a successor decision, the O9 disposition
+  `w5r-attempt-2-disposition-1.json` (section 7.4.4), which records
+  attempt 2's reviewed outcome. It rests on the O8 review
+  `w5r-attempt-2-review.json` (section 7.4.3).
 
 Any other branch (e) result below the cap writes no disposition. The
 review records it, and a further diagnostic or review may follow within the cap.
@@ -1312,6 +1363,15 @@ within the cap. The review requires two complete diagnostics on the same
 H. They must agree on all ten `P_old` clauses, every condition boolean and
 count, every disclosure count, `request_caps_passed` and
 `measurement_sha256`.
+
+**The same H.** Every diagnostic record, complete or not, carries the H
+commit and tree that it ran on (section 5.3; R5b). The controller knows
+them before it starts. Two diagnostics whose recorded H differ are not two
+complete diagnostics on the same H, whatever else they agree on. Neither
+is a disagreement: a review that cites such a pair has cause
+`fewer_than_two_complete_diagnostics`, not `diagnostics_disagree`
+(section 7.1). This matches the restart rule of section 9, under which
+diagnostics run on a superseded H do not count toward the two.
 
 **Reviews** are `w5r-review-<k>.json`, with k = 1, 2 or 3, in order.
 
@@ -1493,7 +1553,34 @@ It names:
   includes `o0_error_after_disposition_1`, the only (e) cause that permits
   a terminal disposition below the cap (section 5.4);
 - the defect codes;
-- the expected `measurement_sha256`.
+- the expected `measurement_sha256`;
+- **`head`**: the H commit and tree that both compared diagnostics
+  record, as `{commit, tree}`. It is non-null exactly when the comparison
+  is present and its `head` flag is true. Otherwise it is `null`.
+
+**The comparison's `head` flag (corrected by R0C).** The flag records
+whether the two diagnostics ran on the same H (section 5.4). It is not an
+agreement field like the others. A false flag means the pair does not
+count, so the causes rest on it as follows:
+
+- `diagnostics_disagree` requires two cited diagnostics, a comparison, a
+  true `head` flag, and at least one other compared field that disagrees;
+- `fewer_than_two_complete_diagnostics` requires either fewer than two
+  cited diagnostics, or two with a comparison whose `head` flag is false.
+
+R4b's validator treats a false flag as a disagreement and accepts it only
+under `diagnostics_disagree` (`tools/w5_recovery_review.py:119-128` and
+`:154-158`, pinned by
+`src/test/unit/python/tools/w5_recovery_review.unit.test.py:100`), and it
+records no H. R4c corrects both (section 9). No review exists yet, because
+reviews are written at O5, after O1. The v1 review shape is therefore
+corrected in place, and its schema name does not change.
+
+**One more reviewer check.** The reviewer checks that the O0 launcher
+record's `launcher_sha256` begins with the section 1 prefix `904bd828`.
+If it does not, the result is branch (e), with cause
+`o0_record_unresolved` before disposition-1, or
+`o0_error_after_disposition_1` after it.
 
 ### 7.2 Decision tree
 
@@ -1552,8 +1639,11 @@ The decision record names:
 - the defect codes;
 - the F names (branch (b));
 - the expected `measurement_sha256`;
-- **H**: the commit and tree identities of the frozen recovery head. They
-  must equal the H that both diagnostics record (section 5.3);
+- **H**: the commit and tree identities of the frozen recovery head, as
+  `head`. They must equal the H that both diagnostics record (section
+  5.3). The decision's `head` equals the latest review's `head`, and R4c's
+  writer and loader enforce that. Section 7.4.5 says how the review's
+  `head` is tied to the diagnostics;
 - index 1.
 
 S1 = `sha256("cloe-w5-matched-heldout-v1\nsuccessor-1\n<cohort>\n")`.
@@ -1570,6 +1660,203 @@ None is ever rewritten.
   outcome. Earlier classifications stay readable.
 - The new host path never re-witnesses attempt 1.
 
+Sections 7.4.1 to 7.4.5 were added by R0C. They define the records that
+R4b's ledger refuses until a spec names them
+(`tools/w5_recovery_records.py:8-11`, `tools/w5_recovery_ledger.py:10-11`).
+
+Each record below follows R4b's conventions:
+
+- it is canonical JSON with exactly the listed keys plus `schema`;
+- booleans are strict, and digests are bare lowercase SHA-256 hex;
+- a **reference** is `{name, sha256}`, naming a present ledger member by
+  its exact bytes;
+- it holds no case material, score, rank or metric.
+
+#### 7.4.1 Chain rules
+
+- **One ending before attempt 2.** At most one of the decision and the
+  terminal disposition exists.
+- **Every later disposition refers back to disposition-1.** Its
+  `previous` is a reference to disposition-1. Before the terminal
+  disposition (O6) or the O9 disposition, no disposition later than
+  disposition-1 exists, and the two never coexist, because O9 needs a
+  decision.
+- **Order.** The attempt 2 terminal needs the decision. The O8 review
+  needs the attempt 2 terminal. The O9 disposition needs the O8 review.
+  Each of these three has one fixed name, so each is written at most once.
+- **Closed after the end.** No diagnostic, review or decision is written
+  after the terminal disposition. No diagnostic or review is written after
+  the decision.
+- **Nothing after O6 or O9.** Once the terminal disposition or the O9
+  disposition is written, R4c's writer refuses every kind that this spec
+  defines. A later maintainer decision that needs a ledger record, such as
+  the section 3.3 destruction decision, needs its own member name and
+  shape, defined by the decision that authorizes it.
+
+#### 7.4.2 Terminal disposition (O6)
+
+The terminal disposition is `w5r-attempt-1-disposition-2.json`, with
+schema `cloe-w5-heldout-attempt-terminal-disposition-v1`.
+
+| Field | Rule |
+|---|---|
+| `reservation_slot` | `primary-<P>.json` |
+| `previous` | reference to disposition-1 |
+| `review` | reference to the latest review |
+| `diagnostics` | references to every diagnostic present, in index order; zero to four |
+| `branch` | `c`, `d` or `e`, equal to the review's |
+| `cause` | equal to the review's: an (e) cause, or `null` |
+| `classification` | equal to the review's (`{floor, technical}` or `null`) |
+| `defect_codes` | equal to the review's |
+| `reviewed_outcome` | `"incomplete_technical"` |
+| `exposure` | `"none"` |
+| `maintainer_decision_sha256` | hex for (e); `null` for (c) and (d) |
+
+**When (e) is allowed.** A branch (e) terminal disposition is allowed only
+if one of these holds:
+
+- the review's cause is `o0_error_after_disposition_1`;
+- its cause is `cap_reached`. R4b's writer already refuses that cause
+  before the cap (`tools/w5_recovery_ledger.py:256-258`);
+- the review's index is 3, so no further review can follow.
+
+So a review written before the last diagnostic cannot end the sequence
+while a further review could still use that diagnostic.
+
+**The maintainer's decision.** `maintainer_decision_sha256` is the SHA-256
+of the exact bytes of the maintainer's recorded decision document. The
+custodian holds that document outside the ledger. Like an O0 `reason`, it
+must hold no case material, and the operator who writes the disposition
+attests to this.
+
+**Diagnostics and review stay fixed.** The loader requires `diagnostics`
+to equal the present diagnostics, and `review` to name the highest-index
+review present. No diagnostic or review can follow this record (section
+5.4), so both rules hold for the life of the ledger, and a review written
+after O6 is refused at load as well as at write.
+
+#### 7.4.3 Attempt 2 review (O8)
+
+The O8 review is `w5r-attempt-2-review.json`, with schema
+`cloe-w5-heldout-attempt-2-review-v1`. It is new. Section 7.4 requires
+every later disposition to name the review it rests on, and O8 had no
+record.
+
+The reviewer is independent. They read the decision, the attempt 2
+terminal, the evidence manifest and copies (section 3.3), and, in D2, the
+launcher's export record. They also read any O0 error found after the
+decision (section 6).
+
+| Field | Rule |
+|---|---|
+| `decision` | reference to the decision |
+| `attempt_2_terminal` | reference to `w5r-attempt-2-terminal.json` |
+| `observed_status` | one of the five section 3.2 statuses |
+| `deployment` | `D1` or `D2` |
+| `evidence_manifest_sha256` | hex. A manifest exists even when no journal does (section 3.3) |
+| `launcher_export_record_sha256` | hex exactly when `deployment` is `D2`; otherwise `null` |
+| `evidence_checks_passed` | boolean: the section 3.3 digest re-checks and, in D2, the export comparison |
+| `reviewed_outcome` | `ranking_complete`, `inconclusive_floor`, `incomplete_technical` or `inadmissible` |
+| `exposure` | one of the four section 2 states |
+| `o0_error_after_decision` | boolean |
+
+**Outcome rules.**
+
+- Observed `inadmissible` gives reviewed `inadmissible`.
+- Observed `technical_failure` or `cleanup_unverified` gives reviewed
+  `incomplete_technical` or `inadmissible`.
+- Observed `inconclusive_floor` or `ranking_complete` either keeps its own
+  value or is lowered to `incomplete_technical` or `inadmissible`.
+- A kept `inconclusive_floor` requires all of these:
+  - `evidence_checks_passed`;
+  - `exposure` `none`;
+  - the decision's branch is (b);
+  - the attempt 2 terminal's `floor_conditions` equal the decision's
+    `floor_conditions`.
+- A kept `ranking_complete` requires `evidence_checks_passed` and the
+  decision's branch (a).
+- Neither branch expects the other outcome. Under (a) the review found no
+  condition, and under (b) the gate refuses ranking on the bound
+  measurement. A floor under (a), or a complete ranking under (b), is
+  therefore lowered and goes to the maintainer (section 7.4.4).
+
+**Exposure rules.** Exposure depends on the observed status, because it
+records what happened, whatever the reviewed label:
+
+- observed `ranking_complete`: `ranks_produced_unopened`, `ranks_opened`
+  or `scores_exposed` (section 3.3), even if the outcome is lowered;
+- observed `inconclusive_floor`: at least `none`. The host records a
+  floor observation only after the section 3.3 checks: 72 `unstarted`
+  rows, `observed_slots` 0, and empty grade authority and assessment
+  roots. So `none` is expected. If the reviewer nevertheless finds a
+  higher state, it is recorded, and the floor is not kept (above);
+- any other observed status: at least the section 3.3 state, which is
+  `ranks_produced_unopened` if the terminal reports ranked slots and
+  `none` otherwise. A higher state is recorded if the reviewer finds one.
+
+#### 7.4.4 O9 disposition
+
+The O9 disposition is `w5r-attempt-2-disposition-1.json`, with schema
+`cloe-w5-heldout-attempt-2-disposition-v1`.
+
+| Field | Rule |
+|---|---|
+| `reservation_slot` | `successor-1-<S1>.json` |
+| `previous` | reference to disposition-1 |
+| `review` | reference to the O8 review |
+| `decision` | reference to the decision |
+| `head` | equal to the decision's `head` |
+| `reviewed_outcome` | equal to the O8 review's |
+| `exposure` | equal to the O8 review's |
+| `label` | `"primary"`, `"attempt 2"` or `null` |
+| `w5_outcome` | `"attempt_2_graded_outcome"`, `"inconclusive_floor"` or `null` |
+| `maintainer_decides` | boolean |
+
+**Label rules,** applied in this order (section 7.5):
+
+1. If the O8 review's `o0_error_after_decision` is true, `label` and
+   `w5_outcome` are `null`, and `maintainer_decides` is true. The
+   maintainer decides attempt 2's label (section 6).
+2. Otherwise, reviewed `ranking_complete` gives `label` `"primary"`,
+   `w5_outcome` `"attempt_2_graded_outcome"`, and `maintainer_decides`
+   false. The protocol's primary is the first complete admissible
+   attempt (protocol line 129). Its graded outcome is W5's outcome, and it
+   is recorded by the grade path, not in this record.
+3. Otherwise, reviewed `inconclusive_floor` gives `label` `"attempt 2"`,
+   `w5_outcome` `"inconclusive_floor"`, and `maintainer_decides` false.
+4. Otherwise, `label` is `"attempt 2"`, `w5_outcome` is `null`, and
+   `maintainer_decides` is true.
+
+#### 7.4.5 Validator obligations
+
+- **R4c.** It owns the member names, schemas and shapes of sections 7.4.2
+  to 7.4.4, and `successor_slot()`. It also owns:
+  - the closed census and every chain rule of section 7.4.1;
+  - every rule above that the ledger alone can check. That covers the
+    (e) rule of 7.4.2; the outcome-to-branch rules of 7.4.3, apart from
+    the floor names; and the exposure membership and label rules;
+  - the review's `head` field and the cause rules of section 7.1;
+  - the rule that the decision's `head` equals the latest review's.
+- **R5b.** It writes O6 through R4c's writer. It makes diagnostic records
+  parseable, each carrying its H (section 5.4). The writer then checks
+  three things:
+  - every cited diagnostic's H equals the review's non-null `head`;
+  - a non-null `head` equals the H of the highest-index diagnostic present
+    when the review is written. A review cannot rest on a pair from a
+    superseded H after a restart;
+  - a review whose comparison `head` flag is false cites two diagnostics
+    whose H differ.
+- **R6.** It writes `w5r-attempt-2-terminal.json` for every status and
+  makes it parseable. The O8 writer then checks these against that
+  terminal:
+  - `observed_status` equals its status;
+  - `evidence_manifest_sha256` equals its manifest digest;
+  - for any other observed status, the exposure lower bound of section
+    7.4.3;
+  - for a kept `inconclusive_floor`, its `floor_conditions`.
+
+  O8 and O9 are written through R4c's writer.
+
 ### 7.5 Labels
 
 - Attempt 1 is recorded as attempt 1, with outcome `incomplete_technical`
@@ -1581,6 +1868,9 @@ None is ever rewritten.
   as attempt 2 with that outcome. That outcome is W5's reviewed outcome.
 - Any other attempt 2 outcome is recorded as such, and the maintainer
   decides.
+- If an O0 error is found after the decision and attempt 2 has run, no
+  label is assigned, and the maintainer decides (section 6).
+- The O9 disposition records the label by the rules of section 7.4.4.
 
 ### 7.6 Successor
 
@@ -1629,8 +1919,9 @@ lines 133-134). A refusal is `technical_failure`, issued before any slot,
 under precedence item 2 (a required preflight failure). It is never a
 floor.
 
-Attempt 2's terminal is handled by section 3 and recorded as
-`w5r-attempt-2-terminal.json`. O8 reviews it; O9 appends the disposition.
+Attempt 2's terminal is handled by section 3. Whatever its status, it is
+recorded as `w5r-attempt-2-terminal.json` (section 3.4). O8 reviews it
+(section 7.4.3), and O9 appends the disposition (section 7.4.4).
 
 ## 8. Release consequences
 
@@ -1651,8 +1942,18 @@ decide the carry-forward.
   record.
 - **Items reproduced without the checker:** 1, 2, 3, 4(c), 6 and 7. The
   reviewer uses plain `git`, `jq`, `ast.dump`, and the `43d6659c` copies of
-  `matched_closure`, `source_digests` and `read_publication_program`.
-- **Items that rest on the checker:** 4(a), 4(b), 4(d) and 5. The reason is
+  `matched_closure`, `source_digests` and `read_publication_program`. That
+  includes the ADR 0245 allowance of 4(c): its path table, statuses and
+  pinned contents with `git`, and its inventory exception with `jq`. Of
+  4(e), the reviewer reproduces four checks:
+  - the W2 `matched_closure` membership, with the `43d6659c` copy;
+  - the role-source map and host import census membership, with `jq`;
+  - the item 7 member-map membership, with the `43d6659c` copy of
+    `read_publication_program`;
+  - the restricted 4(b) set, with `git ls-tree` and that function's file
+    filters.
+- **Items that rest on the checker:** 4(a), 4(b), 4(d), the 4(a) and
+  item 5 membership parts of 4(e), and 5. The reason is
   that 4(a) and 5 call `static_closure` from
   `tools/w5_static_import_closure.py`, which 4(c) keeps byte-identical, and
   4(b) calls each tree's own frozen function. For those items the checker
@@ -1727,7 +2028,32 @@ decide the carry-forward.
        two `files` entries and two cohort records, and every other
        top-level field stayed identical. If a phase needs any other change
        to this file, such as a new member in an existing cohort record, it
-       stops and returns for a design decision;
+       stops and returns for a design decision.
+
+       **The one recorded exception (ADR 0245; added by R0C).** Phase INV2
+       added `tools/ci/python_retention_rationale_allowance.py` as a member
+       of the existing cohort record `tools-ci.python_retention`
+       (`python_retention_inventory.json:18657`, member at `:18676`). That
+       record is exempt from "identical as canonical JSON" in exactly this
+       way:
+       - its H `members` equal its `43d6659c` `members` plus exactly that
+         one path, in sorted position;
+       - every other field (`admission`, `governing_profile`, `id`,
+         `rationale` and `root`) is identical, and the record keeps its
+         relative order.
+
+       No other existing record may change. The `files` entries and cohort
+       records that INV2 and INV3 added obey the addition rules above,
+       with the ADR 0245 table below as their allow-list. They are also
+       frozen: at H, each of them is identical, as canonical JSON, to its
+       content at `54694268` (INV4). Those are the 15 `files` entries for
+       the added table paths, and four cohort records: the three per-file
+       `src-test-unit-python-tools-ci.python_retention_*_allowance.unit.test`
+       records and `zzzzzzzzzzzz.cloe_rc010_w5rec_inv3.test_owners`. A
+       later phase may not add a member to them or change them; its new
+       files go in new records. The `tools-ci.python_retention` record is
+       likewise identical to its INV4 content. INV4 changed no inventory
+       entry;
      - test modules directly under `src/test/unit/python/tools/` or
        `src/test/int/python/tools/` whose file name contains `w5`,
        excluding any file whose name starts with
@@ -1737,22 +2063,135 @@ decide the carry-forward.
      - `docs/**`, except `docs/specs/cloe-w5-matched-heldout-v1.md`,
        which must be byte-identical. Its digest is the launch `protocol`
        pin (`w5_heldout_pre_guest_bindings.py:42`). The custodian checks
-       that digest against the envelope's `protocol` pin.
+       that digest against the envelope's `protocol` pin;
+     - **the ADR 0245 allowance** (added by R0C), set out after this list.
 
-     At `43d6659c`, the only tracked files outside `*.py` and `docs/**`
-     that name a W5 tool module are this inventory and
-     `tools/w5_role_sources/source-map-v1.json`. A `git grep` done for this
-     spec established that. The check repeats the search on H. If a new
-     tracked artifact outside the allow-list names a changed path, 4(c)
-     fails. The rank overlays under `tools/w5_role_sources/rank/` are not
-     on the allow-list.
+     **The ADR 0245 allowance.** Phases INV2 to INV4 (commits `00bab638`,
+     `aeeafa42` and `54694268`) changed the 29 paths in the table below,
+     under [ADR 0245](../adr/2026/12/0245-retention-inventory-rationale-allowance.md).
+     They are allowed exactly and only as recorded there. Each path:
+     - has exactly the stated status in `git diff --name-status 43d6659c H`:
+       `A` (added) or `M` (modified). None is deleted or renamed;
+     - has, at H, exactly its blob at
+       `5469426878d37d787c66446d112478eb86ddcd6f` (INV4, the last INV
+       commit), which must be an ancestor of H. No later commit may change
+       an ADR 0245 path. A phase that needs to stops and returns for a
+       design decision.
+
+     The table was enumerated from `git show --name-status` of the three
+     commits and checked against `git diff --name-status 43d6659c
+     dce0577a`. Every path outside the other allow-list entries in that
+     diff is in the table, and every table path is in that diff. Paths
+     under `src/test/unit/python/` are shortened to `unit/`, and
+     `src/test/int/python/` to `int/`.
+
+     | Class | Status | Paths | Phase |
+     |---|---|---|---|
+     | CI tooling | M | `tools/ci/python_retention_cohorts.py`, `tools/ci/python_retention_history.py` | INV2, INV3 |
+     | CI tooling | M | `tools/ci/python_retention_inventory.py` | INV3 |
+     | CI tooling | A | `tools/ci/python_retention_rationale_allowance.py` | INV2, changed in INV3 |
+     | CI tests | A | `unit/tools/ci/python_retention_{rationale,move,ratchet}_allowance.unit.test.py` (3 files) | INV2 (rationale), INV3 |
+     | W2 split originals | M | `unit/tools/retrieval_evaluation_w2_{cohort_rows,council_intake,replacement_lint,replacement_probe,replacement_probe_static,replacement_receipt,route_reach,supplement_compose}.unit.test.py` (8 files) | INV3; `route_reach` also INV4 |
+     | W2 split files | A | `unit/tools/retrieval_evaluation_w2_{cohort_rows_mapping,council_intake_cli,replacement_lint_gold,replacement_probe_classes,replacement_probe_cli_receipts,replacement_probe_cli_rounds,replacement_probe_cli_teardown,replacement_probe_static_allocation,replacement_receipt_finals,route_reach_sql,supplement_compose_inputs}.unit.test.py` (11 files) | INV3 |
+     | W2 spy rewrite | M | `unit/tools/retrieval_evaluation_w2_reachability.unit.test.py`; `int/repomap_kg/retrieval/w2_reach_diagnosis.int.test.py`; `int/repomap_kg/retrieval/w2_reachability.int.test.py` | INV4 |
+
+     The three INV commits also changed
+     `tools/ci/python_retention_inventory.json`, under the exception
+     above, and ADR 0245 itself, under `docs/**`. Nothing else.
+
+     The allowance holds only under these constraints:
+     - test files are allowed only as the W2 splits and spy rewrites
+       recorded in ADR 0245's Consequences, and as the three ADR 0245 test
+       owners;
+     - `tools/` paths are allowed only under `tools/ci/`, and only because
+       4(e) proves them in no sealed-study closure;
+     - no `tools/retrieval_evaluation*.py` file, no
+       `src/test/support/**` or `src/test/fixtures/**` path, and no item 2
+       path is in the table, and none may be;
+     - in particular, `tools/retrieval_evaluation_w2_cohort.py`, which ADR
+       0245 decision 8 excuses rather than edits, stays byte-identical
+       (item 3).
+
+     **Artifacts that name a changed path.** The check searches the
+     tracked files outside `*.py` and `docs/**` on H for any that name a
+     changed path. Only files that are new in H, or whose bytes differ from
+     `43d6659c`, are candidates. If such a file is outside the allow-list
+     and names a changed path, 4(c) fails. Files unchanged since
+     `43d6659c` are not failures, and the check does not compare the
+     search result with a fixed set. That baseline is larger than the
+     inventory and the source map, which an earlier revision of this spec
+     named as the only ones. A `git grep` on `43d6659c` (R0C closeout)
+     found W5 tool modules named in five more files:
+     `tools/ci/semgrep.yml`, `tools/ci/cloe-w5-body1-source-freeze-v1.json`,
+     `tools/ci/cloe-test-support-namespace-lineage.json`,
+     `tools/w5_native_qualification_host_closure.json` and
+     `src/test/fixtures/w5_role_sources/owner-ci175-fixes3-executed-rows.json`.
+     It found ADR 0245 paths named in ten `tools/ci` exit, remediation and
+     selector records (such as `tools/ci/cloe-retrieval1-exit.md` and
+     `tools/ci/nav40-ci57-repair-selectors.json`) and in the inventory.
+     All ten are byte-identical at `dce0577a`. The rank overlays under
+     `tools/w5_role_sources/rank/` are not on the allow-list.
    - **(d) Dynamic reach.** The checker scans every member of the W2
      closure and the 4(a) closure on H for three things: `importlib`,
      `__import__`, `runpy`, `exec(` and `eval(`; string literals naming any
      changed module; and `sys.path` mutation. Each hit fails 4(d) unless it
      is identical at `43d6659c` and names no changed module. At `43d6659c`,
      `git grep` finds no `importlib`, `__import__` or `runpy` in
-     `tools/retrieval_evaluation*.py`.
+     `tools/retrieval_evaluation*.py`. The changed modules include every
+     ADR 0245 path. A literal names one if it contains its path, its file
+     name without `.py`, or, for a `tools/ci` module, `ci.<that name>`.
+   - **(e) ADR 0245 closure exclusion** (added by R0C). On each tree, no
+     ADR 0245 path that exists in that tree is in any of these:
+     - the W2 `matched_closure` (item 3);
+     - the 4(a) closure;
+     - the 4(b) set restricted to paths that do not match `tools/**/*.py`;
+     - the item 5 host view or rank-effective view;
+     - any `roles.rank`, `roles.grade`, `owner` or `roles.model` key, or
+       any `tracked_origin`, of that tree's role-source map;
+     - the host import census `tools/w5_native_qualification_host_closure.json`
+       (`members`);
+     - either item 7 member map, from the `43d6659c` copy of
+       `read_publication_program` and from H's own copy.
+
+     The check runs on `43d6659c` as well as H, because a modified path
+     that was in a closure at `43d6659c` would already break that
+     closure's identity.
+
+     **The one accepted reading.** Read literally, W4's candidate set
+     `context_candidate_source_files()` holds every `tools/**/*.py`
+     (`tools/retrieval_evaluation_context_custody.py:65-67`). That includes
+     the four `tools/ci` paths of the table, as it does every other R-phase
+     `tools/` change. This spec already compares that set only outside
+     `tools/**/*.py` (4(b)), and ADR 0244 accepts the difference across
+     `tools` (the paragraph after item 7). ADR 0245 decision 9 adopts the
+     same reading. The `tools/ci` paths are therefore part of that accepted
+     difference, and of nothing more. The 4(b) attestation still governs:
+     if W4's sealed readback recomputes that function, the whole
+     difference, these paths included, is reviewed at O2 as a W4 change.
+
+     The test paths of the table are outside every set above:
+     - no static-closure root is under `src/test/unit` or `src/test/int`;
+     - 4(b) takes only `retrieval_evaluation_context*` and
+       `context_evaluation*` files from `src/test/unit/python/tools` and
+       `src/test/int/python/repomap_kg/retrieval` (`:53-63`).
+
+     **Recorded on `dce0577a`, by a read-only run.** That run used
+     `static_closure` and `matched_closure` on the working tree, with the
+     149 `43d6659c` W4 entries and T. It found no table path, and no
+     `tools/ci` path at all, in these:
+     - W2 `matched_closure` (770 members);
+     - the 4(a) closure (756);
+     - the item 5 host view (619);
+     - the publication program closure (774).
+
+     It found no table path, and no `python_retention` string, in the
+     role-source map or the host import census. A literal scan of the W2
+     and 4(a) closures found none of the 4(d) names above. The two support
+     modules that import `ci.python_retention_*`,
+     `src/test/support/python/common_lore_index_test_support/retention_evidence_fixture.py`
+     and `retention_pipeline_fixture.py`, are byte-identical under item 2,
+     and neither is in those closures. R8 repeats every check on the final
+     H. These figures are evidence, not pins.
 5. **W5 treatment closure.** T is the seven modules
    `retrieval_w5_matched_{baselines,postgres,exact,publications,worker_queries,vector_read,observer}`.
    Every comparison below runs on each tree. Every map must be identical
@@ -1899,6 +2338,13 @@ record.
   - R4a's fake-engine runs use the existing, unchanged test support. If a
     phase would need a change to `src/test/support`, it stops and returns
     for a design decision;
+  - the one other exception is the test paths of the ADR 0245 allowance
+    (section 8.1, item 4(c)). Phases INV2 to INV4 changed them under ADR
+    0245, outside the R phases. They are frozen at their INV4 contents,
+    and no R phase changes them;
+- `tools/ci/**`, except changes to `tools/ci/python_retention_inventory.json`
+  within item 4(c). The ADR 0245 `tools/ci` paths keep their INV4
+  contents;
 - the six W2-closure W5 modules;
 - any new or changed `tools/retrieval_evaluation*.py`;
 - the W5 treatment closure in both views of item 5, outside that item's
@@ -2154,7 +2600,71 @@ role-source-map member regenerates both in the same change.
      - disposition-1 refused when an exposure class is non-zero or when it
        does not name the latest O0 record of each kind;
      - the fixture builder producing ledgers that the validators accept.
-7. **R5a. Diagnostic measurement.**
+7. **R4c. Later recovery records** (added by R0C; it runs after R4b and
+   before R5b). It changes no O0 or disposition-1 shape and no
+   `ATTEMPT_1_RECORD` (section 1), so any O0 record already written stays
+   valid.
+   - **Code:**
+     - `w5_recovery_records.py`:
+       - the member names `w5r-attempt-1-disposition-2.json`,
+         `w5r-attempt-2-review.json` and `w5r-attempt-2-disposition-1.json`;
+       - their three schemas and validators (sections 7.4.2 to 7.4.4);
+       - `successor_slot()`;
+       - a docstring that no longer says later dispositions are unnamed;
+     - `w5_recovery_review.py`:
+       - the review's `head` field, which is `{commit, tree}` or `null` and
+         non-null exactly when the comparison is present with a true
+         `head` flag;
+       - the cause rules of section 7.1: `diagnostics_disagree` requires a
+         true `head` flag, and `fewer_than_two_complete_diagnostics` also
+         accepts two cited diagnostics with a false flag;
+       - `validate_record` dispatching the three new kinds;
+     - `w5_recovery_ledger.py`:
+       - write rules for O6, O8 and O9 (section 7.4);
+       - the decision's `head` equal to the latest review's, in both
+         `_write_rules` and `_check_chains`;
+       - no review, diagnostic or decision after O6, and nothing after O6
+         or O9;
+       - loader rules: O6's `diagnostics` equal the present diagnostics,
+         and its `review` names the highest-index review present; O9
+         requires O8, which requires the attempt 2 terminal, which
+         requires the decision; at most one of the decision and O6;
+       - a docstring that no longer says later dispositions cannot be
+         loaded;
+     - the generated recovery-ledger builder in `tools/w5_generated_*.py`,
+       extended to build each new kind;
+     - the retention inventory's added `files` entries and cohort records
+       for any new test module, within section 8.1, item 4(c).
+   - **Tests:**
+     - acceptance of exactly the section 7.4.2 to 7.4.4 shapes, and
+       refusal of each field outside its rule;
+     - the (e) rule for O6: accepted for `o0_error_after_disposition_1`,
+       for `cap_reached` and at review index 3; refused for any other (e)
+       cause below the cap;
+     - O6 refused when `branch`, `cause`, `classification` or
+       `defect_codes` differs from the latest review, or when
+       `maintainer_decision_sha256` is null for (e) or set for (c) or (d);
+     - every outcome, branch and exposure rule of section 7.4.3, including
+       a kept floor under branch (a) and a kept complete ranking under
+       branch (b), both refused, and a lowered `ranking_complete` with
+       exposure `none`, refused;
+     - each label rule of section 7.4.4, including the O0-error rule;
+     - the replacement of the pinned case at
+       `w5_recovery_review.unit.test.py:100`: a false `head` flag is
+       accepted under `fewer_than_two_complete_diagnostics` and refused
+       under `diagnostics_disagree`;
+     - a review `head` that is null with a true flag, or set with a false
+       flag, refused;
+     - a decision whose `head` differs from the latest review's, refused
+       at write and at load;
+     - every chain rule of section 7.4.1, including a ledger with a
+       review or diagnostic after O6, refused at load;
+     - the section 1 JSON block of this spec, read from the file, equal as
+       canonical bytes to `ATTEMPT_1_RECORD`, so that the text and the
+       constant cannot drift;
+     - the builder producing ledgers with each new kind that the validators
+       accept.
+8. **R5a. Diagnostic measurement.**
    - **Code:**
      - the R_D and R_Q split, each with its own `input_identity`;
      - the `FitObservation` built from the verifier outputs, the section 4
@@ -2188,7 +2698,7 @@ role-source-map member regenerates both in the same change.
        3×2 table's cells, and a zero-entry count that differs from its
        table cell;
      - a scan proving no path, term or vector bytes appear in the output.
-8. **R5b. Diagnostic orchestration.**
+9. **R5b. Diagnostic orchestration.**
    - **Code:**
      - the host controller entry point, which decodes no case row;
      - the one-use containers P, W_D, W_Q, V_D and V_Q, and the one-use
@@ -2196,7 +2706,10 @@ role-source-map member regenerates both in the same change.
      - the plan schema;
      - the input-directory refusal;
      - the section 5.4 state machine, including terminal dispositions,
-       built on R4b's validators;
+       built on R4b's and R4c's validators. O6 is written as
+       `w5r-attempt-1-disposition-2.json` (section 7.4.2);
+     - parseable diagnostic records, each carrying the H it ran on, and the
+       section 7.4.5 checks of a review's `head` against them;
      - the diagnostic envelope inputs, including P's PostgreSQL grants
        (section 5.1).
    - **Tests:**
@@ -2210,23 +2723,42 @@ role-source-map member regenerates both in the same change.
        R4b's builder, including a refusal after a terminal disposition,
        no disposition for (e) below the cap, and the one exception: a
        terminal disposition below the cap for a review whose (e) cause is
-       `o0_error_after_disposition_1`, refused for any other (e) cause.
-9. **R6. Successor launcher.**
-   - **Code:**
-     - `run_w5_heldout_successor.py`, with the section 7.6 precheck,
-       including H;
-     - successor-1 naming;
-     - `w5r-attempt-2-terminal.json`;
-     - `run_w5_heldout_successor` added to `PROGRAM_ENTRIES` (section 5.2).
-   - **Tests:**
-     - refusals for a missing decision, index 2, a superseded review, a
-       review of branch (c), (d) or (e), an existing slot, a changed
-       commitment, a missing O0 record, a decision that lacks the expected
-       digest, and a decision whose H differs from the envelope source or
-       the running checkout;
-     - an end-to-end run through `main` with the fake engine and a
-       generated recovery ledger from R4b's builder.
-10. **R7. Generated qualification support.**
+       `o0_error_after_disposition_1`, refused for any other (e) cause;
+     - O6 written for (c), for (d), for (e) with `cap_reached` and for (e)
+       at review index 3, each through R4c's writer;
+     - a review whose `head` differs from a cited diagnostic's H, or from
+       the H of the highest-index diagnostic present, refused. That
+       includes a review that, after a restart, cites a pair from a
+       superseded H;
+     - a pair of diagnostics on different H giving
+       `fewer_than_two_complete_diagnostics`.
+10. **R6. Successor launcher.**
+    - **Code:**
+      - `run_w5_heldout_successor.py`, with the section 7.6 precheck,
+        including H;
+      - successor-1 naming;
+      - `w5r-attempt-2-terminal.json` for every status (section 3.4), made
+        parseable;
+      - the O8 and O9 checks against that terminal (section 7.4.5);
+      - `run_w5_heldout_successor` added to `PROGRAM_ENTRIES` (section
+        5.2).
+    - **Tests:**
+      - refusals for a missing decision, index 2, a superseded review, a
+        review of branch (c), (d) or (e), an existing slot, a changed
+        commitment, a missing O0 record, a decision that lacks the
+        expected digest, and a decision whose H differs from the envelope
+        source or the running checkout;
+      - an end-to-end run through `main` with the fake engine and a
+        generated recovery ledger from R4b's builder;
+      - the attempt 2 terminal written for each of the five statuses,
+        including `ranking_complete` at rank exit;
+      - O8 and O9 written for each observed status and each label rule,
+        including the O0-error rule;
+      - O8 refused when `observed_status` or `evidence_manifest_sha256`
+        differs from the terminal, when the exposure is below the section
+        3.3 state, or when a kept floor's names differ from the decision's
+        `floor_conditions`.
+11. **R7. Generated qualification support.**
     - **Code:**
       - the expected-floor outcome in `run_w5_generated_qualification.py`;
       - the runner-written `FLOOR-QUALIFIED` record;
@@ -2238,7 +2770,7 @@ role-source-map member regenerates both in the same change.
         builder;
       - a generated plan field for the expected digest.
     - **Tests:** one for each of these pieces.
-11. **R8. Carry-forward check and closeout.**
+12. **R8. Carry-forward check and closeout.**
     - **Code:**
       - `tools/w5_recovery_carry_forward_check.py`;
       - updates to `docs/ops/w5-native-qualification-host.md`, including
@@ -2277,7 +2809,30 @@ role-source-map member regenerates both in the same change.
         to any other top-level field. A passing case adds cohort records
         between existing ones in sorted id order;
       - a changed protocol file;
-      - a dynamic import added to a W4 closure member.
+      - a dynamic import added to a W4 closure member;
+      - for the ADR 0245 allowance and item 4(e) (added by R0C). A passing
+        case reproduces the 29-path table with its statuses and INV4
+        contents, the one recorded member addition, and the unchanged
+        `43d6659c` artifacts that already name table paths. Each of these
+        fails:
+        - an extra `tools/ci` path, or an extra W2 test path, outside the
+          table;
+        - a table path deleted, renamed or given the other status;
+        - a table path whose H blob differs from its INV4 blob;
+        - a second member added to `tools-ci.python_retention`, the one
+          recorded member out of sorted position, or any other field of
+          that record changed;
+        - a member added to, or a field changed in, one of the four cohort
+          records that INV2 and INV3 added, or one of their 15 `files`
+          entries changed, so that it differs from its INV4 content;
+        - a new tracked artifact outside `*.py`, `docs/**` and the
+          allow-list that names a table path;
+        - a `ci.python_retention_*` import made reachable from a W4 entry
+          or from T;
+        - a `roles.*` key or `tracked_origin` that names a table path;
+        - a table path in the host import census or an item 7 member map;
+        - a string literal naming a table path, its file stem or
+          `ci.<stem>` inside the W2 closure.
     - R8 runs last, because it guards the final tree.
 
 **Operator and custodian sequence.** Each sealed step needs its own
@@ -2286,8 +2841,9 @@ approval.
 1. **R1 to R4b.**
 2. **O0.** Custodian records (section 6), through R4b's validating writer,
    then the operator writes disposition-1. O0 runs after R4b and before
-   O4. It may run while R5a to R8 proceed.
-3. **R5a to R8.**
+   O4. It may run while R4c and R5a to R8 proceed.
+3. **R4c, then R5a to R8.** R4c precedes R5b and R6, which write
+   through it.
 4. **O1.** Freeze H. The custodian then:
    - runs the carry-forward check;
    - re-derives the host import census and the role-source map from H
@@ -2305,7 +2861,8 @@ approval.
    - the custodian launcher revision recorded at O1;
    - the checker's digest, computed independently from H, and the
      reviewer's own reproduction of items 1, 2, 3, 4(c), 6 and 7 (section
-     8.1);
+     8.1), including the ADR 0245 allowance and the parts of 4(e) listed
+     there;
    - the checker's pinned item 6 allowances and item 7 differing-member
      and extra-member lists;
    - the diagnostic controller's engine calls, P's output bound table and
@@ -2318,17 +2875,20 @@ approval.
 8. **O5.** Rank-blind review.
 9. **O6.** The operator does one of three things:
    - writes the decision, which binds H, for branches (a) and (b);
-   - writes the terminal disposition (section 5.4), for branches (c) and
-     (d), for (e) at the cap, and for (e) from an O0 error found after
-     disposition-1;
+   - writes the terminal disposition `w5r-attempt-1-disposition-2.json`
+     (sections 5.4 and 7.4.2), for branches (c) and (d), for (e) at the
+     cap, and for (e) from an O0 error found after disposition-1;
    - writes nothing, for any other (e) below the cap, and O4 or O5
      continues within the cap.
 10. **O7.** Branches (a) and (b) only: fresh activation for H, then
-    `successor-1`.
+    `successor-1`. The successor caller appends
+    `w5r-attempt-2-terminal.json` (section 3.4).
 11. **O8.** Independent review of attempt 2's terminal observation and
-    evidence. In D2, this includes the launcher's export record.
-12. **O9.** The operator appends the disposition recording attempt 2's
-    reviewed outcome and label (section 7.5).
+    evidence. In D2, this includes the launcher's export record. The
+    reviewer issues `w5r-attempt-2-review.json` (section 7.4.3).
+12. **O9.** The operator appends `w5r-attempt-2-disposition-1.json`,
+    recording attempt 2's reviewed outcome and label (sections 7.4.4 and
+    7.5).
 
 **Restarts.** A code change forced at O1 to O5, or at O6 before the
 decision is written, restarts the sequence at O1 on a new H. Diagnostics
@@ -2422,8 +2982,24 @@ detected and who detects it.
   difference. Treating such files as technical would need a new ruling,
   not a change made in an R phase.
 - **The inventory amendment admits a change outside the added `files`
-  entries and cohort records.** Detection: R8's failing cases, and the O2
-  reviewer's own `jq` reproduction of item 4(c).
+  entries and cohort records,** apart from the one recorded ADR 0245
+  member of `tools-ci.python_retention`, or lets an entry or record that
+  INV2 or INV3 added differ from its INV4 content. Detection: R8's
+  failing cases, and the O2 reviewer's own `jq` reproduction of item 4(c).
+- **An ADR 0245 path is in a W2, W4 or W5 closure,** or the allowance
+  admits a path, status or content that ADR 0245 does not record.
+  Detection: R8's item 4(c) table check and item 4(e), R8's failing cases,
+  and the O2 reproduction. If W4's sealed readback recomputes
+  `context_candidate_source_files()`, the 4(b) attestation shows it, and
+  O2 reviews the `tools/ci` paths as W4 changes.
+- **The decision binds an H other than the one both diagnostics ran on,**
+  or a review rests on a pair from a superseded H. Detection: R4c's
+  decision-to-review `head` rule, R5b's diagnostic-H checks (section
+  7.4.5), and the section 7.6 precheck.
+- **Attempt 2's label does not follow from its reviewed outcome,** or an
+  outcome is kept against the decision's branch. Detection: R4c's O8 and
+  O9 rules, and R6's checks against the parsed attempt 2 terminal
+  (sections 7.4.3 to 7.4.5).
 
 ## Appendix A. Review dispositions
 
@@ -2656,3 +3232,107 @@ retired condition name. Appendix A row 15 is historical too, and its `T6`
 is the condition name that the R1B amendment retired. In Appendices B and C, "F4" is a review-finding
 label, not a condition name, and Appendix B row F7 concerns `T7`, which is
 not retired. Those rows are unchanged.
+
+## Appendix E. Open items resolved by R0C
+
+Phase CLOE-RC010-W5REC-R0C (docs only, operator-approved by the CLOE
+v0.1.0 prompter) amended this spec and ADR 0244 on the checkout at
+`dce0577a`. At that checkout R1, R2 and R4b were implemented and INV2 to
+INV4 were merged. The phase changed nothing under `tools/` or `src/`, and
+it read no sealed or private path. One cross-reference outside the two
+files was updated: the W5 row of
+[the release readiness spec](cloe-v010-release-readiness.md), which now
+lists R4c.
+
+| Item | Finding | Disposition | Resolved in |
+|---|---|---|---|
+| E1 | The O6 terminal disposition and the O9 disposition had no member name, schema or fields, so R4b's ledger refuses them (`tools/w5_recovery_records.py:8-11`, `tools/w5_recovery_ledger.py:10-11`). The O9 disposition must name a review, and O8 had no record. | Shaped in full. The new records are `w5r-attempt-1-disposition-2.json`, the O8 review `w5r-attempt-2-review.json` and `w5r-attempt-2-disposition-1.json`. Each has fields, chain rules, outcome, exposure and label rules, and validator obligations. The new phase R4c implements them before R5b and R6 write them. The attempt 2 terminal is written for every status. | §3.4, §5.4, §7.4.1-7.4.5, §7.5, §7.6, §9 (R4c, R5b, R6, operator steps O6-O9), §10; ADR Status and Decisions 4 and 6 |
+| E2a | R4b's transcription of section 1 (`ATTEMPT_1_RECORD`, `tools/w5_recovery_records.py:52-63`). | **Confirmed, unchanged.** Every table row maps to a disposition-1 value, either a top-level field or the `attempt_record` object. Three things are deliberately not transcribed: the launcher prefix (carried in full by the O0 launcher record), the rehearsal launcher, and the witness's passed checks. No value contradicts the table. The canonical object and its digest are now written in section 1. R4c adds a test that ties the text to the constant. The O5 reviewer checks the launcher prefix. | §1 (ledger transcription), §7.1, §9 (R4c tests) |
+| E2b | R4b's comparison `head` flag (`tools/w5_recovery_review.py:46-48`). It has two defects. First, no H value is carried, so the section 7.3 rule that the decision's H equals the diagnostics' H cannot be enforced (`tools/w5_recovery_ledger.py:260-269`). Second, a false flag is accepted only as `diagnostics_disagree` (`w5_recovery_review.py:119-128` and `:154-158`; `w5_recovery_review.unit.test.py:100`), but section 9 says a pair on different H does not count. | **Corrected.** R4c must change four things: (1) add the review `head` field, `{commit, tree}` or `null`, non-null exactly when the comparison's flag is true; (2) require a true flag for `diagnostics_disagree`, and accept two cited diagnostics with a false flag for `fewer_than_two_complete_diagnostics`; (3) require the decision's `head` to equal the latest review's, at write and at load; (4) replace the pinned test at `:100`. R5b ties the review's `head` to the cited diagnostics and to the highest-index diagnostic. | §5.4 (the same H), §7.1, §7.3, §7.4.5, §9 (R4c, R5b), §10 |
+| E3 | The 29 paths that INV2 to INV4 changed, and the one added member of `tools-ci.python_retention`, are outside the item 4(c) allow-list and the section 8.2 prohibitions. ADR 0245's last Consequences bullet says R8 fails until this is amended. | **Allowed exactly as ADR 0245 records them:** an enumerated table with each path's status, every path frozen at its INV4 blob, and the one recorded inventory member. A new item 4(e) states what R8 checks to prove that no table path enters a W2, W4 or W5 closure. **No table path is in a closure** under the closure definition that this spec and ADR 0244 already use (see below). So the phase did not stop. | §8.1 (reproduction list, 4(c) inventory exception, ADR 0245 allowance, 4(d), 4(e)), §8.2, §9 (R8 tests, O2), §10; ADR Decision 5, Scope, "would be wrong if" |
+
+**E3: how the closure question was settled.** The paths were enumerated
+with `git show --name-status` on `00bab638` (INV2), `aeeafa42` (INV3) and
+`54694268` (INV4). Then `git diff --name-status 43d6659c dce0577a`, filtered
+by the pre-R0C allow-list, was checked to leave exactly those 29 paths.
+The inventory was compared with a JSON diff between `43d6659c` and
+`dce0577a`, and per INV commit:
+
+- no `files` entry changed or was removed;
+- INV2 changed only `tools-ci.python_retention`, by the one member;
+- INV3 only appended;
+- INV4 did not touch the inventory.
+
+The closures were computed read-only on the working tree, with the results
+that section 8.1, item 4(e) records.
+
+**The reading this rests on, stated for the prompter.** Read literally,
+W4's candidate set `context_candidate_source_files()` contains every
+`tools/**/*.py`, so it does contain the four `tools/ci` paths. Under that
+reading the task's stop rule ("if any of them is in a closure, say so and
+stop") would apply. It would equally apply to every R-phase change to
+`tools/w5_*.py` and to `retrieval_w5_matched_floor.py`, which ADR 0244
+already authorizes. This spec compares that set only outside
+`tools/**/*.py` (item 4(b)). ADR 0244 Decision 5 accepts W4's whole-`tools`
+difference, subject to the 4(b) attestation, and ADR 0245 decision 9
+adopts the same reading for these exact paths. R0C applies that
+established reading rather than a new one: under it, no ADR 0245 path is
+in a sealed-study closure. If the custodian's 4(b) attestation shows that
+W4's sealed readback recomputes that function, the reading no longer
+suffices. The `tools/ci` paths are then reviewed at O2 as W4 changes,
+with the rest of the whole-`tools` difference. If the prompter rejects
+this reading, the INV commits cannot carry forward under this spec, and
+the item 4(c) allowance must be withdrawn.
+
+**A wording note on ADR 0245, recorded and not edited.** ADR 0245's
+Consequences say that "the inventory changed only by appended `files`
+entries and cohort records in INV3". That holds for INV3, as the per-commit
+diff shows. The next bullet records the INV2 member addition to an
+existing cohort, so the two do not conflict. Read without "in INV3",
+though, the first sentence would contradict the second. ADR 0245 is
+outside this phase's scope, so it is unchanged. This appendix resolves the
+open Consequences bullet that says R8's item 4(c) check fails until ADR
+0244 and this spec are amended.
+
+**Plan-review findings folded in.** The R0C plan review raised eleven
+advisory findings. Each was accepted:
+
+- F1, the literal W4 reading, is stated above and in item 4(e).
+- F2, the ADR 0245 wording, is recorded above.
+- F3 limits an (e) terminal disposition to `o0_error_after_disposition_1`,
+  `cap_reached`, or review index 3 (section 7.4.2).
+- F4 requires O6's `branch` to equal the review's.
+- F5 defines what `maintainer_decision_sha256` is a digest of, and bars
+  case material.
+- F6 makes O8's exposure depend on the observed status, so a lowered
+  complete ranking keeps a ranks state.
+- F7 ties a kept outcome to the decision's branch, and a kept floor's
+  names to the decision's `floor_conditions`.
+- F8 is R5b's rule that a review's `head` equals the highest-index
+  diagnostic's H.
+- F9 gives the launcher-prefix check to the section 7.1 reviewer, because
+  the section 6 shapes are frozen.
+- F10 is R4c's test that ties the text to `ATTEMPT_1_RECORD`.
+- F11 is the readiness W5 row.
+
+**Work-review findings folded in at closeout.** The R0C work review raised
+four advisory findings. Each was accepted and amended:
+
+- W1: the 15 `files` entries and four cohort records that INV2 and INV3
+  added were bound only by the general addition rules, so a later phase
+  could add members to them. They are now frozen at their INV4 contents,
+  with an R8 failing case (section 8.1, item 4(c); section 9, R8; section
+  10; ADR Decision 5 and "would be wrong if"). At `dce0577a` all of them
+  equal their INV4 contents.
+- W2: the item 4(c) baseline of artifacts naming a changed path was
+  incomplete. It omitted five pre-existing files naming W5 tool modules
+  and ten `tools/ci` records naming ADR 0245 paths. The search is now
+  scoped to new or changed files, the baseline is recorded, and the check
+  does not compare against a fixed set (section 8.1, item 4(c); section 9,
+  R8).
+- W3: the loader now requires O6's `review` to name the highest-index
+  review present, so "no review after O6" is enforced at load too
+  (section 7.4.2; section 9, R4c).
+- W4: an observed `inconclusive_floor` now records exposure of at least
+  `none`, like every other status, and a kept floor requires exposure
+  `none` (section 7.4.3).
