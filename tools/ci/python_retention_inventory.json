@@ -21097,6 +21097,36 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r5a.test_owners",
+      "members": [
+        "src/test/int/python/tools/w5_preflight_diagnostic_fit.int.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_disclosure.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_measurement.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_output.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_static.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_worker.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r5a.tools",
+      "members": [
+        "tools/w5_preflight_diagnostic_disclosure.py",
+        "tools/w5_preflight_diagnostic_exchange.py",
+        "tools/w5_preflight_diagnostic_measurement.py",
+        "tools/w5_preflight_diagnostic_output.py",
+        "tools/w5_preflight_diagnostic_requests.py",
+        "tools/w5_preflight_diagnostic_verifier.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -78356,6 +78386,114 @@
       "rationale": "ADR 0244 W5 primary recovery R2 terminal v2 and launch mapping: launch runs the detailed floor evaluation before slot 1 and calls run_next only when the journal preflight, the detailed verdict and the plan's optional expected measurement digest (launch plan v5, T10) allow it; the status mapping puts inadmissible before cleanup_unverified on both paths and counts 64 ranked plus 8 control-checked events; every status but ranking_complete writes terminal v2 with the condition names and the measurement digest; the generated interrupt probe and the held-out qualification owner read v2, and the rank-exit witness, grading handoff and grade predecessor are shown to refuse it; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_disclosure.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_exchange.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_measurement.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_output.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_requests.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_verifier.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_disclosure.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_measurement.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_output.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_static.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_worker.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/tools/w5_preflight_diagnostic_fit.int.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5a diagnostic measurement: the measurement guest splits the combined record tuple into a document-only and a query-only request with their own input identities, computes request_caps_passed on the combined tuple, builds the fit observation from the two verifier children's closed outputs exactly as matched_worker_fit does, evaluates the detailed floor, P_old and the section 4.4 measurement digest, and emits the closed section 5.3 output with saturating counts, the fusion-projection-gap, zero-entry and exclusion disclosures, and its host-side validation; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_integration_test"
     }
   ],
   "historical_revise10_counts": {
