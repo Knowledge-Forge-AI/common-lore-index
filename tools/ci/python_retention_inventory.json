@@ -21327,6 +21327,44 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r8.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_recovery_carry_forward_bound.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_cli.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_closures.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_fixtures.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_inventory.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_paths.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_program.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_repo.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r8.tools",
+      "members": [
+        "tools/w5_recovery_carry_forward_allowances.py",
+        "tools/w5_recovery_carry_forward_ast.py",
+        "tools/w5_recovery_carry_forward_bound.py",
+        "tools/w5_recovery_carry_forward_check.py",
+        "tools/w5_recovery_carry_forward_closures.py",
+        "tools/w5_recovery_carry_forward_context.py",
+        "tools/w5_recovery_carry_forward_frozen.py",
+        "tools/w5_recovery_carry_forward_git.py",
+        "tools/w5_recovery_carry_forward_inventory.py",
+        "tools/w5_recovery_carry_forward_paths.py",
+        "tools/w5_recovery_carry_forward_profile.py",
+        "tools/w5_recovery_carry_forward_reach.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -79277,6 +79315,186 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_native_source_projection_phases.py",
       "rationale": "ADR 0244 W5 primary recovery R6m: R6b (the successor launcher) merged onto R7 (generated qualification support) with every derived pin regenerated from the merged bytes; the operational held-out caller and the successor launcher refuse the floor-qualification cohort's commitment digest with w5_heldout_floor_qualification_cohort (R7 ruling F5); the role-source map's W5 recovery phase layers move to a test-owner module under the 400-line limit, with the R6m owner-row layer added; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_check.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_allowances.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_ast.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_bound.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_closures.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_context.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_frozen.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_git.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_inventory.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_paths.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_profile.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_carry_forward_reach.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_bound.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_cli.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_closures.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_inventory.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_paths.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_program.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_repo.py",
+      "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

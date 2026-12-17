@@ -66,6 +66,16 @@ blockers H1 to H7 and review findings F5 and F7. The rulings cover:
 Appendix H records the stop, the rulings, where each is applied and the
 readings R6b adopted.
 
+Implementation phase CLOE-RC010-W5REC-R8 (operator-approved by the
+prompter) implemented the section 8.1 carry-forward check and closed the
+docs obligations of the R7 and R6b rulings: the same-H successor for a
+floor-qualified generated record, the NATIVE10-C disclosure and O3 hand
+comparison, R7's owner keys in section 8.1 item 6, the confirmed H4
+reading, and the R6m floor-cohort refusal wherever callers' refusals are
+listed. Appendix I records the rulings, where each is applied, R8's plan
+disposition, the readings R8 adopted (each a question for the prompter)
+and the check's report on the recovery head.
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -455,6 +465,14 @@ root.
   together with the terminal, before it removes the supervisor. Its run
   record lists each exported member with its SHA-256 digest. A launcher
   revision that does this is reviewed at O2 (section 9).
+  R8 readings, flagged for the prompter (Appendix I.4), which the ops doc
+  "Custodian launcher export contract (D2)" restates:
+  - the export runs on every exit path of the entry point, including a
+    raise, an interrupt and a non-zero exit, not only after a clean exit;
+  - a failed or incomplete export leaves the supervisor in place, under
+    ADR 0244's "No destruction" rule, and the run record says so;
+  - the run record also carries the evidence manifest's digest (or `null`
+    when no manifest exists) and whether the supervisor was removed.
 - **G:** the outer supervisor envelope gains exactly one writable member,
   `rank-evidence`. It is bound read-write to a fresh, empty host directory
   at one fixed container path outside `/inputs`, set by R3a. No role guest
@@ -787,10 +805,14 @@ grade path. A failure before the slot is spent is a refusal.
     written stands and is never rewritten; a later raise is recorded by
     the grade path.
 - The primary caller writes no ledger record. It never runs generated
-  qualification: it refuses the native qualification cohort
-  (`w5_heldout_operational_caller.py:145`) and any authorization, ledger or
-  outbox inside a qualification home (`:122-124`, `:148`). It now also
-  refuses this cohort, because `primary-<P>.json` exists (`:179-194`).
+  qualification: it refuses both generated qualification cohorts by digest
+  (`refuse_generated_cohort` in `w5_heldout_operational_caller.py`, codes
+  `w5_heldout_non_operational_cohort` for the native qualification cohort
+  and, since R6m, `w5_heldout_floor_qualification_cohort` for the floor
+  cohort; R7 ruling F5) and any authorization, ledger or outbox inside a
+  qualification home (`_refuse_qualification_home`). It now also refuses
+  this cohort, because `primary-<P>.json` exists. (R8 replaced the earlier
+  line citations here with function names, because R6m moved them.)
   Generated qualification runs through `run_w5_generated_qualification.py`
   (G), which writes no `w5r-*` record either. The qualification home census
   at `w5_heldout_qualification_owner.py:245-246` is therefore unchanged.
@@ -2168,6 +2190,11 @@ Each record below follows R4b's conventions:
   defines. A later maintainer decision that needs a ledger record, such as
   the section 3.3 destruction decision, needs its own member name and
   shape, defined by the decision that authorizes it.
+- **No record for a manifest-absent attempt.** An attempt 2 whose terminal
+  records no evidence manifest gets no O8, no O9 and no other ledger record;
+  the prompter's decision on it lives in the rulings file and the retained
+  evidence folder, and no later O-step treats that attempt as reviewed
+  (section 7.4.3, R6b ruling F3).
 
 #### 7.4.2 Terminal disposition (O6)
 
@@ -2243,11 +2270,18 @@ empty or unreadable (section 3.3, "What R6b adds"). The attempt 2 terminal
 then records a null `evidence_manifest_sha256`, and the O8 shape is
 unchanged, so the O8 writer refuses with
 `w5_recovery_attempt_2_review_manifest_absent`. That attempt goes to a
-maintainer decision, which the prompter makes under delegation. It is made
-outside this ledger's O8 and O9 records: O9 references O8, so the ledger
-stays open with the terminal as its last member. If that decision needs a
-ledger record, the record needs its own name and shape (section 7.4.1, last
-bullet). Appendix H.4.6 records this reading for prompter confirmation.
+maintainer decision, which the prompter makes under delegation.
+
+**Confirmed by the prompter (R6b ruling F3, reading H.4.6; written by
+R8).** No O8, no O9 and no other ledger record is written for an attempt
+with no evidence manifest. The ledger stays as it is, with the attempt 2
+terminal as its last member. The prompter's decision on such an attempt is
+recorded outside the ledger: in the prompter's rulings file and in the
+retained evidence folder for that attempt. No later O-step may treat that
+attempt as reviewed. This supersedes the phrase "routed to an O9 prompter
+decision" in the R6 rulings (Appendix H.2, H4). If a future design needs a
+ledger record for such a decision, it needs its own name and shape
+(section 7.4.1, last bullet) and a new ruling.
 
 **Outcome rules.**
 
@@ -2756,6 +2790,17 @@ decide the carry-forward.
      and `retention_pipeline_fixture.py`, are byte-identical under item 2,
      and neither is in those closures. R8 repeats every check on the final
      H. These figures are evidence, not pins.
+
+     **Recorded by R8 on `1c18df9a`** (the R8 branch point; the checker's
+     run on the R8 commit itself is reported in Appendix I.5). Every item
+     passed. W2 `matched_closure`: 770 members. The 4(a) closure: 149
+     entries, 756 members. The restricted 4(b) set: 1376 members; the
+     whole-`tools` difference that ADR 0244 accepts is 74 paths. 4(d)
+     scanned 774 members for 364 changed-module names; every hit is in a
+     member byte-identical at `43d6659c` and is a dynamic-call token, not a
+     literal naming a changed module. 4(e): of the 29 table paths, 14 exist
+     at `43d6659c` and 29 at H, and none is in any listed set on either
+     tree. These figures are evidence, not pins.
 5. **W5 treatment closure.** T is the seven modules
    `retrieval_w5_matched_{baselines,postgres,exact,publications,worker_queries,vector_read,observer}`.
    Every comparison below runs on each tree. Every map must be identical
@@ -2854,13 +2899,26 @@ decide the carry-forward.
        `w5_heldout_role_staging.py`, which take the successor's expected
        measurement digest as one optional keyword argument (ruling H5).
        R6b also re-pins `w5_rank_evidence_custody.py`, which now copies the
-       terminal as `terminal.json` (ruling H1).
+       terminal as `terminal.json` (ruling H1);
+     - R7's twelve owner-only keys (generated qualification support; R7
+       ruling F7, applied by R8): `w5_generated_rehearsal_fixture.py`,
+       `w5_generated_role_staging.py`, `w5_generated_study_inputs.py`, the
+       new `w5_generated_floor_cohort.py`, `w5_heldout_role_staging.py`,
+       `w5_native_control_issuer.py`, and
+       `w5_native_qualification_{authority,inner,live_stages,owner,provision,stage_frames}.py`.
+       Four of them (`w5_heldout_role_staging.py`,
+       `w5_native_control_issuer.py`, `w5_native_qualification_inner.py`
+       and `w5_native_qualification_owner.py`) are already named above.
 
-     All twelve are owner-only keys. R4a and later phases add any owner key
-     they touch to this list. Line numbers are not cited, because each re-pin moves
-     them. The `owner` diff is listed path by path for the O2
-     review, but it is not AST-bounded, because owner code is host custody,
-     not rank or grade behavior. R3b's
+     The union is twenty paths, all owner-only keys. R4a and later phases
+     add any owner key they touch to this list. Line numbers are not cited,
+     because each re-pin moves them. The `owner` diff is listed path by path
+     for the O2 review, but it is not AST-bounded, because owner code is
+     host custody, not rank or grade behavior. R8 reading (Appendix I.4):
+     the checker also refuses any owner-key change outside these twenty
+     paths and the three paths shared with rank and grade (`attempt.py`,
+     `launch.py`, `floor.py`), so a later phase that touches another owner
+     key must name it here first. R3b's
      `w5_rank_floor_journal.py` is not in the owner closure: only the D1
      caller imports it. It enters the `publication_inputs` program, as
      R3a's custody module does, within item 7.
@@ -2893,6 +2951,16 @@ decide the carry-forward.
    O2 review. This is the complete set of changes allowed in the
    `publication_inputs` pin. It enforces mechanically the freeze that
    section 8.2 states.
+
+   R8 compares `PROGRAM_ENTRIES` as an ordered tuple: H's must be exactly
+   the `43d6659c` tuple with `run_w5_heldout_successor` appended. On
+   `1c18df9a` the `43d6659c` copy computes 777 members on `43d6659c` and
+   783 on H; 26 members differ, every one an allow-listed `tools/w5_*`
+   path or the role-source map. H's own copy computes 791 members, the 8
+   extras being the successor caller and owner,
+   `run_w5_heldout_successor.py`, `w5_preflight_diagnostic_output.py` and
+   `w5_recovery_{attempt_2_terminal,ledger,records,review}.py`. These
+   figures are evidence, not pins.
 
 W4's recorded whole-closure digest differs only in `tools/**/*.py` paths
 outside 4(a). ADR 0244 accepts that difference explicitly, subject to the
@@ -2985,9 +3053,36 @@ reviewed.
 
 The order is A, then C, then B.
 
+**Same-H successor for a floor-qualified generated record (R7 ruling F1,
+written by R8).** A `floor_qualified` generated-qualification record may
+name a successor on the same H: NATIVE10-B after NATIVE10-A. A floor
+outcome spends no ranks and opens no grade, so nothing the successor could
+learn from the predecessor is exposed. This applies only to generated
+qualification records. The successor of a sealed-cohort attempt stays
+governed by ADR 0244's own successor rule (section 7.6), which this
+paragraph does not change.
+
+**What NATIVE10-C proves (R7 ruling F3, a disclosure).** NATIVE10-C proves
+the diagnostic's mechanics on a real engine: the two single-mode worker
+runs, both verifier children, the relay and the record. It does not prove
+the comparison's power to discriminate, because its expected condition set
+is empty and every condition is false. That power rests on R5a's and R5b's
+unit refusals, one generated cohort per condition. Likewise, the generated
+attempt-1 envelope that NATIVE10-C uses is derived from the same H, so its
+`attempt_1_sha256` comparison is tautological there; only the real attempt
+1 pin makes that comparison meaningful at O4.
+
+**Hand comparison at O3 (R7 ruling F4).** The prompter, as custodian,
+compares NATIVE10-C's output with the expected output (all booleans false
+and the expected counts) by hand at O3, and records that comparison as an
+O3 evidence member, retained with the NATIVE10 records.
+
 **The successor caller never runs natively before attempt 2.** It keeps
-the primary caller's refusals of the native qualification cohort and of
-qualification homes, so no generated qualification can run it. This is a
+the primary caller's refusals of both generated qualification cohorts by
+digest (the native qualification cohort, and the floor-qualification
+cohort with code `w5_heldout_floor_qualification_cohort` since R6m, R7
+ruling F5) and of qualification homes, so no generated qualification can
+run it. This is a
 disclosed residual, covered three ways: R6 tests it end to end through its
 `main` with the fake engine and a generated recovery ledger; O2 reviews its
 diff against the primary caller; and O8 reviews its first native run.
@@ -3183,7 +3278,10 @@ role-source-map member regenerates both in the same change.
        `w5_heldout_qualification_owner.py:245-246` still holding after a G
        floor run;
      - the primary caller refusing the qualification cohort, a
-       qualification home and an existing primary slot;
+       qualification home and an existing primary slot; since R6m it also
+       refuses the floor-qualification cohort
+       (`w5_heldout_floor_qualification_cohort`, R7 ruling F5; Appendix
+       H.6), tested there;
      - a non-empty outbox, refused;
      - an observation for an attempt with no witness, where the supervisor
        raised after copying or the copy holds no terminal (Appendix F,
@@ -3431,6 +3529,12 @@ role-source-map member regenerates both in the same change.
         disposition-1-absent and later-record refusals and the three
         changed-commitment refusals; the expected digest carried by the
         issued plan and recomputed by the maintainer.
+    - **R6m addition (R7 ruling F5; Appendix H.6).** Both operational
+      callers refuse the floor-qualification cohort by digest with
+      `w5_heldout_floor_qualification_cohort`, as they refuse the native
+      qualification cohort with `w5_heldout_non_operational_cohort`
+      (`refuse_generated_cohort`). Tests: each caller's refusal of each
+      generated cohort.
 11. **R7. Generated qualification support.**
     - **Code:**
       - the expected-floor outcome in `run_w5_generated_qualification.py`;
@@ -3514,6 +3618,27 @@ role-source-map member regenerates both in the same change.
         - a string literal naming a table path, its file stem or
           `ci.<stem>` inside the W2 closure.
     - R8 runs last, because it guards the final tree.
+    - **What R8 implemented** (Appendix I.3). The check is split, under the
+      400-line limit, into `tools/w5_recovery_carry_forward_check.py` (the
+      CLI and report, which pins the SHA-256 of every helper so that its
+      own digest covers all checker code) and eleven helpers,
+      `tools/w5_recovery_carry_forward_{git,frozen,profile,context,paths,inventory,closures,reach,ast,allowances,bound}.py`.
+      Frozen code (`matched_closure`, `source_digests`, `static_closure`,
+      `context_candidate_source_files`, `read_publication_program`) runs
+      only in a subprocess (`python -I -B`) from an extracted tree, never
+      in-process from the checkout. The tests are
+      `src/test/unit/python/tools/w5_recovery_carry_forward_{paths,inventory,closures,program,bound,cli}.unit.test.py`,
+      with the generated-repository helpers
+      `w5_recovery_carry_forward_{fixtures,repo}.py` beside them. Every
+      case above has a test, as does every ADR 0245 case. One CLI test runs
+      the production profile on the clone's own `HEAD`, and fails (does not
+      skip) when `43d6659c` or INV4 is missing.
+    - **R8 docs obligations.** R7 ruling F1 (section 8.3, ADR 0244
+      decision 5), F3 and F4 (section 8.3, the O3 step below), F7 (section
+      8.1 item 6), and the R6b H4 confirmation (sections 7.4.1 and 7.4.3,
+      Appendix H.4.6). R8 also checked that the spec and ADR 0244 describe
+      the R6m F5 refusal, and added it to sections 3.4 and 8.3 and to items
+      5 and 10 above.
 
 **Operator and custodian sequence.** Each sealed step needs its own
 approval.
@@ -3550,7 +3675,10 @@ approval.
      residual native and lexical capability and PostgreSQL grants
      (sections 5.1, 5.3 and 5.6).
 6. **O3.** NATIVE10-A (G and D2), then NATIVE10-C, then NATIVE10-B, under
-   exactly the O2-reviewed envelopes and launcher revision.
+   exactly the O2-reviewed envelopes and launcher revision. The prompter,
+   as custodian, compares NATIVE10-C's output with the expected output by
+   hand and records that comparison as an O3 evidence member (R7 ruling
+   F4; section 8.3).
 7. **O4.** Diagnostics 1 and 2 on the sealed cohort.
 8. **O5.** Rank-blind review.
 9. **O6.** The operator does one of three things:
@@ -3565,7 +3693,9 @@ approval.
     `w5r-attempt-2-terminal.json` (section 3.4).
 11. **O8.** Independent review of attempt 2's terminal observation and
     evidence. In D2, this includes the launcher's export record. The
-    reviewer issues `w5r-attempt-2-review.json` (section 7.4.3).
+    reviewer issues `w5r-attempt-2-review.json` (section 7.4.3), except for
+    an attempt with no evidence manifest, which gets no ledger record
+    (section 7.4.3, R6b ruling F3).
 12. **O9.** The operator appends `w5r-attempt-2-disposition-1.json`,
     recording attempt 2's reviewed outcome and label (sections 7.4.4 and
     7.5).
@@ -4825,7 +4955,11 @@ modules only; the split is recorded in the inventory as additions).
    the O8 writer refuses, no O8 or O9 is written, and the maintainer (the
    prompter, under delegation) decides outside these records. A ledger
    record of that decision needs its own name and shape (section 7.4.1).
-   **This reading needs prompter confirmation.**
+   **Confirmed** by the prompter's R6b rulings (F3 / H4 reading H.4.6;
+   Appendix I.1): no O8, O9 or other ledger record is written, the decision
+   is recorded in the rulings file and the retained evidence folder, and no
+   later O-step treats the attempt as reviewed. R8 wrote this into sections
+   7.4.1 and 7.4.3.
 7. **F7 retry** (R6b plan-review F1). The raise path's single retry writes
    the no-witness observation: `technical_failure`, null counts, refusal
    `w5_rank_terminal_complete_unwitnessed`, the copies' manifest. If the
@@ -4909,7 +5043,7 @@ finding of its independent plan review was adopted.
 | R6b plan F8 (R7 merge) | reading 9 |
 | R6b work review F1 (census bound) | reading 12; full-chain census and grade-approval tests; re-pin |
 | R6b work review F2 (record-rule fallback) | reading 12; witness-path and copied-path tests |
-| R6b work review F3 (H4 reading) | reading 6 stays open for prompter confirmation; nothing writes O8 or O9 for a manifest-less attempt |
+| R6b work review F3 (H4 reading) | reading 6, confirmed by the R6b rulings (Appendix I.1); nothing writes O8 or O9 for a manifest-less attempt |
 
 **Re-pin (section 8.1 item 6).** Owner rows re-hashed:
 `w5_rank_evidence_custody.py` (`f6b2e3ea…` to `26d15bd5…`),
@@ -4994,3 +5128,161 @@ merged bytes, never taken from either branch:
   changes only the two callers (F5), the two merged owner modules and the
   map. R8's item 7 checker remains the authority on which members may
   differ from `43d6659c`.
+
+## Appendix I. R8: carry-forward check and closeout
+
+Implementation phase CLOE-RC010-W5REC-R8 implemented section 9 item 12
+against section 8.1 and the ADR 0244 and ADR 0245 allowances, and closed
+the docs obligations of the R7 and R6b rulings.
+
+### I.1 The rulings R8 applies, verbatim
+
+R7 rulings (prompter, 2026-12-17):
+
+> - F1: accepted, scoped. A `floor_qualified` generated-qualification record may name a same-H successor (NATIVE10-B after NATIVE10-A), because a floor outcome spends no ranks and opens no grade. This applies only to generated qualification records; the sealed-cohort successor stays governed by ADR 0244's own successor rule. R8 writes this into spec section 8 and ADR 0244.
+> - F3: accepted as a disclosure. NATIVE10-C proves the diagnostic mechanics on a real engine, not the comparison's power to discriminate; that power rests on the unit refusals. R8 records it.
+> - F4: accepted. The prompter, as custodian, compares NATIVE10-C's output with the expected output by hand at O3 and records the comparison as an O3 evidence member.
+> - F5: binding. The operational callers (successor launcher and held-out caller) must refuse a cohort whose digest equals the floor-qualification cohort's. If R6b does not land it, R8 implements it with a refusal test.
+> - F7: R8's docs pass names R7's 12 owner-only keys in spec 8.1 item 6.
+
+R6b rulings (prompter, 2026-12-17):
+
+> - F3 / H4 reading H.4.6: confirmed. For an attempt with no evidence manifest the O8 writer refuses with `w5_recovery_attempt_2_review_manifest_absent`; no O8 or O9 ledger record is written. The prompter's decision on such an attempt is recorded outside the ledger, in this rulings file and the retained evidence folder, and no later O-step may treat that attempt as reviewed. This supersedes the phrase "routed to an O9 prompter decision" in the R6 rulings.
+> - F1 (census limit 6 + MAX_EVENTS) and F2 (no-witness fallback before any ledger or outbox write): accepted as implemented.
+> - R6b and R7 both branch from d87b6e9a and conflict on derived pins (host census, source map, owner manifests, capsule pins), the inventory, two owner modules and the ops doc. Pins are regenerated after the merge, never hand-picked from either side.
+
+### I.2 Where each ruling is applied
+
+| Ruling | Spec | ADR 0244 | Ops doc |
+|---|---|---|---|
+| R7 F1 | 8.3 | Status; decision 5 | R7 closeout list |
+| R7 F3 | 8.3 | decision 5 | R7 closeout list |
+| R7 F4 | 8.3; section 9, O3 | decision 5 | R7 closeout list |
+| R7 F5 | 3.4, 7.6, 8.3; section 9 items 5 and 10 | decision 5 | (R6m, unchanged) |
+| R7 F7 | 8.1 item 6 | — | — |
+| R6b F3 (H4) | 7.4.1, 7.4.3, H.4.6, H.5; section 9, O8 | Status; decision 4 | — |
+| R6b F1, F2 | (applied by R6b; Appendix H.4 reading 12) | — | — |
+
+R7 F5 was already implemented by R6m (Appendix H.6), so R8 implements no
+new refusal; it checked that the spec and ADR 0244 describe it, and added
+it where the spec lists caller refusals but had named only the native
+qualification cohort (sections 3.4 and 8.3, section 9 items 5 and 10).
+
+### I.3 Plan disposition
+
+The R8 plan proposal was **amended**: its structure was kept and every
+finding of its independent plan review was adopted.
+
+| Finding | Disposition |
+|---|---|
+| F1 (non-`.py` closure members) | 4(d) also runs the raw literal scan over non-`.py` members; their hits are emitted with kind `raw_literal` |
+| F2 (checker provenance) | every frozen function runs in a `python -I -B` subprocess from an extracted, blob-verified tree, never in-process; exit 0 also needs the checkout's HEAD to equal H and every checker file to equal its H blob |
+| F3 (spec versus reading) | every failure carries `source`, `spec` or `reading`, so a stop caused only by an R8 reading is reported as such |
+| F4 (8.3 refusal paragraph) | section 8.3 now names both generated cohorts |
+| F5 (export readings in the ADR) | section 3.3, ADR 0244 decision 1 and the ops doc carry the same three flagged readings (I.4, reading 16) |
+| F6 (rank view `src/main/python`) | adopted: a `src/main/python/<rel>` member of the rank-effective view must be the `installed/<rel>` key of `roles.rank` (code `rank_view_installed_member`, a reading); it holds on both trees |
+| F7 (production test) | the CLI test on the clone's HEAD fails, not skips, when `43d6659c` or INV4 is missing; it takes about 30 s under `tools/run_tests.py` |
+| F8 (allow-list, entries order) | the whole allow-list is a profile constant; `PROGRAM_ENTRIES` is compared as an exact ordered append |
+
+### I.4 Readings R8 adopted (questions for the prompter)
+
+Each is the stricter reading. Each failure it adds carries
+`source: "reading"` in the report.
+
+1. **Exit 0.** A custodian pass needs every item to pass, the W4
+   attestation (`--w4-attestation-sha256` and `--w4-readback-recomputes`),
+   the checker and every helper equal to their H blobs, a clean checkout
+   and the checkout's HEAD equal to H. Otherwise a passing run exits 3.
+2. **Checker digest.** The CLI module pins each helper's SHA-256 and
+   refuses (exit 2) on a mismatch, so the one digest O2 recomputes from
+   `git show H:tools/w5_recovery_carry_forward_check.py` covers all checker
+   code.
+3. **`item_7_check_sha256`** (section 5.2) is the SHA-256 of the exact
+   report bytes the run writes. The report also carries item 7's own
+   digest (`item_7_sha256`), which cannot be the whole-report digest.
+4. **Owner keys.** An owner-key change outside the twenty named paths and
+   the three shared paths fails item 6 (`owner_key_not_named`), and so does
+   a removed owner key. The spec says only that the owner diff is listed.
+5. **Allowances.** Each pinned allowance fixes the exact replacement or
+   inserted statement text wherever the spec states what the change is;
+   an allowance that matches nothing fails (`allowance_unused`).
+6. **Diff and extraction.** Renames count as a delete plus an add
+   (`--no-renames`), and each extracted file is checked against its
+   `ls-tree` blob id, mode and symlink target.
+7. **Test allow-list.** Only `*.py` test files directly under the two test
+   directories are admitted.
+8. **4(d) raw scans.** Besides the AST scan, a raw-token scan finds
+   `importlib`, `__import__`, `runpy`, `exec(`, `eval(` and `sys.path` text
+   that the AST might not show, and the raw literal scan covers non-`.py`
+   members (F1). Both are readings.
+9. **W4 entries.** The 4(a) entry count is pinned at 149
+   (`w4_entry_count`).
+10. **Item 3** runs the `43d6659c` copies of `matched_closure` and
+    `source_digests` on both trees.
+11. **Item 5(b) `installed/` keys** (F6), above.
+12. **Role entries.** A rank or grade entry is compared whole, as
+    canonical JSON, plus its origin bytes; this covers `artifact_source`
+    as well as `sha256`. A bounded path's H entry must name itself as its
+    `tracked_origin` (`bounded_entry_origin`), and its `sha256` must equal
+    the SHA-256 of H's bytes at that path (`bounded_entry_digest`, added at
+    closeout, I.6).
+13. **Grading modules.** "The grading modules" in item 6 are read as
+    `retrieval_w5_matched_grade_plan.py`, `_grade_process.py` and
+    `_grading.py`, kept byte-identical with the six named files.
+14. **Inventory.** Added `files` entries keep the `43d6659c` entries as an
+    unchanged prefix (`inv_files_order`); duplicate paths are refused
+    (`inv_files_duplicate`); cohort ids stay sorted
+    (`inv_cohort_ids_unsorted`).
+15. **INV commits.** Any path changed between `43d6659c` and INV4 outside
+    the 29-path table, the inventory and `docs/**` fails 4(c)
+    (`inv4_diff_outside_table`), re-proving the table's enumeration.
+16. **Launcher export contract (D2).** The export runs on every exit path;
+    a failed export leaves the supervisor in place under "No destruction";
+    the run record also carries the evidence manifest digest (or `null`)
+    and whether the supervisor was removed (section 3.3; ADR 0244
+    decision 1; ops doc).
+17. **Publication program pin.** The 11 `PUBLICATION_PROGRAM` paths are
+    also a checker constant, and item 7 fails if the `43d6659c` copy's
+    tuple differs from it (`publication_program_pin`).
+
+### I.5 Report on the recovery head
+
+The checker ran on `1c18df9a` (tree `cf72ee3d`), the R8 branch point,
+from this phase's working tree. Every item passed. The run exited 3, as
+expected: no W4 attestation was given, the checker was not yet in H, and
+the checkout held R8's uncommitted files. The figures are in section 8.1
+(items 4(e) and 7). The protocol file's digest is
+`c77bd639833615cc911121cb16482fddf0555752d419323f69ed2cb6732a787f`.
+Item 6's owner diff lists 23 paths: the twenty named owner keys and the
+three shared paths.
+
+**One existing test amended.** R2's
+`test_only_launch_calls_launch_preflight`
+(`retrieval_w5_matched_launch_allowance.unit.test.py`) required that no
+`tools/` module other than the floor and launch modules contain the text
+`launch_preflight`. The R8 allowance module pins launch's inserted import as
+statement text, so R8 admits that one module and asserts that it holds the
+name only inside string constants, never as an import, name or attribute.
+
+The custodian run at O1 is on the committed H, from a clean checkout of
+it, with the attestation. Only that run can exit 0, and its report bytes
+give `item_7_check_sha256`.
+
+### I.6 Closeout corrections
+
+The R8 closeout accepted the independent work review's five advisory
+findings and changed the checker as follows. None changes a result on
+`1c18df9a`; every item still passes there.
+
+| Finding | Correction |
+|---|---|
+| F1 (exit codes) | any exception raised outside an item (for example an archive member the extraction filter rejects, a Git timeout while the context is built) is a refusal, exit 2, not a traceback with exit 1; a report that cannot be written is also exit 2 and leaves no partial file |
+| F2 (vacuous pass) | a frozen result that is neither an error nor a map now fails its item (`frozen_result_shape`) instead of being skipped silently |
+| F3 (map digests) | each bounded rank and grade entry (launch, attempt, floor, and the rank worker) must carry the SHA-256 of H's bytes at its path (`bounded_entry_digest`, a reading; I.4 reading 12) |
+| F4 (report determinism) | the ops doc now says only a passing report is byte-deterministic and free of scratch paths; a failing report's error text may embed the scratch path |
+| F5 (comment) | the profile's comment names the three grading modules the constant pins (I.4 reading 13), not a `grad*` glob |
+
+The helper digests pinned in the CLI were updated for the three changed
+helpers, so the checker and report digests of the I.5 development run are
+superseded; the closeout rerun on `1c18df9a` passed every item again, and
+the O1 custodian run on the committed H gives the binding digests.

@@ -223,8 +223,20 @@ def test_every_other_module_statement_of_launch_is_unchanged() -> None:
 
 
 def test_only_launch_calls_launch_preflight() -> None:
-    """``T10`` is evaluated only for launch (spec section 4.1): no other ``tools/`` module names the entry point."""
+    """``T10`` is evaluated only for launch (spec section 4.1): no other ``tools/`` module names the entry point.
+
+    R8's carry-forward allowances pin launch's inserted import as statement text, so that module may hold the name,
+    but only inside string constants: it never imports, reads or calls it.
+    """
+    pinned = "tools/w5_recovery_carry_forward_allowances.py"
     users = sorted(path.relative_to(_REPO).as_posix() for path in (_REPO / "tools").rglob("*.py")
                    if "launch_preflight" in path.read_text(encoding="utf-8", errors="replace"))
-    assert users == ["tools/retrieval_w5_matched_floor.py", _LAUNCH]
+    assert users == ["tools/retrieval_w5_matched_floor.py", _LAUNCH, pinned]
+    tree = ast.parse((_REPO / pinned).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        assert not (isinstance(node, ast.Name) and node.id == "launch_preflight")
+        assert not (isinstance(node, ast.Attribute) and node.attr == "launch_preflight")
+        assert not (isinstance(node, ast.alias) and "launch_preflight" in node.name)
+    assert any(isinstance(node, ast.Constant) and isinstance(node.value, str) and "launch_preflight" in node.value
+               for node in ast.walk(tree))
     assert floor.T10_MEASUREMENT_DRIFT == T10 and T10 not in floor.TECHNICAL_CONDITIONS

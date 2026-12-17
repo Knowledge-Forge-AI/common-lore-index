@@ -137,8 +137,31 @@ rulings are these:
 Implementation phase CLOE-RC010-W5REC-R6b (operator-approved) recorded
 these rulings in this ADR and the spec, then implemented R6 and the R4a
 rulings as amended. Spec Appendix H records the stop, the rulings, where
-each is applied, and the readings R6b adopted. Reading H.4.6, on H4,
-awaits the prompter's confirmation.
+each is applied, and the readings R6b adopted. The prompter's R6b rulings
+confirmed reading H.4.6 on H4: an attempt with no evidence manifest gets
+no O8, O9 or other ledger record, the decision is recorded in the rulings
+file and the retained evidence folder, and no later O-step treats that
+attempt as reviewed (decision 4).
+
+Phase R7 added generated qualification support, and the prompter ruled on
+its closeout findings. R6m merged R6b onto the R7 line and landed R7
+ruling F5: both operational callers refuse the floor-qualification cohort
+by digest (`w5_heldout_floor_qualification_cohort`), as they refuse the
+native qualification cohort (decision 5). Implementation phase
+CLOE-RC010-W5REC-R8 (operator-approved) implemented the carry-forward
+check and wrote the remaining rulings into this ADR and the spec:
+
+- a `floor_qualified` generated-qualification record may name a same-H
+  successor, for generated qualification only (R7 F1);
+- NATIVE10-C proves the diagnostic's mechanics, not the comparison's
+  power to discriminate (R7 F3, a disclosure);
+- the prompter compares NATIVE10-C's output with the expected output by
+  hand at O3, as an O3 evidence member (R7 F4);
+- spec section 8.1 item 6 names R7's twelve owner-only keys (R7 F7).
+
+Spec Appendix I records these rulings, R8's plan disposition, the
+readings R8 adopted for the prompter, and the check's report on the
+recovery head.
 
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R8 of
@@ -323,7 +346,12 @@ grading handoff applies the same complete-only gate
        manifest. The rank guest gets no new mount.
      - In D1 the evidence root is a host directory.
      - In D2 the custodian launcher must export the evidence root, with
-       digests, before it removes the supervisor.
+       digests, before it removes the supervisor. R8 reads this contract
+       strictly, as flagged readings for the prompter (spec section 3.3 and
+       Appendix I.4): the export runs on every exit path; a failed export
+       leaves the supervisor in place, under "No destruction" below; and the
+       run record also carries the evidence manifest's digest (or `null`)
+       and whether the supervisor was removed.
      - In G it is the one writable `rank-evidence` bind.
      - If the guest stopped before it wrote the journal, the supervisor
        still copies every existing event-chain member. The manifest records
@@ -579,7 +607,12 @@ grading handoff applies the same complete-only gate
      - O8 must match the terminal's status and manifest, and its exposure
        must be at least the terminal's. A terminal with no evidence
        manifest refuses O8, and that attempt goes to the maintainer outside
-       the O8 and O9 records (spec Appendix H, reading 6).
+       the O8 and O9 records (spec Appendix H, reading 6). The prompter
+       confirmed this reading: no O8, O9 or other ledger record is written
+       for such an attempt; the prompter's decision is recorded in the
+       rulings file and the retained evidence folder; and no later O-step
+       may treat the attempt as reviewed. This supersedes "routed to an O9
+       prompter decision" in the R6 rulings (spec section 7.4.3).
      - The successor's precheck takes attempt 1's commitment from the
        reviewed diagnostic envelope's pin. That pin must equal the
        dossier's digest and H's runtime pin (ruling F5).
@@ -620,6 +653,15 @@ grading handoff applies the same complete-only gate
      - the publication program and its non-map data files byte-identical;
      - an O2 reviewer who recomputes the checker's digest and reproduces
        the deciding items without the checker.
+
+     R8 implemented the check as `tools/w5_recovery_carry_forward_check.py`
+     and eleven helpers whose digests it pins, so the one digest O2
+     recomputes covers all checker code. Frozen functions run only from an
+     extracted, blob-verified tree in an isolated subprocess. Every item is
+     evaluated, each failure says whether it comes from the spec or from an
+     R8 reading, and only a run from a clean checkout of H with the W4
+     attestation can exit 0. The ops doc gives the invocation and the O2
+     reproduction.
    - **Pin changes.** The rank, grade, owner and `publication_inputs` pins
      change on the new head, and the spec states each one.
    - **W4 exception.** W4's whole-`tools` digest necessarily changes. This
@@ -636,9 +678,29 @@ grading handoff applies the same complete-only gate
      - a generated diagnostic run on a cohort with no conditions;
      - a generated complete run on that cohort, gated on the diagnostic's
        digest.
+
+     A `floor_qualified` generated-qualification record may name a
+     successor on the same head (the complete leg after the below-floor
+     leg), because a floor outcome spends no ranks and opens no grade
+     (R7 ruling F1). This applies only to generated qualification records.
+     The sealed-cohort successor stays governed by this ADR's own rule:
+     exactly one `successor-1`, after the decision (decision 4). The
+     diagnostic leg proves the diagnostic's mechanics on a real engine,
+     not the comparison's power to discriminate, which rests on the unit
+     refusals; on a generated attempt-1 envelope derived from the same head,
+     the attempt-1 pin comparison is tautological (R7 ruling F3, a
+     disclosure). The prompter, as custodian, compares that leg's output
+     with the expected output by hand at O3 and records the comparison as
+     an O3 evidence member (R7 ruling F4).
    - **Successor caller.** It never runs natively before attempt 2. That is
      a disclosed residual, covered by an end-to-end fake-engine test, the
-     O2 diff review and the O8 review.
+     O2 diff review and the O8 review. Like the primary caller, it refuses
+     both generated qualification cohorts by digest: the native
+     qualification cohort (`w5_heldout_non_operational_cohort`) and, since
+     R6m, the floor-qualification cohort
+     (`w5_heldout_floor_qualification_cohort`; R7 ruling F5), and any root
+     inside a qualification home. So no generated qualification can run
+     either operational caller.
    - **Census, role map and launcher.** The host import census and the
      role-source map are committed in the R phases and never rewritten.
      At O1 the custodian re-derives both from the frozen head and compares

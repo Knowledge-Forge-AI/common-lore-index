@@ -2816,22 +2816,28 @@ digest). Generated data only.
   `FLOOR-QUALIFIED` record's `evidence_members` also lists R6b's
   `terminal.json`, and its observation carries the v1 `refusal` field
   (null).
-- **Closeout dispositions needing O2 or a prompter ruling.** These are R7
-  readings, not spec text; O2 must accept or reject each before O3.
-  - *Same-H successor.* `floor_qualified` is the only predecessor kind whose
-    successor may run on the same candidate and tree. The spec orders
-    NATIVE10-A before NATIVE10-B on the frozen H but does not relax the
-    successor-source rule; ADR 0244 is silent. Without this reading, NATIVE10-B
-    could not name NATIVE10-A as its predecessor on H.
-  - *Generated attempt-1 envelope.* For NATIVE10-C,
-    `generated_attempt_1_envelope` copies the diagnostic envelope's nine
-    attempt-1 pins and derives `publication_inputs` from the cohort, so the
-    plan's `attempt_1_sha256` comparison is tautological. Spec section 5.4
-    makes only the ledgers generated; it does not say what stands in for
-    attempt 1's reviewed envelope on a generated cohort.
-  - *NATIVE10-C expected output.* Section 8.3 requires NATIVE10-C's output
-    to equal the expected booleans and counts, all conditions false. R7 adds
-    no comparator for that; the operator compares it at O3.
+- **Closeout dispositions, now ruled.** R7 raised these as readings for O2
+  or a prompter ruling. The prompter ruled on each on 2026-12-17, and R8
+  wrote the rulings into the spec (sections 8.3 and 9, Appendix I) and ADR
+  0244 (decision 5).
+  - *Same-H successor* (ruling F1, accepted, scoped). `floor_qualified` is
+    the only predecessor kind whose successor may run on the same candidate
+    and tree: NATIVE10-B may name NATIVE10-A on H, because a floor outcome
+    spends no ranks and opens no grade. This applies only to generated
+    qualification records; the sealed-cohort successor stays under ADR 0244's
+    own successor rule.
+  - *Generated attempt-1 envelope* (ruling F3, a disclosure). For
+    NATIVE10-C, `generated_attempt_1_envelope` copies the diagnostic
+    envelope's nine attempt-1 pins and derives `publication_inputs` from the
+    cohort, so the plan's `attempt_1_sha256` comparison is tautological.
+    NATIVE10-C proves the diagnostic's mechanics on a real engine, not the
+    comparison's power to discriminate; that power rests on the unit
+    refusals.
+  - *NATIVE10-C expected output* (ruling F4, accepted). Section 8.3 requires
+    NATIVE10-C's output to equal the expected booleans and counts, all
+    conditions false. R7 adds no comparator; the prompter, as custodian,
+    compares it by hand at O3 and records the comparison as an O3 evidence
+    member.
 - **Test residual: the guest side of the end-to-end test.** Spec section 9
   item 11 asks for a G run carried "through the owner, the inner module and
   the mailbox to the runner". `w5_generated_floor_end_to_end.unit.test.py`
@@ -2842,6 +2848,153 @@ digest). Generated data only.
   by source text, and the startup's TERMINAL line is reproduced by
   `startup_output`. The operator's mailbox replies and the reply publishers
   are doubles. NATIVE10-A in G is the first run of the whole guest path.
+
+## Carry-forward check (W5REC-R8)
+
+`tools/w5_recovery_carry_forward_check.py` is the mechanical check of spec
+section 8.1. It decides whether W2 and W4, accepted at `43d6659c`, carry
+forward to a recovery head H (ADR 0244, decision 5). It uses only the
+standard library and is in no census, role-map or publication-program
+closure.
+
+### Invocation
+
+```zsh
+python tools/w5_recovery_carry_forward_check.py <H> \
+  --output <new file> \
+  --w4-attestation-sha256 <64 hex> --w4-readback-recomputes yes|no
+```
+
+- `<H>` is any revision; the report records its commit and tree.
+- `--repo DIR` names the repository (default: this checkout).
+- `--output` is written by exclusive create, mode 0600, and refuses if the
+  file exists. Without it, the report goes to stdout.
+- The two attestation options are given together or not at all. The
+  digest is the SHA-256 of W4's private run record, from which the
+  custodian attests W4's executed entries (item 4(a)) and whether W4's
+  sealed readback recomputes `context_candidate_source_files()` (item
+  4(b)). The checker never reads that record.
+- One `PASS` or `FAIL` line per item, with its failure codes, and a final
+  line with the report's SHA-256, go to stderr.
+
+The checker extracts `43d6659c` and H with `git archive` into a scratch
+directory and checks every extracted file against its tree entry (blob id,
+executable bit, symlink target). It refuses a tree whose archive differs,
+for example through `export-ignore`. Frozen functions (`matched_closure`,
+`source_digests`, `static_closure`, `context_candidate_source_files`,
+`read_publication_program`) run only in a `python -I -B` subprocess from an
+extracted tree, with the environment reduced to `PATH` and `LC_ALL`, never
+in-process from the checkout. Every item is evaluated; none stops another.
+
+### Exit status
+
+| Exit | Meaning |
+|---|---|
+| 0 | custodian pass: every item passes, the W4 attestation is given, the checker and its eleven helpers equal their blobs in H, the checkout is clean, and its `HEAD` is H |
+| 1 | at least one item failed |
+| 2 | refusal or usage error: bad options, an existing output file, a helper whose bytes differ from the digest pinned in the CLI, an unknown revision, an extraction that differs from its tree, any other error raised outside an item (for example an archive member the extraction filter rejects or a Git timeout), or a report that cannot be written (no partial report is left) |
+| 3 | every item passes, but the run is not a custodian pass |
+
+Only exit 0 supports a carry-forward. A development run, such as R8's own
+run before its commit, exits 3.
+
+### Report
+
+The report is canonical JSON (sorted keys, compact separators, UTF-8, one
+trailing newline), with schema `cloe-w5-recovery-carry-forward-check-v1`.
+It has no timestamp, and a passing report has no scratch path, so the
+same inputs give the same bytes for a passing run. A failing report can
+differ between runs: an `item_error` message or a frozen child's error line
+may embed the run's scratch directory path. O1 and O2 rely only on passing
+reports. Fields:
+
+- `checker_sha256`: the SHA-256 of the CLI file. `helper_sha256`: the
+  digest of each helper, which the CLI also pins, so `checker_sha256`
+  covers all checker code. `checker_matches_head`: whether every checker
+  file equals its blob in H.
+- `base`, `head` (`commit`, `tree`), `inv4`, and `checkout` (`clean`,
+  `head_is_h`).
+- `items`: one entry per item `1`, `2`, `3`, `4a` to `4e`, `5`, `6`, `7`,
+  each `{passed, failures, details}`. Each failure has a `code` and a
+  `source`: `spec` when section 8.1 states the rule, `reading` when the
+  rule is one of R8's stricter readings (spec Appendix I.4). A stop caused
+  only by `reading` failures goes to the prompter for a ruling, and the
+  check is not weakened.
+- `details` carry what O2 reads: closure sizes and digests (3, 4(a),
+  4(b)), the 4(b) whole-`tools` difference count, the protocol file's
+  digest (4(c)), the full 4(d) hit list, the per-tree 4(e) set census,
+  item 6's printed allowances, floor imports and path-by-path owner diff,
+  and item 7's differing and extra member lists and `PROGRAM_ENTRIES`.
+- `item_7_sha256`: the digest of item 7's canonical result.
+- `attestation`: `{w4_run_record_sha256, w4_readback_recomputes}` or
+  `null`. `passed` and `custodian_pass`.
+
+**`item_7_check_sha256`.** The diagnostic plan's `item_7_check_sha256`
+(spec section 5.2) is the SHA-256 of the exact report bytes of the
+custodian run on (`43d6659c`, H), as written to `--output`, not
+`item_7_sha256` (spec Appendix I.4, reading 3).
+
+### O1 and O2
+
+- **O1.** The custodian runs the check from a clean checkout of the frozen
+  H with the attestation, keeps the report, and records its digest. The
+  report is retained with attempt 2's activation record (spec section 8.1).
+- **O2.** The reviewer computes
+  `git show H:tools/w5_recovery_carry_forward_check.py | shasum -a 256`
+  and requires it to equal `checker_sha256`; `checker_matches_head` then
+  covers the helpers. The reviewer reproduces items 1, 2, 3, 4(c), 6 and 7
+  without the checker, with plain `git`, `jq`, `ast.dump` and the
+  `43d6659c` copies of `matched_closure`, `source_digests` and
+  `read_publication_program`, and the four parts of 4(e) that spec
+  section 8.1 lists. The reviewer reads the 4(d) hit list, item 6's
+  allowances and owner diff, and item 7's member lists.
+
+### Tests
+
+`src/test/unit/python/tools/w5_recovery_carry_forward_{paths,inventory,closures,program,bound,cli}.unit.test.py`
+build generated Git repositories (helpers
+`w5_recovery_carry_forward_{fixtures,repo}.py`) with a base, an INV4 and
+an H commit, and assert that each section 8.1 item passes or fails with
+its code, including every case of spec section 9 item 12 and the 29-path
+ADR 0245 table. The generated base uses the real `43d6659c` blobs of the
+attempt, launch and rank-worker modules, `w5_static_import_closure.py` and
+the W4 custody module; the generated H uses this checkout's versions. One
+CLI test runs the production profile on this clone's `HEAD` (about 30 s)
+and fails, rather than skips, if `43d6659c` or INV4 is missing.
+
+## Custodian launcher export contract (D2)
+
+The custodian launcher is out of tree. ADR 0244 (decision 1) and spec
+section 3.3 state its contract, O1 produces the revision that implements
+it, O2 reviews that revision, and O3 runs under exactly it. Attempt 1's
+launcher exported only the terminal and removed the supervisor, which is
+why its journal was lost (spec section 1).
+
+**Required (spec and ADR).**
+
+- After the entry point exits, and before the launcher removes the
+  supervisor container, it exports every member of the evidence root
+  (`evidence_root` in provisioning record v5) together with the terminal.
+  The evidence root holds `evidence-manifest.json`, `terminal.json` when
+  the terminal digest is non-null, the journal copy when it exists, and
+  the event-chain copies (see "Rank-evidence persistence (W5REC-R3a)").
+- The launcher's run record lists each exported member with its SHA-256.
+- In D2, the custodian compares the exported digests with the evidence
+  manifest and the run record at O8; the O8 record carries
+  `launcher_export_record_sha256`, and `evidence_checks_passed` covers that
+  comparison (spec section 7.4.3).
+- NATIVE10-A under D2 produces `FLOOR-QUALIFIED` only when the run record's
+  exported digests equal the manifest (spec section 8.3).
+
+**R8 readings, flagged for the prompter** (spec section 3.3 and Appendix
+I.4, reading 16; ADR 0244 decision 1):
+
+- the export runs on every exit path of the entry point, including a
+  raise, an interrupt and a non-zero exit, not only after a clean exit;
+- a failed or incomplete export leaves the supervisor in place, under
+  ADR 0244's "No destruction" rule, and the run record says so;
+- the run record also carries the evidence manifest's digest (`null` when
+  no manifest exists) and whether the supervisor was removed.
 
 ## Open items and consequences
 
