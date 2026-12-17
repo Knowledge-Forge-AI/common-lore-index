@@ -3,8 +3,8 @@
 The operational caller requires a v2 reviewed envelope (``publication_inputs`` instead of a run-output recipe
 pin). It publishes the v4 rank observation and the v2 grade observation, both digests only; the maintainer
 recomputes the rank and grade plans from them with ``w5_heldout_rank_plan`` and ``w5_heldout_grade_plan``.
-After the owner's verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3);
-a witnessed non-complete terminal is accepted on those copies, then refused with its observation in a note (R3b).
+After the verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3); a
+non-complete terminal is published to the outbox and raised as ``RankTerminalObserved`` (W5REC-R4a, section 3.4).
 """
 
 from collections.abc import Callable, Mapping
@@ -33,8 +33,8 @@ from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
-from w5_rank_evidence_custody import describe_rank_evidence, require_persisted_journal
-from w5_rank_floor_journal import refuse_rank_terminal
+from w5_rank_evidence_custody import require_persisted_journal
+from w5_rank_floor_journal import raise_observed_failure, raise_observed_terminal
 
 LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
 _MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
@@ -392,9 +392,9 @@ def run_operational_primary(
         )
     except Exception as error:
         if evidence_root is not None and evidence is not None:
-            error.add_note(describe_rank_evidence(evidence_root, expected_identity=evidence.identity))
+            raise_observed_failure(channel.publish, state, evidence_root, evidence.identity, error)
         raise
     if evidence_root is not None and evidence is not None:
-        refuse_rank_terminal(result, evidence_root, expected_identity=evidence.identity, approved_plan_sha256=state.get("rank"), expected_commitment_sha256=state.get("commitment"))
+        raise_observed_terminal(channel.publish, state, result, evidence_root, evidence.identity)
         require_persisted_journal(evidence_root, expected_identity=evidence.identity, plan_sha256=state.get("rank"))
     return result

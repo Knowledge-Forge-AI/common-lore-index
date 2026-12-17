@@ -6,10 +6,15 @@ what launch writes for ``inconclusive_floor``. Only the runtime and the floor mo
 ``forge_*`` rewrite the guest-side journal, the chain (with the real ``MatchedJournal``) and the terminal digest
 consistently, so each forged variant reaches the one host check it targets. The helpers then copy the evidence,
 witness the terminal and accept it on the host, all with the real R3a and R3b modules.
+
+W5REC-R4a: ``GeneratedRank`` is the same real launch for any approved plan and roots, so an end-to-end operational
+run can rank its own lease's plan: with two lexical entries for one file (``F5``), before vector generation (the
+partial-generation state, with a shortfall-bound fit) or with any fit. ``supervise_floor`` (moved from R3b's owner
+test) drives the real sequential supervisor's floor branch.
 """
 
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from hashlib import sha256
 import json
@@ -18,6 +23,8 @@ from pathlib import Path
 import shutil
 from types import SimpleNamespace
 from typing import Any
+
+import pytest
 
 from common_lore_index.retrieval.lexical_envelopes import LexicalScopeResolution
 from common_lore_index.retrieval.query_contracts import QueryScope
@@ -35,8 +42,11 @@ import retrieval_w5_matched_launch as launch
 from retrieval_w5_matched_launch import (
     EVALUATOR_MEMBER, MatchedLaunchPlan, MatchedRankingRuntime, MatchedRuntimeWitness, run_matched_ranking,
 )
-from retrieval_w5_matched_publications import MatchedPublications, bind_matched_publications, full_policy_digest
+from retrieval_w5_matched_publications import (
+    MatchedPublications, bind_matched_provisioning, bind_matched_publications, full_policy_digest,
+)
 from w5_native_rank_exit_witness import RankTerminalEvidence, issue_rank_terminal_evidence
+import w5_native_sequential_supervisor as supervisor
 from w5_rank_evidence_custody import JOURNAL, RankEvidence, copy_rank_evidence
 from w5_rank_floor_journal import RankTerminalObservation, accept_rank_terminal
 
@@ -103,21 +113,102 @@ class Exit:
     interrupted: bool = False
 
 
+def shortfall_fit(*, query_tokens: int | None = None) -> Callable[[MatchedPublications, str], FitObservation]:
+    """A ready fit bound as a shortfall to the run's own plan digest: ``T7``, or ``F8`` with an over-limit record."""
+    def make(pair: MatchedPublications, plan: str) -> FitObservation:
+        fit = ready_fit(pair)
+        if query_tokens is not None:
+            fit = replace(fit, query_tokens=dict(fit.query_tokens) | {min(fit.query_tokens): query_tokens})
+        object.__setattr__(fit, "_shortfall_binding", (id(fit), plan))
+        return fit
+    return make
+
+
+class GeneratedRank:
+    """The real held-out ``run_matched_ranking`` over a generated cohort, for any plan whose commitment is ours.
+
+    ``entries`` sets lexical entry counts by inventory index (``{0: 2}`` is ``F5``); ``unprovisioned`` binds the
+    pair before any vector generation exists; ``make_fit(pair, plan_digest)`` builds the fit (ready by default).
+    The PostgreSQL capture names the plan's rank configuration, as the held-out launch requires.
+    """
+
+    def __init__(self, scratch: Path, *, configuration_sha256: str, entries: Mapping[int, int] | None = None,
+                 unprovisioned: bool = False,
+                 make_fit: Callable[[MatchedPublications, str], Any] | None = None) -> None:
+        scratch.mkdir(parents=True, exist_ok=True)
+        self.pair, self.custody, _, captures, _, _ = bind_synthetic_w5(scratch.resolve(),
+                                                                       cohort="synthetic-non-dry-control")
+        capture = replace(captures[1], store_configuration_sha256="sha256:" + configuration_sha256)
+        rows = list(capture.files)
+        for index, count in (entries or {}).items():
+            rows[index] = replace(rows[index], lexical_entries=count)
+        capture = replace(capture, files=tuple(rows))
+        if unprovisioned:
+            capture = replace(capture, vector_generation_id=None)
+        self.sqlite_capture, self.postgres = captures[0], _Postgres(capture)
+        self.unprovisioned = unprovisioned
+        self.make_fit = make_fit or (lambda pair, _plan: ready_fit(pair))
+
+    def publish_evaluator(self, root: Path) -> None:
+        publish_member(root, EVALUATOR_MEMBER, (self.custody / EVALUATOR).read_bytes())
+
+    def bind(self, inputs: Any) -> MatchedPublications:
+        policy, _ = synthetic_policy()
+        options: dict[str, Any] = dict(
+            sqlite=self.pair.sqlite, postgres=self.pair.postgres, sqlite_policy=policy, postgres_policy=policy,
+            expected_policy_sha256=full_policy_digest(policy), read_sqlite_capture=lambda: self.sqlite_capture,
+            read_postgres_capture=self.postgres)
+        if self.unprovisioned:
+            return bind_matched_provisioning(inputs, **options)._pair
+        return bind_matched_publications(inputs, **options)
+
+    def run(self, plan: MatchedLaunchPlan, *, attempt: Path, evaluator: Path, authority: Path) -> Any:
+        digest = plan.identity()
+        split = plan.split_runtime
+        assert split is not None
+
+        @contextmanager
+        def open_runtime(inputs: Any) -> Iterator[MatchedRankingRuntime]:
+            pair = self.bind(inputs)
+            fit = self.make_fit(pair, digest)
+            yield MatchedRankingRuntime(pair, _Baselines(pair, fit), self.postgres, fit,  # type: ignore[arg-type]
+                                        lambda *_: None, lambda: None)
+
+        return run_matched_ranking(
+            plan, expected_plan_sha256=digest, evaluator_root=evaluator, attempt_root=attempt,
+            authority_root=authority, observe_runtime=lambda: plan.runtime, open_runtime=open_runtime,
+            cleanup_verified=lambda: True, observe_rank_authority=lambda: split.rank,
+            observe_release_artifact=lambda: split.release_artifact_sha256,
+        )
+
+
+def witness_rank(plan: MatchedLaunchPlan, *, authority: Path, grade_authority: Path, assessment: Path | None,
+                 evidence: RankEvidence, exit: Exit | None = None,
+                 cleanup_verified: Callable[[], bool] = lambda: True) -> RankTerminalEvidence:
+    """The owner-side witness of a non-complete terminal, before teardown (the real R3b module)."""
+    return issue_rank_terminal_evidence(
+        exit or Exit(), approved_container=(CONTAINER, IMAGE, PHASE), plan=plan, approved_plan_sha256=plan.identity(),
+        authority=authority, host_authority_owner=root_identity(authority), guest_uid=os.getuid(),
+        verify_rank_and_worker_cleanup=cleanup_verified, evidence=evidence, grade_authority=grade_authority,
+        assessment=assessment,
+    )
+
+
 class FloorRun:
     """One held-out ``inconclusive_floor`` rank under ``tmp_path`` and its host-side witness and acceptance."""
 
     def __init__(self, tmp_path: Path, make_fit: Callable[[MatchedPublications], Any] = below_floor) -> None:
         tmp_path.mkdir(parents=True, exist_ok=True)
         tmp_path = tmp_path.resolve()
-        self.pair, custody, _, captures, _, _ = bind_synthetic_w5(tmp_path, cohort="synthetic-non-dry-control")
-        capture = replace(captures[1], store_configuration_sha256="sha256:" + SPLIT.rank.configuration_sha256)
-        self.sqlite_capture, self.postgres = captures[0], _Postgres(capture)
+        self.generated = GeneratedRank(tmp_path, configuration_sha256=SPLIT.rank.configuration_sha256,
+                                       make_fit=lambda pair, _plan: self.make_fit(pair))
+        self.pair = self.generated.pair
         self.attempt, self.evaluator, self.authority, self.grade, self.assessment, self.evidence = (
             tmp_path / name for name in ("attempt", "evaluator", "authority", "grade-authority", "assessment",
                                          "rank-evidence"))
         for root in (self.attempt, self.evaluator, self.authority, self.grade, self.assessment, self.evidence):
             root.mkdir(mode=0o700)
-        publish_member(self.evaluator, EVALUATOR_MEMBER, (custody / EVALUATOR).read_bytes())
+        self.generated.publish_evaluator(self.evaluator)
         self.plan = MatchedLaunchPlan(
             self.pair.inputs.commitment, "held_out", "e" * 64, "f" * 64, WITNESS, root_identity(self.attempt),
             root_identity(self.evaluator), root_identity(self.authority), root_identity(self.grade),
@@ -128,24 +219,7 @@ class FloorRun:
         self.cleanup_verified = True
 
     def run(self) -> Any:
-        policy, _ = synthetic_policy()
-
-        @contextmanager
-        def open_runtime(inputs: Any) -> Iterator[MatchedRankingRuntime]:
-            pair = bind_matched_publications(
-                inputs, sqlite=self.pair.sqlite, postgres=self.pair.postgres, sqlite_policy=policy,
-                postgres_policy=policy, expected_policy_sha256=full_policy_digest(policy),
-                read_sqlite_capture=lambda: self.sqlite_capture, read_postgres_capture=self.postgres)
-            fit = self.make_fit(pair)
-            yield MatchedRankingRuntime(pair, _Baselines(pair, fit), self.postgres, fit,  # type: ignore[arg-type]
-                                        lambda *_: None, lambda: None)
-
-        return run_matched_ranking(
-            self.plan, expected_plan_sha256=self.digest, evaluator_root=self.evaluator, attempt_root=self.attempt,
-            authority_root=self.authority, observe_runtime=lambda: WITNESS, open_runtime=open_runtime,
-            cleanup_verified=lambda: True, observe_rank_authority=lambda: SPLIT.rank,
-            observe_release_artifact=lambda: SPLIT.release_artifact_sha256,
-        )
+        return self.generated.run(self.plan, attempt=self.attempt, evaluator=self.evaluator, authority=self.authority)
 
     # Guest-side forgeries, kept consistent so that only the targeted check can fail.
 
@@ -213,3 +287,46 @@ class FloorRun:
 
     def observe(self) -> RankTerminalObservation:
         return self.accept(self.witness(self.persist()))
+
+
+def _fail(name: str) -> Callable[..., Any]:
+    def fail(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail(f"{name} was reached on a non-complete terminal")
+    return fail
+
+
+class _Scope:
+    pass
+
+
+def supervise_floor(run: FloorRun, monkeypatch: Any, *, guest: Callable[[FloorRun], None] | None = None,
+                    evidence: bool = True) -> Any:
+    """The real supervisor and handoff; ``guest`` runs the real launch, then may rewrite the terminal."""
+    floor_service(monkeypatch)
+    roots = supervisor.NativeStudyRoots(run.authority, run.grade, run.attempt, run.assessment)
+
+    def run_role(launch: Any, template: Any, plan: Any, *, approved_sha256: str, image: str, phase: str,
+                 drive: Any) -> Any:
+        assert approved_sha256 == run.digest and not os.listdir(run.evidence)
+        run.run()
+        if guest is not None:
+            guest(run)
+        return Exit(), (CONTAINER, IMAGE, PHASE)
+
+    monkeypatch.setattr(supervisor, "_run_role", run_role)
+    monkeypatch.setattr(supervisor, "ApprovedScope", _Scope)
+    monkeypatch.setattr(supervisor, "verify_scope", lambda *args, **kwargs: None)
+    monkeypatch.setattr(supervisor, "authorize_read_only_observer", _fail("the observer transition"))
+    monkeypatch.setattr(supervisor, "derive_enrollment", _fail("the writer enrollment"))
+    monkeypatch.setattr(supervisor, "bind_grade_plan", _fail("the grade plan binder"))
+    grade = {name: _fail(name) for name in (
+        "load_grade_template", "open_database_supervisor", "verify_owned_database", "verify_observer",
+        "observe_grade_database_sha256", "await_grade_authorization", "load_grade_plan")}
+    return supervisor.run_native_supervisor(
+        runtime=SimpleNamespace(uid=os.getuid(), image=IMAGE, phase=PHASE), owned_runtime=nullcontext(), roots=roots,
+        rank_plan=run.plan, rank_approval_sha256=run.digest, rank_template=("rank",), launch=None, drive_rank=None,
+        exact_container_absent=lambda identifier: identifier == CONTAINER, verify_worker_cleanup=lambda: True,
+        database_route=None, catalog_identity=None, reviewed_grade_source="d" * 64, reviewed_grade_owner=(1, 2),
+        retirement_approval=_Scope(), observe_retirement_attachment_sha256=lambda: "0" * 64,  # type: ignore[arg-type]
+        evidence_root=run.evidence if evidence else None, **grade,
+    )

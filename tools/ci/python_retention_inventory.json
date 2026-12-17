@@ -21120,6 +21120,17 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r4a.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_heldout_operational_rank_terminal.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_operational_run_fixtures.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R4a operational caller: after the verified teardown the D1 caller publishes a non-complete rank terminal as the closed digests-only outbox record rank-terminal-observation.json (status, counts, condition names, measurement, evidence-manifest and journal digests, exposure) and the entrypoint exits with the dedicated status 3 printing w5_heldout_operational_rank_terminal; an owner that raised after copying a journal-less chain or a journal without a terminal is still observed from the copied census (Appendix F reading R8: technical_failure, null counts, ranks_produced_unopened for a persisted journal or a chain of more than two events), while a complete rank is never observed; grade stays closed and the primary caller writes no recovery-ledger record; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r4b.test_owners",
       "members": [
         "src/test/unit/python/tools/w5_generated_recovery_ledger.unit.test.py",
@@ -78687,6 +78698,24 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_rank_terminal_witness.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R3b host rank-terminal witness: the owner-side supervisor witnesses a non-complete terminal v2 before teardown (exit, cleanup and authority facts recorded, the floor prechecks recorded as floor_precheck) and returns it with no grade step; the host accepts an inconclusive_floor only after checking the copied journal and event chain field by field against the case-free matched schedule, and otherwise lowers it to technical_failure with a w5_rank_floor code; per the prompter's Appendix F ruling a journal-less partial event chain is copied with the journal recorded absent and supports only incomplete_technical or inadmissible; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_rank_terminal.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R4a operational caller: after the verified teardown the D1 caller publishes a non-complete rank terminal as the closed digests-only outbox record rank-terminal-observation.json (status, counts, condition names, measurement, evidence-manifest and journal digests, exposure) and the entrypoint exits with the dedicated status 3 printing w5_heldout_operational_rank_terminal; an owner that raised after copying a journal-less chain or a journal without a terminal is still observed from the copied census (Appendix F reading R8: technical_failure, null counts, ranks_produced_unopened for a persisted journal or a chain of more than two events), while a complete rank is never observed; grade stays closed and the primary caller writes no recovery-ledger record; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_operational_run_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R4a operational caller: after the verified teardown the D1 caller publishes a non-complete rank terminal as the closed digests-only outbox record rank-terminal-observation.json (status, counts, condition names, measurement, evidence-manifest and journal digests, exposure) and the entrypoint exits with the dedicated status 3 printing w5_heldout_operational_rank_terminal; an owner that raised after copying a journal-less chain or a journal without a terminal is still observed from the copied census (Appendix F reading R8: technical_failure, null counts, ranks_produced_unopened for a persisted journal or a chain of more than two events), while a complete rank is never observed; grade stays closed and the primary caller writes no recovery-ledger record; all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

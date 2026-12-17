@@ -4,80 +4,36 @@ The real ``run_native_supervisor`` and the real ``run_separate_roles`` run over 
 ``run_matched_ranking``, launched by a faked role); every grade-side callable fails the test if reached. A v2
 terminal without an evidence root, and a v1 terminal shaped like attempt 1's, still reach the unchanged
 ``issue_rank_exit_evidence`` and are refused. The D1 caller accepts a returned witness on the persisted copies after
-the verified teardown and refuses with ``w5_heldout_operational_rank_terminal`` (interim until R4a). G re-reads a
+the verified teardown. R3b's interim refusal (reading R5) is now W5REC-R4a's outcome: the caller publishes the
+observation record and raises ``RankTerminalObserved`` with ``w5_heldout_operational_rank_terminal``. G re-reads a
 floor copy and a chain-only copy; its unchanged ``write_result`` records no TERMINAL without all five stages.
 """
 
-from contextlib import nullcontext
 from dataclasses import asdict
 import json
 import os
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import SETUP, TEARDOWN, World
 from retrieval_supplement_primitives import canonical_bytes, digest_json
-from src.test.unit.python.tools.w5_rank_evidence_fixtures import (
-    PLAN, identity, private, rank_world, write_event_chain,
-)
-from src.test.unit.python.tools.w5_rank_floor_fixtures import CONTAINER, IMAGE, PHASE, Exit, FloorRun, floor_service
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import identity, private, rank_world, write_event_chain
+from src.test.unit.python.tools.w5_rank_floor_fixtures import FloorRun, floor_service, supervise_floor
 import run_w5_generated_qualification as runner
 import run_w5_heldout_primary as primary
 import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
 from w5_native_qualification_attempt import STAGES
-import w5_native_sequential_supervisor as supervisor
 from w5_native_rank_exit_witness import RankTerminalEvidence, parse_rank_terminal_witness
-from w5_rank_floor_journal import RANK_TERMINAL_REFUSAL, accept_rank_terminal
-
-
-def _fail(name: str):
-    def fail(*args, **kwargs):
-        pytest.fail(f"{name} was reached on a non-complete terminal")
-    return fail
-
-
-class _Scope:
-    pass
-
-
-def _supervise(run: FloorRun, monkeypatch, *, guest=None, evidence: bool = True):
-    """The real supervisor and handoff; ``guest`` runs the real launch, then may rewrite the terminal."""
-    floor_service(monkeypatch)
-    roots = supervisor.NativeStudyRoots(run.authority, run.grade, run.attempt, run.assessment)
-
-    def run_role(launch, template, plan, *, approved_sha256, image, phase, drive):
-        assert approved_sha256 == run.digest and not os.listdir(run.evidence)
-        run.run()
-        if guest is not None:
-            guest(run)
-        return Exit(), (CONTAINER, IMAGE, PHASE)
-
-    monkeypatch.setattr(supervisor, "_run_role", run_role)
-    monkeypatch.setattr(supervisor, "ApprovedScope", _Scope)
-    monkeypatch.setattr(supervisor, "verify_scope", lambda *args, **kwargs: None)
-    monkeypatch.setattr(supervisor, "authorize_read_only_observer", _fail("the observer transition"))
-    monkeypatch.setattr(supervisor, "derive_enrollment", _fail("the writer enrollment"))
-    monkeypatch.setattr(supervisor, "bind_grade_plan", _fail("the grade plan binder"))
-    grade = {name: _fail(name) for name in (
-        "load_grade_template", "open_database_supervisor", "verify_owned_database", "verify_observer",
-        "observe_grade_database_sha256", "await_grade_authorization", "load_grade_plan")}
-    return supervisor.run_native_supervisor(
-        runtime=SimpleNamespace(uid=os.getuid(), image=IMAGE, phase=PHASE), owned_runtime=nullcontext(), roots=roots,
-        rank_plan=run.plan, rank_approval_sha256=run.digest, rank_template=("rank",), launch=None, drive_rank=None,
-        exact_container_absent=lambda identifier: identifier == CONTAINER, verify_worker_cleanup=lambda: True,
-        database_route=None, catalog_identity=None, reviewed_grade_source="d" * 64, reviewed_grade_owner=(1, 2),
-        retirement_approval=_Scope(), observe_retirement_attachment_sha256=lambda: "0" * 64,  # type: ignore[arg-type]
-        evidence_root=run.evidence if evidence else None, **grade,
-    )
+import w5_rank_floor_journal as journal
+from w5_rank_floor_journal import RANK_TERMINAL_CODE, RANK_TERMINAL_OBSERVATION, RankTerminalObserved, accept_rank_terminal
 
 
 def test_a_floor_returns_the_witness_record_with_no_grade_step(tmp_path: Path, monkeypatch) -> None:
     run = FloorRun(tmp_path)
-    record = _supervise(run, monkeypatch)
+    record = supervise_floor(run, monkeypatch)
     witness = parse_rank_terminal_witness(record)
     assert (witness.status, witness.floor_precheck, witness.process_cleanup_verified) == (
         "inconclusive_floor", None, True)
@@ -93,7 +49,7 @@ def test_a_v2_terminal_without_an_evidence_root_still_reaches_the_refusing_exit_
                                                                                        monkeypatch) -> None:
     run = FloorRun(tmp_path)
     with pytest.raises(ValueError, match="w5_native_rank_terminal"):
-        _supervise(run, monkeypatch, evidence=False)
+        supervise_floor(run, monkeypatch, evidence=False)
 
 
 def _attempt_1_shape(run: FloorRun) -> None:
@@ -106,7 +62,7 @@ def _attempt_1_shape(run: FloorRun) -> None:
 def test_a_v1_floor_shaped_like_attempt_1_is_refused_as_before(tmp_path: Path, monkeypatch) -> None:
     run = FloorRun(tmp_path)
     with pytest.raises(ValueError, match="w5_native_rank_report"):
-        _supervise(run, monkeypatch, guest=_attempt_1_shape)
+        supervise_floor(run, monkeypatch, guest=_attempt_1_shape)
     assert os.listdir(run.evidence)  # persisted before the witness refused
 
 
@@ -137,14 +93,14 @@ def _d1(world: World, *, terminal_status: str = "technical_failure", commitment:
         world.events.append("observe-endpoint")
         return world.live_endpoint
 
-    original = caller.refuse_rank_terminal
+    original = journal.observe_rank_terminal
 
-    def refuse(*args, **kwargs):
+    def observe_terminal(*args, **kwargs):
         world.events.append("rank-terminal-accepted")
         return original(*args, **kwargs)
 
     with patch.object(owner, "run_docker_native_study", run_guests), patch.object(owner, "observe_endpoint", observe), \
-            patch.object(caller, "refuse_rank_terminal", refuse):
+            patch.object(journal, "observe_rank_terminal", observe_terminal):
         return caller.run_operational_primary(
             world.inputs(), source=world.source, provisioner=world.provisioner(), engine=world.engine(),
             docker=Path("/fixture/docker"), socket=Path("/fixture/socket"), wait_timeout=1, controller_timeout=1,
@@ -152,19 +108,24 @@ def _d1(world: World, *, terminal_status: str = "technical_failure", commitment:
             evidence_root=evidence_root)
 
 
-def test_d1_accepts_the_witness_after_teardown_then_refuses_with_the_interim_code(tmp_path: Path) -> None:
+def test_d1_accepts_the_witness_after_teardown_then_publishes_the_observation(tmp_path: Path) -> None:
+    """Reading R5's pinned interim refusal, replaced deliberately by R4a's outbox record and dedicated exception."""
     world = World(tmp_path / "w").authorize()
-    with pytest.raises(ValueError) as raised:
+    with pytest.raises(RankTerminalObserved) as raised:
         _d1(world)
     assert world.events == [*SETUP, "observe-endpoint", "bind-approved-controls", "dispatch-bound-guests",
                             *TEARDOWN, "rank-terminal-accepted"]
     assert "database-removed" in TEARDOWN and len(world.spent()) == 1
     error = raised.value
-    assert str(error) == "matched_input:" + RANK_TERMINAL_REFUSAL
+    assert not isinstance(error, ValueError) and error.__cause__ is None
+    assert str(error) == "matched_input:" + RANK_TERMINAL_CODE
     assert primary.refusal_code(error) == "matched_input:w5_heldout_operational_rank_terminal"
     notes = [note for note in error.__notes__ if note.startswith("w5_rank_terminal:")]
     assert len(notes) == 1 and notes[0].startswith("w5_rank_terminal:technical_failure:")
     assert notes[0].endswith(":none")
+    assert sorted(path.name for path in world.outbox.iterdir()) == [caller.RANK_OBSERVATION,
+                                                                    RANK_TERMINAL_OBSERVATION]
+    assert error.observation.observed_status == "technical_failure" and error.observation.ranked_slots == 0
 
 
 def test_d1_refuses_a_witness_bound_to_another_commitment(tmp_path: Path) -> None:

@@ -19,6 +19,11 @@ is verified against the ``oci_archive`` pin and the loaded image before the spen
 
 W5REC-R3a: the v5 record's ``evidence_root`` is always passed, so the caller binds it before the spend and re-reads
 the persisted rank journal from it after teardown (W5 recovery spec section 3.3).
+
+W5REC-R4a: a non-complete rank terminal, witnessed or (reading R8) observed from the copies of a raising owner, is
+published as ``rank-terminal-observation.json`` in the fresh outbox. The entry then prints
+``w5_heldout_operational_rank_terminal`` and exits with the dedicated status 3, distinct from refusal (1) and usage
+(2); for an observation of a raising owner it also prints that error's bounded code to stderr (spec section 3.4).
 """
 
 import sys
@@ -45,8 +50,10 @@ from w5_heldout_owner_measurement import bind_operational_owner_measurement
 from w5_heldout_publication_inputs import ROLE_SOURCE_MAP
 from w5_heldout_release_identity import bind_image_inspection
 from w5_heldout_role_programs import RankSourceInputs, bind_operational_role_stager
+from w5_rank_floor_journal import RANK_TERMINAL_CODE, RankTerminalObserved
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+RANK_TERMINAL_EXIT = 3
 _REFUSAL = re.compile(r"[a-z0-9_:.-]{1,160}\Z")
 _MAP_LIMIT = 1024 * 1024
 
@@ -118,6 +125,11 @@ def main(argv: list[str] | None = None) -> int:
             controller_timeout=args.controller_timeout, reply_timeout=args.reply_timeout,
             evidence_root=loaded.provisioning.evidence_root,
         )
+    except RankTerminalObserved as observed:
+        if observed.__cause__ is not None:
+            print(refusal_code(observed.__cause__), file=sys.stderr)
+        print(RANK_TERMINAL_CODE)
+        return RANK_TERMINAL_EXIT
     except (ValueError, RuntimeError, OSError, TimeoutError) as error:
         print(refusal_code(error), file=sys.stderr)
         return 1
