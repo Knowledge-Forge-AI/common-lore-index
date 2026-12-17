@@ -2,8 +2,9 @@
 
 Pure validation: no file I/O. Every record is canonical JSON with an exact key set, strict booleans and integers,
 and bare lowercase SHA-256 hex digests. Names carry the cohort scope digests P, S1 and Dn, so the ledger is bound
-to one cohort, passed by the caller. Diagnostic records (R5a) and the attempt 2 terminal (R6) are only name-checked.
-The review and decision shapes, and ``parse_record`` over every shape, live in ``w5_recovery_review``.
+to one cohort, passed by the caller. Diagnostic records are parsed in their R5b shape
+(``w5_preflight_diagnostic_output``); only the attempt 2 terminal (R6) is name-checked. The review and decision
+shapes, and ``parse_record`` over every shape, live in ``w5_recovery_review``.
 
 Dispositions are named only where section 5.4 lists them: disposition-1, the terminal disposition (O6, section
 7.4.2) and the O9 disposition (7.4.4), which rests on the O8 attempt 2 review (7.4.3); any other is refused. These

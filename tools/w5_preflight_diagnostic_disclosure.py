@@ -25,7 +25,7 @@ from retrieval_public_text_contracts import MAINTAINED_REASON_PREFIXES, PAIR_REA
 from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_inputs import require_match
 from retrieval_w5_matched_publications import MatchedPublications
-from w5_preflight_diagnostic_output import EXCLUSION_CATEGORIES, FIT_COLUMNS, LEXICAL_ROWS, MAX_EXCLUSIONS
+from w5_preflight_diagnostic_output import EXCLUSION_CATEGORIES, FIT_COLUMNS, G4_CATEGORY, LEXICAL_ROWS, MAX_EXCLUSIONS
 from w5_preflight_diagnostic_requests import MeasuredText
 
 FileKey = tuple[str, str]
@@ -91,14 +91,17 @@ def disclosures(
     for key, count in entries.items():
         table[_row(count)]["with_fit" if key in measured else "without_fit"] += 1
     gap = {key for key, count in entries.items() if count >= 1 and key not in measured}
-    covered = set().union(*exclusion_files(publications, exclusions, text).values())
+    joined = exclusion_files(publications, exclusions, text)
+    covered = set().union(*joined.values())
     categories = Counter(exclusion_category(item.reason) for item in exclusions)
     require_match(all(value <= MAX_EXCLUSIONS for value in categories.values()), "w5_diagnostic_exclusion_range")
+    # R5a ruling 2: a G4 exclusion that maps to no file is a disclosed undercount of ``gap_covered``.
+    g4_fileless = sum(1 for item in exclusions if exclusion_category(item.reason) == G4_CATEGORY and not joined[item])
     return {
         "files": len(entries), "eligible_files": len(measured), "public_bindings": len(publications.inputs.public_bindings),
         "bindings_without_eligible": ineligible_bindings, "lexical_table": table,
         "exclusions": {category: categories.get(category, 0) for category in EXCLUSION_CATEGORIES},
-        "gap": len(gap), "gap_covered": len(gap & covered),
+        "gap": len(gap), "gap_covered": len(gap & covered), "g4_fileless": g4_fileless,
         "zero_entry_measured": table["zero"]["with_fit"], "zero_entry_unmeasured": table["zero"]["without_fit"],
         "truncated": truncated,
     }
@@ -109,7 +112,7 @@ def _digest(value: object) -> str:
 
 
 def publication_identities(publications: MatchedPublications) -> dict[str, str]:
-    """Run-independent content identities of the diagnostic's publications (section 5.2 custodian check).
+    """Run-independent content identities of the diagnostic's publications, disclosed in its record.
 
     ``policy_sha256`` is ``MatchedPublications.policy_sha256``, the full policy digest the pair was bound under
     (``expected_policy_sha256``). ``universe_sha256`` digests the file universe ``(alias, path, sha256)`` of the
@@ -119,8 +122,8 @@ def publication_identities(publications: MatchedPublications) -> dict[str, str]:
     **Residual channel (disclosed for O2 and R5b).** These formulas are R5a's own. P computes all three and the host
     validates them only as 64-hex digests, so, like ``measurement_sha256`` (section 5.3), they are 768 further bits
     the host cannot recompute. Attempt 1's approved rank plan carries no counterpart identity (``MatchedLaunchPlan``
-    holds the commitment and runtime witness only), so the section 5.2 custodian check has nothing to compare them
-    with yet. Sourcing them from the controller's own publication, or anchoring them, is left to R5b and O2.
+    holds the commitment and runtime witness only), so the R5b ruling 1 (b) removed the section 5.2 comparison with
+    it: these digests are disclosed and bound into the record, never compared with attempt 1 (spec Appendix G).
     """
     aliases = {binding: alias for alias, binding in publications.binding_ids.items()}
 

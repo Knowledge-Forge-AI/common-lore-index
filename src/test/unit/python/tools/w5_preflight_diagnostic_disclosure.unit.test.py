@@ -188,6 +188,24 @@ def test_a_gap_file_is_counted_covered_or_not_and_moves_nothing(tmp_path: Path, 
     assert baseline["disclosures"]["gap"] == 0
 
 
+def test_file_less_g4_exclusions_are_disclosed_and_move_nothing(tmp_path: Path, service: None) -> None:
+    """R5a ruling 2 (R5b2): a G4 exclusion the join maps to no file is counted in ``g4_fileless``, not in ``gap_covered``;
+    a G4 exclusion that the join does map to a file is not file-less."""
+    pair = _pair(tmp_path, {})
+    mapped, text = _gap_join(pair, (0,))
+    mapped_g4 = PairExclusion(mapped[0].canonical_key, mapped[0].source_binding_id, SELECTED_EVIDENCE_MISSING)
+    fileless = tuple(PairExclusion(f"python.function:generated.g4n{i}", mapped[0].source_binding_id,
+                                   SELECTED_EVIDENCE_MISSING) for i in (1, 2))
+    fit = _without(pair, (0,))
+    result = _measure(pair, fit, (mapped_g4, *fileless), text)
+    disclosures = result["disclosures"]
+    assert disclosures["exclusions"][SELECTED_EVIDENCE_MISSING] == 3 and disclosures["g4_fileless"] == 2
+    assert (disclosures["gap"], disclosures["gap_covered"]) == (1, 1)
+    assert _measure(pair, fit)["disclosures"]["g4_fileless"] == 0
+    assert _c(result) == _c(_measure(pair, fit))
+    assert result["measurement_sha256"] == _measure(pair, fit)["measurement_sha256"]
+
+
 @pytest.mark.parametrize("measured", (True, False))
 def test_a_zero_entry_file_is_counted_measured_or_not_and_moves_nothing(
     tmp_path: Path, service: None, measured: bool,

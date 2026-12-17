@@ -8,12 +8,12 @@ import pytest
 
 from retrieval_supplement_primitives import digest_bytes
 from w5_generated_recovery_ledger import (
-    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger,
+    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, write_generated_diagnostic,
 )
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import load_recovery_ledger
 from w5_recovery_records import (
-    ATTEMPT_2_TERMINAL, DISPOSITION_1, O0_KINDS, diagnostic_name, o0_name, reservation_slot,
+    ATTEMPT_2_TERMINAL, DISPOSITION_1, O0_KINDS, o0_name, reservation_slot,
 )
 
 COHORT = "sha256:" + "9" * 64
@@ -100,7 +100,7 @@ def test_builder_refuses_unfit_roots(tmp_path):
 
 
 def _place(root: Path, name: str, raw: bytes) -> None:
-    """Stands in for R5b's diagnostics and R6's attempt 2 terminal, which the builder never places."""
+    """Stands in for R6's attempt 2 terminal, which the builder never places."""
     fd = os.open(root / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.write(fd, raw)
     os.close(fd)
@@ -118,9 +118,10 @@ def _place(root: Path, name: str, raw: bytes) -> None:
 def test_extended_ledgers_hold_each_new_kind_and_load_cleanly(tmp_path, branch, diagnostics, kinds):
     reservation, recovery = _roots(tmp_path.resolve())
     built = build_generated_ledgers(reservation, recovery, cohort_sha256=COHORT)
-    for index in range(1, diagnostics + 1):
-        _place(recovery, diagnostic_name(index, COHORT), b"generated diagnostic %d" % index)
     options: dict[str, Any] = {"identity": built.recovery_identity, "cohort_sha256": COHORT}
+    for index in range(1, diagnostics + 1):
+        write_generated_diagnostic(reservation, recovery, reservation_identity=built.reservation_identity,
+                                   recovery_identity=built.recovery_identity, cohort_sha256=COHORT)
     written = extend_generated_ledger(recovery, branch=branch, **options)
     if branch in ("a", "b"):
         _place(recovery, ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
@@ -140,7 +141,8 @@ def test_attempt_2_records_wait_for_the_placed_terminal_and_can_stop_after_o8(tm
     with pytest.raises(ValueError, match="w5_generated_recovery_diagnostics"):
         extend_generated_ledger(recovery, branch="b", **options)
     for index in (1, 2):
-        _place(recovery, diagnostic_name(index, COHORT), b"generated diagnostic %d" % index)
+        write_generated_diagnostic(reservation, recovery, reservation_identity=built.reservation_identity,
+                                   recovery_identity=built.recovery_identity, cohort_sha256=COHORT)
     extend_generated_ledger(recovery, branch="b", **options)
     with pytest.raises(ValueError, match="w5_generated_recovery_extension_state"):
         extend_generated_ledger(recovery, branch="b", **options)

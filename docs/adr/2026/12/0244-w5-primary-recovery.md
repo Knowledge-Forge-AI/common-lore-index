@@ -59,6 +59,39 @@ spec for that ruling and for three smaller items:
 
 R3b then implemented the host rank-terminal witness. Spec Appendix F
 records each item and the readings R3b applied.
+Implementation phase R5b stopped without changes on two blockers. First,
+R5a ruling 1 required attempt 1's `publication_inputs` pin to equal H's,
+but two members of the publication closure have changed since
+`43d6659c`. Second, the worker's admission packet needs P's identities,
+and the controller may not parse the requests. On 2026-12-17 the
+prompter ruled on both:
+
+- R5a ruling 1 is withdrawn. The section 8.1 item 7 checker decides
+  which publication-closure members may differ. The diagnostic record
+  discloses and binds attempt 1's pin, H's recomputed pin and the
+  checker's result digest, and compares them with nothing.
+- P emits a closed, digest-only `admission-identities.json`. The
+  controller validates it against the hashes of the opaque requests.
+
+Phase R5b2 amended this ADR and spec sections 5.1 to 5.4, 5.6 and 9 for
+those rulings. It implemented the diagnostic record, the ledger rules
+and the identities file. It stopped before container orchestration,
+because the amended spec still contradicts itself on the publication
+program's `grade.tar` and on P's network. Spec Appendix G records the
+rulings, what R5b2 implemented, and the questions left for the prompter.
+
+On 2026-12-17 the prompter ruled on R5b2's two contradictions and its
+open items. The diagnostic uses a diagnostic-only composition of the
+frozen publication functions with no grade staging, bounded by AST
+against `publish_catalog` (S1). P's only network is the disposable
+diagnostic database's namespace (S2). The plan carries attempt 1's
+`publication_inputs` pin and the item 7 checker's digest. A one-use init
+container sets each response volume's owner. W_x is rendered as the model
+role's profile with exactly one `/response` volume. A killed controller
+leaves its evidence, and a name-only census refuses the next run until
+the operator cleans up. Phase R5b3 recorded those rulings and implemented
+the rest of R5b. Spec Appendix G.9 names where each item is resolved, and
+G.10 records the readings R5b3 adopted for the reviewer.
 
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R8 of
@@ -327,15 +360,32 @@ grading handoff applies the same complete-only gate
      does. It has read-only publications and a read-only PostgreSQL login,
      and it never sees a worker response. That guest can still form a
      native or lexical rank. The diagnostic envelope review discloses and
-     bounds that residual capability: the guest holds no gold, and its only
-     output is the validated diagnostic record.
+     bounds that residual capability: the guest holds no gold. Its only
+     outputs are the two split requests, the validated diagnostic record,
+     and a closed file that holds only digests,
+     `admission-identities.json` (spec Appendix G). Its only network is
+     the disposable diagnostic database container's namespace, as for the
+     rank role, and the database itself has no network (R5b2 ruling S2).
+     Its login is a fresh diagnostic login with `SELECT` on the
+     publication schemas and no role membership; it reads no study
+     catalog (spec Appendix G.10, reading R2).
    - **Controller and responses.** The host controller never opens,
      mounts, lists, copies, exports or inspects a response directory. Each
-     response is a one-use volume attached only to its worker and then its
-     verifier. The controller relays only the two split requests and the
-     verifier outputs. Because the controller holds engine authority, this
+     response is a one-use volume attached only to its init container, then
+     its worker, then its verifier. The controller relays only the two split requests and the
+     verifier outputs. It also reads `admission-identities.json`: it checks
+     the file's closed shape, and checks each `request_sha256` against the
+     SHA-256 of the opaque request bytes. Hashing is not parsing. It then
+     builds each admission packet from those values. A wrong value fails
+     closed at the frozen worker's equality check. Because the controller holds engine authority, this
      is behavioural. O2 therefore reviews the controller's engine calls,
-     not only the rendered bindings.
+     not only the rendered bindings. The closed call set has one more
+     operation: a one-use init container per volume, from the pinned
+     image with no network and a read-only root, which sets the volume's
+     owner to the worker's uid:gid. W_x is the model role's exact profile
+     with one `/response` volume in place of the bind, proven by an
+     argument-level bound and a `check_owned_role` variant; no frozen
+     role-host code changes. Each verifier runs as the worker's uid:gid.
    - **The measurement guest's reads.** Lexical admission reads only
      configuration. The guest's one lexical-projection read is the capture
      readback, which reads document bodies, not only counts. Its login is
@@ -351,8 +401,25 @@ grading handoff applies the same complete-only gate
    - **Query encoding.** It is disclosed.
    - **Shared state.** The diagnostic shares no catalog, retirement scope,
      worker attempt or response with any attempt.
-   - **Pins.** It uses attempt 1's runtime pins byte for byte, and a
-     custody directory that holds only `evaluator.tar`.
+   - **Pins.** It uses attempt 1's runtime pins byte for byte, except
+     `publication_inputs`, and a custody directory that holds only
+     `evaluator.tar`. The section 8.1 item 7 checker bounds which
+     publication-closure members may differ. The record discloses and
+     binds attempt 1's pin, H's recomputed pin and the checker's result
+     digest, and compares none of them with attempt 1 (R5b ruling 1, spec
+     section 5.2). The plan carries attempt 1's pin and the checker's
+     digest, and the envelope pins H's. Before any engine call the
+     controller binds attempt 1's envelope and pin to the plan and
+     recomputes H's pin against the envelope; the record's triple is built
+     from those bound values, and the final check that the record carries
+     them guards only the record builder. The publications come from a
+     diagnostic-only composition of the frozen publication functions,
+     with no grade staging: `grade.tar` never enters diagnostic custody,
+     and no grade configuration or credential file is written. An AST
+     bound against `publish_catalog` states exactly what differs (R5b2
+     ruling S1). The envelope also pins the private-marker list P's
+     scope uses, which attempt 1 took from its rank auxiliary (spec
+     Appendix G.10, reading R10).
    - **Ledger.** It has its own ledger names, a state machine and a cap. It
      neither consumes nor creates an attempt slot.
    - **Not exposure.** It is recorded as a structural disclosure.
