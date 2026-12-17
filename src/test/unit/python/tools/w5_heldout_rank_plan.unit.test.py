@@ -16,6 +16,7 @@ from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
 from w5_generated_role_config import RoleConfiguration
 from w5_heldout_operational_provisioning import load_operational_provisioning
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 from w5_heldout_pre_guest_bindings import bind_pre_guest_approvals
 from w5_heldout_prepare_primary import prepare_primary
 from w5_heldout_publication_inputs import read_publication_program
@@ -330,7 +331,7 @@ def _provision(tmp_path, monkeypatch):
     source = "sha256:" + sha256(MANIFEST).hexdigest()
     world = World(tmp_path / "p", plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()},
                   envelope_pins={"rank_source": source, "rank_command_shape": _shape(source)}).authorize()
-    loaded = load_operational_provisioning(world.provisioning(), plan=world.plan, repo=TOOLS.parent,
+    loaded = load_operational_provisioning(provisioning_v5(world), plan=world.plan, repo=TOOLS.parent,
                                            avoid=(world.authorization, world.ledger, world.outbox))
     members = (("body.cloe.toml", CONFIG_SHA),)
     roles = {"rank": RoleConfiguration(PostgresAuthority(json_digest(members), "cloe_w5_rank"), CONFIG_SHA, "9" * 64),

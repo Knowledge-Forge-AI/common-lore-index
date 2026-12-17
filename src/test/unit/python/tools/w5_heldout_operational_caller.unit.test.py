@@ -17,6 +17,7 @@ import pytest
 from common_lore_index_test_support.w5_heldout_operational_world import RUNTIME_V1, World
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 import run_w5_heldout_primary as entry
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 import w5_heldout_operational_caller as caller
 
 TOOLS = Path(caller.__file__).resolve().parent
@@ -109,7 +110,9 @@ def test_entrypoint_has_no_interruption_switch_and_refuses_before_spending(tmp_p
         "--launch-manifest-sha256", "--cohort-sha256", "--docker", "--docker-socket", "--wait-timeout",
         "--controller-timeout", "--reply-timeout",
     }
-    world = World(tmp_path / "w").authorize()
+    world = World(tmp_path / "w")
+    world.provisioning_record = provisioning_v5(world)
+    world.authorize()
     argv = ["--authorization-dir", str(world.authorization), "--ledger", str(world.ledger),
             "--observation-outbox", str(world.outbox), "--cohort-sha256", world.cohort,
             "--docker", "/fixture/docker", "--docker-socket", "/fixture/socket", "--wait-timeout", "1",

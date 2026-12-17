@@ -216,12 +216,27 @@ _QUALIFICATION = ("tools/w5_heldout_qualification_owner.py",
                   "95cfe3b9a9b5b49fd386eaf566f23b7e0af55a1b219d738987c99a60074fe5df")
 _R2_ROWS = {"grade": (_LAUNCH, _R2_FLOOR), "model": (), "owner": (_LAUNCH, _R2_FLOOR, _PROBE, _QUALIFICATION),
             "rank": (_LAUNCH, _R2_FLOOR)}
-_CANDIDATE = {
+_PRE_R3A_CANDIDATE = {
     "grade": "7e9390514c1e3a35cdbb3e461d71635a32847479ad044ef5161fd084446f0c21",
     "model": _EXECUTED["model"],
     "owner": "316fe6f685f265bf988dd3266ac9811db4934a87e25f61784420f5a5edc157bd",
     "rank": "6646123361cfb94d9d7c0abd9a3f8eb845490f351252b2a517df8c8e71594664",
 }
+# CLOE-RC010-W5REC-R3a (W5 recovery R3a, ADR 0244, spec 3.3): the owner persists the rank journal before teardown.
+# Owner-only rows as (pre-R3a sha256 or None when new, candidate sha256); rank, grade and model are unchanged.
+_R3A_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_docker_native_study.py", "ff4eb03f4d5a5b8cb6fba7abca0ae113821ffab5fe1b5ba2885fb59a2a402771",
+     "dcbc1225ce90b9adc0f2be53239700e0ed122940e292ea0a29fe9fc541e3260f"),
+    ("tools/w5_heldout_native_owner.py", "82bd066900a12694fd9ab3439d7dfb81957b0669f365297232d79bbbbc388a6e",
+     "f4083460e292d04f60f44e74fc6b2ae861475a17a9c8b5c1bf20830496dfa343"),
+    ("tools/w5_native_qualification_inner.py", "c5368699218f969c6836d2439f3a91d61cbcc2a8e9604eedb3eceafbe684816c",
+     "838fd770f92dd9d2311740fdfb2c07913c3fe50a83d2341e5b0b969439b9b04e"),
+    ("tools/w5_native_qualification_owner.py", "c8e1fe90d1f1ab7aea3c519c89eb6d476e004777848e3da8285f64c77624745e",
+     "233abbae87bd2bb293c9f810abd84c2ac1155cf716324c11634a4243e6a6b3bb"),
+    ("tools/w5_native_sequential_supervisor.py", "a15e5eda565bb47d7c3cad77081009ffa932a74ea360d8427531f1a98335caa8",
+     "7c3284f1ed23de39d8bf904e2ebf92bff527c69bcc8c569bcfacb8e65d89192e"),
+    ("tools/w5_rank_evidence_custody.py", None, "e4fcfb6e7bd9324f87d36e0b2c9a629020d844d6901d67d9fa595198cb2c014e"))}
+_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "02baf469edacd25beac06c9dc5d24280d49ec24ca44535795acf48e312384dfb"}
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
 
@@ -239,6 +254,11 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
         rows = mapping["roles"][role]
         assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
         rows = dict(rows)
+        for member, before, after in _R3A_ROWS[role]:
+            assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
+            if before is not None:
+                rows[member] = {"sha256": before, "tracked_origin": member}
+        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R3A_CANDIDATE[role]
         for member, pre_r2, r2 in _R2_ROWS[role]:
             assert rows.pop(member) == {"sha256": r2, "tracked_origin": member}
             rows[member] = {"sha256": pre_r2, "tracked_origin": member}

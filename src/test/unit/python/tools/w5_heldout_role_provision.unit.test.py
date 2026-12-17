@@ -11,6 +11,7 @@ import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, World, published_files
 from w5_heldout_operational_provisioning import load_operational_provisioning
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_native_control_issuer import RoleProgram
 from w5_postgres_grade_transition import StudyDatabase
@@ -33,7 +34,7 @@ class Harness:
         self.roles_root.mkdir(mode=0o700)
         w = self.world
         self.provisioning = load_operational_provisioning(
-            w.provisioning(roles_root=str(self.roles_root)), plan=w.plan, repo=TOOLS.parent,
+            provisioning_v5(w, roles_root=str(self.roles_root)), plan=w.plan, repo=TOOLS.parent,
             avoid=(w.authorization, w.ledger, w.outbox),
         ).provisioning
 

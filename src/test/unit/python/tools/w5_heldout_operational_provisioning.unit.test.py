@@ -17,6 +17,7 @@ from w5_heldout_operational_provisioning import (
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 import w5_heldout_operational_provisioner as provisioner
 import w5_heldout_publication_inputs as provisioner_inputs
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 
 REPO = TOOLS.parent
 
@@ -27,7 +28,7 @@ def _world(tmp_path, **pins):
 
 def _load(world, record=None, **changes) -> LoadedProvisioning:
     return load_operational_provisioning(
-        world.provisioning(**changes) if record is None else record, plan=world.plan, repo=REPO,
+        provisioning_v5(world, **changes) if record is None else record, plan=world.plan, repo=REPO,
         avoid=(world.authorization, world.ledger, world.outbox),
     )
 
@@ -70,7 +71,7 @@ def test_malformed_records_refuse_while_loading(tmp_path, changes, code):
 
 def test_checkout_bytes_that_differ_from_the_record_refuse(tmp_path):
     world = _world(tmp_path)
-    record = world.provisioning()
+    record = provisioning_v5(world)
     for field, code in (("programs", "w5_heldout_provisioning_role_bootstrap"),
                         ("model", "w5_heldout_provisioning_model_bootstrap")):
         changed = {**record, field: {**record[field], "bootstrap_sha256": "sha256:" + "0" * 64}}
@@ -209,25 +210,26 @@ def test_loading_never_lists_the_cohort_inputs(tmp_path, monkeypatch):
         listed.append(str(path))
         return os.listdir(path)
 
-    # Only the provisioning module's own directory listings are observed; it lists the work root and nothing else.
+    # Only the provisioning module's own directory listings are observed: the work root and (v5) the evidence root.
     monkeypatch.setattr(provisioning_module, "os", SimpleNamespace(listdir=listdir))
     _load(world)
-    assert listed == [str(world.work_root)]
+    assert listed == [str(world.work_root), str(world.root / "rank-evidence")]
 
 
 def test_v2_and_v3_records_and_v3_artifact_shapes_refuse_while_loading(tmp_path):
     world = _world(tmp_path)
-    for schema in ("cloe-w5-heldout-operational-provisioning-v2", "cloe-w5-heldout-operational-provisioning-v3"):
+    for schema in ("cloe-w5-heldout-operational-provisioning-v2", "cloe-w5-heldout-operational-provisioning-v3",
+                   "cloe-w5-heldout-operational-provisioning-v4"):
         with pytest.raises(ValueError, match="w5_heldout_provisioning_schema"):
             _load(world, schema=schema)
-    v3_release = {key: value for key, value in world.provisioning()["release"].items() if not key.endswith("_path")}
+    v3_release = {key: value for key, value in provisioning_v5(world)["release"].items() if not key.endswith("_path")}
     with pytest.raises(ValueError, match="w5_heldout_provisioning_release"):
         _load(world, release=v3_release)
-    record = world.provisioning()
+    record = provisioning_v5(world)
     del record["artifacts"]
     with pytest.raises(ValueError, match="w5_heldout_provisioning"):
         _load(world, record)
-    artifacts = world.provisioning()["artifacts"]
+    artifacts = provisioning_v5(world)["artifacts"]
     for changes, code in (
         ({"capsules_root": "relative/capsules"}, "w5_heldout_provisioning_capsules_root"),
         ({"model_root": str(world.capsules_root)}, "w5_heldout_provisioning_model_root_overlap"),
@@ -249,7 +251,7 @@ def test_v2_and_v3_records_and_v3_artifact_shapes_refuse_while_loading(tmp_path)
 def test_release_files_must_be_private_regular_files_outside_a_qualification_home(tmp_path):
     """Finding c: v4 names the archive and wheel files; their shape is checked at load, their bytes before the spend."""
     world = _world(tmp_path)
-    release = world.provisioning()["release"]
+    release = provisioning_v5(world)["release"]
     link = world.root / "release" / "link.tar"
     link.symlink_to(world.archive_path)
     for changes, code in (

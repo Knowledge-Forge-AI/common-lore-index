@@ -16,6 +16,9 @@ checkout is established and required to hash to the map digest in the publicatio
 ``publication_inputs`` pin covers; the stager checks the rank origin is the in-tree operational render of it. The
 provisioner is bound with a bounded ``docker image inspect`` on the given socket, so the PostgreSQL archive in use
 is verified against the ``oci_archive`` pin and the loaded image before the spend.
+
+W5REC-R3a: the v5 record's ``evidence_root`` is always passed, so the caller binds it before the spend and re-reads
+the persisted rank journal from it after teardown (W5 recovery spec section 3.3).
 """
 
 import sys
@@ -113,6 +116,7 @@ def main(argv: list[str] | None = None) -> int:
             inputs, source=source, provisioner=provisioner, engine=engine,
             docker=args.docker, socket=args.docker_socket, wait_timeout=args.wait_timeout,
             controller_timeout=args.controller_timeout, reply_timeout=args.reply_timeout,
+            evidence_root=loaded.provisioning.evidence_root,
         )
     except (ValueError, RuntimeError, OSError, TimeoutError) as error:
         print(refusal_code(error), file=sys.stderr)

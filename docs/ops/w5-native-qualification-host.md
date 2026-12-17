@@ -181,7 +181,7 @@ constants), and no v2 binding was executed, so v1 and v2 are both refused as
 | `phase` | `RC010-W5-GENERATED-QUALIFICATION-NATIVE<n>`, optionally suffixed `-ATTEMPT2` to `-ATTEMPT9` (FAILPOINT-TERMINAL1) |
 | `run_root` | absolute, canonical run directory |
 | `mailbox` | `private/...` |
-| `projection` | input projection directory (`bundle.json`, `grant-review-draft.json`, `startup.py`, `approval/`) |
+| `projection` | input projection directory (`bundle.json`, `grant-review-draft.json`, `startup.py`, `approval/`, and since W5REC-R3a an empty `rank-evidence/`) |
 | `projection_evidence` | projection scope evidence JSON |
 | `inputs` | exactly `owner`, `publisher`, `guest`, and `prior` (the directory with `worker/`, `artifacts/`, `sdk.tar`, `postgres.tar`, the release wheel and `grant.json`) |
 | `predecessor` | exactly `kind`, `phase`, `terminal` (the predecessor result record), `terminal_receipt`, `intent`, `projection`, `source` (`[commit, tree]`), `stages_approved`, `refusal`, and optionally `published_commit`; rules per kind below |
@@ -695,7 +695,8 @@ It builds, in order:
    `bootstrap.py`.
 4. The input projection (`tools/w5_native_qualification_projection.py`). It
    writes `bundle.json`, `grant-review-draft.json`, `startup.py`, an empty
-   `approval/` and the projection evidence, never starting the supervisor or
+   `approval/`, an empty 0700 `rank-evidence/` (W5REC-R3a; see "Rank-evidence
+   persistence") and the projection evidence, never starting the supervisor or
    opening sealed inputs. It binds the predecessor result to its own
    projection (same bundle, grant, preparation identity and scope, zero
    residue, one consumed start), refuses a reused bundle, grant or
@@ -790,14 +791,16 @@ owner's tracked closure differs too (see "Layering re-pin" below), and since
 (see "CI176 re-pin" below), and since `CLOE-RC010-W5REC-R1B` the rank, grade
 and owner tracked closures carry the W5 floor classifier (see "W5 recovery R1
 re-pin" below), re-hashed for the launch gate and terminal v2 by
-`CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below). The in-tree `project_role_source` reader accepts all four
+`CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below), and since
+`CLOE-RC010-W5REC-R3a` the owner tracked closure carries the rank-evidence
+custody (see "W5 recovery R3a re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `316fe6f6…` (W5REC-R2; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `02baf469…` (W5REC-R3a; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1024,8 +1027,28 @@ roles with no exception specific to the generated run.
   members. `--check` reports `7310fc64…` (`21b29198…` before).
   `w5_native_source_projection.unit.test.py` first swaps the R2 rows back
   and checks the R1 manifests, then reverts the R1 rows as before.
-- **Map digest and `base_head`.** The map's own digest is now `9d7f1a47…`
-  (W5REC-R2; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R3a re-pin (W5REC-R3a).** ADR 0244 phase R3a (spec section
+  3.3) persists the rank journal before teardown. It touches only owner rows,
+  so the rank, grade and model sections and pins are unchanged:
+  - added `tools/w5_rank_evidence_custody.py` (`e4fcfb6e…`);
+  - `tools/w5_native_sequential_supervisor.py`: `a15e5eda…` to `7c3284f1…`;
+  - `tools/w5_docker_native_study.py`: `ff4eb03f…` to `dcbc1225…`;
+  - `tools/w5_heldout_native_owner.py`: `82bd0669…` to `f4083460…`;
+  - `tools/w5_native_qualification_owner.py`: `c8e1fe90…` to `233abbae…`;
+  - `tools/w5_native_qualification_inner.py`: `c5368699…` to `838fd770…`.
+
+  The owner section gains the custody row (237 to 238 tracked members;
+  manifest `316fe6f6…` to `02baf469…`). The entries, the rank auxiliary, the
+  bootstrap and every `installed/` and `resources/` row are unchanged, and so
+  is the rank operational golden render. The host import census re-hashes
+  `run_w5_generated_qualification.py` (`011f8d2b…` to `52cfed59…`) and
+  `w5_generated_supervisor_envelope.py` (`353d32f6…` to `769e7300…`) and gains
+  the custody row (651 to 652 members); `--check` reports `9bc4a2d4…`
+  (`7310fc64…` before). `w5_native_source_projection.unit.test.py` first swaps
+  the R3a owner rows back (the custody row removed) and checks the R2
+  manifests, then reverts the R2 and R1 rows as before.
+- **Map digest and `base_head`.** The map's own digest is now `12294cc5…`
+  (W5REC-R3a; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1364,8 +1387,9 @@ exits 1; it never prints paths or record bytes.
   `sha256:` image IDs, never tags. The plan is pinned by the envelope's
   `owner_plan` pin, and the cohort by the decision and the `--cohort-sha256`
   argument. The whole manifest is pinned by `--launch-manifest-sha256`.
-- **Provisioning record.** Schema `cloe-w5-heldout-operational-provisioning-v4`,
-  with exactly these keys; v1, v2 and v3 are refused (none was executed).
+- **Provisioning record.** Schema `cloe-w5-heldout-operational-provisioning-v5`
+  (W5REC-R3a), with exactly these keys; v1 to v4 are refused (v4, which has no
+  `evidence_root`, was never executed with a persisted journal).
   Every digest carries the `sha256:` prefix.
 
   | Key | Value |
@@ -1383,6 +1407,7 @@ exits 1; it never prints paths or record bytes.
   | `work_root` | absolute, canonical, private, empty publisher working directory; overlapping no other root |
   | `publisher` | `nsenter` and `psql`: absolute paths with exactly those basenames |
   | `artifacts` | `capsules_root` and `model_root` (absolute, canonical, private, overlapping no other root, outside any qualification home), `rank_runtime_receipt_sha256`, `grade_runtime_receipt_sha256`, `rank_auxiliary_sha256` |
+  | `evidence_root` | (v5) absolute, canonical, private (0700, effective uid), empty; outside any qualification home; overlapping neither the authorization directory, the ledger, the outbox, `roles_root`, `cohort_inputs`, `work_root`, `capsules_root` nor `model_root`. The sequential supervisor persists the rank journal here (see "Rank-evidence persistence") |
 
   `capsules_root` holds `rank/{controls,source}` and `grade/{controls,source}`;
   `model_root` holds `source/`, `worker-source-manifest.json` and
@@ -1663,6 +1688,66 @@ authorization directory and `$OUTBOX` the observation outbox.
    It writes `grade-approval.json` exclusively and prints
    `grade_plan_sha256=`. The host still checks the reply through the existing
    grade-release binder (`w5_generated_grade_release_approval`).
+
+### Rank-evidence persistence (W5REC-R3a)
+
+ADR 0244, recovery spec section 3.3, implemented by
+`tools/w5_rank_evidence_custody.py`.
+
+- **Copy before teardown.** After the rank guest exits and before any root,
+  scratch space or tmpfs is removed, the owner-side sequential supervisor
+  copies `ranking/matched-ranking.json` and every `ranking/events` member
+  (`.lock` and the contiguous `NNNNN.json` chain) from the attempt root into
+  the evidence root, then writes `evidence-manifest.json`
+  (`cloe-w5-rank-evidence-manifest-v1`: `plan_sha256`, `terminal_sha256`,
+  `journal_sha256`, path-sorted `members`) last. Copies are exclusive-create,
+  mode 0600 in 0700 directories, owned by the evidence root's owner (a
+  root-run supervisor hands them over with `fchown`), and each is read back
+  against its digest. The journal must match the terminal's
+  `journal_sha256`. With no journal the manifest lists no members. A missing
+  terminal is recorded as `terminal_sha256: null` and any journal is still
+  copied. A partial event chain without a journal is not copied.
+- **Raising rank role.** If the rank role raises after its lifecycle has
+  removed the guest, the copy still runs, best effort. A failed copy only
+  adds the note `w5_supervisor_rank_evidence_unpersisted:<type>`, and the
+  role's own error and refusal code are unchanged. A cleanup or ownership
+  uncertainty (`RoleCleanupUnverified`, `RoleOwnershipUnverified`, an
+  exception group, a `w5_unverified_role` attribute) and any non-`Exception`
+  interruption are never copied, because the guest may still run.
+- **D1 (operational caller).** `run_w5_heldout_primary.py` always passes the
+  v5 `evidence_root`. Before the spend the caller requires it private and
+  empty, outside any qualification home, and apart from the authorization
+  directory, the ledger and the outbox (`w5_heldout_evidence_root_*`), and
+  then apart from every guest root (`w5_heldout_evidence_guest_overlap`).
+  After the owner returns from its verified teardown, the caller re-reads
+  only the copies and requires the approved rank plan's journal and terminal
+  (`w5_rank_evidence_journal_required`). If the owner raises, the caller adds
+  a note `w5_rank_evidence:<manifest digest>|empty` (or
+  `w5_rank_evidence_unverified:<type>`) and re-raises.
+- **G (generated qualification).** The outer envelope's only writable bind is
+  `rank-evidence` at `/rank-evidence` (`bind-propagation=rprivate`), outside
+  `/inputs`. Every other member stays a recursively read-only `/inputs`
+  bind, and the generated-execution envelope is unchanged. Render and
+  preflight require the host directory empty
+  (`w5_preflight_rank_evidence_not_empty`), and the realized-mount check
+  accepts exactly that one writable bind. The inner qualification requires
+  `/rank-evidence` to be an empty mount outside `/work` and `/inputs`. After
+  the outer container is removed and the post-run loaded-source check
+  passes, the runner re-reads the copies and prints
+  `{"rank_evidence": <manifest digest>|null}`. A passed terminal requires the
+  journal (`w5_qualification_host_rank_evidence_journal`). If the
+  supervisor run raises, the runner re-reads the copies too, adds the same
+  `w5_rank_evidence:<manifest digest>|empty` (or
+  `w5_rank_evidence_unverified:<type>`) note as D1, and re-raises without
+  writing a result record.
+- **Read-back census.** The evidence root must be 0700, owned by the host
+  user, at its pinned identity. Its members must be exactly the manifest
+  plus, with a journal, `ranking/`, `ranking/events/` and the listed files.
+  Each is regular, 0600, with one link and no symlinks, and every digest is
+  re-checked. The census is taken again after the reads.
+- **Not yet proven.** How Docker Desktop reports the writable bind, and how
+  ownership and modes behave across the macOS file share, are proven only
+  by NATIVE10-A at O3.
 
 ### Order and refusals
 

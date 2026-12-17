@@ -3,6 +3,7 @@
 The operational caller requires a v2 reviewed envelope (``publication_inputs`` instead of a run-output recipe
 pin). It publishes the v4 rank observation and the v2 grade observation, both digests only; the maintainer
 recomputes the rank and grade plans from them with ``w5_heldout_rank_plan`` and ``w5_heldout_grade_plan``.
+After the owner's verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3).
 """
 
 from collections.abc import Callable, Mapping
@@ -31,6 +32,7 @@ from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
+from w5_rank_evidence_custody import describe_rank_evidence, require_persisted_journal
 
 LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
 _MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
@@ -305,21 +307,34 @@ def approve_grade(channel: AuthorizationChannel, rank_observation: str, plan: st
     return approved
 
 
-def _require_outbox_separate(outbox: Backing, roots: Mapping[str, Mapping[str, Path]]) -> None:
+def _require_outbox_separate(outbox: Backing, roots: Mapping[str, Mapping[str, Path]],
+                             code: str = "w5_heldout_outbox_guest_overlap") -> None:
     require_match(set(roots) == {"rank", "grade", "model"}, "w5_heldout_operational_roles")
     backings = check_role_backings(rank=roots["rank"], grade=roots["grade"], model=roots["model"])
-    require_match(not any(outbox.overlaps(backing) for role in backings.values() for backing in role.values()),
-                  "w5_heldout_outbox_guest_overlap")
+    require_match(not any(outbox.overlaps(backing) for role in backings.values() for backing in role.values()), code)
+
+
+def _bind_evidence_root(inputs: OperationalInputs, root: Path) -> Backing:
+    """A private, empty evidence root apart from the authorization, ledger and outbox, checked before the spend."""
+    require_match(isinstance(root, Path), "w5_heldout_evidence_root")
+    _refuse_qualification_home(root)
+    backing = private_authority_backing(root)
+    require_match(not os.listdir(root), "w5_heldout_evidence_root_not_empty")
+    others = (inputs.authorization, inputs.ledger, inputs.outbox)
+    require_match(not any(backing.overlaps(private_authority_backing(path)) for path in others), "w5_heldout_evidence_root_overlap")
+    return backing
 
 
 def run_operational_primary(
     inputs: OperationalInputs, *, source: tuple[str, str], provisioner: OperationalProvisioner,
     engine: Mapping[str, Callable[..., Any]], docker: Path, socket: Path, wait_timeout: int,
     controller_timeout: int, reply_timeout: int,
-    now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep,
+    now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep, evidence_root: Path | None = None,
 ):
-    """Spend the primary slot only after every pre-setup authority and the provisioner are available."""
+    """Spend the slot only after every pre-setup authority and the provisioner; the entry always passes the v5
+    ``evidence_root`` (``None`` only in faked-guest worlds), whose copies are re-read after the verified teardown."""
     require_match(type(provisioner) is OperationalProvisioner, "w5_heldout_operational_provisioner")
+    evidence = None if evidence_root is None else _bind_evidence_root(inputs, evidence_root)
     activation, reviewed = verify_operational_authority(inputs, source=source)
     provisioner.require_available(reviewed)
     channel = AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox,
@@ -338,6 +353,8 @@ def run_operational_primary(
         offer = provisioner.provision_rank(prepared, database)
         require_match(type(offer) is HeldOutRankOffer, "w5_heldout_operational_offer")
         _require_outbox_separate(private_authority_backing(inputs.outbox), offer.role_roots)
+        if evidence is not None:
+            _require_outbox_separate(evidence, offer.role_roots, "w5_heldout_evidence_guest_overlap")
         quiet()
         return offer
 
@@ -346,7 +363,7 @@ def run_operational_primary(
         require_match("rank_observation" not in state, "w5_heldout_operational_replay")
         pins, state["rank_observation"] = approve_rank(channel, activation, observation, provisioner.observed_owners(),
                                                        provisioner.rank_disclosure())
-        state["retirement"] = pins.retirement_sha256
+        state["retirement"], state["rank"] = pins.retirement_sha256, pins.rank_sha256
         quiet()
         return pins
 
@@ -363,13 +380,20 @@ def run_operational_primary(
         quiet()
         return controls
 
-    return run_heldout_primary_owner(
-        ledger=inputs.ledger, decision_raw=inputs.decision_raw, expected_decision=inputs.expected_decision,
-        runtime_envelope=inputs.runtime_envelope, review_receipt=inputs.review_receipt,
-        review_result=inputs.review_result, expected_cohort=inputs.expected_cohort, source=source,
-        database_plan=inputs.database_plan, engine=engine, await_database_ready=provisioner.await_database_ready,
-        provision_rank=provision, approval_root=inputs.authorization, approve_rank=authorize_rank,
-        bind_guest_controls=bind, close_scope=provisioner.close_scope, docker=docker, socket=socket,
-        wait_timeout=wait_timeout,
-        controller_timeout=controller_timeout,
-    )
+    try:
+        result = run_heldout_primary_owner(
+            ledger=inputs.ledger, decision_raw=inputs.decision_raw, expected_decision=inputs.expected_decision,
+            runtime_envelope=inputs.runtime_envelope, review_receipt=inputs.review_receipt,
+            review_result=inputs.review_result, expected_cohort=inputs.expected_cohort, source=source,
+            database_plan=inputs.database_plan, engine=engine, await_database_ready=provisioner.await_database_ready,
+            provision_rank=provision, approval_root=inputs.authorization, approve_rank=authorize_rank,
+            bind_guest_controls=bind, close_scope=provisioner.close_scope, docker=docker, socket=socket,
+            wait_timeout=wait_timeout, controller_timeout=controller_timeout, evidence_root=evidence_root,
+        )
+    except Exception as error:
+        if evidence_root is not None and evidence is not None:
+            error.add_note(describe_rank_evidence(evidence_root, expected_identity=evidence.identity))
+        raise
+    if evidence_root is not None and evidence is not None:
+        require_persisted_journal(evidence_root, expected_identity=evidence.identity, plan_sha256=state.get("rank"))
+    return result

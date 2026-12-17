@@ -2,6 +2,7 @@
 
 from contextlib import nullcontext
 from dataclasses import asdict, replace
+from pathlib import Path
 from time import monotonic
 
 from retrieval_public_text_sources import closure_identity
@@ -64,8 +65,13 @@ def run_docker_native_study(
     catalog_identity, await_grade_authorization, load_grade_plan, load_grade_template,
     reviewed_grade_source, reviewed_grade_owner, retirement_runtime: ApprovedRetirementRuntime | None = None,
     interrupt_after_reservation: bool = False, prepared_primary: PreparedPrimary | None = None,
+    evidence_root: Path | None = None,
 ):
-    """Launch only from a provisioned owner lease and release after owner cleanup."""
+    """Launch only from a provisioned owner lease and release after owner cleanup.
+
+    A held-out run requires the evidence root the supervisor persists the rank journal into (W5 recovery spec
+    section 3.3); the synthetic rehearsal has none.
+    """
     require_match(type(controller_timeout) is int and controller_timeout > 0, "w5_docker_controller_timeout")
     if prepared_primary is not None:
         require_match(type(prepared_primary) is PreparedPrimary and prepared_primary.claim_launch(),
@@ -80,9 +86,11 @@ def run_docker_native_study(
         if rank.mode == "held_out":
             require_match(type(retirement_runtime) is ApprovedRetirementRuntime, "w5_docker_retirement_authority_required")
             require_match(type(prepared_primary) is PreparedPrimary, "w5_docker_heldout_primary_required")
+            require_match(isinstance(evidence_root, Path), "w5_docker_rank_evidence_required")
         else:
             require_match(retirement_runtime is None, "w5_docker_synthetic_retirement_authority")
             require_match(prepared_primary is None, "w5_docker_synthetic_primary")
+            require_match(evidence_root is None, "w5_docker_synthetic_rank_evidence")
         require_match(type(interrupt_after_reservation) is bool
                       and (not interrupt_after_reservation or rank.mode == "synthetic"),
                       "w5_generated_interrupt_scope")
@@ -169,6 +177,7 @@ def run_docker_native_study(
                 observe_grade_database_sha256=observe_grade_database_sha256, await_grade_authorization=await_grade_authorization,
                 load_grade_plan=load_grade_plan, reviewed_grade_source=reviewed_grade_source, reviewed_grade_owner=reviewed_grade_owner,
                 retirement_approval=scope, observe_retirement_attachment_sha256=observe_attachment,
+                evidence_root=evidence_root,
             )
 
         try:

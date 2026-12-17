@@ -19,6 +19,7 @@ from common_lore_index_test_support.w5_heldout_role_program_origins import (
 from retrieval_supplement_primitives import canonical_bytes
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_heldout_operational_provisioning import load_operational_provisioning
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 import w5_generated_capsule_staging
 import w5_heldout_role_programs as programs
@@ -52,7 +53,7 @@ class Stage:
 
     def bind(self):
         w = self.world.authorize()
-        record = w.provisioning(artifacts=self.origins.artifacts_record(self.capsules, self.model)
+        record = provisioning_v5(w, artifacts=self.origins.artifacts_record(self.capsules, self.model)
                                 | self.record_changes, release=self.origins.release_record(w.archive_path))
         provisioning = load_operational_provisioning(record, plan=w.plan, repo=TOOLS.parent,
                                                      avoid=(w.authorization, w.ledger, w.outbox)).provisioning

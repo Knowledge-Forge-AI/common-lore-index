@@ -18,6 +18,9 @@ bootstraps move only through a reviewed prior-successor record (``prior/prior-su
 ``read_prior_successor``). Every path, with or without one, also requires each guest ``role-runtime.json`` to be the
 receipt derived from the expected wheel and the prior bundle's PostgreSQL archive and model profile, so a receipt
 that the guests would refuse at run time is refused here, before a start is spent.
+
+W5REC-R3a: the projection also creates an empty private ``rank-evidence/`` beside ``approval/``; the rendered
+envelope binds it read-write at ``/rank-evidence``, its only writable member (W5 recovery spec section 3.3).
 """
 
 from dataclasses import asdict, dataclass
@@ -28,7 +31,7 @@ from retrieval_semantic_generator_artifacts import derive_offline_requirements
 from retrieval_supplement_primitives import canonical_bytes, digest_json, strict_json
 from retrieval_w5_matched_inputs import require_match
 from w5_generated_inner_rehearsal import GUEST_GID, GUEST_UID
-from w5_generated_supervisor_envelope import render_qualification_supervisor
+from w5_generated_supervisor_envelope import RANK_EVIDENCE, render_qualification_supervisor
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_heldout_qualification_owner import QUALIFICATION_FAILURE_POINTS
 from w5_native_qualification_attempt import enc, git, put
@@ -248,7 +251,7 @@ def _database(prior: Path, old: dict) -> tuple[HeldOutDatabasePlan, tuple, str]:
 
 
 def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
-    """Write ``bundle.json``, ``grant-review-draft.json``, ``startup.py`` and an empty ``approval/``, then evidence."""
+    """Write ``bundle.json``, ``grant-review-draft.json``, ``startup.py``, empty ``approval/`` and ``rank-evidence/``."""
     root = given.run_root
     require_match(isinstance(root, Path) and root.is_absolute() and root.resolve(strict=True) == root
                   and type(given.attempt) is int and given.attempt > 0
@@ -302,11 +305,12 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     target = given.output
     target.mkdir(mode=0o700)
     (target / "approval").mkdir(mode=0o700)
+    (target / RANK_EVIDENCE).mkdir(mode=0o700)
     relative = target.relative_to(root).as_posix()
     for name, raw in (("bundle.json", bundle_raw), ("grant-review-draft.json", grant_raw), ("startup.py", startup)):
         put(root, f"{relative}/{name}", raw)
     inputs = {"bundle": target / "bundle.json", "grant": target / "grant-review-draft.json",
-              "approval": target / "approval", "startup": target / "startup.py", "sdk": given.prior / "sdk.tar",
+              "approval": target / "approval", RANK_EVIDENCE: target / RANK_EVIDENCE, "startup": target / "startup.py", "sdk": given.prior / "sdk.tar",
               "postgres": given.prior / "postgres.tar", "wheel": wheel, "owner": given.owner,
               "publisher": given.publisher, "guest": given.guest, "worker": given.prior / "worker",
               "artifacts": given.prior / "artifacts"}

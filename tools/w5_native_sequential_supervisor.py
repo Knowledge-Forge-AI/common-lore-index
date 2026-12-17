@@ -12,7 +12,8 @@ from retrieval_w5_matched_grade_process import GraderRuntimeWitness
 from retrieval_w5_matched_launch import MatchedLaunchPlan
 from w5_native_rank_exit_witness import issue_rank_exit_evidence
 from w5_host_evidence_backing import host_evidence_identity
-from w5_native_role_lifecycle import RoleExit
+from w5_native_role_lifecycle import RoleCleanupUnverified, RoleExit, RoleOwnershipUnverified
+from w5_rank_evidence_custody import bind_evidence_root, copy_rank_evidence
 from w5_postgres_grade_transition import authorize_read_only_observer
 from w5_restored_runtime_role_bindings import bind_grade_plan
 from w5_retirement_issuer import ApprovedScope, derive_enrollment, verify_scope
@@ -49,6 +50,12 @@ def _run_role(launch, template, plan, *, approved_sha256, image, phase, drive):
     return exit_, (started, image, phase)
 
 
+def _guest_exited(error: Exception) -> bool:
+    """A role failure raised only after the lifecycle stopped and removed the guest; never a cleanup uncertainty."""
+    return (not isinstance(error, (BaseExceptionGroup, RoleCleanupUnverified, RoleOwnershipUnverified))
+            and getattr(error, "w5_unverified_role", None) is None)
+
+
 def _read_grade_result(roots, grade, *, expected_grade, expected_journal, mode, approved_owner, guest_uid):
     require_match(host_evidence_identity(roots.grade_authority, guest_uid) == approved_owner,
                   "w5_supervisor_grade_authority")
@@ -77,8 +84,14 @@ def run_native_supervisor(
     open_database_supervisor, database_route, catalog_identity, verify_owned_database, verify_observer,
     observe_grade_database_sha256, await_grade_authorization, load_grade_plan, reviewed_grade_source, reviewed_grade_owner,
     retirement_approval: ApprovedScope | None = None, observe_retirement_attachment_sha256=None,
+    evidence_root: Path | None = None,
 ):
-    """Connect owned Docker roles, independent grade authorization and terminal evidence."""
+    """Connect owned Docker roles, independent grade authorization and terminal evidence.
+
+    With ``evidence_root`` (W5 recovery spec section 3.3), the rank journal and its event chain are copied there
+    after the rank guest exits and before any root is torn down; a raising rank role is still copied, best effort,
+    once its lifecycle has removed the guest, and its own error is re-raised unchanged.
+    """
     require_match(type(roots) is NativeStudyRoots and type(rank_plan) is MatchedLaunchPlan and rank_plan.split_runtime is not None
                   and rank_plan.identity() == digest_value(rank_approval_sha256), "w5_supervisor_rank_plan")
     if rank_plan.mode == "held_out":
@@ -95,6 +108,8 @@ def run_native_supervisor(
     require_match(len({host_rank_owner, host_grade_owner, host_attempt_owner}) == 3, "w5_supervisor_host_root_alias")
     require_match(not any(roots.rank_authority.iterdir()) and not any(roots.grade_authority.iterdir()),
                   "w5_supervisor_stale_authority")
+    evidence_identity = None if evidence_root is None else bind_evidence_root(
+        evidence_root, avoid=(roots.rank_authority, roots.grade_authority, roots.attempt))
     grade_source = digest_value(reviewed_grade_source)
     image, phase = runtime.image, runtime.phase
     observed_rank_id: str | None = None
@@ -117,14 +132,31 @@ def run_native_supervisor(
                       "w5_supervisor_rank_attempt")
         return sha256(raw).hexdigest()
 
+    def persist_rank_evidence():
+        if evidence_root is not None and evidence_identity is not None:
+            copy_rank_evidence(
+                evidence_root=evidence_root, evidence_identity=evidence_identity, attempt=roots.attempt,
+                attempt_identity=host_attempt_owner, authority=roots.rank_authority,
+                authority_identity=host_rank_owner, plan_sha256=rank_sha,
+            )
+
     def close_rank(plan):
         nonlocal observed_rank_id, rank_journal
         require_fresh_authority(roots.rank_authority, host_rank_owner)
         require_fresh_authority(roots.attempt, host_attempt_owner)
-        exit_, owner = _run_role(
-            launch, rank_template, plan, approved_sha256=rank_sha, image=image, phase=phase, drive=drive_rank,
-        )
+        try:
+            exit_, owner = _run_role(
+                launch, rank_template, plan, approved_sha256=rank_sha, image=image, phase=phase, drive=drive_rank,
+            )
+        except Exception as error:
+            if _guest_exited(error):
+                try:
+                    persist_rank_evidence()
+                except Exception as failure:
+                    error.add_note("w5_supervisor_rank_evidence_unpersisted:" + type(failure).__name__)
+            raise
         observed_rank_id = owner[0]
+        persist_rank_evidence()
 
         def observe_journal():
             nonlocal rank_journal
