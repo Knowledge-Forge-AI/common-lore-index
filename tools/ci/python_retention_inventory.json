@@ -21185,6 +21185,43 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r5b3.test_owners",
+      "members": [
+        "src/test/int/python/tools/w5_preflight_diagnostic_orchestration.int.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_closure.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_composition.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_docker.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_engine.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_inputs.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_orchestration.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_plan.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r5b3.tools",
+      "members": [
+        "tools/run_w5_heldout_preflight_diagnostic.py",
+        "tools/w5_preflight_diagnostic_capsule.py",
+        "tools/w5_preflight_diagnostic_child.py",
+        "tools/w5_preflight_diagnostic_composition.py",
+        "tools/w5_preflight_diagnostic_controller.py",
+        "tools/w5_preflight_diagnostic_engine.py",
+        "tools/w5_preflight_diagnostic_grants.py",
+        "tools/w5_preflight_diagnostic_guest.py",
+        "tools/w5_preflight_diagnostic_inputs.py",
+        "tools/w5_preflight_diagnostic_plan.py",
+        "tools/w5_preflight_diagnostic_render.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -78669,6 +78706,177 @@
       "rationale": "ADR 0244 W5 primary recovery R5b2 diagnostic records and ledger state machine: the diagnostic record carries its index, H, the R5b ruling 1 publication_inputs triple and a complete or incomplete status with a closed controller-observed cause; the recovery ledger parses diagnostics, refuses a diagnostic after the decision, and ties a review's head to its cited diagnostics and to the highest-index diagnostic; the section 5.4 entry preconditions; and P's digest-only admission-identities file with the controller's admission packet (R5b ruling 2); all verified with generated data.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/run_w5_heldout_preflight_diagnostic.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_capsule.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_child.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_composition.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_controller.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_engine.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_grants.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_guest.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_inputs.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_plan.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_render.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_closure.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_composition.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_docker.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_engine.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_inputs.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_orchestration.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_plan.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/tools/w5_preflight_diagnostic_orchestration.int.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R5b3 diagnostic orchestration (R5b2 rulings S1, S2 and the open items): the controller entry point and run sequence, which decodes no case row and drives the engine only through a closed call set with one-use P, W_D, W_Q, V_D and V_Q containers, response volumes and their init container; the diagnostic plan, envelope, review and approval with the custody-directory refusal and an exclusive run root; the diagnostic-only publication composition with no grade staging and its AST bound against publish_catalog; P's read-only PostgreSQL login; the P and V source capsules and guest entries; the W_x rendering with its check_owned_role variant; all verified with generated data, fake engines and an opt-in local engine smoke test.",
+      "root": "test_owners",
+      "status": "active_integration_test"
     }
   ],
   "historical_revise10_counts": {

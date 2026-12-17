@@ -956,15 +956,23 @@ document vectors together**.
 - **Host controller.** The entry point is host-side and never decodes a
   case row, so the owner-side invariant at `w5_heldout_study_inputs.py:92`
   ("never decoded on the owner side") holds. It does four things:
-  - it runs the unchanged publication program of H (section 5.2), which
-    publishes fresh, disposable SQLite and PostgreSQL publications of the
-    sealed cohort;
+  - it runs the diagnostic-only composition of H's frozen publication
+    functions (section 5.2; R5b2 ruling S1), which publishes fresh,
+    disposable SQLite and PostgreSQL publications of the sealed cohort
+    without any grade staging;
   - it launches the one-use containers below;
   - it relays only three kinds of bytes, each as opaque bytes: R_D and R_Q
     from P to the worker and verifier that use them, and each verifier's
     output to P. **It never opens, mounts, lists, copies, exports or
     inspects a response directory**, and it never receives a worker
-    response;
+    response. Besides those relays it writes only closed inputs that it
+    computes itself (R5b3, Appendix G.10): P's measurement input (the plan
+    digest, the two attempt ids, the artifact-profile pin, the input
+    commitment, P's configuration and publication-control digests, the
+    pinned private markers and, for the measure stage, the two request
+    digests it hashed; readings R1 and R10), the publication
+    control files that the composition returned, P's PostgreSQL
+    configuration, and each verifier's closed expectations;
   - it builds each worker's admission packet without parsing R_D or R_Q
     (R5b ruling 2, Appendix G). The packet must repeat the request digest
     and four worker identities
@@ -985,11 +993,45 @@ document vectors together**.
   empty, one-use container volume, not a host directory. The controller
   creates it, attaches it to W_x and then to V_x and to no other container,
   and deletes it after V_x has exited and reported the response removed.
-  Those four engine operations are the only ones that name a response
-  volume. The controller holds Docker engine authority, so this is a
-  behavioural guarantee, not a missing permission. It rests on R5b's
-  static test that the controller's engine-call sites are a closed set
-  and on O2's review of the controller's engine calls (section 5.6).
+  Those four engine operations, and the one init container below, are the
+  only ones that name a response volume. The controller holds Docker
+  engine authority, so this is a behavioural guarantee, not a missing
+  permission. It rests on R5b's static test that the controller's
+  engine-call sites are a closed set and on O2's review of the
+  controller's engine calls (section 5.6).
+
+  **Volume ownership (R5b2 open item; R5b3).** A fresh volume's root is
+  owned by root. The closed engine call set therefore gains exactly one
+  operation: a one-use **init container** per volume, from the same
+  pinned image, with `--network none`, a read-only root filesystem,
+  `--user 0:0`, `--cap-drop ALL --cap-add CHOWN`, no new privileges, and
+  only that volume mounted at `/response`. It runs a fixed program, pinned
+  in the diagnostic envelope by digest, that requires `/response` to be
+  empty, sets its mode to `0700`, sets its owner to the worker's uid:gid,
+  verifies both and exits. It is removed before W_x is created. Every
+  attachment of a response volume (init, W_x, V_x) sets
+  `volume-nocopy=true`, so the engine never copies image content into it.
+
+  **W_x rendering (R5b2 open item; R5b3).** W_x is rendered by a
+  diagnostic-only renderer: the exact `role_create_arguments("model", …)`
+  argv of the frozen role host, rendered with an empty placeholder
+  directory at `/response`, in which exactly that one `--mount` element is
+  replaced by the response volume's `type=volume` element. A unit test
+  bounds the argv at argument level. On the created container, a
+  `check_owned_role` variant first verifies the volume rows of
+  `HostConfig.Mounts` and `Mounts` exactly (type `volume`, the exact
+  volume name, read-write, the `local` driver, no-copy), then rewrites
+  only those two rows into the bind shape of the placeholder and calls
+  the frozen `check_owned_role` unchanged. The `/response` mount is
+  therefore the only difference from the model role's profile. Frozen
+  role-host code is not edited.
+
+  **Engine authority and a killed controller (R5b2 open item; R5b3).**
+  Before any start, the controller lists, by name only, every container
+  and volume whose name starts with `cloe-w5-diag-`, and refuses while any
+  exists. That census is not a volume operation in the sense above: it
+  names no volume and reads no volume content. Section 5.4 covers what
+  a killed controller leaves behind.
 - **Measurement guest P** is a one-use container under the diagnostic
   envelope. It decodes the cases, as the rank guest does.
   - **Access.** P gets read-only publication access, and no publication
@@ -1006,20 +1048,50 @@ document vectors together**.
       so that its digest can be checked, its chunk count and a chunk
       census. It therefore reads bodies, not only counts. It refuses a
       limited lexical role (`:266`), so P's login is a read-only,
-      non-limited lexical role. Its catalog batch read (`:329-345`) returns
-      the vector generation's identity and no vector value.
-    - **What P never does:** call `MatchedPostgres.query`, or read a vector
-      value.
+      non-limited lexical role.
+    - **P's login and binding (R5b3, Appendix G.10 reading R2).** P's
+      login is a fresh diagnostic login, never the rank login. It has
+      `LOGIN`, no other role attribute and no role membership, so it
+      cannot `SET ROLE` to the catalog owner. It has `CONNECT` on the
+      study database, `USAGE` on the `public` and `cloe_lexical` schemas,
+      `SELECT` on their tables and nothing else: no write, `TEMPORARY`,
+      `CREATE` or catalog-schema privilege. P binds its
+      `MatchedPostgres` without the study catalog, with a vector-generation
+      reader that returns none, because the diagnostic provisions no
+      vector batch. P therefore makes no catalog batch read. The frozen
+      catalog path cannot serve P: without an observer role it issues
+      `SET LOCAL ROLE` to the catalog owner (`:337-338`), which is catalog
+      authority, and the frozen observer check (`verify_catalog_observer`)
+      refuses any `SELECT` beyond the nine capture and catalog relations,
+      while P's canonical rank-text read needs more. P's canonical reads
+      use the tracked `RankPublicationObserver`, bound to P's login and
+      configuration digest, which issues no `SET ROLE`.
+    - **What P never does:** call `MatchedPostgres.query`, read a vector
+      value, or read the study catalog.
 
     The bodies P reads are the cohort's projected public files, which P
     already holds through the preparation, so the read adds no new kind of
     content. It does make P's residual lexical capability concrete: P can
     query the projection's chunks. The envelope review (section 5.6)
     records the exact grants and this residual.
-  - **No responses.** P has no network and no response-directory mount. It
-    never parses a worker response, and never imports
+  - **Network (R5b2 ruling S2).** P has no network except joining the
+    disposable diagnostic database container's network namespace
+    (`--network container:<diagnostic database>`), as the rank role does.
+    It has no bridge, host or external network. The diagnostic database
+    container itself runs with `--network none`. The envelope records P's
+    network literal, and the controller's check of P's created container
+    verifies `HostConfig.NetworkMode` against it.
+  - **No responses.** P has no response-volume mount. It never parses a
+    worker response, and never imports
     `retrieval_semantic_generator_output_parser` or
     `retrieval_semantic_generator_output_receipt`.
+  - **Two one-use containers (R5b3, Appendix G.10 reading R1).** P runs as
+    P-requests and then P-measure, from one profile and one source capsule.
+    P-requests writes R_D, R_Q and `admission-identities.json`. P-measure
+    rebuilds R_D and R_Q deterministically from the same publications and
+    inputs, requires their SHA-256 digests to equal the two digests the
+    controller hashed and passed in its measurement input, and writes the
+    section 5.3 measurement. Neither stage holds a worker response.
   - **What it holds:** the publications, the preparation and the
     document-to-file map.
 
@@ -1059,6 +1131,12 @@ document vectors together**.
   per response. P has no access to either.
   - **Inputs:** one attached response volume, the exact request bytes
     (relayed by the controller), and the expected request, controller-admission and artifact-profile pins.
+    The controller derives the expected controller-admission digest from
+    the admission packet it built for that worker, and the expected source
+    closure is the worker source closure the diagnostic envelope pins
+    (R5b2 open item; R5b3). V_x runs as the worker's uid:gid, with
+    `--network none`, a read-only root and no capability, so it can read
+    and remove what W_x wrote and nothing else.
   - **Reused code:** `parse_verified_worker_response`
     (`retrieval_semantic_generator_output_parser.py:30`), then
     `check_embedding` per record and `check_generation_cost`
@@ -1123,7 +1201,8 @@ document vectors together**.
     2), and the section 5.3 measurement. The host controller validates the
     identities file by its closed shape and the request digests, and the
     measurement by schema, value type and the closed value ranges of
-    section 5.3. P has no network and no other writable mount.
+    section 5.3. P has no network except the diagnostic database's
+    namespace (R5b2 ruling S2), and no other writable mount.
   - The static and AST tests of R5a show that P never calls the native or
     lexical executors. They are supporting evidence, not proof.
   - The diagnostic envelope review (section 5.6) records this residual
@@ -1177,15 +1256,45 @@ replaces the earlier custodian check, which compared the diagnostic's
 publications with "attempt 1's approved rank plan". That plan has no
 counterpart identity, so the comparison is removed. The section 8.1 item
 7 checker is the authority for which publication-closure members may
-differ between `43d6659c` and H. The diagnostic compares no
-`publication_inputs` value. Instead every diagnostic record, complete or
-not, discloses and binds three bare-hex digests in its
-`publication_inputs` field (section 5.3):
+differ between `43d6659c` and H. The diagnostic never compares attempt
+1's pin with H's. Every diagnostic record, complete or not, discloses and
+binds three bare-hex digests in its `publication_inputs` field (section
+5.3):
 
 - `attempt_1_sha256`: the `publication_inputs` pin of attempt 1's
   reviewed runtime envelope (`ba59405e…`);
 - `head_sha256`: `publication_inputs_sha256` recomputed on H;
 - `item_7_check_sha256`: the section 8.1 item 7 checker's result digest.
+
+**Where each digest comes from, and what it is checked against (R5b2
+open item; R5b3).** None of the three is compared with another of the
+three. Each is bound to the reviewed inputs of the run instead:
+
+- `attempt_1_sha256` is carried by the diagnostic plan. The custodian
+  writes it from attempt 1's reviewed runtime envelope. The controller
+  reads that envelope from the path the plan names, requires its digest
+  to equal the diagnostic envelope's `attempt_1_envelope` pin, and
+  requires its `publication_inputs` pin to equal the plan's value.
+- `item_7_check_sha256` is carried by the diagnostic plan. The custodian
+  computes it when writing the plan, as the SHA-256 of the exact bytes of
+  the section 8.1 item 7 checker's JSON output on (`43d6659c`, H). The
+  controller cannot recompute it.
+- `head_sha256` is pinned in the diagnostic envelope. The controller
+  recomputes `publication_inputs_sha256` over the commitment and its own
+  checkout's `read_publication_program`, and refuses before any engine
+  call if the two differ.
+
+The binding checks are the three above, and all of them run before any
+engine call: `bind_attempt_1` binds attempt 1's envelope and its pin to
+the plan, and `verify_computed` binds H's recomputed value to the
+envelope. The controller then builds the record's `publication_inputs`
+triple from those bound values, and `record_matches_plan` requires the
+triple to equal them again before writing. That last check guards the
+record builder only. It is not an independent comparison, because both
+sides come from the same bound authority (R5b3 closeout, review finding
+F5). The earlier sentence that the record "compares no
+`publication_inputs` value" meant no comparison with attempt 1; that
+remains true.
 
 The P-computed publication digests in the measurement (`policy_sha256`,
 `universe_sha256` and `projection_sha256`) are disclosed and bound in the
@@ -1193,13 +1302,51 @@ same record. They are compared with nothing from attempt 1, because
 per-run publication output identities (job, snapshot and generation ids)
 differ from run to run. No O1 step is added.
 
+**The diagnostic-only composition (R5b2 ruling S1).** The diagnostic does
+not run `publish_catalog` (`w5_heldout_catalog_publisher.py:85-151`). It
+runs a diagnostic-only composition of the same frozen publication
+functions, `tools/w5_preflight_diagnostic_composition.py`, with **no grade
+staging**: `grade.tar` never enters diagnostic custody, and no grade role
+configuration or grade credential file is written. The composition is
+pinned in the diagnostic envelope through the digests of the diagnostic
+program. Its unit test states, as an AST bound against `publish_catalog`,
+exactly what differs. Each function's `ast.unparse` text, with its
+docstring dropped, must equal the frozen function's text after only the
+pinned source-text substitutions and line removals that the list below
+describes; every other statement is identical and in the same order:
+
+- the study-inputs statement calls `stage_diagnostic_study_inputs` in
+  place of `stage_heldout_study_inputs`, with the same keyword arguments.
+  That function is bounded against `stage_heldout_study_inputs` statement
+  by statement: it omits the grade branch (the `/grader` root, the
+  `grade.tar` read and its copy) and nothing else, and it keeps the
+  root-isolation checks of `w5_heldout_study_inputs.py:119-124` under the
+  G.10 reading R3;
+- the role-configuration statement calls `prepare_rank_role_configuration`
+  in place of `prepare_generated_role_configurations`, without the
+  `grade_root` keyword. That function is bounded against
+  `prepare_generated_role_configurations`: it omits the grade
+  configuration and credential write and the grade root, and nothing
+  else.
+
+The enclosing binder takes a `DiagnosticProvisioning` record, with exactly
+the seven fields the body reads, in place of `OperationalProvisioning`;
+the AST test bounds the binder too. The rank configuration that the
+unchanged body still writes goes to a scratch root that no container
+mounts, and the rank login is never given `LOGIN`. The database-side
+roles that the frozen bootstrap creates, including the `NOLOGIN` grade
+role with a random secret, are not a written grade credential (G.10
+reading R8).
+
 **Input.** A fresh custodian directory that holds only `evaluator.tar`,
 digest-checked against the commitment.
 
 - The custodian copies it out of custody with a documented single-member
   extraction that never opens `grade.tar`.
 - The diagnostic refuses if `grade.tar`, or any member other than
-  `evaluator.tar` and the publication inputs, is present.
+  `evaluator.tar`, is present, if the directory is a symbolic link or not
+  private to the custodian, or if `evaluator.tar` is not a single-link
+  regular file whose digest equals the commitment's `evaluation_sha256`.
 
 **`grade.tar` on the rank side.** In-tree staging puts `evaluator.tar` and
 `grade.tar` in one `cohort_inputs` directory
@@ -1429,6 +1576,54 @@ all ten `P_old` clauses, every condition boolean and
 count, every disclosure count, `request_caps_passed` and
 `measurement_sha256`.
 
+**Approval, run root and a killed controller (R5b2 open item; R5b3).**
+
+- **Approval.** Each run needs an operator approval
+  (`cloe-w5-heldout-preflight-diagnostic-approval-v1`) bound to the
+  diagnostic plan's digest and to index n. The plan names n, and the
+  controller requires it to equal the n that the preconditions return.
+- **Run root.** The controller creates the run's private root
+  `diagnostic-<n>-<first 12 hex of the approval digest>` exclusively
+  under the custodian's diagnostic runs directory. An existing root
+  refuses, so one approval drives at most one run.
+- **The publisher's work root** is `publisher-work` inside the run root,
+  created fresh by each run; the host configuration names no work root.
+  The captured public working copy, the publisher home, the publisher
+  plan and its report therefore stay with the run's evidence and are
+  never reused by a later run (R5b3 closeout, review finding F2).
+- **Before the run root.** Every refusal the controller can make without
+  an engine runs before the run root exists, so a refusal never uses up
+  an approval: the four records and attempt 1's envelope, every
+  recomputed envelope value (including both capsule manifest pins), the
+  worker source closure and the model bootstrap against their envelope
+  pins, and the custody directory (R5b3 closeout, review findings F1 and
+  F3).
+- **Before any start.** The controller lists, by name only, every
+  container and volume whose name starts with `cloe-w5-diag-`, and
+  refuses while any exists.
+- **A killed controller** writes no record. Its run root, with the
+  evidence it holds, is retained. Its containers and volumes may remain,
+  and the next run is then refused by the census above. A new diagnostic
+  needs a fresh approval bound to the next index n. Because no record was
+  written, that is the same n.
+- **Disclosed consequence.** An aborted run is not counted by the ledger
+  toward the cap of four. It is never invisible: each needs its own
+  operator approval, leaves its run root, and blocks the next run until
+  the operator's manual cleanup. The O5 reviewer lists every run root in
+  the runs directory, and cites any aborted run in the review.
+
+**Manual cleanup after a killed controller.** The operator, not the
+controller, does this, and records it in the run root's `cleanup.md`:
+
+1. List the leftovers: `docker ps -a --filter name=cloe-w5-diag- --format '{{.ID}} {{.Names}}'`
+   and `docker volume ls --filter name=cloe-w5-diag- --format '{{.Name}}'`.
+2. Remove each container by its full id: `docker rm -f <id>`.
+3. Remove each volume by its exact name: `docker volume rm <name>`. Never
+   mount, copy, export or inspect the volume's content first; a response
+   may still be in it.
+4. Repeat step 1 and require both lists to be empty.
+5. Leave the run root and its evidence in place.
+
 **The same H.** Every diagnostic record, complete or not, carries the H
 commit and tree that it ran on (section 5.3; R5b). The controller knows
 them before it starts. Two diagnostics whose recorded H differ are not two
@@ -1482,12 +1677,15 @@ Before the diagnostic touches the sealed cohort:
   artifact closure, publication lifecycle, the measurement guest, both
   one-use worker commands and the two verifier children (protocol lines
   215-217). The review records the measurement guest's residual native and
-  lexical capability (section 5.1) and its PostgreSQL grants;
+  lexical capability (section 5.1) and its PostgreSQL grants, including
+  the privilege kinds the grant verification does not cover (Appendix
+  G.10, reading R12);
 - that review also checks the host controller, not only the rendered
   container bindings. It reads the controller's complete list of engine
   calls and their source, and requires that no call copies from, exports,
-  inspects or mounts a response volume other than the create, the two
-  attaches (W_x, then V_x) and the delete of section 5.1, and that the
+  inspects or mounts a response volume other than the create, the three
+  attachments (the init container, then W_x, then V_x) and the delete of
+  section 5.1 (Appendix G.10, reading R4), and that the
   controller relays only R_D, R_Q and the verifier outputs. It also checks
   that the controller only validates `admission-identities.json` and
   hashes R_D and R_Q, never parsing them, and it reviews the admission
@@ -1497,6 +1695,14 @@ Before the diagnostic touches the sealed cohort:
   channel of section 5.3. It also records the residual channels of the
   P-computed publication digests and of P's choice of incomplete cause
   (section 5.3);
+- it reviews what R5b3 added (Appendix G.10): the diagnostic-only
+  composition and its AST bound (section 5.2); the init container's
+  profile and pinned program; P's network literal and its PostgreSQL
+  grants; the P and V source capsules and their manifests; the W_x
+  renderer and its `check_owned_role` variant; the admission-packet
+  constants; the private-marker list P's scope uses
+  (`private_markers_sha256`, reading R10); and the closed inputs the
+  controller writes for P and for each verifier;
 - the operator approves that exact envelope.
 
 ## 6. Custodian records for attempt 1 (O0)
@@ -2785,9 +2991,11 @@ role-source-map member regenerates both in the same change.
    - **Tests:**
      - no case decoding in the host controller;
      - the controller's engine-call sites form a closed set, and only the
-       create, the two attaches and the delete name a response volume;
+       create, the three attachments (init container, W_x, V_x) and the
+       delete name a response volume;
      - no response-volume mount in P's rendered container, and each
-       response volume attached only to its W_x and V_x;
+       response volume attached only to its init container, its W_x and
+       its V_x;
      - the input-directory refusal;
      - every state-machine precondition and cap, on generated ledgers from
        R4b's builder, including a refusal after a terminal disposition,
@@ -2807,6 +3015,30 @@ role-source-map member regenerates both in the same change.
        refused; a scan showing no path, term or vector bytes in it; and a
        packet built from it that passes the frozen worker's admission
        check, while a wrong `input_identity` fails there.
+   - **Added by R5b3 (Appendix G.9 and G.10).**
+     - **Code:** the engine module with its closed call set, including the
+       init container; the P, W_x, V_x, init and database renderers and
+       the `check_owned_role` variant; the plan, envelope, envelope review
+       and approval schemas and `record_matches_plan`; the diagnostic-only
+       composition; P's login and grants; the P and V source capsules; the
+       P (requests and measure) and V guest entry modules; and the
+       controller, with its stale-resource census and exclusive run root.
+     - **Tests:** the composition's AST bound against `publish_catalog`
+       and both helper bounds, and that `grade.tar` is never opened and no
+       grade file is written; W_x's argument-level bound and the variant's
+       refusals; P's `container:` network and no volume; each verifier
+       running as the worker's uid:gid; the engine call set through a
+       scripted `docker` CLI; the plan, envelope and approval refusals,
+       including a record whose `publication_inputs` differ from the
+       plan's or the envelope's; the controller end to end on a fake
+       engine with generated ledgers, every incomplete cause, the
+       input-directory refusals, the stale-resource refusal, an approval
+       replay and a killed controller; the closure exclusions of every new
+       module; P's grants against a real PostgreSQL with the frozen
+       capture readback under P's login; and an opt-in real-engine smoke
+       test of the volume, init container and inspection shapes.
+     - **Test files:** `src/test/unit/python/tools/w5_preflight_diagnostic_{plan,orchestration,composition,engine,closure,inputs,docker}.unit.test.py`
+       and `src/test/int/python/tools/w5_preflight_diagnostic_orchestration.int.test.py`.
 10. **R6. Successor launcher.**
     - **Code:**
       - `run_w5_heldout_successor.py`, with the section 7.6 precheck,
@@ -3486,7 +3718,7 @@ The R5a rulings of the same day that R5b2 also applies are these:
 
 | Ruling | Spec and ADR | Code (R5b2) |
 |---|---|---|
-| R5b 1 | §5.2 "Publication inputs", which replaces the custodian check; §5.3 record fields; ADR Decision 3 ("Pins") | `w5_preflight_diagnostic_output`: the record's `publication_inputs` triple, compared with nothing |
+| R5b 1 | §5.2 "Publication inputs", which replaces the custodian check; §5.3 record fields; ADR Decision 3 ("Pins") | `w5_preflight_diagnostic_output`: the record's `publication_inputs` triple, never compared with attempt 1. R5b3 binds the triple to the plan and envelope (§5.2; G.9) |
 | R5b 2 | §5.1 (the controller bullet and P's outputs); §5.6; §9 item 9; ADR Decision 3 | `w5_preflight_diagnostic_identities`: P's encoder, the controller's reader and `admission_packet` |
 | R5a 2 | §5.3 (`g4_fileless`) | `w5_preflight_diagnostic_disclosure.disclosures` and the output bound |
 | R5a 3 | §5.3, §5.4 | the record's `status` and `incomplete_cause`; the ledger and the state machine count incomplete records toward the cap |
@@ -3593,6 +3825,10 @@ cover O6 written through R4c's writer for (c), (d), (e) with
 cause below the cap.
 
 ### G.6 Why R5b2 stopped before orchestration
+
+**Closed by R5b3.** The prompter ruled on S1, S2 and every open item
+below on 2026-12-17. G.9 quotes the rulings and names where each item is
+resolved; G.10 records the readings R5b3 adopted.
 
 R5b2 did not implement any of these:
 
@@ -3710,3 +3946,204 @@ disposes of them as follows:
 - **F7, undelivered orchestration:** accepted as the stop of G.6. The v1
   record schema may need rework once S1 and S2 are ruled. No diagnostic
   exists before O4, so changing it in place stays possible (G.4).
+
+### G.9 R5b2 rulings and where each is resolved
+
+Phase CLOE-RC010-W5REC-R5b3, operator-approved by the CLOE v0.1.0
+prompter, recorded these rulings and implemented the rest of R5b. It used
+generated data only and read no sealed or private path. It did not touch
+R3b's files, the frozen role-host modules or the publication program.
+
+> **R5b2 rulings (2026-12-17), on spec Appendix G.6.**
+>
+> S1. Option (a). The diagnostic uses a diagnostic-only composition of the
+> frozen publication functions with NO grade staging: grade.tar never
+> enters diagnostic custody, and no grade role configuration or grade
+> credential is written. The composition is pinned in the diagnostic
+> envelope. An AST bound against publish_catalog states exactly what
+> differs (the stage_heldout_study_inputs grade branch and the grade
+> configuration write are omitted; nothing else), and the root-isolation
+> checks of w5_heldout_study_inputs.py:119-124 are kept. Section 5.2's
+> refusal of grade.tar stands.
+>
+> S2. "P has no network" means P has no network except joining the
+> disposable diagnostic database container's namespace (--network
+> container:<diag database>), as the rank role does. No bridge, host or
+> external network. The envelope records it, and the rendered-container
+> check verifies it.
+>
+> Open items:
+> - Plan sources: the diagnostic plan carries attempt_1_sha256 = the
+>   publication_inputs pin from attempt 1's reviewed runtime envelope, and
+>   item_7_check_sha256 = the digest of the 8.1 item 7 checker's result on
+>   (43d6659c, H), computed by the custodian when writing the plan. The
+>   controller refuses a record whose publication_inputs digests or item 7
+>   digest differ from the plan's.
+> - Admission packet: mirror attempt 1's reviewed admission packet
+>   structure field for field; the diagnostic values (phase, scope,
+>   operator authority, gate references, worker source closure) are pinned
+>   in the diagnostic envelope, and V_x's expected controller-admission
+>   digest and closure are derived from it.
+> - W_x rendering: a diagnostic-only renderer equal to the model role's
+>   profile plus exactly one /response volume mount, with an
+>   argument-level bound against role_create_arguments and a
+>   check_owned_role variant proving that the /response mount is the only
+>   difference. Frozen role-host code is not edited.
+> - Response-volume ownership: the closed engine call set gains exactly
+>   one operation, a one-use init container from the same pinned image, no
+>   network, read-only root, that chowns and chmods /response to the
+>   worker's uid:gid and exits; it is removed before W_x starts.
+> - Killed controller: the aborted run's evidence is retained under the
+>   run's private root; a new diagnostic needs a fresh approval bound to
+>   the next index n; before any start, a precheck refuses while any
+>   cloe-w5-diag-* container or volume exists, and cleanup of those is a
+>   documented manual operator step.
+
+| Item | Spec and ADR | Code (R5b3) |
+|---|---|---|
+| S1 | §5.1 controller bullet; §5.2 "The diagnostic-only composition"; §5.6; ADR Decision 3 ("Pins") | `w5_preflight_diagnostic_composition` (`bind_diagnostic_catalog_publisher`, `stage_diagnostic_study_inputs`, `prepare_rank_role_configuration`); its AST-bound unit test |
+| S2 | §5.1 P "Network"; §5.6; ADR Decision 3 ("Who decodes cases") | `w5_preflight_diagnostic_render.measurement_arguments` and `check_diagnostic_guest`; the database renderer's `--network none` |
+| Plan sources | §5.2 "Where each digest comes from" | `w5_preflight_diagnostic_plan` (`bind_diagnostic`, `bind_attempt_1`, `record_matches_plan`); the controller's `head_sha256` recomputation |
+| Admission packet | §5.1 V_x inputs; §5.6; ADR Decision 3 ("Controller and responses") | `w5_preflight_diagnostic_plan.ADMISSION_PHASE` and `ADMISSION_SCOPE`; the controller's `admission_packet` call; the verifier expectations it writes |
+| W_x rendering | §5.1 "W_x rendering" | `w5_preflight_diagnostic_render.worker_arguments` and `check_diagnostic_worker` |
+| Response-volume ownership | §5.1 "Volume ownership" | `w5_preflight_diagnostic_render.init_arguments` and `INIT_PROGRAM`; `w5_preflight_diagnostic_engine` |
+| Killed controller | §5.1 "Engine authority and a killed controller"; §5.4 "Approval, run root and a killed controller" and the manual cleanup | the controller's census precheck and exclusive run root; `w5_preflight_diagnostic_engine.census` |
+
+G.6 is closed: every item it lists is resolved in the rows above.
+
+### G.10 Readings R5b3 adopts
+
+These are R5b3's interpretations. The O2 reviewer accepts or rejects each.
+
+- **R1. P is two one-use containers** with one profile and one capsule:
+  P-requests and P-measure. This matches the separate incomplete causes
+  `measurement_guest_requests` and `measurement_guest_measure`. P-measure
+  rebuilds R_D and R_Q and requires their digests to equal the ones the
+  controller hashed and wrote into P-measure's input. That input is
+  closed (`w5_preflight_diagnostic_inputs`): the stage, the plan digest,
+  the two attempt ids, the artifact-profile pin, the input commitment,
+  P's configuration digest, the four publication-control digests, the
+  private markers (reading R10) and, for P-measure only, the two request
+  digests as bare hex. The controller computes or pins every value in
+  it, so it relays nothing new from P besides the two verifier outputs
+  that section 5.1 already names.
+- **R2. P's login is a fresh diagnostic login, not the rank login, and
+  P does not use the catalog-observer mode.** The plan proposal read the
+  observer mode as P's path; R5b3 found it unusable. The frozen
+  `verify_catalog_observer` refuses any `SELECT` beyond the seven capture
+  relations and the two catalog tables, and P's canonical rank-text read
+  (`measured_public_text`) needs more; the non-observer catalog read
+  issues `SET LOCAL ROLE` to the catalog owner. P's login therefore reads
+  the `public` and `cloe_lexical` schemas only, and P binds without the
+  study catalog, with a vector-generation reader that returns none
+  (section 5.1). This is less access than the earlier text described, not
+  more: P makes no catalog read at all.
+- **R3. Root-isolation conjuncts.** `w5_heldout_study_inputs.py:119-124`
+  has five conjuncts. Two name only rank roots and the captured root
+  (`captured.resolve(strict=True) == captured`, and that `captured`
+  overlaps no mount); they are kept verbatim. The emptiness conjunct is
+  kept for `evaluator` and `captured`. The two conjuncts that name a
+  grade mount (`mounts["grade"]["/evaluator"]` and `/grader`) check
+  nothing once the grade branch is omitted. In their place
+  `stage_diagnostic_study_inputs` requires the mount map to hold exactly
+  the label `rank`, so no grade root can be present at all.
+- **R4. What counts as a volume operation.** The name-only census and the
+  inspection of a container are not volume operations. Volume operations
+  are the create, the three attachments (the init container's, W_x's and
+  V_x's) and the delete.
+- **R5. Capsule pinning.** The P and V source capsules are pinned in the
+  diagnostic envelope by manifest digest, not in the role-source map, so
+  the map, the host import census and every role key are unchanged. Each
+  capsule holds the static closure of its entry module over `tools` and
+  `src/main/python` from H. Third-party packages come from the pinned
+  image, as for the roles.
+- **R6. The custody directory** holds exactly `evaluator.tar`.
+- **R7. Tests and real engines.** The controller's end-to-end test runs on
+  a fake engine and fake guests. Engine argv is tested through a scripted
+  `docker` executable. An opt-in real-engine smoke test, skipped unless
+  `CLOE_W5_DIAG_DOCKER_IMAGE` names a local image
+  (`w5_preflight_diagnostic_docker.unit.test.py`), creates a response
+  volume, runs the init container, writes to the volume as the worker's
+  uid:gid, checks the real inspection shapes with the W_x variant's volume
+  check, removes everything and requires the census empty. The
+  composition calls `run_generated_postgres_publisher`, which needs
+  `nsenter` and `/proc` on the Linux host, so on a macOS host the
+  composition is proven by its AST bounds and by a run on generated
+  archives with the real SQLite publication and the frozen publisher
+  test's fake PostgreSQL child. The entry point's `bind_host` (database
+  supervision through `/proc`, the publisher, P's grants and the model
+  staging on the real engine) is exercised only by its parts:
+  P's grants and P's reads run against a real PostgreSQL in
+  `w5_preflight_diagnostic_orchestration.int.test.py`, and everything
+  before the database in `prepare_run`'s tests. NATIVE10-C (section 8.3)
+  is the first full run of the diagnostic on a real engine.
+- **R8. Database-side roles.** The frozen bootstrap
+  (`prepare_generated_postgres`) creates the grade role `NOLOGIN`, with a
+  random secret, in the disposable database. That secret is never written
+  to any file and is discarded with the database. R5b3 reads S1's "no
+  grade credential is written" as covering credential files and role
+  configuration, which the composition never writes, and does not replace
+  the frozen bootstrap.
+- **R9. Admission constants.** The packet has exactly the field set of
+  attempt 1's `matched_worker_admission_bytes`. Its diagnostic values are
+  pinned constants or envelope pins: phase
+  `w5-matched-preflight-diagnostic`, scope `held_out`,
+  `operator_authority_sha256` the approval digest, gate references
+  `diagnostic_plan` (the plan digest) and `matched_protocol` (the
+  envelope's `protocol` pin), and the worker source closure staged for
+  W_x, whose `closure_identity` must equal the envelope's `worker_closure`
+  pin.
+- **R10. Private markers.** P's private-marker scope needs the markers
+  that attempt 1's rank auxiliary carried. The custodian supplies them in
+  the host configuration, the envelope pins their canonical list as
+  `private_markers_sha256`, the controller recomputes that digest before
+  any container, and writes the list into P's stage input. They are never
+  written anywhere else.
+- **R11. A failed response stage removes its volume unread.** When the
+  init container, W_x or V_x fails, the controller still removes that
+  mode's volume without reading it, so the cause stays `worker_x` or
+  `verifier_x`. A volume that cannot be removed stays for the final
+  census, and the run is `cleanup_unverified`. A measurement whose
+  `commitment_sha256` is not the plan's evaluation digest is
+  `measurement_refused`.
+- **R12. P's grants fail closed on PUBLIC's privileges.** The
+  verification query refuses if any database, schema, relation, column or
+  sequence privilege reaches P's login beyond the pinned ones, including
+  through PUBLIC. It does not check the other privilege kinds: `EXECUTE`
+  on functions and procedures (which PUBLIC holds by default), `USAGE` on
+  types, domains, languages, foreign-data wrappers and foreign servers,
+  large-object privileges, and parameter privileges. These are disclosed,
+  not refused. No product schema or migration defines a `SECURITY
+  DEFINER` function (one int-test fixture creates one and drops it), so
+  none of them gives P a write path today; the section 5.6 review records
+  this residual (R5b3 closeout, review finding F7). The frozen bootstrap revokes
+  `CONNECT` and `TEMPORARY` on the study database from PUBLIC, and a
+  PostgreSQL 15+ database from `template0` gives PUBLIC no `CREATE` on
+  `public`, so the pinned grants verify there. The int test shows the
+  refusal (and the rollback of the whole grant transaction) on the
+  harness database first, then reproduces that state and passes.
+- **R13. The database owner's census.** The frozen `run_owned_database`
+  reads `engine["census"]` as the container-id census that
+  `run_owned_role` expects. The entry point hands it the closed engine
+  with that key bound to the `ids` operation; no operation is added, and
+  the name-only `census` stays the controller's.
+- **R14. Closeout corrections (R5b3 closeout).** The independent work
+  review's findings were applied as follows. F1: both capsule manifest
+  pins are recomputed and checked with the other envelope values before
+  any container, and each capsule archive is stored (`ZIP_STORED`), not
+  deflated, so the pin does not depend on a host's zlib build. F2: the
+  publisher's work root is `publisher-work` inside the run root (section
+  5.4), not a host-configuration path. F3: the worker source closure and
+  the model bootstrap are checked against their pins before the run root
+  exists. F4: sections 5.6 and 9 item 9 name the init container's
+  attachment (reading R4). F5: section 5.2 and the ADR describe
+  `record_matches_plan` as a check of the record builder, not as the
+  binding check. F6: the engine refuses, for every kind but the
+  database, any option outside the renderers' closed set, every
+  `--flag=value` form, any `--cap-add` other than `CHOWN` on an init
+  container, and any `--cap-drop` or `--security-opt` other than `ALL`
+  and `no-new-privileges=true`. The database's options are the
+  envelope-pinned `database_args_sha256`, and the frozen database owner
+  inspects the created database (`verify_database_container`). F7:
+  reading R12 lists the privilege kinds the grant verification does not
+  cover.
