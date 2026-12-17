@@ -3,7 +3,7 @@
   "manifest_sha256": {
     "grade": "7e9390514c1e3a35cdbb3e461d71635a32847479ad044ef5161fd084446f0c21",
     "model": "98c449731d79622eefcd11746d3c2eab03cbe7b255509d7523b6d5641db836a3",
-    "owner": "02baf469edacd25beac06c9dc5d24280d49ec24ca44535795acf48e312384dfb",
+    "owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d",
     "rank": "6646123361cfb94d9d7c0abd9a3f8eb845490f351252b2a517df8c8e71594664"
   },
   "roles": {
@@ -8245,7 +8245,7 @@
         "tracked_origin": "tools/source_navigation_consumer.py"
       },
       "tools/w5_docker_native_study.py": {
-        "sha256": "dcbc1225ce90b9adc0f2be53239700e0ed122940e292ea0a29fe9fc541e3260f",
+        "sha256": "d6c0f36f7d5da8f44de71b05ff6911b7dfa0e2112042cb02bcb76ebb50b9c5ff",
         "tracked_origin": "tools/w5_docker_native_study.py"
       },
       "tools/w5_docker_role_engine.py": {
@@ -8577,7 +8577,7 @@
         "tracked_origin": "tools/w5_native_rank_driver.py"
       },
       "tools/w5_native_rank_exit_witness.py": {
-        "sha256": "a7336371d0bd3bd2f052b160a8ae2240142b00df0a71b287424ca98c61663a6a",
+        "sha256": "1a14ecff09975e83b618a0c150f03f91c126cf3200923199401602e11eca3a7a",
         "tracked_origin": "tools/w5_native_rank_exit_witness.py"
       },
       "tools/w5_native_rank_transport.py": {
@@ -8597,7 +8597,7 @@
         "tracked_origin": "tools/w5_native_role_lifecycle.py"
       },
       "tools/w5_native_sequential_supervisor.py": {
-        "sha256": "7c3284f1ed23de39d8bf904e2ebf92bff527c69bcc8c569bcfacb8e65d89192e",
+        "sha256": "68a4e7bd729f69177c2ce641c8c0f6e6bd92324b5251c138f279def1a0f3a1b1",
         "tracked_origin": "tools/w5_native_sequential_supervisor.py"
       },
       "tools/w5_owned_grade_database.py": {
@@ -8637,7 +8637,7 @@
         "tracked_origin": "tools/w5_rank_custody_envelope.py"
       },
       "tools/w5_rank_evidence_custody.py": {
-        "sha256": "e4fcfb6e7bd9324f87d36e0b2c9a629020d844d6901d67d9fa595198cb2c014e",
+        "sha256": "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3",
         "tracked_origin": "tools/w5_rank_evidence_custody.py"
       },
       "tools/w5_restored_runtime_role_bindings.py": {
@@ -8677,7 +8677,7 @@
         "tracked_origin": "tools/w5_role_source_bootstrap.py"
       },
       "tools/w5_separated_owner_handoff.py": {
-        "sha256": "b5513c9596cdfffbb664f7e559d3c485d68c2270db9d51bc4adce1a620c99447",
+        "sha256": "b78f38fb7e0f523bdace8f318fb8499b5373aad6a1d16f13fd5cb40ebe77b35b",
         "tracked_origin": "tools/w5_separated_owner_handoff.py"
       },
       "tools/w5_study_catalog_producer.py": {

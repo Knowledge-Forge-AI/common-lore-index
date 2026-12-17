@@ -793,14 +793,15 @@ and owner tracked closures carry the W5 floor classifier (see "W5 recovery R1
 re-pin" below), re-hashed for the launch gate and terminal v2 by
 `CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below), and since
 `CLOE-RC010-W5REC-R3a` the owner tracked closure carries the rank-evidence
-custody (see "W5 recovery R3a re-pin" below). The in-tree `project_role_source` reader accepts all four
+custody (see "W5 recovery R3a re-pin" below), re-hashed for the rank-terminal
+witness by `CLOE-RC010-W5REC-R3b` (see "W5 recovery R3b re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `02baf469…` (W5REC-R3a; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `f8d39a5f…` (W5REC-R3b; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1047,8 +1048,28 @@ roles with no exception specific to the generated run.
   (`7310fc64…` before). `w5_native_source_projection.unit.test.py` first swaps
   the R3a owner rows back (the custody row removed) and checks the R2
   manifests, then reverts the R2 and R1 rows as before.
-- **Map digest and `base_head`.** The map's own digest is now `12294cc5…`
-  (W5REC-R3a; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R3b re-pin (W5REC-R3b).** ADR 0244 phase R3b (spec section
+  3.3 and Appendix F) adds the host rank-terminal witness and copies a
+  journal-less event chain. It touches only owner rows, so the rank, grade
+  and model sections and pins are unchanged:
+  - `tools/w5_rank_evidence_custody.py`: `e4fcfb6e…` to `f6b2e3ea…`;
+  - `tools/w5_native_rank_exit_witness.py`: `a7336371…` to `1a14ecff…`;
+  - `tools/w5_native_sequential_supervisor.py`: `7c3284f1…` to `68a4e7bd…`;
+  - `tools/w5_separated_owner_handoff.py`: `b5513c95…` to `b78f38fb…`;
+  - `tools/w5_docker_native_study.py`: `dcbc1225…` to `d6c0f36f…`.
+
+  The owner section keeps 238 tracked members (manifest `02baf469…` to
+  `f8d39a5f…`). The new `tools/w5_rank_floor_journal.py` is not an owner
+  member, because only the operational caller imports it. The entries, the
+  rank auxiliary, the bootstrap and every `installed/` and `resources/` row
+  are unchanged, and so is the rank operational golden render. The host
+  import census re-hashes only the custody row and keeps 652 members;
+  `--check` reports `b35f626a…` (`9bc4a2d4…` before).
+  `w5_native_source_projection.unit.test.py` first swaps the R3b owner rows
+  back and checks the R3a manifests, then reverts the R3a, R2 and R1 rows as
+  before.
+- **Map digest and `base_head`.** The map's own digest is now `4cf95c64…`
+  (W5REC-R3b; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1704,9 +1725,19 @@ ADR 0244, recovery spec section 3.3, implemented by
   mode 0600 in 0700 directories, owned by the evidence root's owner (a
   root-run supervisor hands them over with `fchown`), and each is read back
   against its digest. The journal must match the terminal's
-  `journal_sha256`. With no journal the manifest lists no members. A missing
-  terminal is recorded as `terminal_sha256: null` and any journal is still
-  copied. A partial event chain without a journal is not copied.
+  `journal_sha256`. A missing terminal is recorded as `terminal_sha256: null`
+  and any journal is still copied.
+- **No journal (prompter ruling, spec Appendix F).** If the guest was
+  interrupted before it wrote the journal, the supervisor still copies every
+  existing event-chain member: `.lock` and the contiguous `NNNNN.json` chain
+  from `00000.json`. The manifest records `journal_sha256: null`, and with
+  no chain it lists no members. Such evidence supports only
+  `incomplete_technical` or `inadmissible`, and `require_persisted_journal`
+  refuses it. The copy is refused, and the root stays empty, if the
+  terminal names a journal that is absent (`w5_rank_evidence_journal_unbound`)
+  or if `events/` holds something `MatchedJournal` could not have written:
+  a gap, an unknown or non-regular member, a symlink, or rows without
+  `.lock` (`w5_rank_evidence_events`).
 - **Raising rank role.** If the rank role raises after its lifecycle has
   removed the guest, the copy still runs, best effort. A failed copy only
   adds the note `w5_supervisor_rank_evidence_unpersisted:<type>`, and the
@@ -1742,12 +1773,64 @@ ADR 0244, recovery spec section 3.3, implemented by
   writing a result record.
 - **Read-back census.** The evidence root must be 0700, owned by the host
   user, at its pinned identity. Its members must be exactly the manifest
-  plus, with a journal, `ranking/`, `ranking/events/` and the listed files.
+  plus, when it lists any member, `ranking/`, `ranking/events/` and the listed
+  files.
   Each is regular, 0600, with one link and no symlinks, and every digest is
   re-checked. The census is taken again after the reads.
 - **Not yet proven.** How Docker Desktop reports the writable bind, and how
   ownership and modes behave across the macOS file share, are proven only
   by NATIVE10-A at O3.
+
+### Rank-terminal witness (W5REC-R3b)
+
+ADR 0244 phase R3b (spec sections 3.3 and 3.4, Appendix F) lets the host
+witness a non-complete rank terminal without any grade step.
+
+- **Branch.** After the rank guest exits and the evidence is copied, the
+  sequential supervisor reads the terminal's schema. If it is terminal v2
+  and the evidence root holds a manifest bound to that terminal, the
+  supervisor calls `issue_rank_terminal_evidence`
+  (`tools/w5_native_rank_exit_witness.py`). Every other terminal still goes
+  to the unchanged `issue_rank_exit_evidence`, which refuses v2. That
+  includes a v2 terminal with no evidence root, as in the synthetic
+  rehearsal.
+- **Witness.** It runs before teardown.
+  - It refuses a different container or plan, a different rank-authority
+    backing, a terminal that is not canonical v2 with the exact key sets,
+    mode and plan, and a terminal whose digest differs from the manifest's.
+  - It records the exit code, the OOM and interrupt flags and
+    `process_cleanup_verified` rather than raising on them.
+  - For `inconclusive_floor`, it records the first failed pre-teardown floor
+    check as `floor_precheck` (`w5_rank_floor_exit`, `_terminal`,
+    `_journal_absent`, `_process_cleanup`, `_roots_unreadable`,
+    `_rank_authority`, `_grade_authority`, `_assessment`).
+- **Record.** `run_separate_roles` checks the witness against the rank plan
+  and the terminal digest and returns its canonical record
+  (`cloe-w5-rank-terminal-witness-v1`). It never runs the transition, the
+  observer, grade authorization or the grade plan.
+- **Acceptance (D1).** After the verified teardown, the operational caller
+  recognises the record, re-reads the copies with `read_rank_evidence`, and
+  calls `accept_rank_terminal` (`tools/w5_rank_floor_journal.py`). The
+  manifest, plan, terminal and commitment digests must equal the witness
+  and the caller's offer.
+  - A floor is kept only if `floor_precheck` is null and every journal and
+    event check of spec section 3.3 passes on the copies. Otherwise the
+    observation becomes `technical_failure` with a `w5_rank_floor_*` code.
+  - Other statuses are kept by digest and never parsed.
+  - Exposure is `ranks_produced_unopened` if the terminal reports ranked
+    slots, if no journal was persisted and more than two events were
+    copied, or if the host parsed a floor journal and its census, shape or
+    row-state checks failed. Otherwise it is `none`.
+  - The commitment digest is a required argument, so no caller can skip
+    its cross-check.
+  - Until R4a writes the outbox observation, the caller then refuses with
+    `w5_heldout_operational_rank_terminal` and the note
+    `w5_rank_terminal:<observed status>:<manifest digest>:<exposure>`,
+    followed by the refusal code when the floor was lowered.
+- **G.** Unchanged until R7. The witness record crosses the owner, the
+  inner module and the mailbox, but the grade stage is never approved, so
+  the runner's result writer refuses with `terminal_stages`. No TERMINAL
+  record is written.
 
 ### Order and refusals
 

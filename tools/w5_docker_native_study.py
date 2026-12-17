@@ -151,7 +151,7 @@ def run_docker_native_study(
             transport_for_rank=transport, issue_admission=issue_admission, run_owned_model=model, exact_model_absent=absent,
         )
         roots = NativeStudyRoots(mounts["rank"]["/rank-authority"], mounts["grade"]["/grade-authority"],
-                                 mounts["rank"]["/attempt"])
+                                 mounts["rank"]["/attempt"], mounts["grade"].get("/assessment"))
         observed_interruption = None
 
         def interrupt_rank(identifier):

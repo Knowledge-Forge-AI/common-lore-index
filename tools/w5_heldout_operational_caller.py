@@ -3,7 +3,8 @@
 The operational caller requires a v2 reviewed envelope (``publication_inputs`` instead of a run-output recipe
 pin). It publishes the v4 rank observation and the v2 grade observation, both digests only; the maintainer
 recomputes the rank and grade plans from them with ``w5_heldout_rank_plan`` and ``w5_heldout_grade_plan``.
-After the owner's verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3).
+After the owner's verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3);
+a witnessed non-complete terminal is accepted on those copies, then refused with its observation in a note (R3b).
 """
 
 from collections.abc import Callable, Mapping
@@ -33,6 +34,7 @@ from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
 from w5_rank_evidence_custody import describe_rank_evidence, require_persisted_journal
+from w5_rank_floor_journal import refuse_rank_terminal
 
 LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
 _MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
@@ -297,8 +299,7 @@ def approve_grade(channel: AuthorizationChannel, rank_observation: str, plan: st
     issued = digest_value(plan)
     require_match(type(disclosure) is GradeDisclosure and disclosure.terminal_sha256 == digest_value(terminal)
                   and disclosure.database_sha256 == digest_value(database), "w5_heldout_grade_observation_mismatch")
-    published = channel.publish(GRADE_OBSERVATION, grade_observation_record(
-        rank_observation_sha256=rank_observation, disclosure=disclosure))
+    published = channel.publish(GRADE_OBSERVATION, grade_observation_record(rank_observation_sha256=rank_observation, disclosure=disclosure))
     reply = channel.await_reply(GRADE_APPROVAL, "cloe-w5-heldout-grade-approval-v1",
                                 ("schema", "observation_sha256", "grade_plan_sha256"))
     require_match(reply["observation_sha256"] == published, "w5_heldout_grade_approval_observation")
@@ -307,8 +308,7 @@ def approve_grade(channel: AuthorizationChannel, rank_observation: str, plan: st
     return approved
 
 
-def _require_outbox_separate(outbox: Backing, roots: Mapping[str, Mapping[str, Path]],
-                             code: str = "w5_heldout_outbox_guest_overlap") -> None:
+def _require_outbox_separate(outbox: Backing, roots: Mapping[str, Mapping[str, Path]], code: str = "w5_heldout_outbox_guest_overlap") -> None:
     require_match(set(roots) == {"rank", "grade", "model"}, "w5_heldout_operational_roles")
     backings = check_role_backings(rank=roots["rank"], grade=roots["grade"], model=roots["model"])
     require_match(not any(outbox.overlaps(backing) for role in backings.values() for backing in role.values()), code)
@@ -337,8 +337,7 @@ def run_operational_primary(
     evidence = None if evidence_root is None else _bind_evidence_root(inputs, evidence_root)
     activation, reviewed = verify_operational_authority(inputs, source=source)
     provisioner.require_available(reviewed)
-    channel = AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox,
-                                   inputs.outbox_identity, reply_timeout, now, pause)
+    channel = AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox, inputs.outbox_identity, reply_timeout, now, pause)
     phase = inputs.database_plan.phase
     state: dict[str, str] = {}
 
@@ -352,6 +351,7 @@ def run_operational_primary(
         quiet()
         offer = provisioner.provision_rank(prepared, database)
         require_match(type(offer) is HeldOutRankOffer, "w5_heldout_operational_offer")
+        state["commitment"] = digest_json(asdict(offer.commitment))
         _require_outbox_separate(private_authority_backing(inputs.outbox), offer.role_roots)
         if evidence is not None:
             _require_outbox_separate(evidence, offer.role_roots, "w5_heldout_evidence_guest_overlap")
@@ -395,5 +395,6 @@ def run_operational_primary(
             error.add_note(describe_rank_evidence(evidence_root, expected_identity=evidence.identity))
         raise
     if evidence_root is not None and evidence is not None:
+        refuse_rank_terminal(result, evidence_root, expected_identity=evidence.identity, approved_plan_sha256=state.get("rank"), expected_commitment_sha256=state.get("commitment"))
         require_persisted_journal(evidence_root, expected_identity=evidence.identity, plan_sha256=state.get("rank"))
     return result

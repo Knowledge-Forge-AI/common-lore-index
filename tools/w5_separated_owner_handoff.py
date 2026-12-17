@@ -1,4 +1,9 @@
-"""Compose the reviewed W5 role bindings without crossing rank and grade custody."""
+"""Compose the reviewed W5 role bindings without crossing rank and grade custody.
+
+A non-complete rank terminal arrives as ``RankTerminalEvidence`` (W5 recovery spec sections 3.2 to 3.4, phase R3b):
+it is bound to the rank plan and the independently observed terminal digest, and its record is returned with no
+grade step. No transition, observer admission, grade authorization or grade plan is reached on that path.
+"""
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
@@ -7,13 +12,14 @@ from retrieval_w5_matched_authority import RankExitEvidence
 from retrieval_w5_matched_grade_process import GraderRuntimeWitness, MatchedGradePlan
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_launch import MatchedLaunchPlan
+from w5_native_rank_exit_witness import RankTerminalEvidence
 
 
 def run_separate_roles(
     *,
     owned_runtime: AbstractContextManager,
     bind_rank: Callable[[], MatchedLaunchPlan],
-    start_and_close_rank: Callable[[MatchedLaunchPlan], RankExitEvidence],
+    start_and_close_rank: Callable[[MatchedLaunchPlan], RankExitEvidence | RankTerminalEvidence],
     verify_post_rank_cleanup: Callable[[], bool],
     observe_terminal_sha256: Callable[[], str],
     prepare_grade_database: Callable[[MatchedLaunchPlan, RankExitEvidence, str], None],
@@ -31,6 +37,11 @@ def run_separate_roles(
         rank = bind_rank()
         require_match(type(rank) is MatchedLaunchPlan and rank.split_runtime is not None, "owner_split_rank_plan")
         observed = start_and_close_rank(rank)
+        if isinstance(observed, RankTerminalEvidence):
+            require_match(type(observed) is RankTerminalEvidence and observed.plan_sha256 == rank.identity()
+                          and observed.terminal_sha256 == digest_value(observe_terminal_sha256()),
+                          "owner_rank_terminal_witness")
+            return observed.record()
         require_match(type(observed) is RankExitEvidence, "owner_rank_exit_shape")
         require_match(verify_post_rank_cleanup() is True, "owner_rank_cleanup")
         terminal = digest_value(observe_terminal_sha256())
