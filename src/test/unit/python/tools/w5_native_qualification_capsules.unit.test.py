@@ -6,7 +6,8 @@ held-out qualification owner; 342 since CALLER5 moved the shared cohort markers 
 re-rendered by FAILPOINT-TERMINAL1 for the failure terminal at the same 342 members; 343 since FAILPOINT-DIAG1
 added the standard-library failure diagnostic and fixed the owner-probe engine; 236 since CI175-FIXES3 stopped
 tools from importing test support; 237 since W5REC-R1B added the floor module that ``classify_preflight``
-delegates to; 238 since W5REC-R3a added the rank-evidence custody module, ``OWNER_MANIFEST``). Builder
+delegates to; 238 since W5REC-R3a added the rank-evidence custody module; 239 since W5REC-R7 added the generated floor
+cohort, ``OWNER_MANIFEST``). Builder
 behavior is proved on a synthetic Git checkout with the real publisher bootstrap, whose own
 ``verify_publisher_source`` re-verifies every written capsule.
 """
@@ -31,8 +32,9 @@ REPO = Path(capsules.__file__).resolve().parents[1]
 # W5REC-R2 (589a268c before) re-hashed the launch, floor, interrupt-probe and qualification-owner rows;
 # W5REC-R3a (316fe6f6 before) re-hashed five owner rows and added w5_rank_evidence_custody.py;
 # W5REC-R3b (02baf469 before) re-hashed the custody, exit-witness, supervisor, handoff and docker-study rows;
+# W5REC-R7 (f8d39a5f before) re-hashed eleven owner rows and added w5_generated_floor_cohort.py;
 # w5_native_source_projection proves the map plus the recorded row deltas is the executed manifest.
-OWNER_MANIFEST = "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"
+OWNER_MANIFEST = "65a09ef5c7023c2b9c476a67b810fecd3d56fd533fe8e152235f12235a0c8cb9"
 
 
 def sha(raw: bytes) -> str:
@@ -54,7 +56,7 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 238
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 239
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
 

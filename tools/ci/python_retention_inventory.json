@@ -21257,6 +21257,33 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r7.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_generated_diagnostic_qualification.unit.test.py",
+        "src/test/unit/python/tools/w5_generated_floor_cohort.unit.test.py",
+        "src/test/unit/python/tools/w5_generated_floor_end_to_end.unit.test.py",
+        "src/test/unit/python/tools/w5_generated_floor_fixtures.py",
+        "src/test/unit/python/tools/w5_generated_floor_qualification.unit.test.py",
+        "src/test/unit/python/tools/w5_native_qualification_floor_predecessor.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r7.tools",
+      "members": [
+        "tools/w5_generated_diagnostic_qualification.py",
+        "tools/w5_generated_floor_cohort.py",
+        "tools/w5_native_qualification_floor.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -78982,6 +79009,87 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_heldout_operational_run_fixtures.py",
       "rationale": "ADR 0244 W5 primary recovery R4a operational caller: after the verified teardown the D1 caller publishes a non-complete rank terminal as the closed digests-only outbox record rank-terminal-observation.json (status, counts, condition names, measurement, evidence-manifest and journal digests, exposure) and the entrypoint exits with the dedicated status 3 printing w5_heldout_operational_rank_terminal; an owner that raised after copying a journal-less chain or a journal without a terminal is still observed from the copied census (Appendix F reading R8: technical_failure, null counts, ranks_produced_unopened for a persisted journal or a chain of more than two events), while a complete rank is never observed; grade stays closed and the primary caller writes no recovery-ledger record; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_diagnostic_qualification.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_generated_floor_cohort.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_native_qualification_floor.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_diagnostic_qualification.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_floor_cohort.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_floor_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_floor_qualification.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_qualification_floor_predecessor.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_generated_floor_end_to_end.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

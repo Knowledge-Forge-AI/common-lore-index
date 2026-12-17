@@ -14,6 +14,11 @@ CLOE-RC010-W5-FAILPOINT-TERMINAL1: when the bundle declares ``failure_point``, t
 verified failure terminal for exactly that point (cloe-w5-generated-supervisor-failure-terminal-v1). It is returned
 like a terminal, so the lifecycle still requires exit 0, the unchanged transcript and cleanup. A failure terminal
 without a declared point, or any other final line with one, fails closed.
+
+W5REC-R7: with no declared point, the final lines may instead be the rank-terminal frame
+(cloe-w5-generated-supervisor-rank-terminal-v1) carrying a non-complete rank terminal's witness, followed by the
+startup's TERMINAL line, whose ``terminal_sha256`` and ``terminal_bytes`` must equal the witness's. The frame is
+returned like a terminal (exit 0, unchanged transcript, cleanup); the runner accepts the witness only after teardown.
 """
 
 from functools import partial
@@ -24,7 +29,9 @@ from time import monotonic, sleep
 from w5_generated_supervisor_envelope import render_qualification_supervisor, verify_qualification_supervisor
 from w5_generated_supervisor_lifecycle import _run_owned_supervisor, verify_terminal
 from w5_native_qualification_observation import read_publication_frame
-from w5_native_qualification_stage_frames import FAILURE_POINT_STAGES, read_failure_terminal, read_supervisor_refusal
+from w5_native_qualification_stage_frames import (
+    FAILURE_POINT_STAGES, read_failure_terminal, read_rank_terminal_frame, read_supervisor_refusal,
+)
 
 _DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 REFUSAL_RESULT = "cloe-w5-generated-qualification-refusal-result-v1"
@@ -80,6 +87,14 @@ def run_owned_qualification_supervisor(
             raise TimeoutError("generated qualification finish timed out")
         if type(raw) is not bytes or not raw.endswith(b"\n") or type(transcript) is not bytes or not transcript.endswith(raw):
             raise ValueError("generated qualification final frame")
+        lines = raw[:-1].split(b"\n")
+        if len(lines) == 2:
+            witness = read_rank_terminal_frame(lines[0], bundle_sha256=bundle_sha256)
+            terminal = verify_terminal(lines[1] + b"\n", bundle_sha256)
+            if (witness is None or failure_point is not None or terminal["terminal_sha256"] != witness["witness_sha256"]
+                    or terminal["terminal_bytes"] != witness["witness_bytes"]):
+                raise ValueError("generated qualification rank terminal")
+            return witness, transcript
         # The refusal check comes first; any other final line must be the exact terminal.
         reason = read_supervisor_refusal(raw[:-1])
         if reason is not None:

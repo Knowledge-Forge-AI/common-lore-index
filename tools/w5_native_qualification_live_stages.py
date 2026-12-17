@@ -9,10 +9,13 @@ from retrieval_supplement_primitives import digest_bytes, is_digest
 from w5_native_qualification_pin import await_pin
 from w5_native_role_inspection import Backing, check_role_backings
 from w5_native_qualification_stage_frames import (
-    FAILURE_POINT_STAGES, read_failure_terminal, read_stage_frame, read_supervisor_refusal, verify_stage_reply,
+    FAILURE_POINT_STAGES, read_failure_terminal, read_rank_terminal_frame, read_stage_frame, read_supervisor_refusal,
+    verify_stage_reply,
 )
 
 _STAGES = ("activation", "rank", "model", "grade")
+# W5REC-R7: after the rank approval, a non-complete rank terminal's witness frame may replace the next stage frame.
+_RANK_TERMINAL_SLOTS = ("model", "grade")
 
 
 def verify_outer_backings(approval_mount, control_root, role_roots):
@@ -59,13 +62,16 @@ def bind_stage_exchange(*, approval_mount, private_approval, emit, timeout):
     return exchange
 
 
-def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False, early=False):
+def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, terminal=False, early=False,
+                pair=False):
     """Return the next complete line with the owner state observed before reading it.
 
     ``early`` is the declared failure point's slot: a stage frame or a terminal may arrive there, so it reads with
-    terminal semantics but refuses at once in any state other than running or exited.
+    terminal semantics but refuses at once in any state other than running or exited. ``pair`` (W5REC-R7) also
+    admits the startup's TERMINAL line already following the rank-terminal frame; only the first line is returned.
     """
     terminal = terminal or early
+    lines = 2 if pair else 1
     while clock() < deadline:
         # A supervisor may print its refusal and exit between polls, so read the state instead of requiring it.
         current = verify(None)
@@ -76,8 +82,10 @@ def _await_next(engine, identifier, verify, prefix, deadline, *, clock, pause, t
             raise ValueError("generated qualification stage history changed")
         remainder = observed[len(prefix):]
         if remainder:
-            if len(remainder) > 4097 or remainder.count(b"\n") > 1:
+            if len(remainder) > 4097 * lines or remainder.count(b"\n") > lines:
                 raise ValueError("generated qualification stage stream")
+            if pair and b"\n" in remainder:
+                return remainder[:remainder.index(b"\n") + 1], current
             if b"\n" not in remainder:
                 if terminal and current == "exited":
                     raise ValueError("generated qualification exited with partial terminal")
@@ -103,6 +111,12 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, failure_poin
     (model for before_observer, grade for after_observer), with the failure terminal for that point; no approval or
     delivery follows it. Any other line there, a failure terminal anywhere else, or one when no point is declared,
     refuses. The supervisor-refusal path is unchanged.
+
+    With no declared point (W5REC-R7), the model and grade slots read with the same early semantics, because the
+    rank-terminal frame may arrive there and the supervisor then exits. The frame is followed by exactly the
+    startup's TERMINAL line and nothing else; both are returned together as the final lines, with no approval or
+    delivery after them, and the supervisor requires the TERMINAL line to bind the frame's witness. The frame is
+    refused anywhere else, after the loop, and whenever a failure point is declared.
     """
     if failure_point is not None and (type(failure_point) is not str or failure_point not in FAILURE_POINT_STAGES):
         raise ValueError("generated qualification failure point")
@@ -113,9 +127,14 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, failure_poin
         publication = digest_bytes(publication_line[:-1])
         previous = publication
         for stage in _STAGES:
+            witness_slot = early is None and stage in _RANK_TERMINAL_SLOTS
             line, state = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause,
-                                      early=stage == early)
+                                      early=stage == early or witness_slot, pair=witness_slot)
             prefix += line
+            witness = read_rank_terminal_frame(line[:-1], bundle_sha256=bundle_sha256)
+            if witness_slot and witness is None and engine["logs"](identifier) != prefix:
+                # Only the rank-terminal frame may be followed (by the TERMINAL line) at a witness slot.
+                raise ValueError("generated qualification stage stream")
             if read_supervisor_refusal(line[:-1]) is not None:
                 # The documented startup refusal is terminal: no approval or delivery follows it.
                 return line, prefix
@@ -129,6 +148,16 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, failure_poin
                 if engine["logs"](identifier) != prefix:
                     raise ValueError("generated qualification stage history changed")
                 return line, prefix
+            if witness is not None:
+                if not witness_slot:
+                    raise ValueError("generated qualification rank terminal out of place")
+                terminal, _ = _await_next(engine, identifier, verify, prefix, deadline, clock=clock, pause=pause,
+                                          terminal=True)
+                prefix += terminal
+                verify(None)
+                if engine["logs"](identifier) != prefix:
+                    raise ValueError("generated qualification stage history changed")
+                return line + terminal, prefix
             if stage == early:
                 raise ValueError("generated qualification failure point not reached")
             if state != "running":
@@ -148,6 +177,8 @@ def bind_host_stage_driver(*, bundle_sha256, grant_sha256, approve, failure_poin
                                   terminal=True)
         if read_failure_terminal(terminal[:-1], bundle_sha256=bundle_sha256) is not None:
             raise ValueError("generated qualification failure terminal undeclared")
+        if read_rank_terminal_frame(terminal[:-1], bundle_sha256=bundle_sha256) is not None:
+            raise ValueError("generated qualification rank terminal out of place")
         return terminal, prefix + terminal
 
     return finish

@@ -23,11 +23,16 @@ def stage_generated_study_inputs(*, mounts, captured: Path, guest_uid: int, gues
     )
 
 
-def stage_native_qualification_study_inputs(*, mounts, captured: Path, guest_uid: int, guest_gid: int):
-    """Stage only the built-in native qualification evaluator and grader pair."""
+def stage_native_qualification_study_inputs(*, mounts, captured: Path, guest_uid: int, guest_gid: int,
+                                            make_archives=make_native_qualification_archives):
+    """Stage only a built-in generated qualification evaluator and grader pair.
+
+    ``make_archives`` selects one of the two generated qualification cohorts (W5REC-R7); the commitment check
+    refuses any other cohort.
+    """
     return _stage_inputs(
         mounts=mounts, captured=captured, guest_uid=guest_uid, guest_gid=guest_gid,
-        make_archives=make_native_qualification_archives,
+        make_archives=make_archives,
         verify_commitment=require_native_qualification_commitment,
     )
 

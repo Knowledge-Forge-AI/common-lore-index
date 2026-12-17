@@ -37,6 +37,16 @@ W5REC-R3a (W5 recovery spec section 3.3): the projection's empty private ``rank-
 one writable bind. Its identity is pinned before the start; after the outer container is gone and the loaded sources
 are re-checked, only its persisted copies are re-read under the exact member census and their manifest digest is
 printed. A TERMINAL requires the persisted journal; a refusal or a qualified failure verifies any copies present.
+
+W5REC-R7 (W5 recovery spec sections 8.3 and 9 item 11): a bundle may declare ``qualification_expected_floor`` (the
+generated below-floor cohort) or ``expected_measurement_sha256`` (carried into the approved rank plan); the review
+must name both values as the projection evidence does. A run whose final frame carries a rank-terminal witness is
+accepted only after teardown, on the persisted copies, through ``accept_rank_terminal`` with the approved rank plan
+(the rank frame's ``launch_sha256``) and the projection's commitment digest. Only an expected floor accepted as
+``inconclusive_floor`` with exactly ``F5_multi_entry_file`` after exactly publication, activation, rank and model
+writes evidence/<PHASE>-FLOOR-QUALIFIED.json (``w5_native_qualification_floor``); anything else prints the
+digest-only observation and refuses with ``w5_qualification_host_rank_terminal``. An expected floor never writes a
+TERMINAL.
 """
 
 import sys
@@ -66,7 +76,8 @@ from w5_native_qualification_host_replies import (
     ReviewedPublication, publish_publication_reply, publish_stage_reply,
 )
 from w5_native_qualification_live_stages import bind_host_stage_driver
-from w5_native_qualification_stage_frames import SUPERVISOR_FAILURE_TERMINAL
+from w5_native_qualification_floor import write_floor_qualified
+from w5_native_qualification_stage_frames import SUPERVISOR_FAILURE_TERMINAL, SUPERVISOR_RANK_TERMINAL
 from w5_native_qualification_successor_boundary import verify_successor_boundary
 from w5_native_qualification_supervisor import REFUSAL_RESULT, run_owned_qualification_supervisor
 from w5_rank_evidence_custody import describe_rank_evidence, read_rank_evidence
@@ -80,9 +91,12 @@ HOST_SOURCES = frozenset({
     "tools/w5_native_qualification_stage_frames.py", "tools/w5_native_qualification_observation.py",
     "tools/w5_native_qualification_pin.py", "tools/w5_native_qualification_live_stages.py", HOST_CLOSURE,
     "tools/w5_native_qualification_successor_boundary.py", "tools/w5_native_qualification_host_custody.py",
+    "tools/w5_native_qualification_floor.py",
 })
 WHEEL = "common_lore_index-0.1.0-py3-none-any.whl"
 FORBIDDEN_DIRECTORY_NAMES = frozenset({".claude", ".serena", ".cc-writes"})
+# Reviewed bundle fields beyond the failure point (W5REC-R7): absent in both the projection and the review, or equal.
+EXPECTED_FIELDS = ("qualification_expected_floor", "expected_measurement_sha256")
 PREFLIGHT_ROOTS = ("bundle_dir", "owner", "publisher", "guest", "worker", "artifacts", "approval", "rank-evidence")
 
 
@@ -237,6 +251,9 @@ def main(argv=None):
                  "review_predecessor_published")
     require_host("qualification_failure_point" in reviewed and reviewed["qualification_failure_point"]
                  == projection.get("qualification_failure_point"), "review_failure_point")
+    require_host(reviewed.get("qualification_expected_floor") == projection.get("qualification_expected_floor")
+                 and reviewed.get("expected_measurement_sha256") == projection.get("expected_measurement_sha256"),
+                 "review_expected")
     predecessor_root, receipt = binding.predecessor.projection, binding.predecessor.terminal_receipt
     verify_successor_boundary(
         reviewed, projection, load(prior_terminal),
@@ -268,6 +285,8 @@ def main(argv=None):
                  "input_preparation_identity")
     failure_point = bundle.get("qualification_failure_point")
     require_host(failure_point == projection.get("qualification_failure_point"), "input_failure_point")
+    require_host(all(bundle.get(name) == projection.get(name) for name in EXPECTED_FIELDS), "input_expected")
+    expected_floor = bundle.get("qualification_expected_floor")
     for path, pin in ((inputs["startup"], bundle["supervisor_startup_sha256"]),
                       (inputs["owner"] / "source-manifest.json", bundle["owner_source_sha256"]),
                       (inputs["publisher"] / "source-manifest.json", bundle["publisher_source_sha256"]),
@@ -297,6 +316,7 @@ def main(argv=None):
         return digest_bytes(raw)
 
     approved: list[str] = []
+    rank_frame: dict[str, str] = {}
 
     def approve_publication(observation, deadline, check_live):
         expected = request("publication", observation)
@@ -319,6 +339,9 @@ def main(argv=None):
         selected = wait_for_reply(args.mailbox, mailbox.identity, f"{stage}-selection.json", deadline, check_live)
         require_host(selected.get("request_sha256") == expected, "stage_selection")
         pin = publish_stage_reply(inputs["approval"], stage, observation, review=canonical_bytes(selected))
+        if stage == "rank":
+            # The approved rank plan and its frame digest bind any later rank-terminal witness (W5REC-R7).
+            rank_frame.update(plan=observation["observed"]["launch_sha256"], frame=expected)
         approved.append(stage)
         return pin
 
@@ -346,6 +369,13 @@ def main(argv=None):
         protect(binding, SOURCE)
     verify_loaded_sources(SOURCE, pins=pins)
     read_persisted_rank_evidence(inputs["rank-evidence"], evidence_identity, terminal)
+    if terminal.get("schema") == SUPERVISOR_RANK_TERMINAL:
+        write_floor_qualified(R, PHASE, terminal, bundle_sha256=bundle_sha, approved=approved,
+                              expected_floor=expected_floor, rank_plan_sha256=rank_frame.get("plan"),
+                              rank_observation_sha256=rank_frame.get("frame"), evidence_root=inputs["rank-evidence"],
+                              evidence_identity=evidence_identity, commitment_sha256=projection["cohort_sha256"])
+        return
+    require_host(expected_floor is None or terminal.get("schema") != TERMINAL, "floor_terminal")
     write_result(R, PHASE, terminal, failure_point=failure_point, approved=approved)
 
 

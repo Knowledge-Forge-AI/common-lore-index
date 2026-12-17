@@ -21,10 +21,7 @@ from w5_heldout_native_owner import (
 from w5_heldout_reviewed_runtime import RUNTIME_SCHEMA_V1, bind_reviewed_runtime
 from w5_heldout_study_scope import run_in_study_scope
 from w5_native_database_owner import run_owned_database
-from w5_native_qualification_authority import (
-    native_qualification_commitment,
-    require_native_qualification_commitment,
-)
+from w5_native_qualification_authority import require_native_qualification_commitment
 from w5_native_qualification_model_admission import (
     bind_native_qualification_model_admission,
 )
@@ -72,17 +69,20 @@ def run_generated_native_qualification(
     *, fixture, root, source, confirm_preparation, approve_runtime, database_plan: HeldOutDatabasePlan,
     engine, publisher, catalog_identity, programs, release, measure_guest_owners,
     model_bootstrap, model_pins, worker_source_closure, attempt_id,
-    docker, socket, wait_timeout, controller_timeout, close_scope, evidence_root=None,
+    docker, socket, wait_timeout, controller_timeout, close_scope, evidence_root=None, expected_measurement_sha256=None,
 ):
     """Review measured generated publications before reservation and rank admission.
 
     ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the
     database container still runs. ``evidence_root`` is the outer envelope's one writable bind, where the
     sequential supervisor persists the rank journal before teardown (W5 recovery spec section 3.3).
+
+    W5REC-R7: the scope's cohort is the fixture's own generated commitment (one of the two the authority accepts),
+    and ``expected_measurement_sha256``, when given, is issued in the rank plan (spec sections 3.1 and 8.3).
     """
     require_native_qualification_commitment(fixture.inputs.commitment)
     require_match(type(database_plan) is HeldOutDatabasePlan and database_plan.phase == attempt_id, "w5_qualification_phase")
-    scope = QualificationScope(source, digest_json(asdict(database_plan)), digest_json(asdict(native_qualification_commitment())),
+    scope = QualificationScope(source, digest_json(asdict(database_plan)), digest_json(asdict(fixture.inputs.commitment)),
                                catalog_identity)
     require_match(confirm_preparation(scope) is True, "w5_qualification_preparation")
     config = load_graph_registry_config_home(fixture.mounts["rank"]["/publications"] / "sqlite-local")
@@ -133,6 +133,7 @@ def run_generated_native_qualification(
                 programs=programs, release=release, measure_guest_owners=measure_guest_owners, approve_grade=approval.approve_grade,
                 model_bootstrap=model_bootstrap, model_pins=model_pins, worker_source_closure=worker_source_closure,
                 attempt_id=attempt_id, issue_admission=issue_admission,
+                expected_measurement_sha256=expected_measurement_sha256,
             )
             offer = provision(prepared, database)
             require_match(observe() == observation.endpoint and verify_snapshot() is True, "w5_qualification_publication_drift")

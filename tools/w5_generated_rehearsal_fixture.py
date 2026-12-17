@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
@@ -56,11 +57,13 @@ def prepare_generated_rehearsal_fixture(
     )
 
 
-def prepare_native_qualification_fixture(root, *, owner_uid, owner_gid, capsules, worker_inputs):
-    """Prepare only the fixed body-dependent native qualification cohort."""
+def prepare_native_qualification_fixture(root, *, owner_uid, owner_gid, capsules, worker_inputs, make_archives=None):
+    """Prepare only a fixed body-dependent generated qualification cohort (the native one unless ``make_archives``)."""
+    stage = stage_native_qualification_study_inputs if make_archives is None else partial(
+        stage_native_qualification_study_inputs, make_archives=make_archives)
     return _prepare_fixture(
         root, owner_uid=owner_uid, owner_gid=owner_gid, capsules=capsules,
-        worker_inputs=worker_inputs, stage_study_inputs=stage_native_qualification_study_inputs,
+        worker_inputs=worker_inputs, stage_study_inputs=stage,
     )
 
 

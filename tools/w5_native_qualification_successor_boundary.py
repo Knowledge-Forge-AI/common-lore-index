@@ -6,6 +6,13 @@ source. A refused predecessor keeps the NATIVE7 checks. A passed predecessor mus
 runner-written terminal receipt is hash-bound by name and digest, with its runner-written start intent. A
 failure-qualified predecessor has its own field set and its runner-written FAILURE-QUALIFIED record, so it can never
 pass as a passed or refused record. Every check raises ValueError through ``require_host``.
+
+A floor-qualified predecessor (W5REC-R7) has its own closed field set too (``FLOOR_RESULT_FIELDS``) and its
+runner-written FLOOR-QUALIFIED record, re-verified by ``verify_floor_qualified_record``. It is the one kind whose
+successor may run on the same candidate and tree: the NATIVE10 legs all run on the frozen H (W5 recovery spec
+sections 8.3 and 9, O3), so a floor-qualified NATIVE10-A is followed on that same H. Its successor's candidate and
+tree are therefore either both equal to the predecessor's or both different; ancestry is still checked by the
+runner, and the fresh bundle and grant rules are unchanged.
 """
 
 import sys
@@ -18,9 +25,10 @@ import re
 from retrieval_supplement_primitives import strict_json
 from w5_generated_supervisor_lifecycle import TERMINAL
 from w5_native_qualification_attempt import (
-    FAILURE_STAGES, PREDECESSOR_KINDS, STAGES, require_host, sha, verify_failure_qualified_record,
+    FAILURE_STAGES, FLOOR_STAGES, PREDECESSOR_KINDS, STAGES, require_host, sha, verify_failure_qualified_record,
     verify_intent_record,
 )
+from w5_native_qualification_floor import verify_floor_qualified_record
 
 RESIDUE = ("residual_cloe_w5_containers", "residual_cloe_networks", "residual_cloe_volumes")
 REFUSED_RESULT_FIELDS = frozenset({
@@ -52,6 +60,15 @@ FAILURE_RESULT_FIELDS = frozenset({
     *FAILURE_MARKERS,
 })
 _FAILURE_HEX = ("bundle_sha256", "grant_sha256", "failure_evidence_sha256", "failure_record_sha256")
+# A qualified floor's RESULT names its own markers too, so it fails every other kind's field check.
+FLOOR_MARKERS = frozenset({"outcome", "cleanup_verified", "floor_evidence", "floor_evidence_sha256",
+                           "evidence_manifest_sha256"})
+FLOOR_RESULT_FIELDS = frozenset({
+    "launcher_exit", "phase", "candidate", "tree", "bundle_sha256", "grant_sha256", "sealed_study_executed", *RESIDUE,
+    "stages_approved", "successor_starts_consumed", "exact_review_sha256", "preparation_identity_sha256",
+    *FLOOR_MARKERS,
+})
+_FLOOR_HEX = ("bundle_sha256", "grant_sha256", "floor_evidence_sha256", "evidence_manifest_sha256")
 TERMINAL_RECEIPT_FIELDS = frozenset({"schema", "bundle_sha256", "terminal_sha256", "terminal_bytes",
                                      "cleanup_verified", "generated_only"})
 
@@ -110,10 +127,32 @@ def verify_failure_qualified_predecessor(predecessor, receipt, intent=None):
     verify_intent_record(intent[1], predecessor)
 
 
+def verify_floor_qualified_predecessor(predecessor, receipt, intent=None):
+    """A closed floor-qualified result, its runner-written FLOOR-QUALIFIED record and its start intent."""
+    keys = set(predecessor)
+    require_host(FLOOR_RESULT_FIELDS <= keys <= FLOOR_RESULT_FIELDS | set(PASSED_RESULT_OPTIONAL)
+                 and all(type(predecessor[name]) is str and _HEX64.fullmatch(predecessor[name]) for name in _FLOOR_HEX)
+                 and all(type(predecessor[name]) is int for name in (*RESIDUE, "successor_starts_consumed"))
+                 and type(predecessor["floor_evidence"]) is str
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_TYPED.items())
+                 and all(check(predecessor[name]) for name, check in PASSED_RESULT_OPTIONAL.items() if name in keys),
+                 "predecessor_floor_fields")
+    require_host(predecessor["outcome"] == "floor_qualified" and type(predecessor["launcher_exit"]) is int
+                 and predecessor["launcher_exit"] == 0, "predecessor_outcome")
+    require_host(predecessor["cleanup_verified"] is True, "predecessor_cleanup")
+    require_host(type(receipt) is tuple and len(receipt) == 2 and type(receipt[1]) is bytes
+                 and receipt[0] == predecessor["floor_evidence"]
+                 and sha(receipt[1]) == predecessor["floor_evidence_sha256"], "predecessor_floor_evidence")
+    verify_floor_qualified_record(receipt[1], predecessor)
+    require_host(type(intent) is tuple and len(intent) == 2
+                 and intent[0] == f"private/{predecessor['phase']}-INTENT.json", "predecessor_intent")
+    verify_intent_record(intent[1], predecessor)
+
+
 def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bundle_sha256, predecessor_grant_sha256,
                               *, expected, terminal_receipt=None, intent=None):
-    """Bind a single fresh preparation to an exact, unused successor grant after a refused, passed or failure-qualified
-    predecessor."""
+    """Bind a single fresh preparation to an exact, unused successor grant after a refused, passed, failure-qualified
+    or floor-qualified predecessor."""
     source = tuple(expected.source)
     require_host(type(reviewed["successor_starts"]) is int and reviewed["successor_starts"] == 1, "successor_starts")
     require_host(expected.kind in PREDECESSOR_KINDS and type(predecessor) is dict, "predecessor_kind")
@@ -125,6 +164,8 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
                      "predecessor_passed")
     elif expected.kind == "passed":
         verify_passed_record(predecessor, terminal_receipt, intent)
+    elif expected.kind == "floor_qualified":
+        verify_floor_qualified_predecessor(predecessor, terminal_receipt, intent)
     else:
         verify_failure_qualified_predecessor(predecessor, terminal_receipt, intent)
     require_host(predecessor["phase"] == expected.phase, "predecessor_phase")
@@ -133,9 +174,12 @@ def verify_successor_boundary(reviewed, projection, predecessor, predecessor_bun
     require_host((predecessor["candidate"], predecessor["tree"]) == source, "predecessor_source")
     if refused:
         require_host((projection["candidate"], projection["tree"]) != source, "successor_source")
+    elif expected.kind == "floor_qualified":
+        require_host((projection["candidate"] == source[0]) == (projection["tree"] == source[1]), "successor_source")
     else:
         require_host(projection["candidate"] != source[0] and projection["tree"] != source[1], "successor_source")
     required = (None if refused else STAGES if expected.kind == "passed"
+                else FLOOR_STAGES if expected.kind == "floor_qualified"
                 else FAILURE_STAGES[predecessor["failure_point"]])
     require_host(predecessor["stages_approved"] == expected.stages_approved
                  and (required is None or expected.stages_approved == list(required)), "predecessor_stages")

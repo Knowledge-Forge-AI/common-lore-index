@@ -29,14 +29,20 @@ def prepare_qualification_publication(*, fixture, root, database, inspect, publi
 def bind_native_qualification_provisioner(
     *, fixture, database_plan, publication: HeldOutPublication, catalog_identity,
     programs, release, measure_guest_owners, approve_grade, model_bootstrap, model_pins,
-    worker_source_closure, attempt_id, issue_admission,
+    worker_source_closure, attempt_id, issue_admission, expected_measurement_sha256=None,
 ) -> tuple[Callable[..., HeldOutRankOffer], Callable[..., HeldOutGuestControls]]:
-    """Publish generated fixtures early and admit the rank login only after the lease."""
+    """Publish generated fixtures early and admit the rank login only after the lease.
+
+    ``expected_measurement_sha256`` (W5REC-R7) is passed to the rank staging only when given, so a plan without it
+    is issued exactly as before.
+    """
     require_native_qualification_commitment(fixture.inputs.commitment)
     require_match(type(publication) is HeldOutPublication, "w5_qualification_publication_database")
 
     def stage(*, mounts, commitment, database_roles, **arguments):
         require_match(commitment == fixture.inputs.commitment, "w5_native_qualification_commitment")
+        if expected_measurement_sha256 is not None:
+            arguments["expected_measurement_sha256"] = expected_measurement_sha256
         return stage_native_qualification_rank(fixture=fixture, **arguments)
 
     def release_grade(*, mounts, commitment, database_roles, **arguments):

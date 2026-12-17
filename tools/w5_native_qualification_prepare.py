@@ -8,7 +8,9 @@ intent digest (``null`` for a refused predecessor), the binding's identity-rewri
 in-tree host source census (each working file equal to its HEAD blob, including the host import census), the
 projected bundle's ``qualification_failure_point`` (``null`` when absent; the projection evidence must agree), and
 exactly one successor start. ``verdict`` is never emitted; the exact reviewer adds it to these fields to produce the review
-file the runner takes with ``--review``.
+file the runner takes with ``--review``. W5REC-R7: a bundle's ``qualification_expected_floor`` and
+``expected_measurement_sha256`` are emitted too, only when the bundle carries them (the projection evidence must agree);
+a draft may name them as optional fields, forwarded to the projection.
 
 ``--preparation-draft`` builds the attempt's inputs from this checkout instead: the rank and grade role capsules
 (``guest/``), the owner and publisher capsules and the input projection with its evidence. Only run inputs come
@@ -51,6 +53,8 @@ PREPARATION_FIELDS = frozenset({
 FAILURE_POINT_FIELD = "qualification_failure_point"
 # Optional: the reviewed prior-successor record digest (PRIOR-REFRESH1), forwarded to the projection.
 PRIOR_SUCCESSOR_FIELD = "prior_successor_sha256"
+# Optional (W5REC-R7): a reviewed expected floor and expected measurement digest, emitted only when present.
+EXPECTED_FIELDS = ("qualification_expected_floor", "expected_measurement_sha256")
 _MAX_DRAFT = 16384
 
 
@@ -84,6 +88,9 @@ def review_fields(binding, repo):
     bundle = load(binding.projection / "bundle.json")
     point = bundle.get(FAILURE_POINT_FIELD) if type(bundle) is dict else None
     require_host(type(bundle) is dict and point == projection.get(FAILURE_POINT_FIELD), "prepare_failure_point")
+    expected = {name: bundle[name] for name in EXPECTED_FIELDS if name in bundle}
+    require_host(expected == {name: projection[name] for name in EXPECTED_FIELDS if name in projection},
+                 "prepare_expected")
     intent = binding.predecessor.intent
     return {
         "attempt_binding_sha256": binding.sha256, "bundle_sha256": projection["bundle_sha256"],
@@ -93,7 +100,7 @@ def review_fields(binding, repo):
         "predecessor_terminal_sha256": terminal,
         "preparation_identity_sha256": projection["preparation_identity_sha256"], "successor_starts": 1,
         "qualification_failure_point": point,
-    }
+    } | expected
 
 
 def prepare(draft, repo=SOURCE):
@@ -133,7 +140,7 @@ def _draft_path(root, value, code, *, new=False):
 def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
     """Build guest/rank, guest/grade, owner, publisher and the input projection from this checkout."""
     require_host(type(draft) is dict and PREPARATION_FIELDS <= set(draft)
-                 <= PREPARATION_FIELDS | {FAILURE_POINT_FIELD, PRIOR_SUCCESSOR_FIELD}
+                 <= PREPARATION_FIELDS | {FAILURE_POINT_FIELD, PRIOR_SUCCESSOR_FIELD, *EXPECTED_FIELDS}
                  and draft["schema"] == PREPARATION_SCHEMA, "prepare_draft_fields")
     require_host(type(draft["run_root"]) is str and Path(draft["run_root"]).is_absolute()
                  and Path(draft["run_root"]).resolve(strict=True) == Path(draft["run_root"]), "prepare_run_root")
@@ -167,6 +174,7 @@ def prepare_inputs(draft, repo=SOURCE, *, source_checkout=None):
         spent_projection_evidence=tuple(_draft_path(root, value, "prepare_spent")
                                         for value in draft["spent_projection_evidence"]),
         failure_point=draft.get(FAILURE_POINT_FIELD), prior_successor_sha256=draft.get(PRIOR_SUCCESSOR_FIELD),
+        expected_floor=draft.get(EXPECTED_FIELDS[0], False), expected_measurement_sha256=draft.get(EXPECTED_FIELDS[1]),
     ))
     report["reproduction_only"] = source_checkout is not None
     return report

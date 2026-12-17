@@ -245,7 +245,7 @@ def test_host_source_census_and_pins_are_exact() -> None:
         "run_w5_generated_qualification.py", "w5_native_qualification_supervisor.py",
         "w5_native_qualification_attempt.py", "w5_native_qualification_live_stages.py",
         "w5_native_qualification_successor_boundary.py", "w5_native_qualification_host_custody.py"}
-    assert all((REPO / name).is_file() for name in runner.HOST_SOURCES) and len(runner.HOST_SOURCES) == 14
+    assert all((REPO / name).is_file() for name in runner.HOST_SOURCES) and len(runner.HOST_SOURCES) == 15
     assert runner.HOST_CLOSURE in runner.HOST_SOURCES
     assert runner.host_module_file(runner.HOST_CLOSURE, {}) == runner.SOURCE / runner.HOST_CLOSURE
     with pytest.raises(ValueError, match="w5_qualification_host_host_source_census"):

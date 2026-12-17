@@ -36,14 +36,18 @@ def stage_generated_rank(
 
 def stage_native_qualification_rank(
     *, fixture, files, program, owners, release, prepared_primary: PreparedPrimary, guest_uid, guest_gid,
+    expected_measurement_sha256=None,
 ):
-    """Issue operational-shaped rank controls only for the exact generated cohort."""
+    """Issue operational-shaped rank controls only for an exact generated qualification cohort.
+
+    ``expected_measurement_sha256`` (W5REC-R7) is the approved plan's expected digest; absent, nothing changes.
+    """
     require_native_qualification_commitment(fixture.inputs.commitment)
     require_match(type(prepared_primary) is PreparedPrimary, "w5_qualification_primary")
     return stage_heldout_rank(
         mounts=fixture.mounts, commitment=fixture.inputs.commitment, database_roles=fixture.database_roles,
         files=files, program=program, owners=owners, release=release, prepared_primary=prepared_primary,
-        guest_uid=guest_uid, guest_gid=guest_gid,
+        guest_uid=guest_uid, guest_gid=guest_gid, expected_measurement_sha256=expected_measurement_sha256,
     )
 
 

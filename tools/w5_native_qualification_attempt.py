@@ -12,8 +12,10 @@ no intent, with a stage-order prefix approved. A ``passed`` predecessor carries 
 run-root terminal receipt distinct from its result record, and exactly ``private/<predecessor phase>-INTENT.json``,
 the runner-written start intent. A ``failure_qualified`` predecessor (CLOE-RC010-W5-FAILPOINT-TERMINAL1) is shaped
 like a passed one, except that its stages are exactly those approved before its failure point (``FAILURE_STAGES``)
-and its receipt is the runner-written FAILURE-QUALIFIED record; no v3 binding named that kind before. No v1 binding was ever executed and no v2 binding names a passed predecessor that
-ran; v1 and v2 are refused. ``intent_record`` is the one INTENT encoding the runner writes and the successor reads.
+and its receipt is the runner-written FAILURE-QUALIFIED record; no v3 binding named that kind before. A
+``floor_qualified`` predecessor (W5REC-R7) is shaped the same way: its stages are exactly ``FLOOR_STAGES`` and its
+receipt is the runner-written FLOOR-QUALIFIED record (``w5_native_qualification_floor``). No v1 binding was ever
+executed and no v2 binding names a passed predecessor that ran; v1 and v2 are refused. ``intent_record`` is the one INTENT encoding the runner writes and the successor reads.
 
 An optional ``predecessor.published_commit`` names the commit carrying the recorded tree after an approved identity
 rewrite; ``predecessor_ancestor`` proves that equivalence over real local objects before the successor's ancestry
@@ -61,10 +63,12 @@ INTENT_FIELDS = frozenset({
     "candidate", "tree", "bundle_sha256", "grant_sha256", "review_sha256", "command_sha256", "generated_only",
     "preparation_identity_sha256",
 })
-PREDECESSOR_KINDS = ("refused", "passed", "failure_qualified")
+PREDECESSOR_KINDS = ("refused", "passed", "failure_qualified", "floor_qualified")
 STAGES = ("publication", "activation", "rank", "model", "grade")
 # The stages a failure-point attempt approves: every stage before the one its failure point never emits.
 FAILURE_STAGES = {point: STAGES[:STAGES.index(stage)] for point, stage in FAILURE_POINT_STAGES.items()}
+# The stages an expected-floor attempt approves (W5REC-R7): the model admission precedes the floor evaluation.
+FLOOR_STAGES = STAGES[:STAGES.index("grade")]
 FAILURE_QUALIFIED_SCHEMA = "cloe-w5-native-qualification-failure-qualified-v1"
 FAILURE_QUALIFIED_FIELDS = frozenset({
     "schema", "bundle_sha256", "failure_point", "stages_approved", "failure_record", "failure_record_sha256",
@@ -248,7 +252,8 @@ def parse_attempt_binding(raw, *, expected_sha256):
         receipt = intent = None
     else:
         require_host(prior["refusal"] is None, "binding_predecessor_refusal")
-        allowed = [list(STAGES)] if kind == "passed" else [list(row) for row in FAILURE_STAGES.values()]
+        allowed = ([list(STAGES)] if kind == "passed" else [list(FLOOR_STAGES)] if kind == "floor_qualified"
+                   else [list(row) for row in FAILURE_STAGES.values()])
         require_host(stages in allowed, "binding_predecessor_stages")
         require_host(prior["terminal_receipt"] != prior["terminal"], "binding_predecessor_terminal_receipt")
         receipt = _relative(run_root, prior["terminal_receipt"], "binding_predecessor_terminal_receipt")

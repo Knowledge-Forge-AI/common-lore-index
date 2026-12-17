@@ -327,7 +327,7 @@ def test_put_writes_one_new_private_record_and_never_replaces_it(tmp_path: Path)
 
 def test_binding_document_shape_is_pinned(tmp_path: Path) -> None:
     assert BINDING_SCHEMA == "cloe-w5-native-qualification-attempt-binding-v3"
-    assert PREDECESSOR_KINDS == ("refused", "passed", "failure_qualified")
+    assert PREDECESSOR_KINDS == ("refused", "passed", "failure_qualified", "floor_qualified")
     assert FAILURE_STAGES == {"before_observer": STAGES[:3], "after_observer": STAGES[:4]}
     assert BINDING_FIELDS == {"schema", "phase", "run_root", "mailbox", "projection", "projection_evidence",
                               "inputs", "predecessor", "protected_checkouts"}

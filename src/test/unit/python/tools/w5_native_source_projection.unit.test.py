@@ -250,7 +250,36 @@ _R3B_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
      "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3"),
     ("tools/w5_separated_owner_handoff.py", "b5513c9596cdfffbb664f7e559d3c485d68c2270db9d51bc4adce1a620c99447",
      "b78f38fb7e0f523bdace8f318fb8499b5373aad6a1d16f13fd5cb40ebe77b35b"))}
-_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"}
+_PRE_R7_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"}
+# CLOE-RC010-W5REC-R7 (W5 recovery R7, ADR 0244, spec 8.3 and 9 item 11): generated qualification support (the floor
+# cohort, the expected plan digest, the rank-terminal frame). Owner-only rows as (pre-R7 sha256 or None when new,
+# candidate sha256); rank, grade and model are unchanged.
+_R7_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_generated_floor_cohort.py", None,
+     "6f2a066054e6d0bf34e0fea6ad25e980c37eb8d2aef2fe6c71e77e45d411a902"),
+    ("tools/w5_generated_rehearsal_fixture.py", "8f4c62642829ca59b43a392afc9194cf257c4b298408b8c9bba81a85aae41a4b",
+     "fe13f698d492c848599bb0b79648a34830c5ca0f3d0a0064b7fa3169b323dc6e"),
+    ("tools/w5_generated_role_staging.py", "8a27fef1e0efba0c35b15899056a2c989508e490ceda36a5a1fbff74ad0d2c0e",
+     "93044260ac4677c0feae63c8978b861d46912cd557a37809825711186106900b"),
+    ("tools/w5_generated_study_inputs.py", "d52c585881a036b328ecd759f97e17e72d9a5a5109dd355cde45ccb639ee72d8",
+     "0aef30a1ebcf5dbf566eeb85f6150fd4733723411d59dc2dd2371e40092478c3"),
+    ("tools/w5_heldout_role_staging.py", "a23b56d88782d66523b02c90778bce1fba3a98102100b789b5038ff949eaca06",
+     "8ab5225a6eda537b5ea2ce4fe99864beca9fdf7f83084715daafa697c07d4bbf"),
+    ("tools/w5_native_control_issuer.py", "1cd45ca8b9f133c50876c4aef989606d6a642392ecdc3ead31a17e69ce670a0b",
+     "f3e1b124f1a22da04d217d182408a46ff4592487e9be1e6ff314b6319bc08cc1"),
+    ("tools/w5_native_qualification_authority.py", "daac51a339a978c668680c09920b24c8286293f1698cd196728098953d226e79",
+     "c5b04d6c26acf1d93943576b207d8724346b1d38c1220ea7ed3bdf7811f7c7e8"),
+    ("tools/w5_native_qualification_inner.py", "838fd770f92dd9d2311740fdfb2c07913c3fe50a83d2341e5b0b969439b9b04e",
+     "a59de1853af5976e55d8fc8a069eee29da9d6e43c9f106bb1700dc70b7d5146a"),
+    ("tools/w5_native_qualification_live_stages.py", "153cae0b89fd66cbe4124e6439147994745659f30602a4132ecb5620617f28fd",
+     "31c972c722611f13ffeac6808256fbe2a4d746d91bd2661a8e7850d9d0fd6ad9"),
+    ("tools/w5_native_qualification_owner.py", "233abbae87bd2bb293c9f810abd84c2ac1155cf716324c11634a4243e6a6b3bb",
+     "8cd693d9e27d767478ce8bf35fa39f1695b8ff56c431f74c5580187b301dcf78"),
+    ("tools/w5_native_qualification_provision.py", "75287f8cee8e216404e7414bbd777a302bb642f0784a825e40c1d28723d86867",
+     "dbaba1ab7320464ae3fdc528b41d1c86f9ba4523cd39cc2f0d7f44c7df8a2c6c"),
+    ("tools/w5_native_qualification_stage_frames.py", "9f697194f690b38c6957625d2b57407d339a7f543322306c0345197e790be445",
+     "b0cfc9c3492395c7dbaabdd60f3bd8d717fad228f539bdbf2317ab52d1c1d3a5"),)}
+_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "65a09ef5c7023c2b9c476a67b810fecd3d56fd533fe8e152235f12235a0c8cb9"}
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
 
@@ -268,24 +297,15 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
         rows = mapping["roles"][role]
         assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
         rows = dict(rows)
-        for member, pre_r3b, r3b in _R3B_ROWS[role]:
-            assert rows.pop(member) == {"sha256": r3b, "tracked_origin": member}
-            rows[member] = {"sha256": pre_r3b, "tracked_origin": member}
-        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R3B_CANDIDATE[role]
-        for member, before, after in _R3A_ROWS[role]:
-            assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
-            if before is not None:
-                rows[member] = {"sha256": before, "tracked_origin": member}
-        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R3A_CANDIDATE[role]
-        for member, pre_r2, r2 in _R2_ROWS[role]:
-            assert rows.pop(member) == {"sha256": r2, "tracked_origin": member}
-            rows[member] = {"sha256": pre_r2, "tracked_origin": member}
-        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R2_CANDIDATE[role]
-        for member, before, after in _R1_ROWS[role]:
-            assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
-            if before is not None:
-                rows[member] = {"sha256": before, "tracked_origin": member}
-        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R1_CANDIDATE[role]
+        # Swap each phase's rows back, newest first (a new row has no earlier digest), and check its manifests.
+        for phase_rows, earlier in ((_R7_ROWS, _PRE_R7_CANDIDATE), (_R3B_ROWS, _PRE_R3B_CANDIDATE),
+                                    (_R3A_ROWS, _PRE_R3A_CANDIDATE), (_R2_ROWS, _PRE_R2_CANDIDATE),
+                                    (_R1_ROWS, _PRE_R1_CANDIDATE)):
+            for member, before, after in phase_rows[role]:
+                assert rows.pop(member) == {"sha256": after, "tracked_origin": member}
+                if before is not None:
+                    rows[member] = {"sha256": before, "tracked_origin": member}
+            assert sha256(_manifest(role, rows)).hexdigest() == earlier[role]
         executed = dict(rows)
         for member, (before, after) in _EXECUTED_TO_CANDIDATE_ROWS.items():
             if member in rows:

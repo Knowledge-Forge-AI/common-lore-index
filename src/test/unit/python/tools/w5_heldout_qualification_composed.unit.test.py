@@ -34,6 +34,7 @@ from w5_heldout_role_provision import HeldOutPublication
 from w5_heldout_role_staging import ObservedGuestOwnership
 from w5_heldout_study_scope import ScopeClosure, StudyScopeCloser
 from w5_native_control_issuer import PublicationFiles, RoleProgram
+from w5_native_qualification_authority import native_qualification_commitment
 from w5_native_qualification_owner import QualificationApproval
 from w5_native_role_host import HostRuntime
 import w5_docker_role_engine as role_engine
@@ -197,7 +198,9 @@ class Composed:
         self.plan = HeldOutDatabasePlan("sha256:" + "4" * 64, PHASE, ("-c", "fixture"), "e" * 64, (), 5439, 70,
                                         IMAGE, os.getuid(), os.getgid())
         self.files = PublicationFiles(b"recipe", b"sqlite", b"profile", b"catalog", "f" * 64)
-        self.fixture = SimpleNamespace(mounts=self.mounts, inputs=SimpleNamespace(commitment="commitment"),
+        # W5REC-R7: the owner digests the fixture's own commitment for its scope, so the fake carries a real one.
+        commitment = native_qualification_commitment()
+        self.fixture = SimpleNamespace(mounts=self.mounts, inputs=SimpleNamespace(commitment=commitment),
                                        database_roles={}, sqlite_database=tmp_path, sqlite_run=1, sqlite_generation=1)
         self.observed: list[Any] = []
         self.staged: list[Any] = []

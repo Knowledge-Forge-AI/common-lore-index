@@ -794,14 +794,16 @@ re-pin" below), re-hashed for the launch gate and terminal v2 by
 `CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below), and since
 `CLOE-RC010-W5REC-R3a` the owner tracked closure carries the rank-evidence
 custody (see "W5 recovery R3a re-pin" below), re-hashed for the rank-terminal
-witness by `CLOE-RC010-W5REC-R3b` (see "W5 recovery R3b re-pin" below). The in-tree `project_role_source` reader accepts all four
+witness by `CLOE-RC010-W5REC-R3b` (see "W5 recovery R3b re-pin" below) and for
+generated qualification support by `CLOE-RC010-W5REC-R7` (see "W5 recovery R7
+re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `f8d39a5f…` (W5REC-R3b; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `65a09ef5…` (W5REC-R7; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1068,8 +1070,46 @@ roles with no exception specific to the generated run.
   `w5_native_source_projection.unit.test.py` first swaps the R3b owner rows
   back and checks the R3a manifests, then reverts the R3a, R2 and R1 rows as
   before.
-- **Map digest and `base_head`.** The map's own digest is now `4cf95c64…`
-  (W5REC-R3b; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R7 re-pin (W5REC-R7).** ADR 0244 phase R7 (spec section 9
+  item 11) adds generated qualification support (see "Generated qualification
+  support (W5REC-R7)" below). It touches only owner rows, so the rank, grade
+  and model sections and pins are unchanged:
+  - `tools/w5_generated_rehearsal_fixture.py`: `8f4c6264…` to `fe13f698…`;
+  - `tools/w5_generated_role_staging.py`: `8a27fef1…` to `93044260…`;
+  - `tools/w5_generated_study_inputs.py`: `d52c5858…` to `0aef30a1…`;
+  - `tools/w5_heldout_role_staging.py`: `a23b56d8…` to `8ab5225a…`;
+  - `tools/w5_native_control_issuer.py`: `1cd45ca8…` to `f3e1b124…`;
+  - `tools/w5_native_qualification_authority.py`: `daac51a3…` to `c5b04d6c…`;
+  - `tools/w5_native_qualification_inner.py`: `838fd770…` to `a59de185…`;
+  - `tools/w5_native_qualification_live_stages.py`: `153cae0b…` to `31c972c7…`;
+  - `tools/w5_native_qualification_owner.py`: `233abbae…` to `8cd693d9…`;
+  - `tools/w5_native_qualification_provision.py`: `75287f8c…` to `dbaba1ab…`;
+  - `tools/w5_native_qualification_stage_frames.py`: `9f697194…` to `b0cfc9c3…`.
+
+  The owner section gains `tools/w5_generated_floor_cohort.py` (`6f2a0660…`;
+  238 to 239 tracked members; manifest `f8d39a5f…` to `65a09ef5…`). All
+  eleven re-hashed rows and the new row are owner-only keys; none is a rank,
+  grade or model key. Spec section 8.1 item 6 names the owner keys R2 to R4a
+  touch, and R7's are listed here, as R3a's were (the spec is not edited in
+  R7). `tools/w5_native_qualification_startup.py` is unchanged: it is a
+  declared dynamic-boundary owner in the retention inventory, whose
+  `dynamic_boundaries` records stay byte-identical, so the rank-terminal frame
+  is written by the inner module instead. The entries, the rank auxiliary,
+  the bootstrap and every `installed/` and `resources/` row are unchanged, and
+  so is the rank operational golden render. The host import census re-hashes
+  `run_w5_generated_qualification.py`, `w5_native_qualification_attempt.py`,
+  `_live_stages.py`, `_stage_frames.py`, `_successor_boundary.py` and
+  `_supervisor.py`, and gains four members (652 to 656):
+  `w5_native_qualification_floor.py`, and, through the runner's import of
+  `accept_rank_terminal`, `w5_rank_floor_journal.py`,
+  `w5_native_rank_exit_witness.py` and `w5_host_evidence_backing.py`.
+  `--check` reports `0d6c4746…` (`b35f626a…` before; `84b0d09a…` before the
+  R7 closeout bound the record's evidence members to its manifest digest).
+  `w5_native_source_projection.unit.test.py` first swaps the R7 owner rows
+  back (the floor-cohort row removed) and checks the R3b manifests, then
+  reverts the R3b, R3a, R2 and R1 rows as before.
+- **Map digest and `base_head`.** The map's own digest is now `3ac1c58e…`
+  (W5REC-R7; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1827,10 +1867,12 @@ witness a non-complete rank terminal without any grade step.
     `w5_heldout_operational_rank_terminal` and the note
     `w5_rank_terminal:<observed status>:<manifest digest>:<exposure>`,
     followed by the refusal code when the floor was lowered.
-- **G.** Unchanged until R7. The witness record crosses the owner, the
-  inner module and the mailbox, but the grade stage is never approved, so
-  the runner's result writer refuses with `terminal_stages`. No TERMINAL
-  record is written.
+- **G.** Before R7, the witness record crossed the owner and the inner
+  module, but the startup printed only its digest and length, and the host
+  stage driver refused that line in place of the model or grade frame. No
+  witness reached the host and no record was written. Since W5REC-R7, G
+  carries the witness to the host and accepts it after teardown (see
+  "Generated qualification support (W5REC-R7)").
 
 ### Order and refusals
 
@@ -2513,6 +2555,151 @@ the checkout-identity check, host-reported retirement booleans); native
 generated qualification NATIVE8 attempt 1 refused before rank (owner-probe
 engine names, fixed), attempts 2 to 4 pending; operator activation not
 granted."
+
+## Generated qualification support (W5REC-R7)
+
+ADR 0244 phase R7 (spec section 9 item 11; sections 3.3, 3.4, 5.4 and 8.3;
+Appendices F and G) adds what O3 needs to run the three generated
+requalification legs: NATIVE10-A (below floor, through G), NATIVE10-C (the
+generated diagnostic) and NATIVE10-B (complete, gated on the diagnostic's
+digest). Generated data only.
+
+- **Below-floor cohort.** `tools/w5_generated_floor_cohort.py` builds
+  `generated-native-qualification-floor`: the native qualification cohort
+  plus one public, gold-free file, `oak/specimen_11.py`, of 96 lines. The
+  product chunker (80-line chunks) projects it as exactly two lexical
+  entries, so the floor condition set is `F5_multi_entry_file` alone. That
+  no other F or T condition fires is proven natively only by NATIVE10-A; the
+  unit tests prove the chunking and that the cohort differs from the native
+  one only in that file and its frame.
+- **Two cohorts, no more.** `require_native_qualification_commitment`
+  accepts exactly the native and the floor commitments, and the owner digests
+  the fixture's own commitment for its scope. The inner module selects the
+  archives by the bundle's `cohort_sha256`.
+- **Expected fields.** The projection and the preparation draft accept
+  `qualification_expected_floor` (true selects the floor cohort; the floor
+  cohort requires it) and `expected_measurement_sha256` (bare hex). Both are
+  written into the bundle and the projection evidence only when present, and
+  the reviewed exact-review fields carry them only then; the runner compares
+  each with the projection (`review_expected`, `input_expected`). An expected
+  floor excludes a failure point and an expected measurement; a failure point
+  excludes an expected measurement.
+- **Plan field.** `expected_measurement_sha256` passes from the bundle
+  through the inner module, the owner, the provisioner, the role stagers and
+  `issue_rank_controls` into `MatchedLaunchPlan`. When it is absent, the
+  issued plan bytes are unchanged.
+- **Carrying the witness.** When the inner result is a rank-terminal witness
+  record (`cloe-w5-rank-terminal-witness-v1`), the inner module writes it
+  whole in one canonical frame, `cloe-w5-generated-supervisor-rank-terminal-v1`
+  (at most 4096 bytes; the F5 witness frame is about 1.4 KB), before it
+  returns. The unchanged startup then prints its TERMINAL line, whose
+  `terminal_sha256` and `terminal_bytes` bind the same record. The host
+  stage driver admits the frame only at the model or grade slot after the
+  rank approval, with no failure point declared, and reads it and the
+  TERMINAL line even when both arrive before it polls and the supervisor has
+  exited. Nothing may follow the TERMINAL line, and any other first line at
+  those slots must stand alone. The host supervisor requires the TERMINAL
+  digest and length to equal the witness's, exit 0, an unchanged transcript
+  and verified cleanup.
+- **Acceptance and `FLOOR-QUALIFIED`.** After teardown the runner re-reads the
+  copies in the `rank-evidence` host directory and calls
+  `accept_rank_terminal` (`tools/w5_native_qualification_floor.py`) with the
+  rank frame's approved plan digest (normalised to bare hex) and
+  `expected_commitment_sha256` set to the projection's cohort digest. It writes
+  `evidence/<PHASE>-FLOOR-QUALIFIED.json` only when the bundle declares an
+  expected floor, the observed status is `inconclusive_floor`, the floor
+  conditions are exactly `F5_multi_entry_file`, there is no technical condition
+  and no refusal, exposure is `none`, and the approved stages are exactly
+  publication, activation, rank and model. Anything else prints the
+  digest-only observation and refuses with
+  `w5_qualification_host_rank_terminal`; a lowered floor also prints its
+  `w5_rank_floor_*` code. A TERMINAL record still requires all five approvals,
+  and a bundle that declares an expected floor never writes one
+  (`w5_qualification_host_floor_terminal`). The record
+  (`cloe-w5-native-qualification-floor-qualified-v1`) is closed and holds the
+  bundle digest, the four approved stages, the witness with its digest and
+  length, the observation (with the rank frame's digest), the evidence
+  manifest digest and members, and `cleanup_verified` and `generated_only`.
+  `verify_floor_qualified_record` re-derives the evidence manifest from the
+  listed members and the witness's plan and terminal digests (through
+  `parse_manifest`, so a journal must be among them) and requires its digest
+  to equal the recorded `evidence_manifest_sha256`.
+- **`floor_qualified` predecessor.** The attempt binding admits it with
+  exactly those four stages, a hash-bound FLOOR-QUALIFIED receipt and the
+  start intent. The successor boundary checks a closed RESULT
+  (`outcome: floor_qualified`, `floor_evidence`, `floor_evidence_sha256`,
+  `evidence_manifest_sha256`), re-verifies the record, and never accepts it for
+  a passed, failure-qualified or refused requirement. Because NATIVE10-A and
+  NATIVE10-B both run on the frozen H, this kind alone admits a successor on
+  the same candidate and tree; candidate and tree must be both equal or both
+  different. The projection admits a predecessor on the other generated
+  cohort, with that cohort's own catalog identity and the same owner plan.
+- **Phase names.** The spec's leg labels are not phase strings. The
+  operator names each run inside the runner's pattern
+  (`RC010-W5-GENERATED-QUALIFICATION-NATIVE<n>`), for example NATIVE10 for
+  the floor leg and a later number for NATIVE10-B.
+- **Diagnostic wiring (NATIVE10-C).** `tools/w5_generated_diagnostic_qualification.py`
+  prepares one fresh private base outside any qualification home: generated
+  reservation and recovery ledgers built with R4b's `build_generated_ledgers`
+  (no precondition bypass), a custody directory holding only the native
+  cohort's committed `evaluator.tar` (never `grade.tar`), and the canonical
+  host configuration that `read_host_inputs` accepts. It also builds the
+  generated attempt-1 runtime-v2 envelope, which carries the diagnostic
+  envelope's nine attempt-1 pins unchanged and whose `publication_inputs`
+  pin is the value the plan's `attempt_1_sha256` must carry. The envelope,
+  review, plan (including `item_7_check_sha256`) and approval stay custodian
+  and operator records. The module's name is outside
+  `w5_preflight_diagnostic_*`, so it is not in the diagnostic program.
+- **Section 8.1 item 7.** The floor cohort module enters the publication
+  program through the authority module (780 to 781 members). The members that
+  differ from `43d6659c` because of R7 are
+  `w5_generated_floor_cohort.py` (new), `w5_native_qualification_authority.py`,
+  `w5_heldout_role_staging.py`, `w5_native_control_issuer.py` and the
+  role-source map; all are on the 4(c) allow-list and none is a
+  `PUBLICATION_PROGRAM` file. The frozen
+  `prepare_native_qualification_postgres_publication` still documents "the
+  fixed generated native-qualification cohort"; through the authority it now
+  admits either generated cohort, and its file stays byte-identical.
+- **Residual for R6 or R8: the floor cohort and the operational callers.**
+  The primary caller refuses the native qualification cohort by its digest
+  (`w5_heldout_operational_caller.py:149`), and so does the frozen
+  `prepare_heldout_postgres_publication`. Neither refuses the floor cohort by
+  digest, and R7 may change neither. The caller's qualification-home refusal,
+  the generated-schema and key refusals and the custodian records that pin
+  the sealed cohort still stand. R6's successor caller, or R8's carry-forward
+  check, should also refuse the floor cohort's digest so that the spec's
+  section 3.4 and 8.3 statement holds for both generated cohorts.
+- **Merge note for R6.** R6 may add the same optional keyword to
+  `issue_rank_controls` and re-render the owner section of the map. R7's
+  keyword defaults to `None` and leaves the issued plan bytes unchanged.
+  Whoever merges second reconciles both edits and re-renders the map and the
+  census.
+- **Closeout dispositions needing O2 or a prompter ruling.** These are R7
+  readings, not spec text; O2 must accept or reject each before O3.
+  - *Same-H successor.* `floor_qualified` is the only predecessor kind whose
+    successor may run on the same candidate and tree. The spec orders
+    NATIVE10-A before NATIVE10-B on the frozen H but does not relax the
+    successor-source rule; ADR 0244 is silent. Without this reading, NATIVE10-B
+    could not name NATIVE10-A as its predecessor on H.
+  - *Generated attempt-1 envelope.* For NATIVE10-C,
+    `generated_attempt_1_envelope` copies the diagnostic envelope's nine
+    attempt-1 pins and derives `publication_inputs` from the cohort, so the
+    plan's `attempt_1_sha256` comparison is tautological. Spec section 5.4
+    makes only the ledgers generated; it does not say what stands in for
+    attempt 1's reviewed envelope on a generated cohort.
+  - *NATIVE10-C expected output.* Section 8.3 requires NATIVE10-C's output
+    to equal the expected booleans and counts, all conditions false. R7 adds
+    no comparator for that; the operator compares it at O3.
+- **Test residual: the guest side of the end-to-end test.** Spec section 9
+  item 11 asks for a G run carried "through the owner, the inner module and
+  the mailbox to the runner". `w5_generated_floor_end_to_end.unit.test.py`
+  runs the real sequential supervisor and R3b witness, the real frame writer,
+  and the real host supervisor, stage driver and runner. It does not run
+  `run_heldout_qualification` or `run_inner_qualification` (they need the
+  guest's mounts and inner engine). The inner module's frame call is pinned
+  by source text, and the startup's TERMINAL line is reproduced by
+  `startup_output`. The operator's mailbox replies and the reply publishers
+  are doubles. NATIVE10-A in G is the first run of the whole guest path.
 
 ## Open items and consequences
 

@@ -2,6 +2,13 @@
 
 A bundle declaring ``qualification_failure_point`` ends with a failure terminal instead: the supervisor prints the
 exact qualification-failure record in place of that point's stage frame (``FAILURE_POINT_STAGES``).
+
+W5REC-R7 (W5 recovery spec section 9 item 11; Appendix F, readings R1 and R6): a non-complete rank terminal returns
+the owner's witness record instead of a grade result. The inner module writes it whole in one rank-terminal frame
+(``write_rank_terminal_frame``) before it returns, in place of the next stage frame after the rank approval; the
+unchanged startup then prints its TERMINAL line, whose ``terminal_sha256`` and ``terminal_bytes`` bind the same record.
+The host reads the frame with ``read_rank_terminal_frame``, requires the TERMINAL line to match it, and accepts the
+witness only after teardown, on the persisted copies.
 """
 
 from hashlib import sha256
@@ -27,6 +34,11 @@ _FAILURE_FIELDS = ("schema", "point", "refusal", "reservation_sha256", "terminal
 _SCOPE_FIELDS = ("catalog_absent", "observer_absent", "observer_was_login", "logins_absent")
 _FAILURE_TERMINAL_FIELDS = ("schema", "bundle_sha256", "failure_point", "failure_record")
 _HEX = re.compile(r"[0-9a-f]{64}")
+SUPERVISOR_RANK_TERMINAL = "cloe-w5-generated-supervisor-rank-terminal-v1"
+# A copy of ``w5_native_rank_exit_witness.WITNESS_SCHEMA`` (a unit test pins equality), for the same reason as above.
+RANK_TERMINAL_WITNESS = "cloe-w5-rank-terminal-witness-v1"
+_RANK_TERMINAL_FIELDS = ("schema", "bundle_sha256", "witness")
+FRAME_LIMIT = 4096
 
 _STAGE_FIELDS = {
     "activation": ("runtime_envelope_sha256", "review_receipt_sha256", "decision_sha256"),
@@ -138,3 +150,53 @@ def verify_stage_reply(raw, *, stage, request):
                   and row["stage"] == stage and row["request_sha256"] == digest_bytes(request)
                   and row["approved"] is True and raw == canonical_bytes(row),
                   "w5_qualification_stage_reply_binding")
+
+
+def read_rank_terminal_frame(raw, *, bundle_sha256):
+    """Return the carried witness record, or None for any line that is not a rank-terminal frame.
+
+    The frame is canonical, at most ``FRAME_LIMIT`` bytes, bound to the bundle, and its witness must re-encode to
+    canonical bytes under the witness schema. The witness itself is parsed field by field only by the host's
+    ``accept_rank_terminal``, after teardown.
+    """
+    try:
+        row = strict_json(raw, maximum_bytes=FRAME_LIMIT)
+    except ValueError:
+        return None
+    if type(row) is not dict or row.get("schema") != SUPERVISOR_RANK_TERMINAL:
+        return None
+    row = check_keys(row, _RANK_TERMINAL_FIELDS, "w5_qualification_rank_terminal_frame")
+    witness = row["witness"]
+    require_match(type(bundle_sha256) is str and _HEX.fullmatch(bundle_sha256) is not None
+                  and row["bundle_sha256"] == bundle_sha256 and raw == canonical_bytes(row)
+                  and type(witness) is dict and witness.get("schema") == RANK_TERMINAL_WITNESS,
+                  "w5_qualification_rank_terminal_frame_binding")
+    record = canonical_bytes(witness)
+    return {"schema": SUPERVISOR_RANK_TERMINAL, "bundle_sha256": bundle_sha256, "witness": record,
+            "witness_sha256": sha256(record).hexdigest(), "witness_bytes": len(record)}
+
+
+def rank_terminal_line(record_bytes, *, bundle_sha256):
+    """The startup's rank-terminal frame for a canonical witness record, or None for any other inner result."""
+    if type(record_bytes) is not bytes:
+        return None
+    try:
+        record = strict_json(record_bytes, maximum_bytes=16 * 1024)
+    except ValueError:
+        return None
+    if type(record) is not dict or record.get("schema") != RANK_TERMINAL_WITNESS:
+        return None
+    # A witness too large for one frame refuses here rather than falling through to the TERMINAL line.
+    require_match(record_bytes == canonical_bytes(record), "w5_qualification_rank_terminal_record_bytes")
+    raw = canonical_bytes({"schema": SUPERVISOR_RANK_TERMINAL, "bundle_sha256": bundle_sha256, "witness": record})
+    frame = read_rank_terminal_frame(raw, bundle_sha256=bundle_sha256)
+    require_match(frame is not None and frame["witness"] == record_bytes, "w5_qualification_rank_terminal_frame_binding")
+    return raw
+
+
+def write_rank_terminal_frame(record_bytes, *, bundle_sha256, stream):
+    """Write the rank-terminal frame for a witness record to ``stream``; any other inner result writes nothing."""
+    frame = rank_terminal_line(record_bytes, bundle_sha256=bundle_sha256)
+    if frame is not None:
+        stream.write(frame + b"\n")
+        stream.flush()

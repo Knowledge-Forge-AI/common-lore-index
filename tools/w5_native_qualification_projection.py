@@ -21,6 +21,13 @@ that the guests would refuse at run time is refused here, before a start is spen
 
 W5REC-R3a: the projection also creates an empty private ``rank-evidence/`` beside ``approval/``; the rendered
 envelope binds it read-write at ``/rank-evidence``, its only writable member (W5 recovery spec section 3.3).
+
+W5REC-R7 (spec sections 8.3 and 9 item 11): a reviewed ``expected_floor`` selects the generated below-floor cohort
+and writes ``qualification_expected_floor: true``; a reviewed ``expected_measurement_sha256`` (bare hex) is carried
+into the bundle for the issued rank plan. Both are also written to the projection evidence, as the failure point is.
+An expected floor excludes a failure point and an expected measurement; a failure point excludes a measurement.
+The predecessor's scope may name either generated qualification cohort, with that cohort's own catalog identity
+(NATIVE10-B follows the floor leg NATIVE10-A); the owner plan must still be equal.
 """
 
 from dataclasses import asdict, dataclass
@@ -35,6 +42,7 @@ from w5_generated_supervisor_envelope import RANK_EVIDENCE, render_qualification
 from w5_heldout_native_owner import HeldOutDatabasePlan
 from w5_heldout_qualification_owner import QUALIFICATION_FAILURE_POINTS
 from w5_native_qualification_attempt import enc, git, put
+from w5_generated_floor_cohort import floor_qualification_commitment
 from w5_native_qualification_authority import native_qualification_commitment
 from w5_native_qualification_capsules import owner_verifier, publisher_bootstrap, verify_emitted
 from w5_native_qualification_inner import PHASE
@@ -86,6 +94,9 @@ class ProjectionInputs:
     failure_point: str | None = None
     # Reviewed prior-successor record digest (PRIOR-REFRESH1); absent, the prior bundle's own pins are expected.
     prior_successor_sha256: str | None = None
+    # Reviewed expected floor and expected measurement digest (W5REC-R7); absent, the bundle shape is unchanged.
+    expected_floor: bool = False
+    expected_measurement_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -208,7 +219,11 @@ def _no_review(_observation: PublicationObservation) -> QualificationApproval:
     raise ValueError("matched_input:w5_projection_review")
 
 
-def _predecessor(given: ProjectionInputs, scope: QualificationScope, cohort: str) -> tuple[dict, dict, str]:
+def _catalog(cohort: str) -> str:
+    return digest_json({"schema": CATALOG_SCHEMA, "cohort": cohort, "scope": PHASE})
+
+
+def _predecessor(given: ProjectionInputs, scope: QualificationScope, cohorts: tuple) -> tuple[dict, dict, str]:
     """The predecessor result bound to its own projection: same bundle, grant, identity and scope."""
     raw = given.predecessor_result.read_bytes()
     previous, projection = strict_json(raw, maximum_bytes=_MAX_JSON), _json(given.predecessor_projection_evidence)
@@ -227,9 +242,9 @@ def _predecessor(given: ProjectionInputs, scope: QualificationScope, cohort: str
                   "w5_projection_predecessor_preparation")
     require_match(previous.get("preparation_identity_sha256") == projection.get("preparation_identity_sha256"),
                   "w5_projection_predecessor_identity")
-    require_match((scope.owner_plan_sha256, scope.catalog_identity, cohort) == (
-        projection.get("owner_plan_sha256"), projection.get("catalog_identity"), projection.get("cohort_sha256")),
-        "w5_projection_predecessor_scope")
+    require_match(scope.owner_plan_sha256 == projection.get("owner_plan_sha256")
+                  and (projection.get("cohort_sha256"), projection.get("catalog_identity"))
+                  in {(cohort, _catalog(cohort)) for cohort in cohorts}, "w5_projection_predecessor_scope")
     return previous, projection, sha(raw)
 
 
@@ -259,6 +274,11 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
                   "w5_projection_inputs")
     require_match(given.failure_point is None or given.failure_point in QUALIFICATION_FAILURE_POINTS,
                   "w5_projection_failure_point")
+    measurement = given.expected_measurement_sha256
+    require_match(type(given.expected_floor) is bool
+                  and (measurement is None or bare_hex(measurement, "w5_projection_expected") == measurement)
+                  and not (given.expected_floor and (given.failure_point is not None or measurement is not None))
+                  and not (given.failure_point is not None and measurement is not None), "w5_projection_expected")
     candidate, tree = _source(checkout, given.wheel_source_commit)
     prior_raw = (given.prior / "bundle.json").read_bytes()
     require_match(sha(prior_raw) == bare_hex(given.prior_bundle_sha256, "w5_projection_prior_bundle"),
@@ -266,8 +286,10 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     old = strict_json(prior_raw, maximum_bytes=_MAX_JSON)
     require_match(old["sealed_inputs_opened"] is False and old["mode"] == "synthetic"
                   and old["native_platform"] == "linux/arm64", "w5_projection_prior_bundle")
-    cohort = digest_json(asdict(native_qualification_commitment()))
-    catalog = digest_json({"schema": CATALOG_SCHEMA, "cohort": cohort, "scope": PHASE})
+    cohorts = tuple(digest_json(asdict(make())) for make in (native_qualification_commitment,
+                                                             floor_qualification_commitment))
+    cohort = cohorts[1] if given.expected_floor else cohorts[0]
+    catalog = _catalog(cohort)
     plan, args, command = _database(given.prior, old)
     scope = QualificationScope((candidate, tree), digest_json(asdict(plan)), cohort, catalog)
     expected = _prior_pins(given, old, sha(prior_raw))
@@ -277,7 +299,7 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     require_match(all(pins[name] == expected.carried[name] for name in CARRIED_MEMBERS),
                   "w5_projection_carried_member")
     _role_runtime(given.guest, old, expected)
-    previous, projection, terminal = _predecessor(given, scope, cohort)
+    previous, projection, terminal = _predecessor(given, scope, cohorts)
     bundle = {name: old[name] for name in REUSED} | pins | {
         "attempt_id": PHASE, "mode": MODE, "cohort_sha256": cohort, "candidate_commit": candidate,
         "candidate_tree": tree, "release_wheel_sha256": expected.wheel,
@@ -288,6 +310,9 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
     if given.failure_point is not None:
         # Covered by the bundle digest the preparation grant approves, so only a reviewed bundle can carry it.
         bundle["qualification_failure_point"] = given.failure_point
+    expected_fields = ({"qualification_expected_floor": True} if given.expected_floor else {}) | (
+        {} if measurement is None else {"expected_measurement_sha256": measurement})
+    bundle |= expected_fields
     require_match(bundle["preparation_identity_sha256"] != projection["preparation_identity_sha256"],
                   "w5_projection_identity_reused")
     bundle_raw = canonical_bytes(bundle)
@@ -327,7 +352,7 @@ def project_supervisor_inputs(checkout: Path, given: ProjectionInputs) -> dict:
         "predecessor_phase": previous["phase"], "predecessor_candidate": [previous["candidate"], previous["tree"]],
         "review_draft": True, "native_start": False, "sealed_inputs_opened": False,
     } | ({} if given.failure_point is None else {"qualification_failure_point": given.failure_point})
-      | successor)
+      | expected_fields | successor)
     put(root, given.evidence.relative_to(root).as_posix(), evidence)
     new, before = strict_json(bundle_raw, maximum_bytes=_MAX_JSON), _json(given.predecessor_projection / "bundle.json")
     return {"bundle_sha256": sha(bundle_raw), "draft_grant_sha256": sha(grant_raw), "evidence_sha256": sha(evidence),

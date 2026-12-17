@@ -249,7 +249,8 @@ def test_the_emitted_fields_are_exactly_what_the_runner_reads_except_the_verdict
     assert all(source is not None for source in sources)
     keys = set().union(*(_review_keys(ast.parse(Path(source).read_bytes()))
                          for source in sources if source is not None))
-    assert keys == prepare.REVIEW_FIELDS | {"verdict"}
+    # R7: the two expected fields are emitted (and read) only when the bundle carries them.
+    assert keys == prepare.REVIEW_FIELDS | {"verdict"} | set(prepare.EXPECTED_FIELDS)
 
 
 def _preparation(run: Path) -> dict:
