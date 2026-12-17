@@ -21257,6 +21257,49 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r6b.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_heldout_rank_plan_fixtures.py",
+        "src/test/unit/python/tools/w5_heldout_successor_fixtures.py",
+        "src/test/unit/python/tools/w5_heldout_successor_plan.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_successor_precheck.unit.test.py",
+        "src/test/unit/python/tools/w5_heldout_successor_run.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_evidence_terminal_member.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_terminal_copied.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_terminal_observation.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_attempt_2_terminal.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r6b.tools",
+      "members": [
+        "tools/run_w5_heldout_successor.py",
+        "tools/w5_heldout_successor_caller.py",
+        "tools/w5_heldout_successor_owner.py",
+        "tools/w5_rank_terminal_copied.py",
+        "tools/w5_rank_terminal_observation.py",
+        "tools/w5_recovery_attempt_2_terminal.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r6m.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_native_source_projection_phases.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R6m: R6b (the successor launcher) merged onto R7 (generated qualification support) with every derived pin regenerated from the merged bytes; the operational held-out caller and the successor launcher refuse the floor-qualification cohort's commitment digest with w5_heldout_floor_qualification_cohort (R7 ruling F5); the role-source map's W5 recovery phase layers move to a test-owner module under the 400-line limit, with the R6m owner-row layer added; all verified with generated data and fake engines.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r7.test_owners",
       "members": [
         "src/test/unit/python/tools/w5_generated_diagnostic_qualification.unit.test.py",
@@ -79016,6 +79059,141 @@
       "confidence": 0.95,
       "governing_profile": "clean_tooling",
       "maintained_executable": true,
+      "path": "tools/run_w5_heldout_successor.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_successor_caller.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_heldout_successor_owner.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_terminal_copied.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_rank_terminal_observation.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_recovery_attempt_2_terminal.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_rank_plan_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_successor_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_successor_plan.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_successor_precheck.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_heldout_successor_run.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_evidence_terminal_member.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_terminal_copied.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_terminal_observation.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_attempt_2_terminal.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R6b successor launcher and R4a rulings as amended by the R6 rulings: attempt 2 spends successor-1-<S1>.json after the section 7.6 precheck, with attempt 1's commitment taken from the reviewed diagnostic envelope (ruling F5) and the decision's expected measurement digest in the rank plan (ruling H5); the copy writes the terminal as evidence member terminal.json (ruling H1); every spent attempt gets exactly one rank-terminal observation, from the witness, the copied terminal (never kept) or none (reading R8), with the v1 refusal field (ruling H2) and nullable digests under the joint rules (ruling H3); the parsed attempt 2 terminal is written once, at the grade approval for a complete rank (ruling H6) and after teardown otherwise, and O8 is checked against it (rulings H4 and F7); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
       "path": "tools/w5_generated_diagnostic_qualification.py",
       "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
       "root": "tools",
@@ -79090,6 +79268,15 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_generated_floor_end_to_end.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R7 generated qualification support: a generated below-floor cohort whose one gold-free file projects two lexical entries (F5) and exactly two accepted generated qualification cohorts; G's rank-terminal frame carrying the owner-side witness to the host, which accepts it after teardown through accept_rank_terminal with the approved plan and the projection's commitment and writes the runner-owned FLOOR-QUALIFIED record only for the declared expected floor; the floor_qualified predecessor kind in the attempt binding and successor boundary; the expected_measurement_sha256 plan field from the bundle to the issued rank plan; and the NATIVE10-C diagnostic wiring that builds fresh generated ledgers with R4b's builder, an evaluator-only custody directory and the host configuration; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_native_source_projection_phases.py",
+      "rationale": "ADR 0244 W5 primary recovery R6m: R6b (the successor launcher) merged onto R7 (generated qualification support) with every derived pin regenerated from the merged bytes; the operational held-out caller and the successor launcher refuse the floor-qualification cohort's commitment digest with w5_heldout_floor_qualification_cohort (R7 ruling F5); the role-source map's W5 recovery phase layers move to a test-owner module under the 400-line limit, with the R6m owner-row layer added; all verified with generated data and fake engines.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

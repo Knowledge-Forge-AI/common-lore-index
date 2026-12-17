@@ -103,8 +103,9 @@ def issue_rank_controls(root, *, publish, files, program, configuration, commitm
                         prepared_primary: PreparedPrimary | None = None, expected_measurement_sha256: str | None = None):
     """Prepare a plan for a subsequent exact, separately recorded rank grant.
 
-    ``expected_measurement_sha256`` sets the plan's optional field (spec section 3.1; W5REC-R7). Absent, the plan,
-    its identity and ``rank-plan.json`` are unchanged.
+    ``expected_measurement_sha256`` sets the plan's optional field (spec section 3.1): the successor passes its
+    decision's expected measurement digest (spec 7.6, ruling H5) and generated qualification its own (W5REC-R7).
+    Absent, the plan, its identity and ``rank-plan.json`` are unchanged.
     """
     mode = _admitted_mode(prepared_primary, decision, protocol)
     _assert_program(root, program, "rank")

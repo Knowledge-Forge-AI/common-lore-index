@@ -93,15 +93,23 @@ def test_a_grade_staging_failure_after_approval_leaves_no_grade_program(tmp_path
     ((True, 1), "matched_input:w5_heldout_operational_retirement_query"),
     (None, "matched_input:w5_heldout_operational_retirement_query"),
 ])
-def test_a_false_or_failed_retirement_read_refuses_after_the_spend_and_closes_the_scope(tmp_path, capsys, answer,
-                                                                                         code):
-    """Finding d: the fresh read runs after the transition; it refuses before the grade approval is requested."""
+def test_a_false_or_failed_retirement_read_is_observed_after_the_spend_and_closes_the_scope(tmp_path, capsys, answer,
+                                                                                               code):
+    """Finding d: the fresh read runs after the transition; it fails before the grade approval is requested.
+
+    W5REC-R6b (ruling H3): the run has not entered the grade path, so the spent attempt is observed under reading R8
+    from its copies, exit 3, with the read's own code on stderr. The copied v1 terminal is never kept."""
     run = Run(tmp_path.resolve())
     run.retirement = lambda: answer
-    assert run.main() == 1
-    assert capsys.readouterr().err.strip() == code
+    assert run.main() == 3
+    captured = capsys.readouterr()
+    assert captured.err.strip() == code and captured.out.strip() == RANK_TERMINAL_CODE
     assert "maintainer-grade" not in run.events
-    assert caller.GRADE_OBSERVATION not in {path.name for path in run.world.outbox.iterdir()}
+    names = {path.name for path in run.world.outbox.iterdir()}
+    assert caller.GRADE_OBSERVATION not in names and RANK_TERMINAL_OBSERVATION in names
+    record = parse_rank_terminal_observation((run.world.outbox / RANK_TERMINAL_OBSERVATION).read_bytes())
+    assert record["observed_status"] == "technical_failure" and record["ranked_slots"] is None
+    assert record["exposure"] == "ranks_produced_unopened" and record["refusal"].startswith("w5_rank_terminal_")
     assert_no_grade_program(run)
 
 

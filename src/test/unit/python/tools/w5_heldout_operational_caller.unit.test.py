@@ -85,6 +85,8 @@ def test_qualification_home_and_cohort_and_custody_drift_are_refused(tmp_path):
     world = World(tmp_path / "w").authorize()
     with pytest.raises(ValueError, match="w5_heldout_non_operational_cohort"):
         world.inputs(expected_cohort=caller.NATIVE_QUALIFICATION_COHORT)
+    with pytest.raises(ValueError, match="w5_heldout_floor_qualification_cohort"):
+        world.inputs(expected_cohort=caller.FLOOR_QUALIFICATION_COHORT_SHA256)
     with pytest.raises(ValueError, match="w5_heldout_operational_root_overlap"):
         world.inputs(outbox=world.ledger)
     (world.outbox / "stale.json").write_bytes(b"{}")
@@ -139,7 +141,8 @@ OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller"
                        "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan",
                        "w5_heldout_cohort_markers", "w5_heldout_publication_inputs", "w5_heldout_role_programs",
                        "w5_heldout_grade_disclosure", "w5_heldout_grade_plan", "w5_heldout_release_identity",
-                       "w5_heldout_checkout_identity", "w5_rank_entry_render")
+                       "w5_heldout_checkout_identity", "w5_rank_entry_render", "run_w5_heldout_successor",
+                       "w5_heldout_successor_caller", "w5_heldout_successor_owner")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():
@@ -163,6 +166,20 @@ def test_pinned_native_qualification_cohort_is_current():
 
     assert markers.NATIVE_QUALIFICATION_COHORT == digest_json(asdict(native_qualification_commitment()))
     assert caller.NATIVE_QUALIFICATION_COHORT is markers.NATIVE_QUALIFICATION_COHORT
+
+
+def test_pinned_floor_qualification_cohort_is_current_and_refused_by_the_authority_check(tmp_path):
+    """R7 ruling F5: the pin equals R7's floor cohort digest; directly built inputs refuse before any setup."""
+    from w5_generated_floor_cohort import floor_qualification_commitment
+
+    assert caller.FLOOR_QUALIFICATION_COHORT_SHA256 == digest_json(asdict(floor_qualification_commitment()))
+    assert caller.FLOOR_QUALIFICATION_COHORT_SHA256 != caller.NATIVE_QUALIFICATION_COHORT
+    world = World(tmp_path / "w").authorize()
+    for cohort, code in ((caller.FLOOR_QUALIFICATION_COHORT_SHA256, "w5_heldout_floor_qualification_cohort"),
+                         (caller.NATIVE_QUALIFICATION_COHORT, "w5_heldout_non_operational_cohort")):
+        with pytest.raises(ValueError, match=code):
+            caller.verify_operational_authority(replace(world.inputs(), expected_cohort=cohort), source=world.source)
+    assert not world.events and not world.spent() and not any(world.outbox.iterdir())
 
 
 def test_only_operational_modules_import_the_operational_caller():

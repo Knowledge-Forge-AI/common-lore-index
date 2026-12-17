@@ -57,7 +57,7 @@ class ReleaseInputs:
 
 def stage_heldout_rank(
     *, mounts: Mounts, commitment: InputCommitment, database_roles: Mapping[str, Any], files, program, owners,
-    release, prepared_primary: PreparedPrimary, guest_uid, guest_gid, expected_measurement_sha256=None,
+    release, prepared_primary: PreparedPrimary, guest_uid, guest_gid, expected_measurement_sha256: str | None = None,
 ):
     """Issue held_out rank controls bound to the reserved primary's decision and protocol.
 
@@ -77,7 +77,7 @@ def stage_heldout_rank(
 
 def stage_rank(
     *, mounts, commitment, database_roles, files, program, owners, release, decision_sha256, protocol_sha256,
-    guest_uid, guest_gid, prepared_primary, expected_measurement_sha256=None,
+    guest_uid, guest_gid, prepared_primary, expected_measurement_sha256: str | None = None,
 ):
     """Use the measured guest owners and separate database grants for the rank plan."""
     require_match(type(owners) is ObservedGuestOwnership and type(release) is ReleaseInputs,

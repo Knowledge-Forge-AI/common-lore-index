@@ -5,7 +5,14 @@ no sealed-study or treatment closure. On the working tree this test computes the
 4(a) closure, both item 5 views (via the role-source map's ``roles.rank`` keys), the role-source map, the host import
 census and the item 7 publication-program map, and requires none to name a new module. The capsule closures of P and V
 (spec G.10 reading R5) keep R5a's split: V never reaches a P module, and P never reaches the verifier.
+
+W5REC-R6b (spec Appendix H.4): the successor entry joins ``PROGRAM_ENTRIES`` and reaches the recovery ledger, whose
+validator parses diagnostic records with ``w5_preflight_diagnostic_output``. Section 8.1 item 7 admits that module:
+it imports only the standard library, is a ``tools/w5_*`` path on the 4(c) allow-list and is no ``PUBLICATION_PROGRAM``
+file. The item 7 assertions therefore allow exactly that module, and only as reached through ``w5_recovery_review``.
 """
+
+import sys
 
 import ast
 import json
@@ -16,6 +23,7 @@ import pytest
 from retrieval_evaluation_w2_closure import matched_closure
 from w5_heldout_publication_inputs import read_publication_program
 from w5_preflight_diagnostic_capsule import ENTRIES, ROOTS, capsule_members
+from w5_heldout_publication_inputs import PUBLICATION_PROGRAM
 from w5_static_import_closure import import_names, static_closure
 
 _REPO = Path(__file__).resolve().parents[5]
@@ -27,6 +35,9 @@ TREATMENT = tuple(f"retrieval_w5_matched_{name}" for name in (
     "baselines", "postgres", "exact", "publications", "worker_queries", "vector_read", "observer"))
 P_MODULES = {"w5_preflight_diagnostic_guest", "w5_preflight_diagnostic_requests", "w5_preflight_diagnostic_measurement",
              "w5_preflight_diagnostic_disclosure"}
+
+
+ITEM_7_ALLOWED = {"tools/w5_preflight_diagnostic_output.py"}
 
 
 def _names(paths) -> set[str]:
@@ -71,7 +82,14 @@ def test_no_new_module_is_named_by_the_role_source_map_or_the_host_census() -> N
 
 
 def test_no_new_module_is_in_the_item_7_member_map() -> None:
-    assert not set(NEW) & set(read_publication_program(_REPO))
+    program = read_publication_program(_REPO)
+    assert set(NEW) & set(program) == ITEM_7_ALLOWED
+    # Allowed only through the recovery validator (R6b), as a stdlib-only module outside the publication program.
+    importers = {member for member in program if member.startswith("tools/") and member.endswith(".py")
+                 and "w5_preflight_diagnostic_output" in _first_hop(Path(member).stem)}
+    assert importers == {"tools/w5_recovery_review.py"}
+    assert _first_hop("w5_preflight_diagnostic_output") <= set(sys.stdlib_module_names)
+    assert not ITEM_7_ALLOWED & set(PUBLICATION_PROGRAM)
 
 
 @pytest.fixture(scope="module")
@@ -124,4 +142,4 @@ def test_the_tool_names_are_on_the_4c_allow_list() -> None:
         name = Path(path).name
         assert name.startswith(("w5_", "run_w5_")) and name not in {
             "w5_static_import_closure.py", "w5_study_publication_reader_core.py"}
-    assert not _names(NEW) & _names(read_publication_program(_REPO))
+    assert _names(NEW) & _names(read_publication_program(_REPO)) == _names(ITEM_7_ALLOWED)

@@ -167,7 +167,8 @@ def test_noncanonical_bytes_and_oversize_are_refused():
         parse_record(name, raw + b"\n", COHORT)
     with pytest.raises(ValueError, match="record_size"):
         parse_record(name, b" " * (64 * 1024 + 1), COHORT)
-    with pytest.raises(ValueError, match="record_opaque"):
+    # R6: the attempt 2 terminal is no longer opaque; it is parsed like every other record.
+    with pytest.raises(ValueError, match="w5r_attempt_2_terminal"):
         parse_record(ATTEMPT_2_TERMINAL, canonical_bytes({}), COHORT)
 
 

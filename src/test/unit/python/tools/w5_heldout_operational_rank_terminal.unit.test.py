@@ -1,13 +1,19 @@
-"""W5 recovery R4a: the operational caller's rank-terminal observation and exit status (spec 3.4, 9 item 5).
+"""W5 recovery R4a and R6b: the operational caller's rank-terminal observation and exit status (spec 3.4, App. H).
 
 The support world drives ``run_operational_primary`` with a fake study that persists generated copies with the real
-R3a custody module and then raises (Appendix F, reading R8): a journal-less chain of two and of three events, a v2
-terminal without a journal, a persisted journal with no terminal and an empty manifest are each observed from the
-census alone, published to the fresh outbox and raised as ``RankTerminalObserved`` over the original error. An empty
-root, copies bound to another plan, and copies holding both a journal and a terminal (a complete rank's) keep the
-original error. The closed record parser, the entrypoint's refusals, the qualification home census after a G floor
-run (the real supervisor floor branch under ``run_heldout_qualification``) and the primary caller's static closure,
-which reaches no recovery-ledger module, are tested here. Generated data only; no Docker.
+R3a custody module and then raises. Under the R4a rulings as amended by the R6 rulings, every spent attempt outside
+the grade path gets exactly one observation, published to the fresh outbox and raised as ``RankTerminalObserved``
+over the original error:
+
+- a copied v2 terminal is recorded with refusal ``w5_rank_terminal_copied``;
+- a copied v1 complete terminal is recorded without a witness, as ``w5_rank_terminal_complete_unwitnessed``;
+- copies without a terminal, an empty root and copies bound to another plan are recorded without a witness
+  (reading R8), with the error's or the census's refusal code.
+
+The closed record's own rules are tested in ``w5_rank_terminal_observation.unit.test.py``. This module also tests:
+the entrypoint's refusals; the qualification home census after a G floor run (the real supervisor floor branch under
+``run_heldout_qualification``); and the primary caller's static closure, which reaches no recovery-ledger module.
+Generated data only; no Docker.
 """
 
 from dataclasses import asdict, replace
@@ -35,12 +41,13 @@ from w5_native_qualification_owner import QualificationApproval
 from w5_native_rank_exit_witness import parse_rank_terminal_witness
 from w5_rank_evidence_custody import read_rank_evidence
 from w5_rank_floor_journal import (
-    OBSERVATION_FIELDS, RANK_TERMINAL_CODE, RANK_TERMINAL_OBSERVATION, RankTerminalObservation,
-    RankTerminalObserved, parse_rank_terminal_observation, rank_terminal_observation_record,
+    RANK_TERMINAL_CODE, RANK_TERMINAL_OBSERVATION, RankTerminalObservation, RankTerminalObserved,
+    parse_rank_terminal_observation,
 )
 from w5_static_import_closure import static_closure
 
 FAILURE = "matched_input:w5_generated_guest_failure"
+CODE = "w5_generated_guest_failure"
 OTHER = "b" * 64
 REPO = Path(caller.__file__).resolve().parents[1]
 
@@ -85,12 +92,11 @@ def _world(tmp_path: Path) -> tuple[World, Path]:
 
 
 @pytest.mark.parametrize(("persist", "exposure", "terminal"), [
-    (_persist(events=2), "none", False),
-    (_persist(events=3), "ranks_produced_unopened", False),
-    (_persist(events=3, terminal=TERMINAL_V2), "ranks_produced_unopened", True),
-    (_persist(journal=True), "ranks_produced_unopened", False),
-    (_persist(), "none", False),
-], ids=("chain-2", "chain-3", "v2-terminal-chain-3", "journal-without-terminal", "no-members"))
+    (_persist(events=2, terminal=None), "none", False),
+    (_persist(events=3, terminal=None), "ranks_produced_unopened", False),
+    (_persist(journal=True, terminal=None), "ranks_produced_unopened", False),
+    (_persist(terminal=None), "none", False),
+], ids=("chain-2", "chain-3", "journal-without-terminal", "no-members"))
 def test_an_owner_raising_after_copying_is_observed_from_the_census(tmp_path, persist, exposure, terminal):
     world, evidence = _world(tmp_path)
     with pytest.raises(RankTerminalObserved) as raised:
@@ -109,10 +115,11 @@ def test_an_owner_raising_after_copying_is_observed_from_the_census(tmp_path, pe
     assert (record["evidence_manifest_sha256"], record["journal_sha256"], record["terminal_sha256"]) == (
         copies.manifest_sha256, copies.journal_sha256, copies.terminal_sha256)
     assert (record["terminal_sha256"] is not None) is terminal and record["plan_sha256"] == world.ranked[-1].identity()
-    assert observed.observation.observed_status == "technical_failure"
+    assert observed.observation.observed_status == "technical_failure" and record["refusal"] == CODE
+    assert record["rank_observation_sha256"] is not None
     assert any(note.startswith("w5_rank_evidence:") for note in observed.__cause__.__notes__)
     assert [note for note in observed.__notes__ if note.startswith("w5_rank_terminal:")] == [
-        f"w5_rank_terminal:technical_failure:{copies.manifest_sha256}:{exposure}"]
+        f"w5_rank_terminal:technical_failure:{copies.manifest_sha256}:{exposure}:{CODE}"]
     assert b"/" not in raw and str(tmp_path).encode() not in raw
 
 
@@ -122,41 +129,85 @@ def test_any_exception_after_rank_approval_with_qualifying_copies_is_observed(tm
     ``technical_failure`` record (which supports only incomplete_technical or inadmissible), not a traceback."""
     world, evidence = _world(tmp_path)
     with pytest.raises(RankTerminalObserved) as raised:
-        _run(world, evidence, _persist(events=3, failure=failure))
+        _run(world, evidence, _persist(events=3, terminal=None, failure=failure))
     cause = raised.value.__cause__
     assert isinstance(cause, failure) and type(cause) is failure
     record = parse_rank_terminal_observation((world.outbox / RANK_TERMINAL_OBSERVATION).read_bytes())
     assert (record["observed_status"], record["exposure"]) == ("technical_failure", "ranks_produced_unopened")
+    # Ruling H2: ``KeyError`` text is quoted, so it records the unclassified fallback.
+    assert record["refusal"] == (CODE if failure is AssertionError else "w5_rank_refusal_unclassified")
     assert primary.refusal_code(cause) in (
         FAILURE, "w5_heldout_operational_diagnostic_" + failure.__name__.lower())
 
 
-@pytest.mark.parametrize(("persist", "note"), [
-    (None, "w5_rank_evidence:empty"),
-    (_persist(events=3, plan=OTHER), None),
-    (_persist(journal=True, terminal=TERMINAL_V2), None),
-    (_persist(journal=True, terminal=TERMINAL_V1), None),
-], ids=("empty", "other-plan", "journal-and-v2-terminal", "complete-copy"))
-def test_no_observation_keeps_the_original_error_and_writes_no_record(tmp_path, persist, note):
-    """F1: copies holding both a journal and a terminal (a complete rank's) are never observed after a raise."""
+def _fail(world, approved, evidence):
+    raise ValueError(FAILURE)
+
+
+@pytest.mark.parametrize(("persist", "status", "refusal", "counts", "manifest"), [
+    (_persist(events=3, terminal=TERMINAL_V2), "technical_failure", "w5_rank_terminal_copied", (72, 0, 0), True),
+    (_persist(journal=True, terminal=TERMINAL_V2), "technical_failure", "w5_rank_terminal_copied", (72, 0, 0), True),
+    (_persist(journal=True, terminal=TERMINAL_V1), "technical_failure", "w5_rank_terminal_complete_unwitnessed",
+     (None,) * 3, True),
+    (_fail, "technical_failure", CODE, (None,) * 3, False),
+    (_persist(events=3, plan=OTHER), "technical_failure", "w5_rank_terminal_evidence", (None,) * 3, False),
+], ids=("v2-terminal-chain-3", "journal-and-v2-terminal", "complete-copy", "empty", "other-plan"))
+def test_every_spent_attempt_after_rank_approval_is_observed(tmp_path, persist, status, refusal, counts, manifest):
+    """R4a rulings as amended (R6 H1, H3, F4): a copied terminal never keeps a floor or a complete ranking; empty or
+    unreadable copies after rank approval are ``ranks_produced_unopened``, with no manifest digest."""
+    world, evidence = _world(tmp_path)
+    with pytest.raises(RankTerminalObserved) as raised:
+        _run(world, evidence, persist)
+    observed = raised.value
+    assert type(observed.__cause__) is ValueError and str(observed.__cause__) == FAILURE
+    record = parse_rank_terminal_observation((world.outbox / RANK_TERMINAL_OBSERVATION).read_bytes())
+    assert (record["observed_status"], record["refusal"]) == (status, refusal)
+    assert (record["planned_slots"], record["ranked_slots"], record["refused_slots"]) == counts
+    assert (record["evidence_manifest_sha256"] is not None) is manifest
+    assert record["exposure"] == "ranks_produced_unopened" or counts == (72, 0, 0)
+    assert sorted(path.name for path in world.outbox.iterdir()) == [caller.RANK_OBSERVATION,
+                                                                    RANK_TERMINAL_OBSERVATION]
+
+
+def test_a_failure_before_the_spend_is_a_refusal_with_no_observation(tmp_path):
+    """Ruling H3: an attempt is a spent slot; the owner raising before the reservation writes no record."""
     world, evidence = _world(tmp_path)
 
-    def fail(world, approved, evidence):
+    def refuse(*_args, **_kwargs):
+        raise ValueError("matched_input:w5_fixture_before_spend")
+    with patch.object(owner, "prepare_primary", refuse), pytest.raises(ValueError, match="w5_fixture_before_spend"):
+        _run(world, evidence)
+    assert not world.spent() and not any(world.outbox.iterdir())
+
+
+def test_a_failure_after_the_spend_and_before_rank_approval_is_observed_with_null_digests(tmp_path):
+    """Ruling H3, rules J1 and J2: no rank plan was approved, so no copies exist and nothing was ranked."""
+    world, evidence = _world(tmp_path)
+
+    def fail_offer(*_args, **_kwargs):
         raise ValueError(FAILURE)
-    with pytest.raises(ValueError, match=FAILURE) as raised:
-        _run(world, evidence, persist or fail)
-    assert type(raised.value) is ValueError and not (world.outbox / RANK_TERMINAL_OBSERVATION).exists()
-    assert sorted(path.name for path in world.outbox.iterdir()) == [caller.RANK_OBSERVATION]
-    notes = raised.value.__notes__
-    persisted = [item for item in notes if item.startswith("w5_rank_evidence:")]
-    assert persisted == [note] if note else len(persisted) == 1 and persisted != ["w5_rank_evidence:empty"]
+    provisioner = world.provisioner()
+    with patch.object(world, "provisioner", lambda: replace(provisioner, provision_rank=fail_offer)), \
+            pytest.raises(RankTerminalObserved) as raised:
+        _run(world, evidence)
+    record = parse_rank_terminal_observation((world.outbox / RANK_TERMINAL_OBSERVATION).read_bytes())
+    assert len(world.spent()) == 1 and record["refusal"] == CODE and record["exposure"] == "none"
+    assert all(record[key] is None for key in ("rank_observation_sha256", "plan_sha256", "evidence_manifest_sha256"))
+    assert sorted(path.name for path in world.outbox.iterdir()) == [RANK_TERMINAL_OBSERVATION]
+    assert raised.value.observation.planned_slots is None
 
 
-def test_a_manifest_bound_to_another_plan_is_noted_as_unobserved(tmp_path):
+def test_a_failure_in_the_grade_path_is_not_a_rank_terminal(tmp_path):
+    """Ruling H3 and plan review F2: once the grade-approval callback is entered, later failures are the grade
+    path's; the error stays the outcome and no observation is written."""
     world, evidence = _world(tmp_path)
-    with pytest.raises(ValueError, match=FAILURE) as raised:
-        _run(world, evidence, _persist(events=3, plan=OTHER))
-    assert "w5_rank_terminal_unobserved:ValueError" in raised.value.__notes__
+
+    def persist(world, approved, evidence_root):
+        rank_world(world.root / "rank-scratch", plan=approved, terminal=TERMINAL_V1, evidence=evidence_root).persist()
+        world.grade_approvals[-1]("1" * 64, "2" * 64, "3" * 64)
+        raise ValueError(FAILURE)
+    with pytest.raises(ValueError, match=FAILURE):
+        _run(world, evidence, persist)
     assert not (world.outbox / RANK_TERMINAL_OBSERVATION).exists()
 
 
@@ -171,7 +222,7 @@ def test_a_failed_publication_keeps_the_original_error_with_its_notes(tmp_path):
         return real(self, name, record)
     with patch.object(caller.AuthorizationChannel, "publish", publish), \
             pytest.raises(ValueError, match=FAILURE) as raised:
-        _run(world, evidence, _persist(events=3))
+        _run(world, evidence, _persist(events=3, terminal=None))
     notes = raised.value.__notes__
     assert "w5_rank_terminal_unobserved:OSError" in notes and any(n.startswith("w5_rank_evidence:") for n in notes)
     assert not (world.outbox / RANK_TERMINAL_OBSERVATION).exists()
@@ -190,74 +241,10 @@ def test_after_an_observed_terminal_the_same_ledger_refuses_another_primary(tmp_
     assert world.events == [] and world.spent() == spent and not any(world.outbox.iterdir())
 
 
-# The closed outbox record.
-
-
 def _observation(**changes) -> RankTerminalObservation:
     base = RankTerminalObservation("technical_failure", None, "1" * 64, "2" * 64, "3" * 64, "4" * 64, 72, 0, 0, (),
                                    ("T4_zero_token_record",), "5" * 64, "none")
     return replace(base, **changes)
-
-
-UNWITNESSED = {"terminal_sha256": None, "planned_slots": None, "ranked_slots": None, "refused_slots": None,
-               "technical_conditions": (), "measurement_sha256": None, "exposure": "ranks_produced_unopened"}
-FLOOR = {"observed_status": "inconclusive_floor", "floor_conditions": ("F5_multi_entry_file",),
-         "technical_conditions": ()}
-
-
-def _raw(**changes) -> bytes:
-    return canonical_bytes(rank_terminal_observation_record(_observation(), rank_observation_sha256="sha256:" + "6" * 64)
-                           | changes)
-
-
-@pytest.mark.parametrize("observation", [
-    _observation(), _observation(**UNWITNESSED), _observation(**UNWITNESSED | {"journal_sha256": None,
-                                                                               "exposure": "none"}),
-    _observation(**FLOOR), _observation(ranked_slots=40, refused_slots=8, exposure="ranks_produced_unopened"),
-    _observation(observed_status="cleanup_unverified"), _observation(observed_status="inadmissible"),
-], ids=("technical", "journal-unwitnessed", "chain-unwitnessed", "floor", "partly-ranked", "cleanup", "inadmissible"))
-def test_the_record_holds_exactly_the_section_3_4_fields(observation):
-    record = rank_terminal_observation_record(observation, rank_observation_sha256="sha256:" + "6" * 64)
-    raw = canonical_bytes(record)
-    assert tuple(sorted(record)) == tuple(sorted(OBSERVATION_FIELDS)) and len(OBSERVATION_FIELDS) == 14
-    assert parse_rank_terminal_observation(raw) == record and record["rank_observation_sha256"] == "6" * 64
-    assert b"/" not in raw and len(raw) < 2048
-
-
-@pytest.mark.parametrize("raw", [
-    _raw(extra=1), canonical_bytes({k: v for k, v in json.loads(_raw()).items() if k != "exposure"}),
-    _raw() + b"\n", _raw().replace(b'":', b'": ', 1), _raw(plan_sha256="A" * 64), _raw(terminal_sha256="sha256:" + "2" * 64),
-    _raw(schema="cloe-w5-heldout-rank-terminal-observation-v2"), _raw(observed_status="ranking_complete"),
-    _raw(ranked_slots=None), _raw(planned_slots=71), _raw(ranked_slots=70, refused_slots=8), _raw(refused_slots=-1),
-    _raw(ranked_slots=True), _raw(ranked_slots=1), _raw(terminal_sha256=None), _raw(exposure="ranks_opened"),
-    _raw(exposure="scores_exposed"), _raw(technical_conditions=["T9_reachability_disagreement", "T4_zero_token_record"]),
-    _raw(technical_conditions=["T4_zero_token_record"] * 2), _raw(floor_conditions=["../F5"]),
-    _raw(**UNWITNESSED | {"technical_conditions": []} | {"observed_status": "inconclusive_floor"}),
-    _raw(**UNWITNESSED | {"technical_conditions": ["T4_zero_token_record"]}),
-    _raw(**UNWITNESSED | {"technical_conditions": [], "measurement_sha256": "5" * 64}),
-    _raw(**UNWITNESSED | {"technical_conditions": [], "terminal_sha256": "2" * 64}),
-    _raw(**UNWITNESSED | {"technical_conditions": [], "exposure": "none"}),
-    _raw(**FLOOR | {"floor_conditions": ["F5_multi_entry_file"], "technical_conditions": ["T4_zero_token_record"]}),
-    _raw(**FLOOR | {"floor_conditions": [], "technical_conditions": []}),
-    _raw(**FLOOR | {"floor_conditions": ["F5_multi_entry_file"], "technical_conditions": [], "journal_sha256": None}),
-    _raw(**FLOOR | {"floor_conditions": ["F5_multi_entry_file"], "technical_conditions": [],
-                    "exposure": "ranks_produced_unopened"}),
-    _raw(**FLOOR | {"floor_conditions": ["F5_multi_entry_file"], "technical_conditions": [], "refused_slots": 8}),
-    b"{" + b" " * (16 * 1024) + b"}", "not bytes",
-])
-def test_the_parser_refuses_every_record_outside_its_rules(raw):
-    with pytest.raises(ValueError):
-        parse_rank_terminal_observation(raw)
-
-
-def test_the_record_builder_refuses_an_invalid_observation():
-    with pytest.raises(ValueError, match="w5_rank_terminal_observation"):
-        rank_terminal_observation_record(_observation(observed_status="ranking_complete"),
-                                         rank_observation_sha256="sha256:" + "6" * 64)
-    with pytest.raises(ValueError, match="w5_rank_terminal_observation"):
-        rank_terminal_observation_record(_observation(), rank_observation_sha256="sha256:short")
-    with pytest.raises(ValueError, match="w5_rank_terminal_observation"):
-        rank_terminal_observation_record(object(), rank_observation_sha256="sha256:" + "6" * 64)  # type: ignore[arg-type]
 
 
 # The entrypoint.
@@ -276,6 +263,7 @@ def _argv(world: World, cohort: str | None = None) -> list[str]:
 @pytest.mark.parametrize(("case", "code"), [
     ("stale-observation", "matched_input:w5_heldout_outbox_not_empty"),
     ("qualification-cohort", "matched_input:w5_heldout_non_operational_cohort"),
+    ("floor-cohort", "matched_input:w5_heldout_floor_qualification_cohort"),
     ("qualification-home", "matched_input:w5_heldout_qualification_home"),
 ])
 def test_the_entrypoint_refuses_before_any_spend(tmp_path, capsys, case, code):
@@ -285,7 +273,8 @@ def test_the_entrypoint_refuses_before_any_spend(tmp_path, capsys, case, code):
     world = World(root / "w").authorize()
     if case == "stale-observation":
         (world.outbox / RANK_TERMINAL_OBSERVATION).write_bytes(b"{}")
-    cohort = NATIVE_QUALIFICATION_COHORT if case == "qualification-cohort" else None
+    cohort = {"qualification-cohort": NATIVE_QUALIFICATION_COHORT,
+              "floor-cohort": caller.FLOOR_QUALIFICATION_COHORT_SHA256}.get(case)
     assert primary.main(_argv(world, cohort)) == 1
     printed = capsys.readouterr()
     assert (printed.out, printed.err) == ("", code + "\n") and not world.spent()

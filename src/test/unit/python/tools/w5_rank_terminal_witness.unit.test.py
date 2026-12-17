@@ -185,7 +185,7 @@ def test_ruling_a_an_interrupted_journal_less_chain_supports_no_floor_and_no_com
     raw = _terminal("inconclusive_floor", journal=None, report={"cleanup": "proven"}, stage="cleanup", **FLOOR)
     world = _World(tmp_path, journal=False, terminal=raw, chain_only=events)
     evidence = world.rank.persist()
-    assert evidence.journal_sha256 is None and len(evidence.members) == events + 1
+    assert evidence.journal_sha256 is None and len(evidence.members) == events + 2  # the lock and terminal.json
     witness = world.witness(evidence=evidence)
     assert witness.floor_precheck == "w5_rank_floor_journal_absent"
     observation = world.accept(witness.record())

@@ -40,7 +40,7 @@ def test_a_genuine_floor_is_kept_with_no_exposure(tmp_path: Path) -> None:
     evidence = run.persist()
     assert [path for path, _ in evidence.members] == [
         "ranking/events/.lock", "ranking/events/00000.json", "ranking/events/00001.json",
-        "ranking/matched-ranking.json"]
+        "ranking/matched-ranking.json", "terminal.json"]
     witness = run.witness(evidence)
     assert witness.floor_precheck is None and witness.status == "inconclusive_floor"
     observation = run.accept(witness)

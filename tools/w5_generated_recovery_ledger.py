@@ -6,7 +6,9 @@ recovery ledger holding three O0 records, any superseding records, and dispositi
 the validating writer. Values are deterministic digests of the generated cohort. There is no precondition bypass.
 
 ``extend_generated_ledger`` and ``complete_generated_attempt_2`` add the section 7.4 records (R4c) to such a
-ledger, again only through the validating writer. The attempt 2 terminal is R6's, so this module never places it.
+ledger, again only through the validating writer. Since R6 the attempt 2 terminal is a parsed record;
+``write_generated_attempt_2_terminal`` places a generated one, through the same writer, for callers that do not run
+the successor launcher itself.
 
 ``write_generated_diagnostic`` (R5b) writes the next parseable generated diagnostic, complete or incomplete, on a
 given H, through the section 5.4 entry point (``record_diagnostic``), so it meets every precondition a real one
@@ -29,6 +31,8 @@ from w5_preflight_diagnostic_output import (
     T3_REFUSAL_CODES, diagnostic_record,
 )
 from w5_heldout_primary_reservation import reserve_primary
+from w5_rank_terminal_observation import RankTerminalObservation
+from w5_recovery_attempt_2_terminal import attempt_2_terminal_record
 from w5_preflight_diagnostic_state import diagnostic_preconditions, record_diagnostic
 from w5_recovery_ledger import load_recovery_ledger, refuse_qualification_home, write_recovery_record
 from w5_recovery_records import (
@@ -251,27 +255,74 @@ def extend_generated_ledger(
     return digests
 
 
+def generated_attempt_2_observation(cohort_sha256: str, status: str,
+                                    floor_conditions: tuple[str, ...] = ()) -> RankTerminalObservation:
+    """A generated observation for ``status``: complete 72/64/8, a kept floor 72/0/0, else a counted 72/0/72."""
+    plan, terminal, journal = (_value(cohort_sha256, label) for label in ("attempt-2-plan", "attempt-2-terminal",
+                                                                          "attempt-2-journal"))
+    manifest = _value(cohort_sha256, "evidence-manifest")
+    if status == "ranking_complete":
+        return RankTerminalObservation(status, None, plan, terminal, manifest, journal, 72, 64, 8, (), (), None,
+                                       "ranks_produced_unopened")
+    if status == "inconclusive_floor":
+        return RankTerminalObservation(status, None, plan, terminal, manifest, journal, 72, 0, 0,
+                                       tuple(floor_conditions), (), _value(cohort_sha256, "attempt-2-measurement"),
+                                       "none")
+    return RankTerminalObservation(status, None, plan, terminal, manifest, None, 72, 0, 72, (),
+                                   ("T4_generated_technical",), None, "none")
+
+
+def write_generated_attempt_2_terminal(
+    recovery_root: Path, *, identity: tuple[int, int], cohort_sha256: str, status: str | None = None,
+    observation: RankTerminalObservation | None = None,
+) -> str:
+    """Place the attempt 2 terminal after the decision, through the validating writer; return its digest (hex).
+
+    Without ``status`` or ``observation`` it is the outcome the decision's branch expects: a complete ranking under
+    (a) (written at the grade approval, ruling H6) or the decision's floor under (b).
+    """
+    ledger = load_recovery_ledger(recovery_root, identity=identity, cohort_sha256=cohort_sha256)
+    decision = ledger.decision
+    require_match(decision is not None and decision.record is not None, "w5_generated_attempt_2_decision_missing")
+    assert decision is not None and decision.record is not None
+    if observation is None:
+        expected = "ranking_complete" if decision.record["branch"] == "a" else "inconclusive_floor"
+        observation = generated_attempt_2_observation(cohort_sha256, status or expected,
+                                                      tuple(decision.record["floor_conditions"]))
+    return write_recovery_record(recovery_root, ATTEMPT_2_TERMINAL, generated_attempt_2_terminal(
+        cohort_sha256, observation), identity=identity, cohort_sha256=cohort_sha256)
+
+
+def generated_attempt_2_terminal(cohort_sha256: str, observation: RankTerminalObservation) -> dict[str, Any]:
+    """The validated attempt 2 terminal record for ``observation`` (written at the grade approval only if complete)."""
+    written_at = "grade_approval" if observation.observed_status == "ranking_complete" else "after_teardown"
+    rank = None if observation.plan_sha256 is None else _value(cohort_sha256, "attempt-2-rank")
+    return attempt_2_terminal_record(observation, rank_observation_sha256=rank, written_at=written_at)
+
+
 def complete_generated_attempt_2(
     recovery_root: Path, *, identity: tuple[int, int], cohort_sha256: str, disposition: bool = True,
 ) -> dict[str, str]:
-    """After the decision and the caller-placed attempt 2 terminal, write O8 and (unless told not to) O9.
+    """After the decision and the attempt 2 terminal, write O8 and (unless told not to) O9.
 
-    O8 keeps the outcome the decision's branch expects: a complete ranking under (a), in D2 with ranks produced and
-    unopened, or a floor under (b) with exposure ``none``. O9 takes its label from the section 7.4.4 rules.
+    O8 takes the terminal's status, manifest and exposure (raised to ranks produced and unopened for a complete
+    ranking, in D2). It keeps a complete ranking or a floor, and lowers every other status to incomplete_technical.
+    O9 takes its label from the section 7.4.4 rules.
     """
     ledger = load_recovery_ledger(recovery_root, identity=identity, cohort_sha256=cohort_sha256)
     decision, terminal, first = ledger.decision, ledger.member(ATTEMPT_2_TERMINAL), ledger.disposition_1
     require_match(decision is not None and terminal is not None and first is not None,
                   "w5_generated_attempt_2_terminal_missing")
     assert decision is not None and decision.record is not None and terminal is not None and first is not None
-    branch = decision.record["branch"]
-    outcome = "ranking_complete" if branch == "a" else "inconclusive_floor"
-    exposure = "ranks_produced_unopened" if branch == "a" else "none"
+    assert terminal.record is not None
+    observed = terminal.record["observed_status"]
+    outcome = observed if observed in ("ranking_complete", "inconclusive_floor") else INCOMPLETE_TECHNICAL
+    exposure = terminal.record["exposure"]
     decision_ref = _ref(decision.name.name, decision.sha256)
     digests = {ATTEMPT_2_REVIEW: write_recovery_record(recovery_root, ATTEMPT_2_REVIEW, {
         "schema": ATTEMPT_2_REVIEW_SCHEMA, "decision": decision_ref,
-        "attempt_2_terminal": _ref(ATTEMPT_2_TERMINAL, terminal.sha256), "observed_status": outcome,
-        "deployment": "D2", "evidence_manifest_sha256": _value(cohort_sha256, "evidence-manifest"),
+        "attempt_2_terminal": _ref(ATTEMPT_2_TERMINAL, terminal.sha256), "observed_status": observed,
+        "deployment": "D2", "evidence_manifest_sha256": terminal.record["evidence_manifest_sha256"],
         "launcher_export_record_sha256": _value(cohort_sha256, "launcher-export"), "evidence_checks_passed": True,
         "reviewed_outcome": outcome, "exposure": exposure, "o0_error_after_decision": False,
     }, identity=identity, cohort_sha256=cohort_sha256)}

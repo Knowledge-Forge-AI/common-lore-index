@@ -17,7 +17,7 @@ from src.test.unit.python.tools.w5_rank_evidence_fixtures import (
 )
 import w5_rank_evidence_custody as custody
 from w5_rank_evidence_custody import (
-    JOURNAL, LOCK, MANIFEST, MANIFEST_SCHEMA, bind_evidence_root, describe_rank_evidence, parse_manifest,
+    JOURNAL, LOCK, MANIFEST, MANIFEST_SCHEMA, TERMINAL, bind_evidence_root, describe_rank_evidence, parse_manifest,
     read_rank_evidence, require_persisted_journal,
 )
 
@@ -38,7 +38,9 @@ def test_the_copies_are_exact_private_and_survive_teardown(tmp_path: Path, termi
     evidence = world.persist()
     sources = {JOURNAL: world.attempt / JOURNAL, LOCK: world.attempt / LOCK} | {
         f"ranking/events/{index:05d}.json": world.attempt / f"ranking/events/{index:05d}.json" for index in range(3)}
-    assert [path for path, _ in evidence.members] == sorted(sources)
+    # Ruling H1 (W5REC-R6b): the terminal's bytes are the last member, under the manifest's terminal digest.
+    sources[TERMINAL] = world.authority / f"terminal-{PLAN}.json"
+    assert [path for path, _ in evidence.members] == sorted(sources) and evidence.members[-1][0] == TERMINAL
     for path, source in sources.items():
         assert (world.evidence / path).read_bytes() == source.read_bytes()
     assert _modes(world.evidence) == {MANIFEST: 0o600, "ranking": 0o700, "ranking/events": 0o700} | dict.fromkeys(
@@ -47,7 +49,7 @@ def test_the_copies_are_exact_private_and_survive_teardown(tmp_path: Path, termi
     assert manifest["schema"] == MANIFEST_SCHEMA and manifest["plan_sha256"] == PLAN
     assert manifest["journal_sha256"] == world.journal_sha256 == evidence.journal_sha256
     terminal_raw = (world.authority / f"terminal-{PLAN}.json").read_bytes()
-    assert evidence.terminal_sha256 == custody.sha256(terminal_raw).hexdigest()
+    assert evidence.terminal_sha256 == custody.sha256(terminal_raw).hexdigest() == dict(evidence.members)[TERMINAL]
     # Teardown removes every source; the host re-reads only the copies.
     shutil.rmtree(world.attempt)
     shutil.rmtree(world.authority)
@@ -58,11 +60,12 @@ def test_the_copies_are_exact_private_and_survive_teardown(tmp_path: Path, termi
         "w5_rank_evidence:" + evidence.manifest_sha256)
 
 
-def test_no_journal_is_recorded_with_no_members(tmp_path: Path) -> None:
+def test_no_journal_is_recorded_with_only_the_terminal_member(tmp_path: Path) -> None:
     world = rank_world(tmp_path / "w", journal=False)
     evidence = world.persist()
-    assert (evidence.journal_sha256, evidence.members) == (None, ())
-    assert sorted(os.listdir(world.evidence)) == [MANIFEST] and _read(world.evidence) == evidence
+    assert (evidence.journal_sha256, evidence.members) == (None, ((TERMINAL, evidence.terminal_sha256),))
+    # A terminal-only manifest has no ranking/ directory (ruling H1).
+    assert sorted(os.listdir(world.evidence)) == [MANIFEST, TERMINAL] and _read(world.evidence) == evidence
     with pytest.raises(ValueError, match="w5_rank_evidence_journal_required"):
         require_persisted_journal(world.evidence, expected_identity=identity(world.evidence), plan_sha256=PLAN)
 

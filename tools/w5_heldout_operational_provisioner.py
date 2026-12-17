@@ -32,6 +32,7 @@ Cohort-neutral: no test support and no qualification module is imported.
 
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
+from functools import partial
 import os
 from pathlib import Path
 import re
@@ -61,7 +62,7 @@ from w5_heldout_release_identity import verify_runtime_archive
 from w5_heldout_reviewed_runtime import ReviewedRuntime
 from w5_heldout_role_programs import OperationalRoleStager
 from w5_heldout_role_provision import HeldOutPublication, HeldOutRoleWorld, bind_heldout_role_provisioner
-from w5_heldout_role_staging import ObservedGuestOwnership, bind_heldout_grade_release
+from w5_heldout_role_staging import ObservedGuestOwnership, bind_heldout_grade_release, stage_heldout_rank
 from w5_heldout_study_scope import StudyScopeCloser, await_admin_ready
 from w5_native_control_issuer import PublicationFiles
 from w5_native_postgres_supervision import bind_postgres_supervision
@@ -107,8 +108,13 @@ def bind_operational_provisioner(
     measure_guest_owners: Callable[..., Any] | None, role_programs: OperationalRoleStager | None = None,
     inspect_image: Callable[[str], bytes] | None = None, supervise=bind_postgres_supervision, timeout: int = 20,
     now: Callable[[], float] = monotonic, pause: Callable[[float], None] = sleep,
+    expected_measurement_sha256: str | None = None,
 ) -> OperationalProvisioner:
-    """Bind the operational provisioner; every unavailable input refuses before the primary slot is spent."""
+    """Bind the operational provisioner; every unavailable input refuses before the primary slot is spent.
+
+    The successor passes its recovery decision's expected measurement digest; the issued and recomputed rank plans
+    then carry it (W5 recovery spec 7.6, ruling H5).
+    """
     require_match(type(database_plan) is HeldOutDatabasePlan, "w5_heldout_operational_plan")
     plan = database_plan
     state: dict[str, Any] = {}
@@ -156,6 +162,7 @@ def bind_operational_provisioner(
                 model_bootstrap=provisioning.model_bootstrap, model_pins=provisioning.model_pins,
                 worker_source_closure=provisioning.worker_source_closure, attempt_id=provisioning.attempt_id,
                 bind_grade_release=grade_release,
+                stage_rank=partial(stage_heldout_rank, expected_measurement_sha256=expected_measurement_sha256),
             )
 
     def grade_release(**kwargs):
@@ -188,6 +195,7 @@ def bind_operational_provisioner(
             decision_sha256=prepared.activation.decision_sha256,
             role_bootstrap=provisioning.programs["grade"].bootstrap,
             publication_program=provisioning.publication_program, retirement_sha256=state["retirement"],
+            expected_measurement_sha256=expected_measurement_sha256,
         )
         require_match(computed.identity() == plan_sha256, "w5_heldout_operational_grade_disclosure")
         state["grade"] = disclosure
@@ -272,6 +280,7 @@ def bind_operational_provisioner(
             prepared.runtime, disclosure, state["owners"], decision_sha256=prepared.activation.decision_sha256,
             rank_bootstrap=provisioning.programs["rank"].bootstrap,
             publication_program=provisioning.publication_program,
+            expected_measurement_sha256=expected_measurement_sha256,
         )
         require_match(type(offer) is HeldOutRankOffer and template == offer.rank_template
                       and computed.identity() == ranking_plan_identity(offer.rank_raw, mode="held_out"),

@@ -56,7 +56,8 @@ PUBLICATION_PROGRAM = (
 )
 # The operational path's static import closure: entry modules, in the runtime ``sys.path`` root order.
 PROGRAM_ROOTS = ("tools", "src/main/python")
-PROGRAM_ENTRIES = ("run_w5_heldout_primary", "w5_heldout_publisher_child")
+# W5REC-R6 adds attempt 2's entry (W5 recovery spec 5.2 and 8.1 item 7).
+PROGRAM_ENTRIES = ("run_w5_heldout_primary", "w5_heldout_publisher_child", "run_w5_heldout_successor")
 ROLE_SOURCE_MAP = "tools/w5_role_sources/source-map-v1.json"
 # Checkout files the operational path reads as bytes rather than importing.
 OPERATIONAL_DATA = (

@@ -3,8 +3,9 @@
 The operational caller requires a v2 reviewed envelope (``publication_inputs`` instead of a run-output recipe
 pin). It publishes the v4 rank observation and the v2 grade observation, both digests only; the maintainer
 recomputes the rank and grade plans from them with ``w5_heldout_rank_plan`` and ``w5_heldout_grade_plan``.
-After the verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3); a
-non-complete terminal is published to the outbox and raised as ``RankTerminalObserved`` (W5REC-R4a, section 3.4).
+After the verified teardown it re-reads only the rank evidence the supervisor persisted (spec section 3.3). Every
+spent attempt outside the grade path is published to the outbox and raised as ``RankTerminalObserved`` (W5REC-R4a
+and the R6 rulings, section 3.4 and Appendix H; ``w5_rank_terminal_copied``).
 """
 
 from collections.abc import Callable, Mapping
@@ -34,7 +35,7 @@ from w5_heldout_study_scope import ScopeClosure
 from w5_native_postgres_admission import LABEL
 from w5_native_role_inspection import Backing, check_role_backings
 from w5_rank_evidence_custody import require_persisted_journal
-from w5_rank_floor_journal import raise_observed_failure, raise_observed_terminal
+from w5_rank_terminal_copied import bind_operational_evidence_root, observe_failure, observe_returned
 
 LAUNCH_SCHEMA = "cloe-w5-heldout-operational-launch-v2"
 _MANIFEST_FIELDS = ("schema", "cohort_sha256", "database_plan", "provisioning")
@@ -61,6 +62,7 @@ _BANNED_KEYS = frozenset({
 _BANNED_SCHEMAS = ("cloe-w5-native-qualification", "cloe-w5-generated")
 _IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _GUEST_NAME = re.compile(r"/cloe-w5-(?:rank|grade|model)-[0-9a-f]{32}\Z")
+FLOOR_QUALIFICATION_COHORT_SHA256 = "sha256:d870b4b2dee94f7fa89e586394bdd8a9f8ad99d1d222c76ec96d31ee9f27a7ac"  # R7 F5
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +125,11 @@ def _pin(value: object) -> str:
     return "sha256:" + digest_value(str(value).removeprefix("sha256:"))
 
 
+def refuse_generated_cohort(cohort: object) -> None:  # R7 ruling F5: both generated qualification cohorts refuse.
+    require_match(cohort != NATIVE_QUALIFICATION_COHORT, "w5_heldout_non_operational_cohort")
+    require_match(cohort != FLOOR_QUALIFICATION_COHORT_SHA256, "w5_heldout_floor_qualification_cohort")
+
+
 def _refuse_qualification_home(path: Path) -> None:
     for directory in (path, *path.parents):
         require_match(not os.path.lexists(directory / QUALIFICATION_HOME_MARKER), "w5_heldout_qualification_home")
@@ -146,7 +153,7 @@ def load_operational_inputs(
     """Read only the explicitly pinned members of a private operator/custody directory."""
     require_match(set(digests) == set(STATIC_MEMBERS), "w5_heldout_operational_digest_census")
     cohort = _pin(expected_cohort)
-    require_match(cohort != NATIVE_QUALIFICATION_COHORT, "w5_heldout_non_operational_cohort")
+    refuse_generated_cohort(cohort)
     for path in (authorization, ledger, outbox):
         require_match(isinstance(path, Path), "w5_heldout_operational_path")
         _refuse_qualification_home(path)
@@ -207,6 +214,7 @@ def verify_operational_authority(
 ) -> tuple[PrimaryActivation, ReviewedRuntime]:
     """Authenticate the decision, reviewed runtime, owner plan and ledger before any Docker work."""
     require_match(type(inputs) is OperationalInputs, "w5_heldout_operational_inputs")
+    refuse_generated_cohort(inputs.expected_cohort)
     activation = bind_primary_activation(
         inputs.decision_raw, expected_decision=inputs.expected_decision, runtime_envelope=inputs.runtime_envelope,
         review_receipt=inputs.review_receipt, expected_cohort=inputs.expected_cohort,
@@ -314,17 +322,6 @@ def _require_outbox_separate(outbox: Backing, roots: Mapping[str, Mapping[str, P
     require_match(not any(outbox.overlaps(backing) for role in backings.values() for backing in role.values()), code)
 
 
-def _bind_evidence_root(inputs: OperationalInputs, root: Path) -> Backing:
-    """A private, empty evidence root apart from the authorization, ledger and outbox, checked before the spend."""
-    require_match(isinstance(root, Path), "w5_heldout_evidence_root")
-    _refuse_qualification_home(root)
-    backing = private_authority_backing(root)
-    require_match(not os.listdir(root), "w5_heldout_evidence_root_not_empty")
-    others = (inputs.authorization, inputs.ledger, inputs.outbox)
-    require_match(not any(backing.overlaps(private_authority_backing(path)) for path in others), "w5_heldout_evidence_root_overlap")
-    return backing
-
-
 def run_operational_primary(
     inputs: OperationalInputs, *, source: tuple[str, str], provisioner: OperationalProvisioner,
     engine: Mapping[str, Callable[..., Any]], docker: Path, socket: Path, wait_timeout: int,
@@ -334,7 +331,8 @@ def run_operational_primary(
     """Spend the slot only after every pre-setup authority and the provisioner; the entry always passes the v5
     ``evidence_root`` (``None`` only in faked-guest worlds), whose copies are re-read after the verified teardown."""
     require_match(type(provisioner) is OperationalProvisioner, "w5_heldout_operational_provisioner")
-    evidence = None if evidence_root is None else _bind_evidence_root(inputs, evidence_root)
+    evidence = None if evidence_root is None else bind_operational_evidence_root(
+        evidence_root, others=(inputs.authorization, inputs.ledger, inputs.outbox))
     activation, reviewed = verify_operational_authority(inputs, source=source)
     provisioner.require_available(reviewed)
     channel = AuthorizationChannel(inputs.authorization, inputs.authorization_identity, inputs.outbox, inputs.outbox_identity, reply_timeout, now, pause)
@@ -369,6 +367,7 @@ def run_operational_primary(
 
     def grade_approval(plan, terminal, database):
         require_match("rank_observation" in state, "w5_heldout_operational_order")
+        state["grade"] = "entered"  # A witnessed complete rank: later failures belong to the grade path (ruling H3).
         return approve_grade(channel, state["rank_observation"], plan, terminal, database,
                              provisioner.grade_disclosure())
 
@@ -392,9 +391,10 @@ def run_operational_primary(
         )
     except Exception as error:
         if evidence_root is not None and evidence is not None:
-            raise_observed_failure(channel.publish, state, evidence_root, evidence.identity, error)
+            observe_failure(channel.publish, state, evidence_root, evidence.identity, error,
+                            spent=os.path.lexists(inputs.ledger / primary_slot(activation.cohort_sha256)))
         raise
     if evidence_root is not None and evidence is not None:
-        raise_observed_terminal(channel.publish, state, result, evidence_root, evidence.identity)
+        observe_returned(channel.publish, state, result, evidence_root, evidence.identity)
         require_persisted_journal(evidence_root, expected_identity=evidence.identity, plan_sha256=state.get("rank"))
     return result
