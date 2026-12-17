@@ -23,6 +23,14 @@ _REPO = Path(output.__file__).resolve().parents[1]
 _HEX = "a" * 64
 
 
+_PINS = {"attempt_1_sha256": "3" * 64, "head_sha256": "4" * 64, "item_7_check_sha256": "5" * 64}
+_RECORD: dict[str, Any] = {
+    "index": 1, "cohort_sha256": "d" * 64, "commitment_sha256": _HEX, "plan_sha256": "e" * 64,
+    "envelope_sha256": "f" * 64, "head_commit": "1" * 40, "head_tree": "2" * 40,
+    "query_attempt_id": "w5-diagnostic-query-1", "publication_inputs": _PINS,
+}
+
+
 def _valid() -> dict[str, Any]:
     """A complete, ready measurement: 24 single-entry measured files, 24 queries, nothing held."""
     conditions: dict[str, Any] = {name: {"held": False, "count": 0} for name in output.CONDITIONS}
@@ -39,7 +47,7 @@ def _valid() -> dict[str, Any]:
             "lexical_table": {"zero": {"with_fit": 0, "without_fit": 0}, "one": {"with_fit": 24, "without_fit": 0},
                               "many": {"with_fit": 0, "without_fit": 0}},
             "exclusions": dict.fromkeys(output.EXCLUSION_CATEGORIES, 0), "gap": 0, "gap_covered": 0,
-            "zero_entry_measured": 0, "zero_entry_unmeasured": 0, "truncated": False,
+            "g4_fileless": 0, "zero_entry_measured": 0, "zero_entry_unmeasured": 0, "truncated": False,
         },
         "request_caps_passed": True, "p_old": {"verdict": "ready", "clauses": [False] * 10}, "query_records": 24,
     }
@@ -78,11 +86,11 @@ def test_a_valid_measurement_and_record_are_accepted() -> None:
     assert output.validate_measurement(value) is value
     raw = output.canonical(value)
     assert output.read_measurement(raw) == value
-    record = output.diagnostic_record(value, cohort_sha256="d" * 64, commitment_sha256=_HEX, plan_sha256="e" * 64,
-                                      envelope_sha256="f" * 64, head_commit="1" * 40, head_tree="2" * 40,
-                                      query_attempt_id="w5-diagnostic-query-1")
+    record = output.diagnostic_record(value, **_RECORD)
     assert output.validate_diagnostic_record(record) is record
     assert record["query_attempt_id_sha256"] != "w5-diagnostic-query-1" and len(record["query_attempt_id_sha256"]) == 64
+    assert (record["index"], record["status"], record["incomplete_cause"]) == (1, "complete", None)
+    assert record["publication_inputs"] == _PINS
 
 
 def _mutated(change) -> dict[str, Any]:
@@ -202,8 +210,63 @@ def test_canonical_bytes_are_required() -> None:
     ({"query_attempt_id": ""}, "w5_diagnostic_query_attempt"),
 ))
 def test_record_assembly_refuses_a_mismatched_commitment_or_head(change: dict, code: str) -> None:
-    options = {"cohort_sha256": "d" * 64, "commitment_sha256": _HEX, "plan_sha256": "e" * 64,
-               "envelope_sha256": "f" * 64, "head_commit": "1" * 40, "head_tree": "2" * 40,
-               "query_attempt_id": "w5-diagnostic-query-1"} | change
+    options = _RECORD | change
     with pytest.raises(ValueError, match=f"matched_input:{code}$"):
         output.diagnostic_record(_valid(), **options)
+
+
+@pytest.mark.parametrize("change,code", (
+    ({"index": 0}, "w5_diagnostic_record_index"),
+    ({"index": 5}, "w5_diagnostic_record_index"),
+    ({"index": True}, "w5_diagnostic_record_index"),
+    ({"publication_inputs": {**_PINS, "attempt_1_sha256": "sha256:" + "3" * 64}},
+     "w5_diagnostic_record_publication_inputs"),
+    ({"publication_inputs": {k: v for k, v in _PINS.items() if k != "item_7_check_sha256"}},
+     "w5_diagnostic_record_publication_inputs"),
+    ({"publication_inputs": {**_PINS, "rank_plan_sha256": "6" * 64}}, "w5_diagnostic_record_publication_inputs"),
+    ({"incomplete_cause": "grade_staging"}, "w5_diagnostic_record_cause"),
+))
+def test_record_index_publication_inputs_and_cause_are_closed(change: dict, code: str) -> None:
+    with pytest.raises(ValueError, match=f"matched_input:{code}$"):
+        output.diagnostic_record(None if "incomplete_cause" in change else _valid(), **(_RECORD | change))
+
+
+@pytest.mark.parametrize("cause", output.INCOMPLETE_CAUSES)
+def test_an_incomplete_record_names_one_observed_cause_and_carries_no_measurement(cause: str) -> None:
+    """R5a ruling 3: an empty partition, a cap or split refusal, or a T0 census failure leaves the record incomplete."""
+    record = output.diagnostic_record(None, **_RECORD, incomplete_cause=cause)
+    assert (record["status"], record["incomplete_cause"], record["measurement"]) == ("incomplete", cause, None)
+    assert record["head"] == {"commit": "1" * 40, "tree": "2" * 40} and record["publication_inputs"] == _PINS
+    with pytest.raises(ValueError, match="matched_input:w5_diagnostic_record_status$"):
+        output.diagnostic_record(_valid(), **_RECORD, incomplete_cause=cause)
+
+
+@pytest.mark.parametrize("change,code", (
+    ({"status": "incomplete"}, "w5_diagnostic_record_cause"),
+    ({"status": "complete", "incomplete_cause": "publication"}, "w5_diagnostic_record_status"),
+    ({"status": "partial"}, "w5_diagnostic_record_status"),
+    ({"measurement": None}, "w5_diagnostic_measurement"),
+))
+def test_complete_exactly_when_the_cause_is_null_and_the_measurement_is_valid(change: dict, code: str) -> None:
+    record = output.diagnostic_record(_valid(), **_RECORD) | change
+    with pytest.raises(ValueError, match=f"matched_input:{code}$"):
+        output.validate_diagnostic_record(record)
+
+
+def test_g4_fileless_is_bounded_by_its_category_count() -> None:
+    """R5a ruling 2: the file-less G4 exclusions are disclosed, at most the G4 category's exclusion count."""
+    assert output.G4_CATEGORY in output.EXCLUSION_CATEGORIES
+
+    def g4(fileless: int, category: int):
+        def change(value: dict) -> None:
+            value["disclosures"]["g4_fileless"] = fileless
+            value["disclosures"]["exclusions"][output.G4_CATEGORY] = category
+        return change
+    output.validate_measurement(_mutated(g4(2, 2)))
+    output.validate_measurement(_mutated(g4(0, 3)))
+    with pytest.raises(ValueError, match="matched_input:w5_diagnostic_g4_fileless$"):
+        output.validate_measurement(_mutated(g4(3, 2)))
+    with pytest.raises(ValueError, match="matched_input:w5_diagnostic_disclosure_range$"):
+        output.validate_measurement(_mutated(g4(-1, 0)))
+    with pytest.raises(ValueError, match="matched_input:w5_diagnostic_disclosures$"):
+        output.validate_measurement(_mutated(lambda v: v["disclosures"].pop("g4_fileless")))

@@ -44,6 +44,27 @@ ADR and the spec for three open items:
 
 Spec Appendix E records where each item is resolved.
 
+Implementation phase R5b stopped without changes on two blockers. First,
+R5a ruling 1 required attempt 1's `publication_inputs` pin to equal H's,
+but two members of the publication closure have changed since
+`43d6659c`. Second, the worker's admission packet needs P's identities,
+and the controller may not parse the requests. On 2026-12-17 the
+prompter ruled on both:
+
+- R5a ruling 1 is withdrawn. The section 8.1 item 7 checker decides
+  which publication-closure members may differ. The diagnostic record
+  discloses and binds attempt 1's pin, H's recomputed pin and the
+  checker's result digest, and compares them with nothing.
+- P emits a closed, digest-only `admission-identities.json`. The
+  controller validates it against the hashes of the opaque requests.
+
+Phase R5b2 amended this ADR and spec sections 5.1 to 5.4, 5.6 and 9 for
+those rulings. It implemented the diagnostic record, the ledger rules
+and the identities file. It stopped before container orchestration,
+because the amended spec still contradicts itself on the publication
+program's `grade.tar` and on P's network. Spec Appendix G records the
+rulings, what R5b2 implemented, and the questions left for the prompter.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R8 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
@@ -306,13 +327,19 @@ grading handoff applies the same complete-only gate
      does. It has read-only publications and a read-only PostgreSQL login,
      and it never sees a worker response. That guest can still form a
      native or lexical rank. The diagnostic envelope review discloses and
-     bounds that residual capability: the guest holds no gold, and its only
-     output is the validated diagnostic record.
+     bounds that residual capability: the guest holds no gold. Its only
+     outputs are the two split requests, the validated diagnostic record,
+     and a closed file that holds only digests,
+     `admission-identities.json` (spec Appendix G).
    - **Controller and responses.** The host controller never opens,
      mounts, lists, copies, exports or inspects a response directory. Each
      response is a one-use volume attached only to its worker and then its
      verifier. The controller relays only the two split requests and the
-     verifier outputs. Because the controller holds engine authority, this
+     verifier outputs. It also reads `admission-identities.json`: it checks
+     the file's closed shape, and checks each `request_sha256` against the
+     SHA-256 of the opaque request bytes. Hashing is not parsing. It then
+     builds each admission packet from those values. A wrong value fails
+     closed at the frozen worker's equality check. Because the controller holds engine authority, this
      is behavioural. O2 therefore reviews the controller's engine calls,
      not only the rendered bindings.
    - **The measurement guest's reads.** Lexical admission reads only
@@ -330,8 +357,13 @@ grading handoff applies the same complete-only gate
    - **Query encoding.** It is disclosed.
    - **Shared state.** The diagnostic shares no catalog, retirement scope,
      worker attempt or response with any attempt.
-   - **Pins.** It uses attempt 1's runtime pins byte for byte, and a
-     custody directory that holds only `evaluator.tar`.
+   - **Pins.** It uses attempt 1's runtime pins byte for byte, except
+     `publication_inputs`, and a custody directory that holds only
+     `evaluator.tar`. The section 8.1 item 7 checker bounds which
+     publication-closure members may differ. The record discloses and
+     binds attempt 1's pin, H's recomputed pin and the checker's result
+     digest, and compares none of them with attempt 1 (R5b ruling 1, spec
+     section 5.2).
    - **Ledger.** It has its own ledger names, a state machine and a cap. It
      neither consumes nor creates an attempt slot.
    - **Not exposure.** It is recorded as a structural disclosure.

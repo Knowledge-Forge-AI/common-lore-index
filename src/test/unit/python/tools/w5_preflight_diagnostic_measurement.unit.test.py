@@ -151,8 +151,8 @@ _ALLOWED_KEYS = {
     *output.FIT_COLUMNS, *output.PUBLICATION_FIELDS, "held", "count", "schema", "commitment_sha256", "publication",
     "measurement_sha256", "conditions", "t3_codes", "t3_scope_only", "disclosures", "request_caps_passed", "p_old",
     "query_records", "files", "eligible_files", "public_bindings", "bindings_without_eligible", "lexical_table",
-    "exclusions", "gap", "gap_covered", "zero_entry_measured", "zero_entry_unmeasured", "truncated", "verdict",
-    "clauses",
+    "exclusions", "gap", "gap_covered", "g4_fileless", "zero_entry_measured", "zero_entry_unmeasured", "truncated",
+    "verdict", "clauses",
 }
 _ALLOWED_VALUES = {output.MEASUREMENT_SCHEMA, *output.VERDICTS}
 

@@ -7,7 +7,10 @@ from typing import Any
 import pytest
 
 from retrieval_supplement_primitives import canonical_bytes
-from w5_generated_recovery_ledger import build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger
+from w5_generated_recovery_ledger import (
+    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, generated_diagnostic,
+    write_generated_diagnostic,
+)
 from w5_recovery_ledger import load_recovery_ledger, write_recovery_record
 from w5_recovery_records import (
     ATTEMPT_2_DISPOSITION, ATTEMPT_2_REVIEW, ATTEMPT_2_TERMINAL, DISPOSITION_1, TERMINAL_DISPOSITION,
@@ -21,7 +24,7 @@ COMPARED = ("head", "p_old_verdict", "conditions", "disclosures", "request_caps_
 
 
 class Ledger:
-    """A generated recovery ledger holding the O0 records and disposition-1, with placed opaque members."""
+    """A generated recovery ledger holding the O0 records, disposition-1 and parseable diagnostics on ``HEAD``."""
 
     def __init__(self, base: Path, diagnostics: int) -> None:
         reservation, self.root = base / "reservation", base / "recovery"
@@ -30,8 +33,9 @@ class Ledger:
             root.chmod(0o700)
         built = build_generated_ledgers(reservation, self.root, cohort_sha256=COHORT)
         self.identity = built.recovery_identity
-        for index in range(1, diagnostics + 1):
-            self.place(diagnostic_name(index, COHORT), b"generated diagnostic %d" % index)
+        for _ in range(diagnostics):
+            write_generated_diagnostic(reservation, self.root, reservation_identity=built.reservation_identity,
+                                       recovery_identity=self.identity, cohort_sha256=COHORT, head=HEAD)
 
     @property
     def options(self) -> dict[str, Any]:
@@ -238,7 +242,7 @@ def test_a_member_placed_after_o6_is_refused_at_load(make, member):
         ledger.place(review_name(2), canonical_bytes(review(ledger, 2)))
         code = "w5_recovery_terminal_latest_review"
     elif member == "diagnostic":
-        ledger.place(diagnostic_name(3, COHORT), b"late diagnostic")
+        ledger.place(diagnostic_name(3, COHORT), canonical_bytes(generated_diagnostic(COHORT, 3, head=HEAD)))
         code = "w5_recovery_terminal_diagnostics"
     else:
         ledger.place(decision_name(COHORT), canonical_bytes(floor_decision(ledger)))

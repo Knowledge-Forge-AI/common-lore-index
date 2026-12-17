@@ -3,7 +3,9 @@
 Recovery spec sections 5.4, 7.1 to 7.4. The validators check each record's shape and the branch rules that
 the record itself can show. They do not resolve precedence between branch (c) and an (e) cause where the spec does
 not: a review may reach (c) or (e) whenever that branch's own conditions hold, and the reviewer chooses. Checks
-against other records (the latest review, the diagnostics' H) belong to the ledger writer and to R5b and R6.
+against other records (the latest review, the diagnostics' H) belong to the ledger writer and to R6. R5b makes
+diagnostic records parseable here (``w5_preflight_diagnostic_output``), and the ledger checks a review's ``head``
+against them (section 7.4.5).
 
 The review's ``head`` is H, non-null exactly when the comparison is present with a true ``head`` flag (R0C). That
 flag is not an agreement field: a false flag means the pair does not count, so it supports
@@ -22,6 +24,7 @@ from retrieval_w5_matched_floor import (
     F7_COMBINED_RECORDS, F8_RECORD_TOKENS, F9_MODEL_TEXT, FLOOR_CONDITIONS, TECHNICAL_CONDITIONS,
 )
 from retrieval_w5_matched_inputs import require_match
+from w5_preflight_diagnostic_output import validate_diagnostic_record
 from w5_recovery_records import (
     BRANCHES, E_CAUSES, MAX_RECORD_BYTES, MemberName, boolean, choice, classify_member_name, count, head_identity,
     hex_digest, member_ref, optional_hex, reservation_slot, validate_attempt_2_disposition, validate_attempt_2_review,
@@ -237,7 +240,7 @@ def validate_decision(record: Mapping[str, Any], cohort_sha256: str) -> None:
 
 
 def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName:
-    """Validate one decoded record against the shape its name selects. Opaque kinds are refused here."""
+    """Validate one decoded record against the shape its name selects. Only the attempt 2 terminal (R6) is opaque."""
     member = classify_member_name(name, cohort_sha256)
     require_match(isinstance(record, dict), "w5_recovery_record_object")
     assert isinstance(record, dict)
@@ -261,6 +264,12 @@ def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName
         validate_attempt_2_review(record, cohort_sha256)
     elif member.kind == "attempt_2_disposition":
         validate_attempt_2_disposition(record, cohort_sha256)
+    elif member.kind == "diagnostic":
+        # R5b: the section 5.3 record, bound to this ledger's cohort and to the index its name carries.
+        # Record digests are bare hex (section 7.4); the ledger's cohort is the ``sha256:`` scope string.
+        validate_diagnostic_record(record)
+        require_match("sha256:" + record["cohort_sha256"] == cohort_sha256 and record["index"] == member.index,
+                      "w5_recovery_diagnostic_scope")
     else:
         require_match(False, "w5_recovery_record_opaque")
     return member

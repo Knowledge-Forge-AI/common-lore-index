@@ -6,8 +6,13 @@ recovery ledger holding three O0 records, any superseding records, and dispositi
 the validating writer. Values are deterministic digests of the generated cohort. There is no precondition bypass.
 
 ``extend_generated_ledger`` and ``complete_generated_attempt_2`` add the section 7.4 records (R4c) to such a
-ledger, again only through the validating writer. Diagnostics and the attempt 2 terminal are written by R5b and R6,
-so this module never places them: the caller places them first, and the records cite them by their present bytes.
+ledger, again only through the validating writer. The attempt 2 terminal is R6's, so this module never places it.
+
+``write_generated_diagnostic`` (R5b) writes the next parseable generated diagnostic, complete or incomplete, on a
+given H, through the section 5.4 entry point (``record_diagnostic``), so it meets every precondition a real one
+meets. Its measurement is fixed: a below-floor ``P_old`` from the at-most-one clause on one zero-entry measured
+file, with no section 4 condition held. A review written here takes its ``head`` from the
+diagnostics it cites, so section 7.4.5 holds.
 """
 
 from collections.abc import Mapping
@@ -19,7 +24,12 @@ from typing import Any
 
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
+from w5_preflight_diagnostic_output import (
+    CONDITIONS, EXCLUSION_CATEGORIES, MEASUREMENT_SCHEMA, PUBLICATION_FIELDS, PUBLICATION_INPUTS_FIELDS,
+    T3_REFUSAL_CODES, diagnostic_record,
+)
 from w5_heldout_primary_reservation import reserve_primary
+from w5_preflight_diagnostic_state import diagnostic_preconditions, record_diagnostic
 from w5_recovery_ledger import load_recovery_ledger, refuse_qualification_home, write_recovery_record
 from w5_recovery_records import (
     ATTEMPT_1_RECORD, ATTEMPT_2_DISPOSITION, ATTEMPT_2_DISPOSITION_SCHEMA, ATTEMPT_2_REVIEW, ATTEMPT_2_REVIEW_SCHEMA,
@@ -109,10 +119,74 @@ def build_generated_ledgers(
     return GeneratedLedgers(reservation, recovery, primary, latest, first)
 
 
+def generated_head(cohort_sha256: str, label: str = "head") -> dict[str, str]:
+    """A deterministic generated H ``{commit, tree}``; a different ``label`` stands for a superseded or later H."""
+    return {"commit": _value(cohort_sha256, f"{label}-commit")[:40], "tree": _value(cohort_sha256, f"{label}-tree")[:40]}
+
+
+def generated_measurement(cohort_sha256: str) -> dict[str, Any]:
+    """A valid section 5.3 measurement: 23 single-entry and one zero-entry measured file, 24 queries, P_old clause 3."""
+    conditions: dict[str, Any] = {name: {"held": False, "count": 0} for name in CONDITIONS}
+    conditions["F9_model_text"] = {"held": False}
+    conditions["F6_document_records"]["count"] = 24
+    conditions["F7_combined_records"]["count"] = 48
+    conditions["T5_query_census"]["count"] = 24
+    return {
+        "schema": MEASUREMENT_SCHEMA, "commitment_sha256": _value(cohort_sha256, "commitment"),
+        "publication": {name: _value(cohort_sha256, name) for name in PUBLICATION_FIELDS},
+        "measurement_sha256": _value(cohort_sha256, "measurement"),
+        "conditions": conditions, "t3_codes": dict.fromkeys(T3_REFUSAL_CODES, 0), "t3_scope_only": 0,
+        "disclosures": {
+            "files": 24, "eligible_files": 24, "public_bindings": 2, "bindings_without_eligible": 0,
+            "lexical_table": {"zero": {"with_fit": 1, "without_fit": 0}, "one": {"with_fit": 23, "without_fit": 0},
+                              "many": {"with_fit": 0, "without_fit": 0}},
+            "exclusions": dict.fromkeys(EXCLUSION_CATEGORIES, 0), "gap": 0, "gap_covered": 0, "g4_fileless": 0,
+            "zero_entry_measured": 1, "zero_entry_unmeasured": 0, "truncated": False,
+        },
+        "request_caps_passed": True, "p_old": {"verdict": "below_floor", "clauses": [i == 3 for i in range(10)]},
+        "query_records": 24,
+    }
+
+
+def generated_diagnostic(
+    cohort_sha256: str, index: int, *, head: Mapping[str, str] | None = None, cause: str | None = None,
+) -> dict[str, Any]:
+    """Diagnostic ``index`` as the controller would record it: complete unless an incomplete ``cause`` is given."""
+    head = dict(head or generated_head(cohort_sha256))
+    return diagnostic_record(
+        generated_measurement(cohort_sha256) if cause is None else None, index=index,
+        cohort_sha256=cohort_sha256.removeprefix("sha256:"),
+        commitment_sha256=_value(cohort_sha256, "commitment"), plan_sha256=_value(cohort_sha256, f"plan-{index}"),
+        envelope_sha256=_value(cohort_sha256, "diagnostic-envelope"), head_commit=head["commit"],
+        head_tree=head["tree"], query_attempt_id=f"w5-generated-diagnostic-query-{index}",
+        publication_inputs={name: _value(cohort_sha256, name) for name in PUBLICATION_INPUTS_FIELDS},
+        incomplete_cause=cause,
+    )
+
+
+def write_generated_diagnostic(
+    reservation_root: Path, recovery_root: Path, *, reservation_identity: tuple[int, int],
+    recovery_identity: tuple[int, int], cohort_sha256: str, head: Mapping[str, str] | None = None,
+    cause: str | None = None,
+) -> str:
+    """Write the next ``w5r-diagnostic-<n>-<Dn>.json`` and return its digest (hex).
+
+    It goes through the section 5.4 entry point, ``record_diagnostic``, so a generated diagnostic meets every
+    precondition a real one does (reservation slots included); there is no test-only bypass.
+    """
+    roots: dict[str, Any] = {
+        "reservation_root": reservation_root, "reservation_identity": reservation_identity,
+        "recovery_root": recovery_root, "recovery_identity": recovery_identity, "cohort_sha256": cohort_sha256,
+    }
+    index = diagnostic_preconditions(**roots)
+    return record_diagnostic(generated_diagnostic(cohort_sha256, index, head=head, cause=cause), **roots)
+
+
 _COMPARED = ("head", "p_old_verdict", "conditions", "disclosures", "request_caps_passed", "measurement_sha256")
 
 
-def _review(cohort_sha256: str, branch: str, first: str, diagnostics: list[dict[str, str]]) -> dict[str, Any]:
+def _review(cohort_sha256: str, branch: str, first: str, diagnostics: list[dict[str, str]],
+            head: Mapping[str, str] | None) -> dict[str, Any]:
     """Review 1 reaching ``branch``: (a) a misfired at-most-one clause, (b) F5, (c) T3, (d), (e) a late O0 error."""
     pair = branch in ("a", "b", "c")
     rule = ["R_lexical_entries_exactly_one"] if branch == "a" else []
@@ -129,8 +203,7 @@ def _review(cohort_sha256: str, branch: str, first: str, diagnostics: list[dict[
         "cause": "o0_error_after_disposition_1" if branch == "e" else None,
         "defect_codes": sorted([*COMMON_DEFECT_CODES, *rule]),
         "expected_measurement_sha256": _value(cohort_sha256, "measurement") if pair else None,
-        "head": {"commit": _value(cohort_sha256, "head-commit")[:40], "tree": _value(cohort_sha256, "head-tree")[:40]}
-        if pair else None,
+        "head": dict(head) if pair and head is not None else None,
     }
 
 
@@ -154,7 +227,8 @@ def extend_generated_ledger(
     assert first is not None
     present = [_ref(item.name.name, item.sha256) for item in ledger.diagnostics]
     require_match(len(present) == 2 or branch in ("d", "e"), "w5_generated_recovery_diagnostics")
-    review = _review(cohort_sha256, branch, first.sha256, present)
+    head = ledger.diagnostics[-1].record["head"] if ledger.diagnostics and ledger.diagnostics[-1].record else None
+    review = _review(cohort_sha256, branch, first.sha256, present, head)
     digests = {review_name(1): write_recovery_record(recovery_root, review_name(1), review, identity=identity,
                                                      cohort_sha256=cohort_sha256)}
     review_ref = _ref(review_name(1), digests[review_name(1)])

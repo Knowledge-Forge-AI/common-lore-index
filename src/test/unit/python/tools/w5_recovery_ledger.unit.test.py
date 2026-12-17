@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from retrieval_supplement_primitives import canonical_bytes
-from w5_generated_recovery_ledger import build_generated_ledgers
+from w5_generated_recovery_ledger import build_generated_ledgers, generated_diagnostic, write_generated_diagnostic
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import bind_recovery_root, load_recovery_ledger, write_recovery_record
 from w5_recovery_records import (
@@ -99,9 +99,12 @@ def _review(first: str, index: int = 1, branch: str = "d", diagnostics=(), cause
     }
 
 
-def _diagnostics(recovery: Path, count: int = 2) -> list[dict]:
-    return [{"name": diagnostic_name(n, COHORT), "sha256": _place(recovery, diagnostic_name(n, COHORT), b"{}")}
-            for n in range(1, count + 1)]
+def _diagnostics(roots: tuple[Path, Path], count: int = 2) -> list[dict]:
+    """Parseable diagnostics on ``HEAD``, written through the section 5.4 entry point (R5b)."""
+    reservation, recovery = roots
+    return [{"name": diagnostic_name(n, COHORT), "sha256": write_generated_diagnostic(
+        reservation, recovery, reservation_identity=_identity(reservation), recovery_identity=_identity(recovery),
+        cohort_sha256=COHORT, head=HEAD)} for n in range(1, count + 1)]
 
 
 def _decision(first: str, review: dict, review_ref: dict) -> dict:
@@ -149,7 +152,7 @@ def test_invalid_record_is_refused_before_any_write(roots):
     _, recovery = roots
     with pytest.raises(ValueError, match="unknown_fields"):
         _write(recovery, o0_name("launcher", COHORT), _o0("launcher", extra=1))
-    with pytest.raises(ValueError, match="record_opaque"):
+    with pytest.raises(ValueError, match="w5_diagnostic_record"):
         _write(recovery, diagnostic_name(1, COHORT), {})
     with pytest.raises(ValueError, match="w5_recovery_disposition_1_missing"):
         _write(recovery, review_name(1), _review("0" * 64))
@@ -247,7 +250,9 @@ def test_loader_refuses_a_hand_placed_stale_disposition_1(roots):
     (lambda root: _place(root, ATTEMPT_2_TERMINAL, b"{}"), "w5_recovery_attempt_2_without_decision"),
     (lambda root: os.link(root / DISPOSITION_1, root.parent / "second-link"), "w5_recovery_member_custody"),
     (lambda root: (root / diagnostic_name(1, COHORT)).symlink_to(root / DISPOSITION_1), "w5_recovery_member_custody"),
-    (lambda root: _place(root, diagnostic_name(2, COHORT), b"{}"), "w5_recovery_diagnostic_order"),
+    (lambda root: _place(root, diagnostic_name(2, COHORT), canonical_bytes(generated_diagnostic(COHORT, 2))),
+     "w5_recovery_diagnostic_order"),
+    (lambda root: _place(root, diagnostic_name(1, COHORT), b"{}"), "w5_diagnostic_record"),
     (lambda root: _place(root, review_name(1), canonical_bytes(_review("0" * 64))), "disposition_1_reference"),
     (lambda root: _place(root, review_name(1), canonical_bytes(_review("0" * 64)) + b" "), "noncanonical"),
 ])
@@ -277,7 +282,7 @@ def test_reviews_run_in_order_and_cap_reached_needs_the_cap(roots):
 def test_cap_reached_at_the_last_diagnostic(roots):
     generated = _ready(roots)
     _, recovery = roots
-    _diagnostics(recovery, 4)
+    _diagnostics(roots, 4)
     _write(recovery, review_name(1), _review(generated.disposition_1_sha256, 1, "e"))
 
 
@@ -285,7 +290,7 @@ def test_a_review_must_cite_present_diagnostics_by_their_exact_digest(roots):
     generated = _ready(roots)
     _, recovery = roots
     first = generated.disposition_1_sha256
-    cited = _diagnostics(recovery)
+    cited = _diagnostics(roots)
     disagree = _review(first, 1, "a")["comparison"] | {"measurement_sha256": False}
 
     def review(diagnostics: list[dict]) -> dict:
@@ -326,7 +331,7 @@ def test_decision_rests_on_the_latest_review_and_closes_reviews(roots):
     generated = _ready(roots)
     _, recovery = roots
     first = generated.disposition_1_sha256
-    review = _review(first, 1, "a", _diagnostics(recovery))
+    review = _review(first, 1, "a", _diagnostics(roots))
     ref = {"name": review_name(1), "sha256": _write(recovery, review_name(1), review)}
     for changes, code in (({"review": {**ref, "sha256": "0" * 64}}, "decision_latest_review"),
                           ({"expected_measurement_sha256": "e" * 64}, "decision_review_mismatch"),

@@ -5,9 +5,11 @@ exclusive-create, mode 0600, single-link regular files that are never rewritten,
 census. The loader reads every member through one no-follow directory descriptor under a shared ``flock``. The
 writer holds an exclusive ``flock`` on that descriptor from the load through publication, so two cooperating writers
 cannot both pass the write-time rules; every refusal happens before any byte is written. A crashed publication can
-leave a temporary member, which the loader then refuses (fail closed). Diagnostic records and the attempt 2
-terminal are written by R5b and R6; the cap and ordering rules of section 5.4 beyond those below are theirs.
-Every diagnostic a review or decision cites must be a present member with exactly the cited digest.
+leave a temporary member, which the loader then refuses (fail closed). The attempt 2 terminal is R6's and stays
+opaque here. Every diagnostic a review or decision cites must be a present member with exactly the cited digest.
+
+R5b parses diagnostics (each carrying its H), writes them after disposition-1 and never after the decision, and
+checks a review's ``head`` against them (section 7.4.5); ``w5_preflight_diagnostic_state`` holds the 5.4 preconditions.
 
 R4c adds the section 7.4 records and every chain rule of section 7.4.1. The terminal disposition (O6) and the O9
 disposition close the ledger: the writer then refuses every kind. The loader holds at most one of the decision and
@@ -196,6 +198,9 @@ def _check_chains(ledger: RecoveryLedger) -> None:
         # Members are never rewritten, so a cited diagnostic must stay present with exactly the cited bytes.
         for cited in item.record["diagnostics"]:
             require_match(_ref(ledger.member(cited["name"])) == cited, "w5_recovery_diagnostic_reference")
+    for item in ledger.reviews:
+        assert item.record is not None
+        _review_diagnostic_rules(ledger, item.record)
     require_match(ledger.decision is not None or ATTEMPT_2_TERMINAL not in members,
                   "w5_recovery_attempt_2_without_decision")
     require_match(first is not None or len(members) == sum(len(chain) for chain in ledger.o0_chains.values()),
@@ -214,6 +219,21 @@ def _check_chains(ledger: RecoveryLedger) -> None:
         if (member := members.get(name)) is not None:
             assert member.record is not None
             rule(ledger, member.record)
+
+
+def _review_diagnostic_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
+    """Section 7.4.5 rules that rest only on the cited, never-rewritten diagnostics, so they hold at write and load."""
+    members = [ledger.member(ref["name"]) for ref in record["diagnostics"]]
+    require_match([_ref(item) for item in members] == record["diagnostics"], "w5_recovery_diagnostic_reference")
+    cited = [item.record for item in members if item is not None and item.record is not None]
+    if record["head"] is not None:
+        require_match(all(item["head"] == record["head"] for item in cited), "w5_recovery_review_head_diagnostic")
+    comparison = record["comparison"]
+    if comparison is not None and comparison["head"] is False:
+        require_match(len(cited) == 2 and cited[0]["head"] != cited[1]["head"], "w5_recovery_review_head_flag")
+    if comparison is not None and comparison["head"] is True:
+        # Section 5.4: a counted pair is two complete diagnostics on the same H.
+        require_match(all(item["status"] == "complete" for item in cited), "w5_recovery_review_incomplete_diagnostic")
 
 
 def _terminal_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
@@ -273,7 +293,7 @@ def _load(fd: int, identity: tuple[int, int], cohort_sha256: str) -> RecoveryLed
     members: dict[str, LedgerMember] = {}
     for name in sorted(names):
         member = classify_member_name(name, cohort_sha256)
-        opaque = member.kind in ("diagnostic", "attempt_2_terminal")
+        opaque = member.kind == "attempt_2_terminal"
         raw = _read(fd, name, MAX_OPAQUE_BYTES if opaque else MAX_RECORD_BYTES)
         record = None if opaque else parse_record(name, raw, cohort_sha256)
         members[name] = LedgerMember(member, raw, sha256_hex(raw), record)
@@ -300,8 +320,8 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
         require_match(not named.index or record["supersedes_sha256"] == chain[-1].sha256,
                       "w5_recovery_supersession_digest")
         return
-    require_match(named.kind in ("disposition", "review", "decision", "terminal_disposition", "attempt_2_review",
-                                 "attempt_2_disposition"), "w5_recovery_writer_kind")
+    require_match(named.kind in ("disposition", "diagnostic", "review", "decision", "terminal_disposition",
+                                 "attempt_2_review", "attempt_2_disposition"), "w5_recovery_writer_kind")
     if named.name == DISPOSITION_1:
         for kind in O0_KINDS:
             latest = ledger.latest_o0(kind)
@@ -314,12 +334,22 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
         return
     require_match(first is not None, "w5_recovery_disposition_1_missing")
     latest_review = ledger.reviews[-1] if ledger.reviews else None
+    if named.kind == "diagnostic":
+        # Section 7.4.1 (R4c F1): the loader cannot see write order. The cap of four is in the member name.
+        require_match(ledger.decision is None, "w5_recovery_diagnostic_after_decision")
+        require_match(named.index == len(ledger.diagnostics) + 1, "w5_recovery_diagnostic_order")
+        return
     if named.kind == "review":
         require_match(ledger.decision is None, "w5_recovery_review_closed")
         require_match(named.index == len(ledger.reviews) + 1, "w5_recovery_review_order")
         # Section 5.4: the cap is reached at the last review or once the last diagnostic exists.
         require_match(record["cause"] != "cap_reached" or named.index == MAX_REVIEWS
                       or len(ledger.diagnostics) == MAX_DIAGNOSTICS, "w5_recovery_cap_not_reached")
+        _review_diagnostic_rules(ledger, record)
+        # Section 7.4.5, write time only: a review cannot rest on a pair from an H superseded by a restart.
+        newest = ledger.diagnostics[-1].record if ledger.diagnostics else None
+        require_match(record["head"] is None or (newest is not None and record["head"] == newest["head"]),
+                      "w5_recovery_review_head_latest")
         return
     if named.kind == "decision":
         require_match(latest_review is not None and record["review"] == _ref(latest_review),

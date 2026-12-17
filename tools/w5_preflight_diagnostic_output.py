@@ -9,6 +9,14 @@ Besides ``measurement_sha256``, the three ``publication`` digests are P-computed
 so they are residual channels too (see ``w5_preflight_diagnostic_disclosure.publication_identities``).
 
 Bound table (section 5.3; reviewed at O2). A count whose condition is a cap saturates at one above that cap.
+
+**The record (R5b2; spec Appendix G).** Every record, complete or not, carries its index, the H it ran on and the
+``publication_inputs`` triple of the R5b ruling 1 (b): attempt 1's pin, H's recomputed pin and the section 8.1 item 7
+checker's result digest, all bare hex, disclosed and bound, never compared here. A record is ``complete`` exactly
+when its ``incomplete_cause`` is null and its ``measurement`` is present and valid; an incomplete record names one
+controller-observed cause from ``INCOMPLETE_CAUSES`` (R5a ruling 3) and carries no measurement. The measurement's
+``g4_fileless`` counts the ``public_text_selected_evidence_missing`` exclusions that the section 5.3 join maps to no
+file (R5a ruling 2): a disclosed undercount of ``gap_covered``.
 """
 
 from collections.abc import Mapping
@@ -84,9 +92,23 @@ CAPPED = {"F6_document_records": MAX_DOCUMENT_RECORDS, "F7_combined_records": MA
 _MEASUREMENT_FIELDS = ("schema", "commitment_sha256", "publication", "measurement_sha256", "conditions", "t3_codes",
                        "t3_scope_only", "disclosures", "request_caps_passed", "p_old", "query_records")
 _DISCLOSURE_FIELDS = ("files", "eligible_files", "public_bindings", "bindings_without_eligible", "lexical_table",
-                      "exclusions", "gap", "gap_covered", "zero_entry_measured", "zero_entry_unmeasured", "truncated")
-_RECORD_FIELDS = ("schema", "cohort_sha256", "commitment_sha256", "plan_sha256", "envelope_sha256", "head",
-                  "query_attempt_id_sha256", "measurement")
+                      "exclusions", "gap", "gap_covered", "g4_fileless", "zero_entry_measured",
+                      "zero_entry_unmeasured", "truncated")
+G4_CATEGORY = "public_text_selected_evidence_missing"
+_RECORD_FIELDS = ("schema", "index", "cohort_sha256", "commitment_sha256", "plan_sha256", "envelope_sha256", "head",
+                  "query_attempt_id_sha256", "publication_inputs", "status", "incomplete_cause", "measurement")
+MAX_DIAGNOSTICS = 4
+PUBLICATION_INPUTS_FIELDS = ("attempt_1_sha256", "head_sha256", "item_7_check_sha256")
+STATUSES = ("complete", "incomplete")
+# Section 5.4 and R5a ruling 3: each cause is a stage the host controller observes failing, so P gains no new field;
+# P's choice of which of its own stages fails is a residual channel that section 5.3 discloses. ``measurement_refused``
+# means P's measure stage finished but the controller's section 5.3 validation refused its output.
+# An empty partition or an R_D/R_Q cap or split refusal fails P's request stage; a T0 census failure fails its measure
+# stage.
+INCOMPLETE_CAUSES = (
+    "publication", "measurement_guest_requests", "admission_identities", "worker_document", "worker_query",
+    "verifier_document", "verifier_query", "measurement_guest_measure", "measurement_refused", "cleanup_unverified",
+)
 _HEX = re.compile(r"\A[0-9a-f]{64}\Z")
 _GIT_ID = re.compile(r"\A[0-9a-f]{40}\Z")
 MAX_RECORD_BYTES = 64 * 1024
@@ -147,6 +169,8 @@ def _disclosures(value: object) -> Mapping[str, Any]:
     exclusions = _keys(disclosures["exclusions"], EXCLUSION_CATEGORIES, "w5_diagnostic_exclusion_categories")
     for category in EXCLUSION_CATEGORIES:
         _count(exclusions[category], MAX_EXCLUSIONS, "w5_diagnostic_exclusion_range")
+    _count(disclosures["g4_fileless"], MAX_EXCLUSIONS, "w5_diagnostic_disclosure_range")
+    _require(disclosures["g4_fileless"] <= exclusions[G4_CATEGORY], "w5_diagnostic_g4_fileless")
     return disclosures
 
 
@@ -245,17 +269,21 @@ def _no_constant(_value: str) -> object:
 
 
 def diagnostic_record(
-    measurement: object, *, cohort_sha256: str, commitment_sha256: str, plan_sha256: str, envelope_sha256: str,
-    head_commit: str, head_tree: str, query_attempt_id: str,
+    measurement: object, *, index: int, cohort_sha256: str, commitment_sha256: str, plan_sha256: str,
+    envelope_sha256: str, head_commit: str, head_tree: str, query_attempt_id: str,
+    publication_inputs: Mapping[str, str], incomplete_cause: str | None = None,
 ) -> dict[str, Any]:
-    """The full record the controller writes: its own digests, H, the W_Q attempt-id digest and P's measurement."""
+    """The full record the controller writes: its own digests, H, the W_Q attempt-id digest, the R5b ruling 1
+    ``publication_inputs`` triple, and either P's measurement (complete) or the observed cause (incomplete)."""
     _require(type(query_attempt_id) is str and bool(query_attempt_id), "w5_diagnostic_query_attempt")
     record = {
-        "schema": RECORD_SCHEMA, "cohort_sha256": cohort_sha256, "commitment_sha256": commitment_sha256,
-        "plan_sha256": plan_sha256, "envelope_sha256": envelope_sha256,
+        "schema": RECORD_SCHEMA, "index": index, "cohort_sha256": cohort_sha256,
+        "commitment_sha256": commitment_sha256, "plan_sha256": plan_sha256, "envelope_sha256": envelope_sha256,
         "head": {"commit": head_commit, "tree": head_tree},
         "query_attempt_id_sha256": hashlib.sha256(query_attempt_id.encode("utf-8")).hexdigest(),
-        "measurement": measurement,
+        "publication_inputs": dict(publication_inputs) if isinstance(publication_inputs, Mapping) else None,
+        "status": "complete" if incomplete_cause is None else "incomplete",
+        "incomplete_cause": incomplete_cause, "measurement": measurement,
     }
     validate_diagnostic_record(record)
     return record
@@ -264,12 +292,24 @@ def diagnostic_record(
 def validate_diagnostic_record(value: object) -> Mapping[str, Any]:
     record = _keys(value, _RECORD_FIELDS, "w5_diagnostic_record")
     _require(record["schema"] == RECORD_SCHEMA, "w5_diagnostic_record_schema")
+    _count(record["index"], MAX_DIAGNOSTICS, "w5_diagnostic_record_index")
+    _require(record["index"] >= 1, "w5_diagnostic_record_index")
     for name in ("cohort_sha256", "commitment_sha256", "plan_sha256", "envelope_sha256", "query_attempt_id_sha256"):
         _hex(record[name], "w5_diagnostic_record_digest")
     head = _keys(record["head"], ("commit", "tree"), "w5_diagnostic_record_head")
     _require(all(type(head[name]) is str and _GIT_ID.fullmatch(head[name]) is not None for name in head),
              "w5_diagnostic_record_head")
-    measurement = validate_measurement(record["measurement"])
-    _require(measurement["commitment_sha256"] == record["commitment_sha256"], "w5_diagnostic_record_commitment")
+    pins = _keys(record["publication_inputs"], PUBLICATION_INPUTS_FIELDS, "w5_diagnostic_record_publication_inputs")
+    for name in PUBLICATION_INPUTS_FIELDS:
+        _hex(pins[name], "w5_diagnostic_record_publication_inputs")
+    status, cause = record["status"], record["incomplete_cause"]
+    _require(type(status) is str and status in STATUSES, "w5_diagnostic_record_status")
+    if status == "complete":
+        _require(cause is None, "w5_diagnostic_record_status")
+        measurement = validate_measurement(record["measurement"])
+        _require(measurement["commitment_sha256"] == record["commitment_sha256"], "w5_diagnostic_record_commitment")
+    else:
+        _require(type(cause) is str and cause in INCOMPLETE_CAUSES, "w5_diagnostic_record_cause")
+        _require(record["measurement"] is None, "w5_diagnostic_record_status")
     _require(len(canonical(record)) <= MAX_RECORD_BYTES, "w5_diagnostic_record_bytes")
     return record

@@ -31,7 +31,11 @@ this spec and the ADR for three open items:
   in the carry-forward check.
 
 It adds implementation phase R4c. Appendix E records where each item is
-resolved.
+resolved. Phase R5b stopped on two blockers. Phase CLOE-RC010-W5REC-R5b2
+applied the prompter's two R5b rulings to sections 5.1 and 5.2 and to
+the ADR, and implemented the diagnostic records and the ledger state
+machine. It stopped again before container orchestration. Appendix G
+records the rulings, what R5b2 implemented and why it stopped.
 
 ## 0. Terms
 
@@ -961,6 +965,19 @@ document vectors together**.
     output to P. **It never opens, mounts, lists, copies, exports or
     inspects a response directory**, and it never receives a worker
     response;
+  - it builds each worker's admission packet without parsing R_D or R_Q
+    (R5b ruling 2, Appendix G). The packet must repeat the request digest
+    and four worker identities
+    (`retrieval_semantic_generator_worker_protocol.py:240-253`). P
+    therefore writes `admission-identities.json`, which is closed and
+    digest-only. It holds, under `document` and `query`, exactly
+    `request_sha256`, `input_identity`, `representation_report_identity`,
+    `publication_identity` and `artifact_profile_identity`, each as 64
+    lowercase hex. The controller validates the file's shape and checks
+    that each `request_sha256` equals the SHA-256 of the opaque R_x
+    bytes (hashing is not parsing). It then builds the packet from those
+    values, adding the worker protocol's `sha256:` prefix. A wrong value
+    fails closed at the frozen worker's equality check;
   - it validates the measurement guest's output against the section 5.3
     schema, value types and ranges before writing it.
 
@@ -1101,10 +1118,12 @@ document vectors together**.
   it in four ways:
   - P holds no gold: `grade.tar` is absent (section 5.2), so no rank could
     be scored.
-  - P's only output is the section 5.3 record, which the host controller
-    validates by schema, value type and the closed value ranges of section
-    5.3. P has no network and no other
-    writable mount.
+  - P's only outputs are R_D and R_Q, which the controller relays as
+    opaque bytes, the digest-only `admission-identities.json` (R5b ruling
+    2), and the section 5.3 measurement. The host controller validates the
+    identities file by its closed shape and the request digests, and the
+    measurement by schema, value type and the closed value ranges of
+    section 5.3. P has no network and no other writable mount.
   - The static and AST tests of R5a show that P never calls the native or
     lexical executors. They are supporting evidence, not proof.
   - The diagnostic envelope review (section 5.6) records this residual
@@ -1153,10 +1172,26 @@ item 7 states the exact set of members that may differ. The 11
 `PUBLICATION_PROGRAM` files and every `OPERATIONAL_DATA` member other than
 the role-source map stay byte-identical, and the checker enforces that.
 
-**Custodian check.** The custodian checks that every run-independent
-content identity in the diagnostic's publications equals the
-corresponding identity in attempt 1's approved rank plan. This covers the
-policy, projection, file universe and per-case input digests.
+**Publication inputs (R5b ruling 1, option (b); Appendix G).** This
+replaces the earlier custodian check, which compared the diagnostic's
+publications with "attempt 1's approved rank plan". That plan has no
+counterpart identity, so the comparison is removed. The section 8.1 item
+7 checker is the authority for which publication-closure members may
+differ between `43d6659c` and H. The diagnostic compares no
+`publication_inputs` value. Instead every diagnostic record, complete or
+not, discloses and binds three bare-hex digests in its
+`publication_inputs` field (section 5.3):
+
+- `attempt_1_sha256`: the `publication_inputs` pin of attempt 1's
+  reviewed runtime envelope (`ba59405e…`);
+- `head_sha256`: `publication_inputs_sha256` recomputed on H;
+- `item_7_check_sha256`: the section 8.1 item 7 checker's result digest.
+
+The P-computed publication digests in the measurement (`policy_sha256`,
+`universe_sha256` and `projection_sha256`) are disclosed and bound in the
+same record. They are compared with nothing from attempt 1, because
+per-run publication output identities (job, snapshot and generation ids)
+differ from run to run. No O1 step is added.
 
 **Input.** A fresh custodian directory that holds only `evaluator.tar`,
 digest-checked against the commitment.
@@ -1240,6 +1275,11 @@ contains:
     join deterministic without new access or a change to a frozen module,
     it stops and returns for a design decision.
 
+    R5a ruling 2 (Appendix G.2) settles this: an exclusion that maps to
+    no file is accepted as a disclosure-only undercount of `gap_covered`,
+    and the record discloses their count as `g4_fileless` (see "Fields
+    added by R5b2" below).
+
     The disclosure is not a condition, and it is not part of `C`
     (section 7.1);
   - **the zero-entry disclosure** (Appendix D, T6). It reports two counts:
@@ -1260,6 +1300,15 @@ contains:
 - **Query encoding:** the count of query records encoded, and the W_Q
   attempt id digest. The controller chose that attempt id, so it writes
   this digest into the record itself. It is not taken from P's output.
+- **Fields added by R5b2 (Appendix G).** The record carries its `index`,
+  the `publication_inputs` triple (section 5.2), and a `status` of
+  `complete` or `incomplete`. An incomplete record names one
+  `incomplete_cause` from a closed set of controller-observed stages, and
+  its measurement is null. The disclosures add `g4_fileless`, the count of
+  `public_text_selected_evidence_missing` exclusions that the exclusion
+  join maps to no file (R5a ruling 2). That count is a disclosed
+  undercount of `gap_covered`, and at most that category's exclusion
+  count.
 
 It never contains paths, binding aliases, terms, texts, per-task or
 per-ordinal values, token values or vectors.
@@ -1293,6 +1342,19 @@ inside the rank guest, and any mismatch refuses ranking. Prevention rests
 on the O2 review of P's digest computation, which must be the section 4.4
 function called on the `FitObservation` and detail that P built. The
 channel is disclosed in section 5.6 and section 10.
+
+**Residual channel: incomplete causes and publication digests (R5b2).**
+An incomplete record's `incomplete_cause` names a stage that the
+controller observes failing, but P chooses whether its own stages fail
+and which one: `measurement_guest_requests`, `admission_identities`,
+`measurement_guest_measure` or `measurement_refused`. P can also make a
+worker or verifier refuse by emitting a wrong identity. That is a few
+bits per diagnostic, over at most four diagnostics, that P controls and
+the ledger keeps permanently. The P-computed publication digests
+(`policy_sha256`, `universe_sha256` and `projection_sha256`) are likewise
+not recomputed by the host. Like `measurement_sha256`, these channels are
+**disclosed, not prevented**; prevention rests on the O2 review of P's
+code, and section 5.6 records them.
 
 The diagnostic reports measurements, not a verdict. The reviewer applies
 section 4.
@@ -1359,8 +1421,11 @@ operational callers and every grade binder refuse that schema.
 
 A **complete diagnostic** is one that finished with every field present.
 If diagnostic n fails, diagnostic n+1 may run under a fresh approval,
-within the cap. The review requires two complete diagnostics on the same
-H. They must agree on all ten `P_old` clauses, every condition boolean and
+within the cap. A failed diagnostic is recorded too, as an incomplete
+record with its cause, and it counts toward the cap (R5a ruling 3;
+Appendix G). A review that compares two diagnostics with a true `head`
+flag must cite two complete diagnostics on the same H. They must agree on
+all ten `P_old` clauses, every condition boolean and
 count, every disclosure count, `request_caps_passed` and
 `measurement_sha256`.
 
@@ -1423,10 +1488,15 @@ Before the diagnostic touches the sealed cohort:
   calls and their source, and requires that no call copies from, exports,
   inspects or mounts a response volume other than the create, the two
   attaches (W_x, then V_x) and the delete of section 5.1, and that the
-  controller relays only R_D, R_Q and the verifier outputs;
+  controller relays only R_D, R_Q and the verifier outputs. It also checks
+  that the controller only validates `admission-identities.json` and
+  hashes R_D and R_Q, never parsing them, and it reviews the admission
+  packet fields that the diagnostic plan pins (R5b ruling 2);
 - it reviews P's output bound table (section 5.3) and P's
   `measurement_sha256` computation, and it records the residual 256-bit
-  channel of section 5.3;
+  channel of section 5.3. It also records the residual channels of the
+  P-computed publication digests and of P's choice of incomplete cause
+  (section 5.3);
 - the operator approves that exact envelope.
 
 ## 6. Custodian records for attempt 1 (O0)
@@ -2731,7 +2801,12 @@ role-source-map member regenerates both in the same change.
        includes a review that, after a restart, cites a pair from a
        superseded H;
      - a pair of diagnostics on different H giving
-       `fewer_than_two_complete_diagnostics`.
+       `fewer_than_two_complete_diagnostics`;
+     - for R5b ruling 2 (Appendix G): an identities file with an extra
+       field, a non-hex value or a mismatched `request_sha256`, each
+       refused; a scan showing no path, term or vector bytes in it; and a
+       packet built from it that passes the frozen worker's admission
+       check, while a wrong `input_identity` fails there.
 10. **R6. Successor launcher.**
     - **Code:**
       - `run_w5_heldout_successor.py`, with the section 7.6 precheck,
@@ -3021,7 +3096,7 @@ and R6 to R8 keep their names. Row 14 was corrected by the R0 amendment
 | 4 | F3/F4/T1/T3 not computable from `(pair, fit)` | Fixed. A reachability detail is recomputed by the floor module. It must agree with the frozen booleans, and disagreement is `T9`. | §4.3 |
 | 5 | Second `classify_preflight` caller at `w5_native_rank_worker.py:109` | Fixed. The predicate becomes "not `READY`". The technical partial path, including `T7`, is specified: it closes as a `technical_failure` terminal v2. | §3.1, §4.2, R1 |
 | 6 | Successor drift check has no place to run | Fixed. A gate before slot 1 compares the measurement digest with the approved plan's `expected_measurement_sha256` (schema v5). | §3.1, §4.4, §7.6 |
-| 7 | Diagnostic not pinned to attempt 1's runtime | Fixed. The byte-identical pins are listed, and the custodian checks run-independent identities. | §5.2 |
+| 7 | Diagnostic not pinned to attempt 1's runtime | Fixed. The byte-identical pins are listed, and the custodian checks run-independent identities. Superseded for `publication_inputs` by R5b ruling 1: the record discloses and binds the digests, and no custodian comparison remains (Appendix G). | §5.2 |
 | 8 | Ledger state-machine gaps | Fixed. Preconditions on O0 and disposition-1, refusal after a decision, a cap of 4 diagnostics and 3 reviews, latest-review supersession, and a precheck naming the latest review. | §5.4, §7.6 |
 | 9 | New ledger and outbox members collide with census checks | Fixed. A separate recovery ledger with `w5r-*` names. The reservation ledger holds slots only. The qualification census is unchanged and tested. Each attempt gets a fresh outbox. | §0, §3.4, R4 |
 | 10 | No branch for a residual journal that fails the checks | Fixed. Branch (d), the integrity path, with restoration under protocol lines 135-136. | §7.2 |
@@ -3336,3 +3411,302 @@ four advisory findings. Each was accepted and amended:
 - W4: an observed `inconclusive_floor` now records exposure of at least
   `none`, like every other status, and a kept floor requires exposure
   `none` (section 7.4.3).
+
+## Appendix G. R5b stop, prompter rulings and the R5b2 amendment
+
+Implementation phase R5b stopped on the checkout at `bbe0867d` without
+changing anything. Its closeout is `evidence/RC010-W5REC-R5b-STOP-CLOSEOUT.md`,
+which is outside this checkout. On 2026-12-17 the prompter ruled on its
+two blockers. Phase CLOE-RC010-W5REC-R5b2, operator-approved by the CLOE
+v0.1.0 prompter, amended sections 5.1 to 5.4, 5.6, section 9 item 9 and
+ADR 0244, and then implemented the parts of R5b that do not depend on
+container orchestration. It used generated data only and read no sealed
+or private path. It did not touch R3b's files, which a sibling branch
+changes in parallel.
+
+### G.1 The two blockers
+
+1. **R5a ruling 1 could not hold.** It required attempt 1's
+   `publication_inputs` pin (`ba59405e…`) to equal the value recomputed on
+   H. That pin hashes the whole static closure of `PROGRAM_ENTRIES`
+   (`tools/w5_heldout_publication_inputs.py:59,92-118`). Two members of
+   that closure changed between `43d6659c` and `bbe0867d`:
+   `tools/run_w5_heldout_primary.py` and
+   `tools/w5_heldout_operational_provisioning.py`. R6 adds a further
+   entry, and section 5.2 already said that the pin may differ. The
+   custodian check also compared against "attempt 1's approved rank plan",
+   which has no counterpart identity.
+2. **No allowed path for `input_identity`.** The worker requires the
+   admission packet to repeat the request digest and four identities
+   (`retrieval_semantic_generator_worker_protocol.py:240-253`). P computes
+   them, but the controller may only relay R_D and R_Q as opaque bytes, and
+   P's only output was the section 5.3 record.
+
+### G.2 The rulings, verbatim
+
+> **R5b rulings (2026-12-17), after R5b stopped
+> (evidence/RC010-W5REC-R5b-STOP-CLOSEOUT.md).**
+>
+> 1. R5a ruling 1 is WITHDRAWN as written. Literal equality of attempt 1's
+>    publication_inputs pin with H's is impossible (two closure members
+>    changed since 43d6659c, and R6 adds an entry), and spec 5.2 already
+>    says the pin may differ. Replacement: option (b). The section 8.1 item
+>    7 checker is the authority for which publication-closure members may
+>    differ between 43d6659c and H. The diagnostic record discloses and
+>    binds both digests (attempt 1's ba59405e... and H's recomputed value)
+>    and the 8.1 item 7 checker's result digest. The 5.2 comparison against
+>    "attempt 1's approved rank plan" is removed, since it has no
+>    counterpart. Amend spec 5.2 and ADR 0244 accordingly in the same
+>    phase. No new O1 step.
+> 2. Admission identities: P emits a second output,
+>    admission-identities.json, alongside the 5.3 record. Its schema is
+>    closed and digest-only: request_sha256 and the four worker identities
+>    (input_identity, representation_report_identity and the other two the
+>    worker protocol requires), each 64 lowercase hex, no other field. The
+>    controller still never parses R_D or R_Q: it validates the identities
+>    file's shape and checks that request_sha256 equals sha256 of the
+>    opaque R_x bytes (hashing is not parsing). It then builds the
+>    admission packet from those values. A wrong value fails closed at the
+>    frozen worker's equality check (worker_protocol.py:240-253). Amend
+>    spec 5.1 (opaque relay and P's outputs) and add tests: the identities
+>    file with an extra field, a non-hex value or a mismatched
+>    request_sha256 is refused, and no path, term or vector bytes appear
+>    in it.
+
+The R5a rulings of the same day that R5b2 also applies are these:
+
+- **R5a ruling 2:** "G4 exclusions with no file: accepted as a
+  disclosure-only undercount of gap_covered; the diagnostic output must
+  disclose the count of file-less G4 exclusions so the review sees it."
+- **R5a ruling 3:** "T0 census / empty partition / R_D-R_Q cap failures
+  making a diagnostic incomplete: accepted as the conservative path; the
+  review cause fewer_than_two_complete_diagnostics applies."
+
+### G.3 Where each ruling is applied
+
+| Ruling | Spec and ADR | Code (R5b2) |
+|---|---|---|
+| R5b 1 | §5.2 "Publication inputs", which replaces the custodian check; §5.3 record fields; ADR Decision 3 ("Pins") | `w5_preflight_diagnostic_output`: the record's `publication_inputs` triple, compared with nothing |
+| R5b 2 | §5.1 (the controller bullet and P's outputs); §5.6; §9 item 9; ADR Decision 3 | `w5_preflight_diagnostic_identities`: P's encoder, the controller's reader and `admission_packet` |
+| R5a 2 | §5.3 (`g4_fileless`) | `w5_preflight_diagnostic_disclosure.disclosures` and the output bound |
+| R5a 3 | §5.3, §5.4 | the record's `status` and `incomplete_cause`; the ledger and the state machine count incomplete records toward the cap |
+
+### G.4 Readings R5b2 adopted
+
+- **Identities file shape.** It is one file holding both requests, under
+  exactly the keys `document` and `query`. Each key holds exactly the five
+  fields that the ruling names. The file drops the worker protocol's
+  `sha256:` prefix, and the packet adds it back, so the conversion is
+  lossless. The controller also requires the three identities that R_D and
+  R_Q share by construction (section 5.1) to be equal across the two
+  modes. It requires `artifact_profile_identity` to equal the envelope's
+  artifact profile pin, and the two request digests to differ.
+- **`item_7_check_sha256`.** The section 8.1 checker is R8's and is not in
+  the tree yet. R5b2 reads "the 8.1 item 7 checker's result digest" as the
+  SHA-256 of the exact bytes of the checker's JSON output for H, which the
+  custodian retains at O1. The controller cannot recompute it, so the
+  diagnostic plan must pin it. Generated diagnostics use a generated value.
+  How the plan carries it belongs to the orchestration (G.6).
+- **The record changed in place.** The schema name
+  `cloe-w5-heldout-preflight-diagnostic-v1` is kept, because no diagnostic
+  exists before O4. That is the same argument R0C used for the review.
+- **Incomplete causes.** Each cause is a stage that the controller
+  observes failing, so P gains no new output field. P can still choose
+  which of its own stages fails, a residual channel that section 5.3
+  discloses:
+  - `publication`;
+  - `measurement_guest_requests`, which covers an empty partition and an
+    R_D/R_Q cap or split refusal;
+  - `admission_identities`;
+  - `worker_document` and `worker_query`;
+  - `verifier_document` and `verifier_query`;
+  - `measurement_guest_measure`, which covers a T0 census failure;
+  - `measurement_refused`: P's measure stage finished, but the
+    controller's section 5.3 validation refused its output;
+  - `cleanup_unverified`.
+
+  An incomplete record has a null measurement and still carries its H,
+  plan, envelope, W_Q attempt-id digest and `publication_inputs`.
+- **Review rules.** The writer enforces the three section 7.4.5 checks.
+  It adds one more, which section 5.4 states and the record now makes
+  checkable: a comparison with a true `head` flag must cite two complete
+  diagnostics. The loader re-checks every rule that rests only on the
+  cited, never-rewritten diagnostics: rule 1, rule 3 and completeness. The
+  "highest-index diagnostic" rule is write-time only, because later
+  diagnostics may follow. A complete diagnostic and an incomplete one on
+  the same H are reviewed by citing the complete one alone, under
+  `fewer_than_two_complete_diagnostics`.
+- **Not enforced, disclosed.** The ledger does not require a review's
+  `expected_measurement_sha256` to equal the cited diagnostics'
+  `measurement_sha256`. A wrong value fails closed at attempt 2's `T10`
+  gate. Nor does it check a review's other comparison flags
+  (`p_old_verdict`, `p_old_clauses`, `conditions`, `disclosures`,
+  `request_caps_passed`) against the cited records. A review that asserts
+  agreement on two disagreeing diagnostics is therefore not refused by the
+  ledger. That rests on the rank-blind reviewer (section 7.1) and on the
+  cited records, which the review binds by digest so that any later reader
+  can recheck it. Only a `measurement_sha256` mismatch is caught
+  mechanically, at `T10`.
+- **`g4_fileless` and the review.** The review's `disclosures` object
+  keeps its R0C shape and does not carry `g4_fileless`. The reviewer reads
+  it from the cited diagnostics, which the review binds by digest. Its
+  agreement across a counted pair falls under the review's `disclosures`
+  comparison flag, which covers every disclosure count (section 5.4).
+- **`publication_inputs` binding.** Every `publication_inputs` digest is
+  only validated as 64 lowercase hex. Nothing in R5b2 ties
+  `attempt_1_sha256` to attempt 1's envelope pin, because the full pin is
+  not in the tree. Like `item_7_check_sha256`, the diagnostic plan must pin
+  it, and the orchestration must check the record against the plan (G.6).
+- **Diagnostic after the decision (R4c F1).** The writer refuses it with
+  `w5_recovery_diagnostic_after_decision`, and so do the entry
+  preconditions. The loader cannot see write order.
+- **Entry preconditions.** "No `successor-` slot" refuses any
+  reservation-ledger member whose name starts with `successor-`.
+- **Docstrings.** `tools/w5_recovery_records.py:5` and
+  `tools/w5_recovery_ledger.py:8-10` no longer say that diagnostics are
+  only name-checked or unwritten.
+
+### G.5 What R5b2 implemented
+
+- the diagnostic record of section 5.3 with the G.4 fields, and its
+  validation;
+- parseable diagnostic records in the recovery ledger, bound to the
+  ledger's cohort and to their name's index;
+- the writer's diagnostic rules: disposition-1 present, nothing after the
+  decision or after O6 or O9, and the next index;
+- the section 7.4.5 review checks and the completeness rule;
+- the section 5.4 entry preconditions and the diagnostic writer, in
+  `w5_preflight_diagnostic_state`;
+- the `g4_fileless` disclosure;
+- the identities file and the admission packet of R5b ruling 2;
+- generated diagnostics in R4b's builder. They are written through the
+  section 5.4 entry point (`record_diagnostic`), so the reservation
+  preconditions apply too. The writer-level refusals are tested by
+  calling the validating writer directly.
+  The builder's reviews take `head` from the diagnostics they cite. The
+  R4b and R4c tests that placed opaque placeholder diagnostics now place
+  parseable ones.
+
+The section 9 item 9 state-machine tests run on builder ledgers. They
+cover O6 written through R4c's writer for (c), (d), (e) with
+`cap_reached` and (e) at review 3, and the refusal of every other (e)
+cause below the cap.
+
+### G.6 Why R5b2 stopped before orchestration
+
+R5b2 did not implement any of these:
+
+- the controller entry point and the one-use containers P, W_D, W_Q, V_D
+  and V_Q;
+- the response volumes and the engine module;
+- the plan schema and the envelope;
+- the input-directory refusal;
+- the P and V guest entry modules;
+- the end-to-end and Docker tests.
+
+Two contradictions in the amended spec block that work. The rulings do
+not settle either.
+
+- **S1. The publication program needs `grade.tar`.** Section 5.1 requires
+  "the unchanged publication program of H". Section 5.2 requires a custody
+  directory that holds only `evaluator.tar` and refuses `grade.tar`. The
+  unchanged program cannot run without `grade.tar`:
+  - `publish_catalog` (`tools/w5_heldout_catalog_publisher.py:99-102`)
+    calls `stage_heldout_study_inputs`;
+  - that function reads `grade.tar`, checks it against the commitment's
+    grading digest, and copies it to the grade role's `/grader`
+    (`tools/w5_heldout_study_inputs.py:117-131`);
+  - the program also writes the grade role's configuration, which holds
+    the grade credential (`w5_heldout_catalog_publisher.py:124-127`).
+
+  The program therefore either receives `grade.tar`, or a composition that
+  is not one of the 11 pinned `PUBLICATION_PROGRAM` files produces the
+  diagnostic's publications. The prompter must choose:
+  - (a) authorize a diagnostic-only composition of the frozen functions
+    without grade staging. It would be pinned in the diagnostic envelope,
+    and an AST bound against `publish_catalog` would state exactly what
+    may differ, keeping the root-isolation checks of
+    `w5_heldout_study_inputs.py:119-124`;
+  - (b) admit `grade.tar` to the controller's custody only, staged to an
+    unmounted scratch `/grader` that cleanup removes. This conflicts with
+    section 5.2's refusal;
+  - (c) another design.
+- **S2. P needs a database connection.** Section 5.1 says twice that "P
+  has no network". P's capture readback and catalog batch read need a
+  PostgreSQL connection, which the rank role gets through
+  `--network container:<database>` (`tools/w5_native_role_host.py:58`).
+  The prompter must rule whether "no network" means only the disposable
+  database container's namespace, recorded in the envelope.
+
+The open items that follow once S1 and S2 are settled:
+
+- the diagnostic plan's source for `item_7_check_sha256` and
+  `attempt_1_sha256`, and the check that binds the record's
+  `publication_inputs` to the plan;
+- the admission packet's phase, scope, operator authority, gate
+  references and worker source closure, and V_x's expected
+  controller-admission digest and closure;
+- W_x's own rendering and inspection. `role_create_arguments` and
+  `check_owned_role` accept bind mounts only, so W_x cannot be "exactly
+  the model role's profile" with a volume at `/response`;
+- whether a response volume can be made writable by the worker's
+  uid:gid using only the four named operations;
+- for a controller killed before it writes its record: an approval bound
+  to index n, retained evidence of the aborted run, and a manual cleanup
+  procedure for the stale resources it leaves.
+
+### G.7 Plan-review findings
+
+The earlier R5b closeout listed findings F3 to F9 for the rerun. R5b2
+disposes of them as follows:
+
+- **Implemented:** F8, the extra rule-3 check. Only the three section
+  7.4.5 rules are enforced, plus the completeness rule that G.4
+  discloses.
+- **Deferred to the orchestration (G.6):**
+  - F3, P's binding and grants;
+  - F4, publisher retirement and grade writes, which is S1;
+  - F5, the engine call set and W_x's mounts;
+  - F6, volume ownership;
+  - F7, the record after cleanup and the stale-resource check;
+  - F9, the near-circular policy-digest check.
+
+The R5b2 plan review raised seven advisory findings, P1 to P7:
+
+- **P1:** the publication fork, which is S1.
+- **P2:** P's network, which is S2.
+- **P3:** what `item_7_check_sha256` is a digest of. Read in G.4; its
+  source is deferred.
+- **P4:** the admission packet's other fields. `admission_packet` takes
+  them as parameters, and their sources are deferred.
+- **P5:** W_x's profile and the V_x entry module. Deferred.
+- **P6:** incomplete diagnostics in reviews. Implemented through the
+  completeness rule, with a test for a complete and an incomplete
+  diagnostic on the same H.
+- **P7:** a killed controller. Deferred, in G.6.
+
+### G.8 Work-review findings (R5b2 closeout)
+
+The R5b2 work review raised seven advisory findings. The closeout
+disposes of them as follows:
+
+- **F1, residual channel of incomplete causes:** amended. Section 5.3 and
+  section 5.6 disclose P's choice of incomplete cause and the P-computed
+  publication digests as residual channels. G.4 no longer says that P
+  gains no output channel, and it defines `measurement_refused`.
+- **F2, generated precondition bypass:** fixed.
+  `write_generated_diagnostic` now goes through `diagnostic_preconditions`
+  and `record_diagnostic`, so generated diagnostics meet the reservation
+  preconditions too (section 5.4). A test shows that it refuses with a
+  `successor-` slot present or the primary slot missing.
+- **F3, unbound `publication_inputs` pins:** disclosed in G.4 and deferred
+  to the orchestration (G.6).
+- **F4, unchecked comparison flags:** disclosed in G.4.
+- **F5, `g4_fileless` absent from the review:** disclosed in G.4. The
+  review's shape is unchanged.
+- **F6, stale or inconsistent docs:** fixed. Appendix A row 7 notes the
+  supersession, the section 5.3 exclusion-join paragraph cites R5a ruling
+  2, and the repeated sentence in section 5.4 is merged.
+- **F7, undelivered orchestration:** accepted as the stop of G.6. The v1
+  record schema may need rework once S1 and S2 are ruled. No diagnostic
+  exists before O4, so changing it in place stays possible (G.4).
