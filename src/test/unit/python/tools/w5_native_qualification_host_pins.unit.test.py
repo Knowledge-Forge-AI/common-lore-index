@@ -2,7 +2,8 @@
 
 The exact review pins every host source; the reviewed host import census is handed to each loaded-source check before
 the supervisor starts and again after it returns. Adopted host modules refuse optimized Python at import and contain
-no assert statement. The mailbox helper publishes one exact stage reply under the same checks.
+no assert statement. The mailbox helper publishes one exact stage reply under the same checks. W5REC-R3a: after the
+post-run check the host re-reads only the persisted rank evidence; a passed terminal requires the journal.
 """
 
 import ast
@@ -18,11 +19,13 @@ from common_lore_index_test_support.w5_native_qualification_host_cases import (
 )
 import run_w5_generated_qualification as runner
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import TERMINAL_V1, rank_world
 from w5_native_qualification_attempt import enc, sha
 from w5_native_qualification_host_replies import publish_stage_reply
 import w5_native_qualification_mailbox as mailbox_helper
 from w5_native_qualification_runtime_offer import render_runtime_offer
 from w5_native_qualification_stage_frames import _STAGE_FIELDS, make_stage_frame
+from w5_native_qualification_supervisor import REFUSAL_RESULT
 
 TOOLS = Path(runner.__file__).resolve().parent
 REPO = TOOLS.parent
@@ -42,6 +45,7 @@ def _startable(root: Path, monkeypatch, events: list) -> dict:
     from types import SimpleNamespace
 
     binding, digest = _attempt(root)
+    (root / "proj/rank-evidence").mkdir(mode=0o700)
     (root / "proj/startup.py").write_bytes(b"# generated startup\n")
     grant = b'{"generated": "grant"}\n'
     (root / "proj/grant-review-draft.json").write_bytes(grant)
@@ -117,10 +121,12 @@ def _startable(root: Path, monkeypatch, events: list) -> dict:
             "driver": driver, "bundle_sha": sha(bundle), "grant_sha": sha(grant), "projection": projection}
 
 
-def _supervised(events: list, calls: dict, result=None):
+def _supervised(events: list, calls: dict, result=None, persist=None):
     def supervisor(**kwargs):
         calls.update(kwargs)
         events.append("supervisor")
+        if persist is not None:
+            persist(kwargs["inputs"]["rank-evidence"])
         if result is None:
             raise LookupError("supervisor reached")
         return result
@@ -159,20 +165,79 @@ def test_main_hands_the_host_pins_to_both_pre_start_loaded_source_checks(tmp_pat
     assert _written(root) == before and not (root / f"private/{PHASE8}-INTENT.json").exists()
 
 
-def test_main_hands_the_host_pins_to_the_post_run_loaded_source_check(tmp_path: Path, monkeypatch) -> None:
-    root = tmp_path.resolve()
+def _post_run(root: Path, monkeypatch, terminal, persist) -> tuple[list, dict]:
     events: list = []
-    calls: dict = {}
     started = _startable(root, monkeypatch, events)
-    monkeypatch.setattr(runner, "run_owned_qualification_supervisor", _supervised(events, calls, PASSED_TERMINAL))
+    monkeypatch.setattr(runner, "run_owned_qualification_supervisor", _supervised(events, {}, terminal, persist))
     monkeypatch.setattr(runner, "write_result", lambda run_root, phase, terminal, *, failure_point, approved:
                         events.append(("write", run_root, phase, terminal, failure_point, approved)))
+    return events, started
+
+
+def test_main_hands_the_host_pins_to_the_post_run_loaded_source_check(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = tmp_path.resolve()
+    persisted = []
+    world = rank_world(root / "rank-scratch", terminal=TERMINAL_V1)
+    events, started = _post_run(root, monkeypatch, PASSED_TERMINAL, lambda path: persisted.append(world.persist(path)))
     runner.main(started["argv"])
     assert [event if type(event) is str else event[0] for event in events] == [
         "protect", "verify", "verify", "supervisor", "protect", "verify", "write"]
     verified = [event for event in events if type(event) is tuple and event[0] == "verify"]
     assert len(verified) == 3 and all(event[1] is started["pins"] for event in verified)
     assert events[-1] == ("write", root, PHASE8, PASSED_TERMINAL, None, [])
+    assert f'{{"rank_evidence": "{persisted[0].manifest_sha256}"}}' in capsys.readouterr().out.splitlines()
+
+
+def _no_journal(root: Path):
+    return lambda path: rank_world(root / "rank-scratch", journal=False, terminal=TERMINAL_V1).persist(path)
+
+
+def _tampered(root: Path):
+    def persist(path: Path) -> None:
+        rank_world(root / "rank-scratch", terminal=TERMINAL_V1).persist(path)
+        (path / "ranking/matched-ranking.json").chmod(0o644)
+    return persist
+
+
+@pytest.mark.parametrize(("case", "code"), (
+    ("empty", "w5_qualification_host_rank_evidence_journal"),
+    ("no-journal", "w5_qualification_host_rank_evidence_journal"),
+    ("tampered", "w5_rank_evidence_member_mode")))
+def test_a_passed_terminal_requires_the_persisted_journal(tmp_path: Path, monkeypatch, case: str, code: str) -> None:
+    root = tmp_path.resolve()
+    persist = {"empty": None, "no-journal": _no_journal(root), "tampered": _tampered(root)}[case]
+    events, started = _post_run(root, monkeypatch, PASSED_TERMINAL, persist)
+    with pytest.raises(ValueError, match=code):
+        runner.main(started["argv"])
+    assert "supervisor" in events and not [event for event in events if event[0] == "write"]
+
+
+def test_a_refusal_terminal_accepts_an_empty_evidence_root(tmp_path: Path, monkeypatch, capsys) -> None:
+    root = tmp_path.resolve()
+    refusal = {"schema": REFUSAL_RESULT, "reason": "generated", "exit_status": 2}
+    events, started = _post_run(root, monkeypatch, refusal, None)
+    runner.main(started["argv"])
+    assert events[-1][0] == "write" and events[-1][3] == refusal
+    assert '{"rank_evidence": null}' in capsys.readouterr().out.splitlines()
+
+
+@pytest.mark.parametrize("case", ("persisted", "empty", "tampered"))
+def test_a_raised_supervisor_describes_the_persisted_copies(tmp_path: Path, monkeypatch, case: str) -> None:
+    # Section 3.3: G re-reads the copies after teardown on a raise too; the original error is unchanged.
+    root = tmp_path.resolve()
+    persisted: list = []
+    persist = {"persisted": lambda path: persisted.append(
+        rank_world(root / "rank-scratch", terminal=TERMINAL_V1).persist(path)),
+        "empty": None, "tampered": _tampered(root)}[case]
+    events, started = _post_run(root, monkeypatch, None, persist)
+    with pytest.raises(LookupError, match="supervisor reached") as raised:
+        runner.main(started["argv"])
+    expected = {"persisted": lambda: "w5_rank_evidence:" + persisted[0].manifest_sha256,
+                "empty": lambda: "w5_rank_evidence:empty",
+                "tampered": lambda: "w5_rank_evidence_unverified:ValueError"}[case]()
+    assert raised.value.__notes__ == [expected]
+    assert [event if type(event) is str else event[0] for event in events][-2:] == ["supervisor", "protect"]
+    assert not [event for event in events if event[0] == "write"]
 
 
 def test_host_source_census_and_pins_are_exact() -> None:

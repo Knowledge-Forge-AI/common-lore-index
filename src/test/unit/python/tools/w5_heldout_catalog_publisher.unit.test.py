@@ -22,6 +22,7 @@ from w5_generated_postgres_publication import GeneratedPostgresPublication, publ
 from w5_generated_role_roots import allocate_generated_role_roots
 from w5_heldout_operational_caller import NATIVE_QUALIFICATION_COHORT
 from w5_heldout_operational_provisioning import load_operational_provisioning
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 from w5_owned_postgres_network import OwnedNetwork
 from w5_synthetic_matched_archives import DENIED, EVALUATOR, GRADE, PUBLIC, SyntheticArchives, _make_generated_archives, synthetic_policy
 import w5_generated_postgres_publication as publication
@@ -61,7 +62,7 @@ class Run:
         self.world.cohort = self.world.pins["input_commitment"]
         self.world.authorize()
         self.provisioning = load_operational_provisioning(
-            self.world.provisioning(), plan=self.world.plan, repo=TOOLS.parent,
+            provisioning_v5(self.world), plan=self.world.plan, repo=TOOLS.parent,
             avoid=(self.world.authorization, self.world.ledger, self.world.outbox)).provisioning
         self.mounts = allocate_generated_role_roots(self.world.roles_root, guest_uid=uid, guest_gid=gid)
         self.credentials = GeneratedCredentials(publisher="a" * 48, rank="b" * 48, grade="c" * 48)

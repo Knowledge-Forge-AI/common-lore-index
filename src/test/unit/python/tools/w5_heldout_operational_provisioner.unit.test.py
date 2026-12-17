@@ -14,6 +14,7 @@ from retrieval_supplement_primitives import digest_bytes
 from retrieval_w5_matched_inputs import InputCommitment
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE
 from w5_heldout_operational_provisioning import load_operational_provisioning
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
 from w5_heldout_prepare_primary import prepare_primary
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
 from w5_heldout_role_programs import DeferredGradeProgram, OperationalRoleStager
@@ -62,7 +63,7 @@ class Harness:
     def load(self, **changes):
         w = self.world
         return load_operational_provisioning(
-            w.provisioning(roles_root=str(self.roles_root), **changes), plan=w.plan, repo=TOOLS.parent,
+            provisioning_v5(w, roles_root=str(self.roles_root), **changes), plan=w.plan, repo=TOOLS.parent,
             avoid=(w.authorization, w.ledger, w.outbox),
         ).provisioning
 

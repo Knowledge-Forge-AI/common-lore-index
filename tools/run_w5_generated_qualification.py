@@ -32,6 +32,11 @@ differ. Nothing that requires a passed predecessor accepts it.
 
 Every loaded repository module must also be in the reviewed host import census (pinned here as a host source) at
 its pinned digest; the check runs before the supervisor starts and again before any result record is written.
+
+W5REC-R3a (W5 recovery spec section 3.3): the projection's empty private ``rank-evidence/`` is the outer envelope's
+one writable bind. Its identity is pinned before the start; after the outer container is gone and the loaded sources
+are re-checked, only its persisted copies are re-read under the exact member census and their manifest digest is
+printed. A TERMINAL requires the persisted journal; a refusal or a qualified failure verifies any copies present.
 """
 
 import sys
@@ -64,6 +69,7 @@ from w5_native_qualification_live_stages import bind_host_stage_driver
 from w5_native_qualification_stage_frames import SUPERVISOR_FAILURE_TERMINAL
 from w5_native_qualification_successor_boundary import verify_successor_boundary
 from w5_native_qualification_supervisor import REFUSAL_RESULT, run_owned_qualification_supervisor
+from w5_rank_evidence_custody import describe_rank_evidence, read_rank_evidence
 
 SOURCE = Path(__file__).resolve().parents[1]
 RUNNER = "tools/run_w5_generated_qualification.py"
@@ -77,7 +83,7 @@ HOST_SOURCES = frozenset({
 })
 WHEEL = "common_lore_index-0.1.0-py3-none-any.whl"
 FORBIDDEN_DIRECTORY_NAMES = frozenset({".claude", ".serena", ".cc-writes"})
-PREFLIGHT_ROOTS = ("bundle_dir", "owner", "publisher", "guest", "worker", "artifacts", "approval")
+PREFLIGHT_ROOTS = ("bundle_dir", "owner", "publisher", "guest", "worker", "artifacts", "approval", "rank-evidence")
 
 
 def wait_for_reply(directory, identity, name, deadline, check_live):
@@ -104,6 +110,7 @@ def input_roots(binding):
     return {
         "bundle": projection / "bundle.json", "grant": projection / "grant-review-draft.json",
         "startup": projection / "startup.py", "approval": projection / "approval",
+        "rank-evidence": projection / "rank-evidence",
         "owner": binding.inputs["owner"], "publisher": binding.inputs["publisher"],
         "guest": binding.inputs["guest"], "worker": prior / "worker",
         "artifacts": prior / "artifacts", "sdk": prior / "sdk.tar", "postgres": prior / "postgres.tar",
@@ -130,9 +137,20 @@ def preflight_input_roots(inputs, run_root):
         raise RuntimeError("w5_preflight_forbidden_directory:" + ",".join(sorted(findings)))
     if any(inputs["approval"].iterdir()):
         raise RuntimeError("w5_preflight_approval_not_empty")
+    if any(inputs["rank-evidence"].iterdir()):
+        raise RuntimeError("w5_preflight_rank_evidence_not_empty")
     return {"roots": {label: str(root.relative_to(run_root)) for label, root in roots.items()}, "entries": walked,
-            "forbidden_directories": [], "approval_empty": True}
+            "forbidden_directories": [], "approval_empty": True, "rank_evidence_empty": True}
 
+
+def read_persisted_rank_evidence(root, identity, terminal):
+    """After the outer container is gone: a passed terminal needs the persisted journal; others verify any copy."""
+    evidence = read_rank_evidence(root, expected_identity=identity)
+    if terminal.get("schema") == TERMINAL:
+        require_host(evidence is not None and evidence.journal_sha256 is not None
+                     and evidence.terminal_sha256 is not None, "rank_evidence_journal")
+    print(json.dumps({"rank_evidence": None if evidence is None else evidence.manifest_sha256}), flush=True)
+    return evidence
 
 
 def write_result(run_root, phase, terminal, *, failure_point, approved):
@@ -239,6 +257,8 @@ def main(argv=None):
     git(SOURCE, "merge-base", "--is-ancestor", predecessor_ancestor(SOURCE, binding.predecessor, head), head)
     inputs = input_roots(binding)
     require_host(not any(inputs["approval"].iterdir()), "approval_not_empty")
+    evidence_identity = private_authority_backing(inputs["rank-evidence"]).identity
+    require_host(not any(inputs["rank-evidence"].iterdir()), "rank_evidence_not_empty")
     print(json.dumps({"preflight": preflight_input_roots(inputs, R)}, sort_keys=True), flush=True)
     bundle_sha, grant_sha = projection["bundle_sha256"], projection["draft_grant_sha256"]
     require_host(sha(inputs["bundle"].read_bytes()) == bundle_sha and sha(inputs["grant"].read_bytes()) == grant_sha,
@@ -318,9 +338,14 @@ def main(argv=None):
                 bundle_sha256=bundle_sha, grant_sha256=grant_sha, approve=approve_stage, failure_point=failure_point,
             ), failure_point=failure_point,
         )
+    except Exception as error:
+        # Section 3.3: G re-reads the persisted copies on every exit; a raised run only describes them.
+        error.add_note(describe_rank_evidence(inputs["rank-evidence"], expected_identity=evidence_identity))
+        raise
     finally:
         protect(binding, SOURCE)
     verify_loaded_sources(SOURCE, pins=pins)
+    read_persisted_rank_evidence(inputs["rank-evidence"], evidence_identity, terminal)
     write_result(R, PHASE, terminal, failure_point=failure_point, approved=approved)
 
 

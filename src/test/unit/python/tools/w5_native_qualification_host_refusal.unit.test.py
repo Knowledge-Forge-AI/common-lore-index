@@ -12,7 +12,9 @@ import pytest
 
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
 from w5_generated_outer_engine import SOCKET, bind_qualification_outer_engine
-from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS, _QUALIFICATION_PHASE, TMPFS
+from w5_generated_supervisor_envelope import (
+    _QUALIFICATION_MEMBERS, _QUALIFICATION_PHASE, RANK_EVIDENCE, RANK_EVIDENCE_TARGET, TMPFS,
+)
 from w5_native_qualification_live_stages import bind_host_stage_driver
 from w5_native_qualification_observation import OBSERVATION
 from w5_native_qualification_stage_frames import (
@@ -71,6 +73,11 @@ def exercise(root: Path, *, after, final, exit_status=2, fault="", failure_point
         inputs[key] = path
         mounts.append({"Type": "bind", "Target": "/inputs/" + target, "Source": str(path), "ReadOnly": True,
                        "BindOptions": {"Propagation": "rprivate", "ReadOnlyForceRecursive": True}})
+    # W5REC-R3a: the one writable member, bound read-write outside /inputs.
+    inputs[RANK_EVIDENCE] = root / RANK_EVIDENCE
+    inputs[RANK_EVIDENCE].mkdir(mode=0o700)
+    mounts.append({"Type": "bind", "Target": RANK_EVIDENCE_TARGET, "Source": str(inputs[RANK_EVIDENCE]),
+                   "BindOptions": {"Propagation": "rprivate"}})
     events: list[str] = []
     approvals: list[str] = []
     deliveries: list[str] = []
@@ -101,7 +108,8 @@ def exercise(root: Path, *, after, final, exit_status=2, fault="", failure_point
         assert value == IDENTIFIER
         return {
             "Id": value, "Name": "/" + NAME, "Image": IMAGE, "RestartCount": 0,
-            "Mounts": [{"Destination": m["Target"], "Type": "bind", "Source": m["Source"], "RW": False} for m in mounts],
+            "Mounts": [{"Destination": m["Target"], "Type": "bind", "Source": m["Source"], "RW": "ReadOnly" not in m}
+                       for m in mounts],
             "Config": {"User": "", "OpenStdin": False, "Tty": False, "Env": ["LANG=C.UTF-8"],
                        "Labels": {"org.common-lore-index.phase": _QUALIFICATION_PHASE},
                        "Entrypoint": ["/usr/local/bin/python"], "Cmd": ["-I", "-B", "/inputs/startup.py", BUNDLE, GRANT]},

@@ -72,12 +72,13 @@ def run_generated_native_qualification(
     *, fixture, root, source, confirm_preparation, approve_runtime, database_plan: HeldOutDatabasePlan,
     engine, publisher, catalog_identity, programs, release, measure_guest_owners,
     model_bootstrap, model_pins, worker_source_closure, attempt_id,
-    docker, socket, wait_timeout, controller_timeout, close_scope,
+    docker, socket, wait_timeout, controller_timeout, close_scope, evidence_root=None,
 ):
     """Review measured generated publications before reservation and rank admission.
 
     ``close_scope`` drops and directly queries the study catalog and logins on every exit, while the
-    database container still runs.
+    database container still runs. ``evidence_root`` is the outer envelope's one writable bind, where the
+    sequential supervisor persists the rank journal before teardown (W5 recovery spec section 3.3).
     """
     require_native_qualification_commitment(fixture.inputs.commitment)
     require_match(type(database_plan) is HeldOutDatabasePlan and database_plan.phase == attempt_id, "w5_qualification_phase")
@@ -140,7 +141,7 @@ def run_generated_native_qualification(
                 database=database, database_plan=database_plan, engine=engine, approve_rank=approval.approve_rank,
                 bind_guest_controls=bind_controls, docker=docker, socket=socket,
                 wait_timeout=wait_timeout, controller_timeout=controller_timeout,
-                verify_outer_authority=approval.verify_outer_authority,
+                verify_outer_authority=approval.verify_outer_authority, evidence_root=evidence_root,
             )
             require_match(verify_snapshot() is True, "w5_qualification_sqlite_snapshot")
             return result

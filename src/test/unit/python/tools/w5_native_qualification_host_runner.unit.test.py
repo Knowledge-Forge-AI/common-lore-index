@@ -19,7 +19,7 @@ from common_lore_index_test_support.w5_native_qualification_host_cases import (
 )
 import run_w5_generated_qualification as runner
 from retrieval_supplement_primitives import canonical_bytes
-from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS
+from w5_generated_supervisor_envelope import _QUALIFICATION_MEMBERS, RANK_EVIDENCE
 from w5_native_qualification_attempt import Predecessor, enc, sha
 
 FOUR = ["publication", "activation", "rank", "model"]
@@ -92,13 +92,17 @@ def test_a_passed_predecessor_is_refused_with_its_own_code() -> None:
 
 
 def _inputs(root: Path, litter: str) -> dict:
-    inputs = {"bundle": root / "proj/bundle.json", "approval": root / "proj/approval"}
+    inputs = {"bundle": root / "proj/bundle.json", "approval": root / "proj/approval",
+              "rank-evidence": root / "proj/rank-evidence"}
     for name in ("owner", "publisher", "guest", "worker", "artifacts"):
         inputs[name] = root / name
         (root / name / "source/tools").mkdir(parents=True)
     inputs["approval"].mkdir(parents=True)
+    inputs["rank-evidence"].mkdir(mode=0o700)
     if litter == "approval-file":
         (inputs["approval"] / "x.json").write_bytes(b"{}")
+    elif litter == "rank-evidence-file":
+        (inputs["rank-evidence"] / "evidence-manifest.json").write_bytes(b"{}")
     elif litter:
         (root / litter).mkdir(parents=True)
     return inputs
@@ -108,14 +112,17 @@ def test_preflight_walks_every_input_root(tmp_path: Path) -> None:
     root = tmp_path.resolve()
     report = runner.preflight_input_roots(_inputs(root, ""), root)
     assert report["roots"] == {"bundle_dir": "proj", "owner": "owner", "publisher": "publisher", "guest": "guest",
-                               "worker": "worker", "artifacts": "artifacts", "approval": "proj/approval"}
+                               "worker": "worker", "artifacts": "artifacts", "approval": "proj/approval",
+                               "rank-evidence": "proj/rank-evidence"}
     assert report["approval_empty"] is True and report["forbidden_directories"] == []
+    assert report["rank_evidence_empty"] is True
 
 
 @pytest.mark.parametrize("litter, code", (
     ("owner/source/tools/.claude/.cc-writes", "w5_preflight_forbidden_directory"),
     ("publisher/.serena", "w5_preflight_forbidden_directory"), ("guest/.cc-writes", "w5_preflight_forbidden_directory"),
     ("proj/.claude", "w5_preflight_forbidden_directory"), ("approval-file", "w5_preflight_approval_not_empty"),
+    ("rank-evidence-file", "w5_preflight_rank_evidence_not_empty"),
 ))
 def test_preflight_refuses_tool_litter_and_an_occupied_approval_root(tmp_path: Path, litter: str, code: str) -> None:
     root = tmp_path.resolve()
@@ -259,9 +266,10 @@ def test_main_refuses_a_bundle_failure_point_that_differs_from_the_projection(
     monkeypatch.setattr(runner, "verify_host_sources", lambda host: {})
     monkeypatch.setattr(runner, "git", lambda root, *args: f"{NEW[0]} {NEW[1]}\n".encode() if args[0] == "show"
                         else b"")
+    (root / "proj/rank-evidence").mkdir(mode=0o700)
     monkeypatch.setattr(runner, "input_roots", lambda binding: {
         "bundle": root / "proj/bundle.json", "grant": root / "proj/grant-review-draft.json",
-        "approval": root / "proj/approval"})
+        "approval": root / "proj/approval", "rank-evidence": root / "proj/rank-evidence"})
     monkeypatch.setattr(runner, "preflight_input_roots", lambda inputs, run_root: {})
     argv = ["--binding", str(binding), "--binding-sha256", digest, "--review", str(root / "private/review.json"),
             "--review-sha256", sha(review), "--mailbox", str(root / "private/mailbox")]
@@ -280,9 +288,9 @@ def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
                '"review_predecessor_published"', "verify_successor_boundary(",
                "verify_host_sources(host)", '"mailbox_not_empty"', '"candidate_source"',
                "predecessor_ancestor(SOURCE, binding.predecessor, head)", '"approval_not_empty"',
-               'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
+               '"rank_evidence_not_empty"', 'print(json.dumps({"preflight"', "        preflight_input_roots(inputs, R)",
                "verify_loaded_sources(SOURCE, pins=pins)", "terminal = run_owned_qualification_supervisor(",
-               "write_result(R, PHASE, terminal")
+               "read_persisted_rank_evidence(", "write_result(R, PHASE, terminal")
     positions = [source.index(needle) for needle in needles]
     assert positions == sorted(positions)
     assert source.index('"review_predecessor_published"') < source.index('"review_failure_point"') < source.index(
@@ -291,7 +299,8 @@ def test_main_keeps_the_reviewed_order_before_the_supervisor_starts() -> None:
         "terminal = run_owned_qualification_supervisor(")
     # The census is checked again after the supervisor returns, before any result record is written.
     final = source.rindex("verify_loaded_sources(SOURCE, pins=pins)")
-    assert source.index("        protect(binding, SOURCE)") < final < source.index("write_result(R, PHASE, terminal")
+    assert source.index("        protect(binding, SOURCE)") < final < source.index("read_persisted_rank_evidence(") \
+        < source.index("write_result(R, PHASE, terminal")
     assert "pins = verify_host_sources(host)" in source
     # Each approval is recorded only once the reply is published; the driver and owner both get the bundle's point.
     assert source.count("approved.append(") == 2 and source.count("failure_point=failure_point") == 3
@@ -322,9 +331,10 @@ def test_input_roots_render_exactly_the_qualification_supervisor_members(tmp_pat
 
     binding = read_attempt_binding(*_attempt(tmp_path.resolve()))
     inputs = runner.input_roots(binding)
-    assert set(inputs) == set(_QUALIFICATION_MEMBERS)
+    assert set(inputs) == set(_QUALIFICATION_MEMBERS) | {RANK_EVIDENCE}
     assert inputs["wheel"] == binding.inputs["prior"] / runner.WHEEL
     assert inputs["approval"] == binding.projection / "approval"
+    assert inputs[RANK_EVIDENCE] == binding.projection / RANK_EVIDENCE
 
 
 

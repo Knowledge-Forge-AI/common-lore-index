@@ -6,7 +6,7 @@ held-out qualification owner; 342 since CALLER5 moved the shared cohort markers 
 re-rendered by FAILPOINT-TERMINAL1 for the failure terminal at the same 342 members; 343 since FAILPOINT-DIAG1
 added the standard-library failure diagnostic and fixed the owner-probe engine; 236 since CI175-FIXES3 stopped
 tools from importing test support; 237 since W5REC-R1B added the floor module that ``classify_preflight``
-delegates to, ``OWNER_MANIFEST``). Builder
+delegates to; 238 since W5REC-R3a added the rank-evidence custody module, ``OWNER_MANIFEST``). Builder
 behavior is proved on a synthetic Git checkout with the real publisher bootstrap, whose own
 ``verify_publisher_source`` re-verifies every written capsule.
 """
@@ -29,8 +29,9 @@ REPO = Path(capsules.__file__).resolve().parents[1]
 # rows. CI175-FIXES3 (28b6009f before) re-rendered the tracked closure after the tools -> test-support layering
 # fix; W5REC-R1B (905af806 before) re-hashed retrieval_w5_matched_attempt.py and added retrieval_w5_matched_floor.py;
 # W5REC-R2 (589a268c before) re-hashed the launch, floor, interrupt-probe and qualification-owner rows;
+# W5REC-R3a (316fe6f6 before) re-hashed five owner rows and added w5_rank_evidence_custody.py;
 # w5_native_source_projection proves the map plus the recorded row deltas is the executed manifest.
-OWNER_MANIFEST = "316fe6f685f265bf988dd3266ac9811db4934a87e25f61784420f5a5edc157bd"
+OWNER_MANIFEST = "02baf469edacd25beac06c9dc5d24280d49ec24ca44535795acf48e312384dfb"
 
 
 def sha(raw: bytes) -> str:
@@ -52,7 +53,7 @@ def test_the_owner_closure_at_this_checkout_is_the_map_owner_census() -> None:
     mapping = json.loads((REPO / MAP).read_bytes())
     rows = mapping["roles"]["owner"]
     members = capsules.closure_members(REPO, capsules.OWNER_ENTRIES)
-    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 237
+    assert set(members) == {name for name in rows if name.startswith(("tools/", "support/"))} and len(members) == 238
     assert all(sha(raw) == rows[name]["sha256"] for name, raw in members.items())
     assert mapping["manifest_sha256"]["owner"] == OWNER_MANIFEST
 

@@ -8,6 +8,9 @@ catalog publisher (its files meet the pinned publication inputs), the database p
 endpoint observation, and the guest study itself (it writes fabricated closed-rank evidence, then waits for the
 grade authorization). Model admission is not exercised here; it stays unit-only.
 
+W5REC-R3a: the record is v5. The fake study persists the closed rank through the real copy into the record's
+``evidence_root`` (as the sequential supervisor does); the entry re-reads only those copies after teardown.
+
 CALLER6: the rank origin is the real operational render over a synthetic checkout (``rank_source_inputs`` is
 faked to bind it), the release wheel is fabricated and checked for real, the archive check is faked (its own unit
 test proves it), and the fake study route answers the fresh ranking-retirement query. A grade staging failure
@@ -47,6 +50,8 @@ import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
 import w5_heldout_operational_provisioner as provisioner
 import w5_heldout_rank_plan as rank_plan
+from src.test.unit.python.tools.w5_rank_evidence_fixtures import identity, provisioning_v5, write_event_chain
+from w5_rank_evidence_custody import copy_rank_evidence, read_rank_evidence
 
 BOOTSTRAP = (TOOLS / "w5_role_source_bootstrap.py").read_bytes()
 PROGRAM = read_publication_program(TOOLS.parent)
@@ -102,8 +107,8 @@ class Run:
         pins["grade_command_shape"] = _shape("grade", pins["grade_source"])
         self.world = w = World(tmp_path / "w", envelope_pins=pins, worker_closure=self.origins.worker_source_closure,
                                plan_changes={"guest_uid": os.getuid(), "guest_gid": os.getgid()})
-        w.provisioning_record = w.provisioning(artifacts=self.origins.artifacts_record(capsules, model),
-                                               release=self.origins.release_record(w.archive_path))
+        w.provisioning_record = provisioning_v5(w, artifacts=self.origins.artifacts_record(capsules, model),
+                                                release=self.origins.release_record(w.archive_path))
         w.authorize()
         rank_members, grade_members = (("body.cloe.toml", "e" * 64),), (("body.cloe.toml", "7" * 64),)
         self.roles = {
@@ -168,6 +173,15 @@ class Run:
             rank_exit, _custody = write_rank_evidence(rank_roots["/rank-authority"], rank_roots["/attempt"],
                                                       lease.rank_plan, pair=PAIR)
             self.events.append("rank-closed")
+            # The supervisor's copy: the journal and its event chain, before any teardown.
+            write_event_chain(rank_roots["/attempt"] / "ranking")
+            evidence = kwargs["evidence_root"]
+            self.study["evidence"] = copy_rank_evidence(
+                evidence_root=evidence, evidence_identity=identity(evidence), attempt=rank_roots["/attempt"],
+                attempt_identity=identity(rank_roots["/attempt"]), authority=rank_roots["/rank-authority"],
+                authority_identity=identity(rank_roots["/rank-authority"]), plan_sha256=lease.rank_approval_sha256)
+            self.study["rank_plan"] = lease.rank_approval_sha256
+            self.events.append("rank-evidence-persisted")
             approved = kwargs["await_grade_authorization"](rank_exit, rank_exit.ranking_terminal_sha256,
                                                            DATABASE_WITNESS)
             template = kwargs["load_grade_template"]()
@@ -240,7 +254,12 @@ def test_the_operational_entrypoint_spends_once_and_completes_end_to_end(tmp_pat
     assert len(w.spent()) == 1 and next(iter(w.spent())).startswith("primary-")
     assert sorted(path.name for path in w.outbox.iterdir()) == [caller.GRADE_OBSERVATION, caller.RANK_OBSERVATION]
     assert run.events == ["catalog-published", "maintainer-rank", "rank-admitted", "rank-closed",
-                          "maintainer-grade", "grade-released", "scope-closed"]
+                          "rank-evidence-persisted", "maintainer-grade", "grade-released", "scope-closed"]
+    # The evidence root holds the persisted journal of the approved plan; the entry re-read it after teardown.
+    evidence = w.root / "rank-evidence"
+    persisted = read_rank_evidence(evidence, expected_identity=identity(evidence))
+    assert persisted == run.study["evidence"] and persisted is not None and persisted.journal_sha256 is not None
+    assert persisted.plan_sha256 == run.study["rank_plan"]
     # The maintainer's computed grade plan is the one the binder released, and grade-plan.json was written last.
     assert run.study["approved"] == run.study["maintainer_grade"]
     controls = run.study["grade_controls"]

@@ -5,6 +5,7 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from pathlib import Path
 
 from retrieval_public_text_sources import closure_identity
 from retrieval_semantic_generator_artifacts import derive_offline_requirements
@@ -43,10 +44,13 @@ from w5_native_qualification_owner import (
     QualificationScope,
 )
 from w5_postgres_archive_identity import archive_process_identity
+from w5_rank_evidence_custody import RANK_EVIDENCE_TARGET
 
 PHASE = "rc010-w5-native-qualification1"
 # The startup's runtime approval names this home's ledger and approvals; the operational caller refuses it.
 QUALIFICATION_HOME = WORK / "qualification-home"
+# The outer envelope's one writable bind; the supervisor copies the rank journal here before teardown.
+RANK_EVIDENCE = Path(RANK_EVIDENCE_TARGET)
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +95,10 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
     require_match(authority.verify_start(sha256(raw).hexdigest()) is True, "w5_qualification_inner_start")
     require_match(WORK.resolve(strict=True) == WORK and WORK.is_mount() and WORK.stat().st_uid == os.geteuid()
                   and not any(WORK.iterdir()), "w5_qualification_inner_work")
+    require_match(RANK_EVIDENCE.is_dir() and RANK_EVIDENCE.resolve(strict=True) == RANK_EVIDENCE
+                  and RANK_EVIDENCE.is_mount() and not RANK_EVIDENCE.is_relative_to(WORK)
+                  and not RANK_EVIDENCE.is_relative_to(INPUTS) and not any(RANK_EVIDENCE.iterdir()),
+                  "w5_qualification_inner_rank_evidence")
     sdk, postgres = archive_pin("sdk.tar", bundle["child_sdk"]), archive_pin("postgres.tar", bundle["postgres"])
     postgres.validate()
     with ExitStack() as stack:
@@ -137,7 +145,7 @@ def run_inner_qualification(*, authority, docker, dockerd, python, nsenter, psql
             catalog_identity=catalog, programs=programs, release=release, measure_guest_owners=measure,
             model_bootstrap=model_bootstrap, model_pins=pins, worker_source_closure=closure, attempt_id=PHASE,
             docker=docker, socket=socket, wait_timeout=wait_timeout, controller_timeout=controller_timeout,
-            close_scope=close_scope,
+            close_scope=close_scope, evidence_root=RANK_EVIDENCE,
         )
         home = create_qualification_home(QUALIFICATION_HOME)
         if failure_point is None:

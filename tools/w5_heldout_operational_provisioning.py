@@ -11,7 +11,10 @@ two role runtime receipts and the rank auxiliary. v4 (CALLER6, finding c) adds `
 ``release.wheel_path``: the absolute PostgreSQL runtime archive and release wheel files the run uses (regular,
 opened without following a link, not group- or other-writable, outside any qualification home). Their bytes are
 verified against the ``oci_archive`` and ``release_wheel`` pins directly (``w5_heldout_release_identity``), by the
-provisioner and the role-program stager, before the spend. ``load_operational_provisioning`` checks its shape, hashes the
+provisioner and the role-program stager, before the spend. v5 (W5 recovery R3a, ADR 0244, spec section 3.3) adds
+``evidence_root``: the fresh, empty, private directory the sequential supervisor persists the rank journal and its
+event chain into before teardown, outside every other root and any qualification home; the caller re-reads only
+those copies after teardown. ``load_operational_provisioning`` checks its shape, hashes the
 bootstrap and probe bytes of this clean checkout against it and reads the publication program's digests there.
 ``verify_reviewed_provisioning`` requires a v2 envelope, compares every reviewed input with the envelope pins
 (including ``publication_inputs``, recomputed from the commitment and the program) and runs the shared model
@@ -42,10 +45,10 @@ from w5_heldout_role_staging import ReleaseInputs
 from w5_native_control_issuer import RoleProgram
 from w5_native_model_runner import ModelInputPins
 
-PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v4"
+PROVISIONING_SCHEMA = "cloe-w5-heldout-operational-provisioning-v5"
 _FIELDS = ("schema", "attempt_id", "catalog_identity", "roles_root", "programs", "release", "model",
            "worker_source_closure", "ownership_probe_sha256", "input_commitment", "cohort_inputs", "work_root",
-           "publisher", "artifacts")
+           "publisher", "artifacts", "evidence_root")
 _ARTIFACT_FIELDS = ("capsules_root", "model_root", "rank_runtime_receipt_sha256", "grade_runtime_receipt_sha256",
                     "rank_auxiliary_sha256")
 _PUBLISHER_FIELDS = ("nsenter", "psql")
@@ -91,6 +94,7 @@ class OperationalProvisioning:
     publication_program: Mapping[str, str]
     archive_path: Path
     wheel_path: Path
+    evidence_root: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +191,10 @@ def load_operational_provisioning(
     model_root, _model = _private_root(artifacts["model_root"],
                                        (*avoid, roles_root, cohort_inputs, work_root, capsules_root),
                                        "w5_heldout_provisioning_model_root")
+    evidence_root, _evidence = _private_root(
+        fields["evidence_root"], (*avoid, roles_root, cohort_inputs, work_root, capsules_root, model_root),
+        "w5_heldout_provisioning_evidence_root")
+    require_match(not os.listdir(evidence_root), "w5_heldout_provisioning_evidence_root")
     role_artifacts = RoleArtifacts(
         capsules_root, model_root,
         MappingProxyType({role: _pin(artifacts[f"{role}_runtime_receipt_sha256"], "w5_heldout_provisioning_artifacts")
@@ -219,6 +227,7 @@ def load_operational_provisioning(
         read_publication_program(repo),
         _release_file(release["archive_path"], "w5_heldout_provisioning_release_archive"),
         _release_file(release["wheel_path"], "w5_heldout_provisioning_release_wheel"),
+        evidence_root,
     )
     return LoadedProvisioning(provisioning, probe, probe_sha256)
 

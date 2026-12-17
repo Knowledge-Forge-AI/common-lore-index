@@ -88,9 +88,12 @@ def run_heldout_primary_owner(
     approval_root: Path, approve_rank: Callable[[HeldOutRankObservation], HeldOutApprovalPins],
     bind_guest_controls: Callable[[PreparedPrimary, HeldOutOwnerLease], HeldOutGuestControls],
     close_scope: Callable[[DatabaseAttachment], ScopeClosure],
-    docker: Path, socket: Path, wait_timeout: int, controller_timeout: int,
+    docker: Path, socket: Path, wait_timeout: int, controller_timeout: int, evidence_root: Path | None = None,
 ):
-    """Spend once, provision the database, close its study scope directly and return after verified teardown."""
+    """Spend once, provision the database, close its study scope directly and return after verified teardown.
+
+    ``evidence_root`` reaches the sequential supervisor, which persists the rank journal there before teardown.
+    """
     prepared, custody = _prepare_custodied_primary(
         ledger=ledger, decision_raw=decision_raw, expected_decision=expected_decision,
         runtime_envelope=runtime_envelope, review_receipt=review_receipt, review_result=review_result,
@@ -104,7 +107,7 @@ def run_heldout_primary_owner(
                 prepared=prepared, custody=custody, offer=offer, ledger=ledger, approval_root=approval_root,
                 database=database, database_plan=database_plan, engine=engine, approve_rank=approve_rank,
                 bind_guest_controls=bind_guest_controls, docker=docker, socket=socket, wait_timeout=wait_timeout,
-                controller_timeout=controller_timeout,
+                controller_timeout=controller_timeout, evidence_root=evidence_root,
             )
 
         return run_in_study_scope(database, body, close_scope=close_scope)
@@ -139,7 +142,7 @@ def _prepare_custodied_primary(
 def _run_custodied_guests(
     *, prepared, custody, offer, ledger, approval_root, database, database_plan, engine,
     approve_rank, bind_guest_controls, docker, socket, wait_timeout, controller_timeout,
-    verify_outer_authority=None,
+    verify_outer_authority=None, evidence_root=None,
 ):
     """Bind approved guest controls inside an already owned disposable database."""
     require_match(type(offer) is HeldOutRankOffer, "w5_heldout_owner_rank_offer")
@@ -199,5 +202,5 @@ def _run_custodied_guests(
         await_grade_authorization=controls.await_grade_authorization, load_grade_plan=controls.load_grade_plan,
         load_grade_template=controls.load_grade_template, reviewed_grade_source=controls.reviewed_grade_source,
         reviewed_grade_owner=controls.reviewed_grade_owner, retirement_runtime=retirement,
-        prepared_primary=prepared,
+        prepared_primary=prepared, evidence_root=evidence_root,
     )
