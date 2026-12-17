@@ -3,7 +3,8 @@
 When the rank guest stops before it writes the journal, the supervisor still copies every existing event-chain
 member (``.lock`` and the contiguous ``NNNNN.json`` chain) and the manifest records the journal as absent. Such a
 copy never satisfies the complete path (``require_persisted_journal``) and, through the witness, never a floor.
-A chain that ``MatchedJournal`` could not have written still refuses the copy, leaving the root empty.
+A chain that ``MatchedJournal`` could not have written still refuses the copy, leaving the root empty. Since
+W5REC-R6b (ruling H1) a copied terminal is the last member, ``terminal.json``, beside ``ranking/``.
 """
 
 import os
@@ -18,7 +19,7 @@ from src.test.unit.python.tools.w5_rank_evidence_fixtures import (
 )
 import w5_native_sequential_supervisor as supervisor
 from w5_rank_evidence_custody import (
-    EVENTS, JOURNAL, LOCK, MANIFEST, MANIFEST_SCHEMA, describe_rank_evidence, parse_manifest, read_rank_evidence,
+    EVENTS, JOURNAL, LOCK, MANIFEST, MANIFEST_SCHEMA, TERMINAL, describe_rank_evidence, parse_manifest, read_rank_evidence,
     require_persisted_journal,
 )
 
@@ -39,12 +40,14 @@ def test_a_journal_less_chain_is_copied_with_the_journal_recorded_absent(tmp_pat
     world = _chain_world(tmp_path, events, terminal=terminal)
     evidence = world.persist()
     chain = [f"{EVENTS}/{index:05d}.json" for index in range(events)]
-    assert evidence.journal_sha256 is None and [path for path, _ in evidence.members] == [LOCK, *chain]
+    copied = [TERMINAL] if terminal else []
+    assert evidence.journal_sha256 is None and [path for path, _ in evidence.members] == [LOCK, *chain, *copied]
     assert (evidence.terminal_sha256 is None) is (not terminal)
     for path, _digest in evidence.members:
-        assert (world.evidence / path).read_bytes() == (world.attempt / path).read_bytes()
+        source = world.authority / f"terminal-{PLAN}.json" if path == TERMINAL else world.attempt / path
+        assert (world.evidence / path).read_bytes() == source.read_bytes()
     reread = read_rank_evidence(world.evidence, expected_identity=identity(world.evidence))
-    assert reread == evidence and sorted(os.listdir(world.evidence)) == [MANIFEST, "ranking"]
+    assert reread == evidence and sorted(os.listdir(world.evidence)) == [MANIFEST, "ranking", *copied]
     assert sorted(os.listdir(world.evidence / "ranking")) == ["events"]
     assert describe_rank_evidence(world.evidence, expected_identity=identity(world.evidence)) == (
         "w5_rank_evidence:" + evidence.manifest_sha256)
@@ -60,8 +63,8 @@ def test_no_chain_means_no_member(tmp_path: Path, layout: str) -> None:
         if layout == "empty-events":
             private(ranking / "events")
     evidence = world.persist()
-    assert evidence.members == () and evidence.journal_sha256 is None
-    assert os.listdir(world.evidence) == [MANIFEST]
+    assert evidence.members == ((TERMINAL, evidence.terminal_sha256),) and evidence.journal_sha256 is None
+    assert sorted(os.listdir(world.evidence)) == [MANIFEST, TERMINAL]
     assert read_rank_evidence(world.evidence, expected_identity=identity(world.evidence)) == evidence
 
 
@@ -173,7 +176,8 @@ def test_an_interrupted_guest_with_events_and_no_journal_is_copied_and_keeps_its
     assert raised.value is error and not getattr(error, "__notes__", None)
     evidence = read_rank_evidence(evidence_root, expected_identity=identity(evidence_root))
     assert evidence is not None and evidence.journal_sha256 is None
-    assert [path for path, _ in evidence.members] == [LOCK, *(f"{EVENTS}/{index:05d}.json" for index in range(3))]
+    assert [path for path, _ in evidence.members] == [LOCK, *(f"{EVENTS}/{index:05d}.json" for index in range(3)),
+                                                      *([TERMINAL] if terminal else [])]
     assert describe_rank_evidence(evidence_root, expected_identity=identity(evidence_root)).endswith(
         evidence.manifest_sha256)
     with pytest.raises(ValueError, match="w5_rank_evidence_journal_required"):

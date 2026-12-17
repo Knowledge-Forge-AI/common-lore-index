@@ -50,6 +50,22 @@ amendment covers four items:
 
 Appendix F records each item and the readings R3b applied.
 
+Implementation phase CLOE-RC010-W5REC-R6b (operator-approved by the
+prompter) amended this spec and the ADR for the prompter's R6 rulings,
+then implemented R6. The first R6 attempt stopped before any code on
+blockers H1 to H7 and review findings F5 and F7. The rulings cover:
+
+- the copied terminal as evidence member `terminal.json` (section 3.3);
+- one observation for every spent attempt, with a `refusal` field and
+  nullable digests (sections 3.3 and 3.4);
+- the attempt 2 terminal's write point and failure rules (section 3.4);
+- the O8 refusal when no evidence manifest exists (section 7.4.3);
+- attempt 1's commitment source and the expected measurement digest
+  (section 7.6).
+
+Appendix H records the stop, the rulings, where each is applied and the
+readings R6b adopted.
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -86,7 +102,7 @@ Appendix F records each item and the readings R3b applied.
     authorization root, outboxes, evidence roots, cohort inputs or role
     roots. Every recovery record is named `w5r-*` and lives there. No
     in-tree census lists either ledger by prefix except
-    `w5_heldout_qualification_owner.py:236-237` (generated qualification
+    `w5_heldout_qualification_owner.py:245-246` (generated qualification
     home only) and the stage probe at
     `w5_heldout_qualification_diagnostic.py:103-104`. Neither is affected,
     because no `w5r-*` record is written into a qualification home.
@@ -455,7 +471,15 @@ these from `roots.attempt` into the evidence root:
   `.lock` and `NNNNN.json` (`retrieval_w5_matched_journal.py:19-37`).
 
 It also writes `evidence-manifest.json`, which lists each copied member
-with its digest.
+with its digest. Since R6b it also copies the terminal (ruling H1,
+Appendix H):
+
+- the terminal bytes become member `terminal.json`, exclusive-create,
+  mode 0600, read back and digest-checked;
+- the manifest lists it as its last row, `{path: "terminal.json",
+  sha256: terminal_sha256}`, under the digest it already records;
+- the row exists exactly when `terminal_sha256` is non-null, and
+  `parse_manifest` and the census refuse any other combination.
 
 - Copies are exclusive-create and mode 0600. Each is read back and
   digest-checked.
@@ -631,6 +655,51 @@ digest.
   with no transition, observer admission, grade authorization or grade
   plan (section 3.4).
 
+**What R6b adds: every spent attempt is observed (R4a rulings; R6 rulings
+H1 and H3).** An attempt is a spent slot. After the verified teardown the
+caller writes exactly one outbox observation for each spent attempt, unless
+the run entered the grade path (section 3.4). It takes the first of these
+that applies:
+
+- **A returned witness.** `accept_rank_terminal` binds it to the copies,
+  as R3b does. If it refuses, the host records a no-witness observation
+  (below) with the witness's refusal code (R4a ruling 2).
+- **The owner raised and the copies hold a terminal** (R4a ruling 1,
+  ruling H1). The host reads `terminal.json` from the evidence root under
+  its manifest digest, never the guest's live return. It parses only what
+  the witness already parses: the v2 shape rules, or the v1 complete shape
+  that `issue_rank_exit_evidence` accepts. The pre-teardown facts (exit
+  code, OOM, interrupt, process cleanup, authority roots) are unknown, so
+  the observation never keeps a floor or a complete ranking:
+
+  | Copied terminal | Observed status | Counts | Refusal |
+  |---|---|---|---|
+  | v2 `inconclusive_floor` | `technical_failure` | the terminal's | `w5_rank_terminal_copied` |
+  | v2 `technical_failure`, `inadmissible`, `cleanup_unverified` | kept | the terminal's | `w5_rank_terminal_copied` |
+  | v1 `ranking_complete` | `technical_failure` | none (no witness) | `w5_rank_terminal_complete_unwitnessed` |
+
+  Exposure on this path follows the terminal-count rule and reading R2.
+  A lowered floor's journal still goes through `verify_floor_rows`, which
+  the witness already runs; if it fails, reading R7 gives
+  `ranks_produced_unopened` (plan-review finding F3). Host readings here
+  only raise the exposure.
+- **No witness** (reading R8; R4a ruling 2; ruling H3). The witness
+  refused, the copies hold no terminal, or the copied terminal does not
+  parse. The observation counts nothing (`technical_failure`, null
+  counts, no condition names, null measurement) and carries the refusal
+  code. Its exposure comes from the copied census without parsing: a
+  journal, or a journal-less chain of more than two events, gives
+  `ranks_produced_unopened`. After rank approval, copies that are empty,
+  unreadable or bound to another plan also give `ranks_produced_unopened`,
+  with a null manifest digest. They show nothing, which is not evidence
+  that nothing was ranked (Appendix H, reading H.4.4).
+- **No rank approval yet.** A failure after the spend and before the rank
+  pins were approved gives a no-witness observation with null plan,
+  manifest and rank-observation digests, and exposure `none`.
+
+A failure before the slot is spent is a refusal and gets no observation.
+The `describe_rank_evidence` note is always added to the raised error.
+
 **The writable bind in G.** That bind goes into a `--privileged` outer
 container. The risk is accepted and bounded:
 
@@ -638,12 +707,17 @@ container. The risk is accepted and bounded:
 - after teardown, the host requires the directory's exact member census,
   by path relative to the evidence root, and nothing else:
   - `evidence-manifest.json`;
-  - if the manifest lists any member: the directories `ranking/` and
+  - `terminal.json`, exactly when the manifest's `terminal_sha256` is
+    non-null (ruling H1);
+  - if the manifest lists any chain member: the directories `ranking/` and
     `ranking/events/`, the journal `ranking/matched-ranking.json` if the
     manifest names one, the lock `ranking/events/.lock`, and exactly the
     `ranking/events/NNNNN.json` members that the manifest lists. For an
     `inconclusive_floor` terminal those are exactly `00000.json` and
-    `00001.json`;
+    `00001.json`. A manifest that lists only the terminal (a guest that
+    stopped before `MatchedAttempt`) has neither directory;
+  - the floor census in `verify_floor_rows` is therefore the journal, the
+    lock, `00000.json`, `00001.json` and `terminal.json`;
 - the two directories are custodian-owned with mode 0700; every other
   member is a regular file owned by the custodian, with mode 0600.
 
@@ -662,17 +736,56 @@ On every non-complete terminal:
 The operational caller writes the outbox record
 `rank-terminal-observation.json` (`cloe-w5-heldout-rank-terminal-observation-v1`).
 It holds only digests, status, counts, condition names, the measurement
-digest, the evidence manifest digest and the exposure state.
+digest, the evidence manifest digest and the exposure state, plus, since
+R6b, a `refusal` field (ruling H2):
+
+- `refusal` is null, or a code matching `w5_[a-z0-9_]{1,60}`. An error
+  whose text is not such a code (an `OSError`, a `JournalRefusal`, a parse
+  error) records `w5_rank_refusal_unclassified` (plan-review finding F4).
+  The field was added to v1 in place: no sealed run wrote this record.
+- `rank_observation_sha256`, `plan_sha256` and `evidence_manifest_sha256`
+  are nullable, under the joint rules J1 to J7 of Appendix H.4.3
+  (ruling H3). The record never names `ranking_complete` (J7).
+
+**Which attempts are observed (ruling H3).** An attempt is a spent slot.
+Every spent attempt gets exactly one outbox observation (section 3.3), with
+one exception: a run that entered the grade path. Both callers mark that
+with the same signal, set when the grade-approval callback is entered
+(plan-review finding F2 of R6b; Appendix H.4.5). The successor sets it only
+after its attempt 2 terminal was written. Later failures belong to the
+grade path. A failure before the slot is spent is a refusal.
 
 - Every attempt uses a fresh, empty outbox. The existing refusal at
   `w5_heldout_operational_caller.py:154` stays.
 - The successor caller (section 7.6) also appends
   `w5r-attempt-2-terminal.json` to the recovery ledger. Unlike the outbox
   record, it does this for **every** attempt 2 status, including
-  `ranking_complete`. For a complete terminal it does so at rank exit,
-  before any grade step, with exposure `ranks_produced_unopened`. The
-  member holds the same fields as the observation record, and R6 fixes its
-  schema. The O8 review (section 7.4.3) names it.
+  `ranking_complete`. The O8 review (section 7.4.3) names it.
+  - **Schema** `cloe-w5-heldout-attempt-2-terminal-v1`: the observation
+    record's fields under this schema, plus `written_at`.
+  - **When (ruling H6).** For a witnessed complete rank, it is written at
+    the grade-approval callback, `written_at` `grade_approval`. That is
+    after the owner's observer admission (`prepare_grade_database`, which
+    runs before `await_grade_authorization`,
+    `w5_separated_owner_handoff.py:49-51`) and before the grade observation
+    is published or grade authorization is requested. It records counts
+    72/64/8, every digest, a null refusal and exposure
+    `ranks_produced_unopened`. Every other status is written after
+    teardown, beside the outbox record, `written_at` `after_teardown`.
+    The earlier text said "at rank exit, before any grade step"; observer
+    admission is an owner-side grade-database step that precedes it, and
+    this order is disclosed here and in the record.
+  - **Failure rules (ruling F7).** The fixed member name and the exclusive
+    create keep it exactly-once. If the callback's write fails, the run
+    requests no grade authorization and raises; the raise path writes the
+    no-witness observation (refusal
+    `w5_rank_terminal_complete_unwitnessed`) and tries the ledger write
+    once more with that observation. If that write also fails, or the
+    first create succeeded and a later step failed, the outbox record
+    stands and the raised error carries the note
+    `w5_recovery_attempt_2_terminal_unwritten:<code>`. A terminal that was
+    written stands and is never rewritten; a later raise is recorded by
+    the grade path.
 - The primary caller writes no ledger record. It never runs generated
   qualification: it refuses the native qualification cohort
   (`w5_heldout_operational_caller.py:145`) and any authorization, ledger or
@@ -680,7 +793,7 @@ digest, the evidence manifest digest and the exposure state.
   refuses this cohort, because `primary-<P>.json` exists (`:179-194`).
   Generated qualification runs through `run_w5_generated_qualification.py`
   (G), which writes no `w5r-*` record either. The qualification home census
-  at `w5_heldout_qualification_owner.py:236-237` is therefore unchanged.
+  at `w5_heldout_qualification_owner.py:245-246` is therefore unchanged.
   R4a tests that it still holds after a G floor run.
 
 The caller then exits with a dedicated non-zero status, fixed in R4a, that
@@ -2116,12 +2229,25 @@ decision (section 6).
 | `attempt_2_terminal` | reference to `w5r-attempt-2-terminal.json` |
 | `observed_status` | one of the five section 3.2 statuses |
 | `deployment` | `D1` or `D2` |
-| `evidence_manifest_sha256` | hex. A manifest exists even when no journal does (section 3.3) |
+| `evidence_manifest_sha256` | hex: the attempt 2 terminal's manifest digest. When the terminal records none, O8 cannot be written (below) |
 | `launcher_export_record_sha256` | hex exactly when `deployment` is `D2`; otherwise `null` |
 | `evidence_checks_passed` | boolean: the section 3.3 digest re-checks and, in D2, the export comparison |
 | `reviewed_outcome` | `ranking_complete`, `inconclusive_floor`, `incomplete_technical` or `inadmissible` |
 | `exposure` | one of the four section 2 states |
 | `o0_error_after_decision` | boolean |
+
+**No manifest (ruling H4).** A manifest exists whenever the copy ran,
+even with no journal (section 3.3). It does not exist when the attempt
+failed after the spend but before rank approval, or when the copies were
+empty or unreadable (section 3.3, "What R6b adds"). The attempt 2 terminal
+then records a null `evidence_manifest_sha256`, and the O8 shape is
+unchanged, so the O8 writer refuses with
+`w5_recovery_attempt_2_review_manifest_absent`. That attempt goes to a
+maintainer decision, which the prompter makes under delegation. It is made
+outside this ledger's O8 and O9 records: O9 references O8, so the ledger
+stays open with the terminal as its last member. If that decision needs a
+ledger record, the record needs its own name and shape (section 7.4.1, last
+bullet). Appendix H.4.6 records this reading for prompter confirmation.
 
 **Outcome rules.**
 
@@ -2162,9 +2288,10 @@ records what happened, whatever the reviewed label:
   journal was persisted and the copied chain holds more than two events,
   or if the host lowered a floor after its census, shape or row-state
   checks failed (Appendix F, reading R7); otherwise it is `none`. A higher
-  state is recorded if the reviewer finds one. An attempt with no host
-  observation (Appendix F, reading R8) takes the exposure R4a or R6
-  derives for it.
+  state is recorded if the reviewer finds one. An attempt with no witness
+  (Appendix F, reading R8) takes the exposure that section 3.3 ("What R6b
+  adds") derives for it, and the O8 writer enforces the attempt 2
+  terminal's exposure as the lower bound for every status (section 7.4.5).
 
 #### 7.4.4 O9 disposition
 
@@ -2239,6 +2366,22 @@ The O9 disposition is `w5r-attempt-2-disposition-1.json`, with schema
   supervisor raised after copying, or the copy holds no terminal
   (Appendix F, reading R8). O8 and O9 are written through R4c's writer.
 
+  R6b fixes the rest (Appendix H):
+  - the terminal's schema is `cloe-w5-heldout-attempt-2-terminal-v1`
+    (section 3.4), parsed by the loader and the writer;
+  - the writer accepts it only once a decision exists, before any O8 or O6,
+    and by exclusive create;
+  - O8 refuses with `w5_recovery_attempt_2_review_manifest_absent` when the
+    terminal records no manifest (ruling H4), checked first;
+  - O8's exposure must be at least the terminal's for every status, not
+    only for the non-kept ones;
+  - the branch rule is checked before the terminal rules, so a kept outcome
+    against the decision's branch is refused by its own code.
+
+  Every terminal check lives in `tools/w5_recovery_attempt_2_terminal.py`
+  (`validate_attempt_2_terminal`, `review_terminal_rules`); the ledger only
+  dispatches to it (plan-review finding F8).
+
 ### 7.5 Labels
 
 - Attempt 1 is recorded as attempt 1, with outcome `incomplete_technical`
@@ -2259,10 +2402,19 @@ The O9 disposition is `w5r-attempt-2-disposition-1.json`, with schema
 Attempt 2 launches through `tools/run_w5_heldout_successor.py`.
 
 - The primary caller keeps refusing successor keys.
-- The successor caller pins two extra members, outside the inherited
-  members that `refuse_non_operational` scans:
-  - the recovery decision;
-  - the recovery ledger root identity.
+- The successor caller pins extra members, outside the inherited members
+  that `refuse_non_operational` scans:
+  - the recovery decision's digest (`--recovery-decision-sha256`);
+  - the recovery ledger root and its identity (`--recovery-ledger`,
+    `--recovery-ledger-identity DEV:INO`);
+  - the reviewed diagnostic envelope (`--diagnostic-envelope`) and attempt
+    1's whole-commitment digest (`--attempt-1-commitment-sha256`), for the
+    commitment check below (ruling F5).
+- The successor slot is `successor-1-<S1>.json`, written by exclusive
+  create in the same reservation ledger as `primary-<P>.json`, with schema
+  `cloe-w5-successor-reservation-v1`: the primary reservation's fields
+  (`protocol`, `cohort_sha256`, `decision_sha256`, `runtime_sha256`) plus
+  `index` 1 and `recovery_decision_sha256`.
 
 **Precheck:**
 
@@ -2271,9 +2423,29 @@ Attempt 2 launches through `tools/run_w5_heldout_successor.py`.
   kind (each re-validated by H's validators) and a decision;
 - the decision names the latest review;
 - that review reaches branch (a) or (b);
-- no disposition later than disposition-1 exists;
+- no disposition later than disposition-1 exists, and no attempt 2
+  record;
 - the decision's H equals both the source identity of the reviewed H
-  runtime envelope and the commit and tree of the running checkout.
+  runtime envelope and the commit and tree of the running checkout;
+- the decision carries a 64-hex `expected_measurement_sha256`;
+- **attempt 1's commitment (ruling F5).** The reference value is the
+  `input_commitment` pin of the reviewed diagnostic envelope, which must
+  equal the commitment digest recorded in the primary result review
+  dossier. The precheck requires all of these:
+  - the envelope bytes are canonical, bound to this cohort, and hash to
+    the `envelope_sha256` of every diagnostic the decision cites;
+  - `--attempt-1-commitment-sha256`, copied by the operator from the
+    dossier, equals that pin;
+  - H's runtime envelope `input_commitment` pin equals it.
+
+  These are whole-commitment digests (`digest_json` over the full
+  `InputCommitment`), so they cover the evaluation, cases and grading
+  digests together. After the spend, the provisioner binds the published
+  commitment to H's pin, as for the primary. A diagnostic record's
+  evaluation-only `commitment_sha256` is not used.
+
+The precheck runs before any Docker work, and every refusal is
+`w5_heldout_successor_*` (or the loader's or binder's own code).
 
 **After the decision, H is final.** A code change forced at O1 to O5, or at
 O6 before the decision is written, restarts the sequence at O1 (section
@@ -2287,7 +2459,12 @@ maintainer.
   digests. Its runtime envelope, review receipt, review result and
   activation decision are reissued for H.
 - Its approved `MatchedLaunchPlan` sets
-  `expected_measurement_sha256` to the decision's value.
+  `expected_measurement_sha256` to the decision's value. The issuer
+  (`issue_rank_controls`), the role staging (`stage_heldout_rank`,
+  `stage_rank`), the provisioner and the maintainer's `compute_rank_plan`,
+  `compute_rank_approval` and grade-plan computations each take it as one
+  optional keyword argument, `None` for the primary (ruling H5). The
+  maintainer CLIs take `--expected-measurement-sha256`.
 - That optional plan field selects plan schema
   `cloe-w5-matched-launch-v5`, which requires a split runtime and mode
   `held_out`. The field is part of the plan identity, so the operator
@@ -2667,10 +2844,15 @@ decide the carry-forward.
        `w5_rank_evidence_custody.py`, which copy the evidence;
      - R3b's `w5_native_rank_exit_witness.py` and
        `w5_separated_owner_handoff.py`, which witness a non-complete
-       terminal and return it with no grade step.
+       terminal and return it with no grade step;
+     - R6b's `w5_native_control_issuer.py` and
+       `w5_heldout_role_staging.py`, which take the successor's expected
+       measurement digest as one optional keyword argument (ruling H5).
+       R6b also re-pins `w5_rank_evidence_custody.py`, which now copies the
+       terminal as `terminal.json` (ruling H1).
 
-     All ten are owner-only keys. R4a adds any owner key it touches to
-     this list. Line numbers are not cited, because each re-pin moves
+     All twelve are owner-only keys. R4a and later phases add any owner key
+     they touch to this list. Line numbers are not cited, because each re-pin moves
      them. The `owner` diff is listed path by path for the O2
      review, but it is not AST-bounded, because owner code is host custody,
      not rank or grade behavior. R3b's
@@ -2991,7 +3173,7 @@ role-source-map member regenerates both in the same change.
        T condition;
      - the complete path shown unchanged;
      - the qualification home census at
-       `w5_heldout_qualification_owner.py:236-237` still holding after a G
+       `w5_heldout_qualification_owner.py:245-246` still holding after a G
        floor run;
      - the primary caller refusing the qualification cohort, a
        qualification home and an existing primary slot;
@@ -3206,14 +3388,42 @@ role-source-map member regenerates both in the same change.
       - an end-to-end run through `main` with the fake engine and a
         generated recovery ledger from R4b's builder;
       - the attempt 2 terminal written for each of the five statuses,
-        including `ranking_complete` at rank exit, and for an attempt with
-        no witness (Appendix F, reading R8);
+        including `ranking_complete` at the grade-approval callback (ruling
+        H6), and for an attempt with no witness (Appendix F, reading R8);
       - O8 and O9 written for each observed status and each label rule,
         including the O0-error rule;
       - O8 refused when `observed_status` or `evidence_manifest_sha256`
         differs from the terminal, when the exposure is below the section
         3.3 state, or when a kept floor's names differ from the decision's
         `floor_conditions`.
+    - **R6b additions (R4a rulings as amended by the R6 rulings; Appendix
+      H).**
+      - Code: `terminal.json` in the evidence copy, manifest and census
+        (`w5_rank_evidence_custody.py`, `w5_rank_floor_journal.py`); the
+        observation record with `refusal` and the joint rules in the new
+        `tools/w5_rank_terminal_observation.py`; every spent attempt's
+        observation, for both callers, in the new
+        `tools/w5_rank_terminal_copied.py`; the attempt 2 terminal schema
+        and the O8 checks in the new
+        `tools/w5_recovery_attempt_2_terminal.py`; the successor caller and
+        owner in the new `tools/w5_heldout_successor_caller.py` and
+        `tools/w5_heldout_successor_owner.py`; the optional expected digest
+        in the issuer, role staging, provisioner and maintainer plan tools.
+        The new modules are splits forced by the 400-line limit, recorded in
+        the inventory as additions (ruling H7).
+      - Tests: the copied terminal for each status, a floor whose rows fail
+        (exposure raised), a refused witness, empty, unreadable and
+        other-plan copies, a failure before the spend (no observation),
+        after the spend and before rank approval (null digests), and in the
+        grade path (no observation); the record's fields, refusal pattern,
+        fallback code and joint rules; the attempt 2 terminal for each
+        status, a callback write that fails (no grade step, the raise path
+        writes the no-witness terminal once), a raise after the terminal
+        was written (it stands), and an unwritable ledger (a note); O8
+        refused for a terminal with no manifest; the precheck's
+        disposition-1-absent and later-record refusals and the three
+        changed-commitment refusals; the expected digest carried by the
+        issued plan and recomputed by the maintainer.
 11. **R7. Generated qualification support.**
     - **Code:**
       - the expected-floor outcome in `run_w5_generated_qualification.py`;
@@ -3463,6 +3673,16 @@ detected and who detects it.
   outcome is kept against the decision's branch. Detection: R4c's O8 and
   O9 rules, and R6's checks against the parsed attempt 2 terminal
   (sections 7.4.3 to 7.4.5).
+
+- **An observation built from a copied terminal keeps a floor or a
+  complete ranking** (ruling H1). Detection: the R6b copied-terminal unit
+  tests and the O8 writer, which compares O8 with the attempt 2 terminal;
+  the custodian at O8.
+- **A spent attempt exits outside the grade path without an observation**
+  (R4a rulings). Detection: the R6b caller tests (every spent path raises
+  `RankTerminalObserved` or carries a `w5_rank_terminal_unobserved` note
+  naming the failed publication); the custodian finds an attempt with a
+  spent slot and an empty outbox.
 
 ## Appendix A. Review dispositions
 
@@ -4445,3 +4665,254 @@ These are R5b3's interpretations. The O2 reviewer accepts or rejects each.
   inspects the created database (`verify_database_container`). F7:
   reading R12 lists the privilege kinds the grant verification does not
   cover.
+
+## Appendix H. R6 stop, prompter rulings and the R6b amendment
+
+Phase CLOE-RC010-W5REC-R6b (operator-approved by the prompter). The first
+R6 attempt on `d87b6e9a` stopped before any code. The prompter ruled on
+its blockers, and R6b amended this spec and ADR 0244 before implementing
+R6 and the R4a rulings as amended.
+
+### H.1 The stop items
+
+- **H1.** The supervisor's copy held no terminal bytes, only the
+  terminal's digest, so the host could not witness a copied terminal after
+  a supervisor raise.
+- **H2.** The outbox observation had no field for a refusal code.
+- **H3.** "Every attempt gets an observation" needed a definition of an
+  attempt, and an observation for attempts with no rank approval or no
+  readable copies, whose digests do not exist.
+- **H4.** Section 7.4.3 said a manifest always exists; it does not when
+  the attempt failed before rank approval or its copies were unreadable.
+- **H5.** No plan builder set `expected_measurement_sha256`.
+- **H6.** Section 3.4 said the complete attempt 2 terminal is written "at
+  rank exit, before any grade step", but observer admission runs first.
+- **H7.** `w5_heldout_operational_caller.py` was at the 400-line limit.
+- **F5.** No record carried attempt 1's commitment for the section 7.6
+  check.
+- **F7.** The attempt 2 terminal write had no failure rules.
+
+### H.2 The rulings, verbatim
+
+R4a rulings (2026-12-17). Every attempt gets exactly one outbox
+observation; no path exits without one.
+
+1. Supervisor raised, copies hold a journal and a non-complete v2
+   terminal: the host runs the R3b witness on the COPIED terminal and
+   journal (read from the evidence root after verified teardown, never the
+   guest's live return), and writes the observation from that witness. The
+   host parses only what the witness already parses; no grade path is
+   entered.
+2. Witness refused (accept_rank_terminal refuses), or no terminal at all:
+   the host writes an R8 no-witness observation: observed status from the
+   five, supporting only incomplete_technical or inadmissible, exposure
+   from the copied census without parsing, plus the witness's refusal
+   code. The describe_rank_evidence note is always added.
+
+R6 rulings (2026-12-17).
+
+- H1. Accepted. The copy also writes the terminal bytes as evidence member
+  terminal.json (exclusive create, 0600), listed in the manifest under the
+  digest it already records; parse_manifest and the read_rank_evidence
+  census accept it exactly when terminal_sha256 is non-null. Pre-teardown
+  facts (exit code, OOM, interrupt, process cleanup, authority roots) that
+  a supervisor raise leaves unknown are recorded as unknown. An
+  observation built from a copied terminal after a raise (refusal
+  w5_rank_terminal_copied) may never keep a floor or a complete ranking: it
+  supports only incomplete_technical or inadmissible.
+- H2. Accepted: add field `refusal` to observation v1 in place (no sealed
+  run wrote it), null or a code matching w5_[a-z0-9_]{1,60}. A refusal
+  message whose code does not fit the pattern records
+  w5_rank_refusal_unclassified.
+- H3. Accepted as proposed (an attempt is a spent slot; null
+  rank-observation/plan/manifest digests under strict joint rules; an
+  unreadable census gives ranks_produced_unopened; a witnessed complete
+  rank goes to the grade path and the attempt 2 terminal; v1 terminal after
+  a raise before grade approval gets w5_rank_terminal_complete_unwitnessed).
+- H4. Accepted: O8 shape unchanged; the O8 writer refuses with
+  w5_recovery_attempt_2_review_manifest_absent, and that attempt goes to an
+  O9 maintainer-decision path (the prompter decides under delegation).
+- H5. Accepted, including adding w5_native_control_issuer.py and
+  w5_heldout_role_staging.py to the section 8.1 item 6 owner list with
+  re-pinning. Keep it to one optional keyword argument.
+- H6. Accepted, with the order disclosed in the spec and the attempt 2
+  terminal.
+- H7. Accepted as proposed.
+- F5. Authoritative source for attempt 1's commitment: the commitment
+  digest pinned in the reviewed diagnostic envelope, which must equal the
+  commitment digest recorded in the primary result review dossier. The
+  successor reads the full commitment file and compares its whole-file
+  digest with that pin (this covers the evaluation, cases and grading
+  digests together); a diagnostic record's evaluation-only digest is not
+  used.
+- F7. If writing the attempt 2 terminal fails, the run stops before any
+  grade step (fail closed) and the attempt gets an R8 observation. If the
+  run raises after the terminal is written, the terminal stands and is
+  never rewritten; later failures are recorded by the grade path.
+
+Plan-review conditions F3, F4, F7 and F8 of the first R6 plan review stay
+binding. Module splits forced by the 400-line limit are allowed (new
+modules only; the split is recorded in the inventory as additions).
+
+### H.3 Where each ruling is applied
+
+| Ruling | Spec | Code |
+|---|---|---|
+| R4a 1, H1 | 3.3 (copy, census, "What R6b adds") | `w5_rank_evidence_custody.py`, `w5_rank_terminal_copied.py` |
+| R4a 2, H3 | 3.3, 3.4 | `w5_rank_terminal_copied.py`, `w5_rank_terminal_observation.py` |
+| H2 | 3.4 | `w5_rank_terminal_observation.py` |
+| H4 | 7.4.3, 7.4.5 | `w5_recovery_attempt_2_terminal.py`, `w5_recovery_ledger.py` |
+| H5 | 7.6, 8.1 item 6 | issuer, role staging, provisioner, rank and grade plan tools |
+| H6, F7 | 3.4 | `w5_heldout_successor_caller.py` |
+| H7 | 9 item 10 | new modules, inventory cohorts `zzzzzzzzzzzz.cloe_rc010_w5rec_r6b.*` |
+| F5 | 7.6 | `w5_heldout_successor_caller.py` |
+
+### H.4 Readings R6b adopts
+
+1. **H1, the manifest row.** "Listed in the manifest under the digest it
+   already records" is read as the manifest's last `members` row,
+   `{path: "terminal.json", sha256: terminal_sha256}`. The chain rules
+   apply to the rows before it.
+2. **H7.** The ruling accepts the stop file's proposal, which states only
+   that the operational caller is at the limit and that new hooks force a
+   split. R6b reads it as: new modules only, the caller's net change kept
+   within the limit, and `_bind_evidence_root` moved to
+   `w5_rank_terminal_copied.py` (plan-review finding F6).
+3. **H3, the joint rules** of the observation record (and the attempt 2
+   terminal):
+   - J1: a null `rank_observation_sha256` means a null plan;
+   - J2: a null plan means a null manifest, no counts and exposure `none`;
+   - J3: a null manifest means a null terminal and journal digest and no
+     counts; after rank approval the exposure is `ranks_produced_unopened`;
+   - J4: counts mean all four digests, 72 planned, ranked plus refused at
+     most 72, and ranked slots imply `ranks_produced_unopened`;
+   - J5: no counts mean `technical_failure`, no condition names, a null
+     measurement and a non-null refusal; a journal then implies
+     `ranks_produced_unopened`;
+   - J6: a kept `inconclusive_floor` means counts 72/0/0, a journal,
+     floor names, no technical names, exposure `none` and a null refusal;
+   - J7: the outbox record never names `ranking_complete`.
+4. **Exposure the host derives** (first R6 plan-review F3; R6b plan-review
+   F4). A copied terminal follows the terminal-count rule and reading R2;
+   a lowered floor whose `verify_floor_rows` fails gives
+   `ranks_produced_unopened` (reading R7). After rank approval, empty,
+   unreadable or other-plan copies give `ranks_produced_unopened`, because
+   `close_rank` may have failed to persist copies of a guest that ranked
+   (`w5_supervisor_rank_evidence_unpersisted`). The ruling names only the
+   unreadable census; R6b extends it to empty and other-plan copies under
+   the R7 principle that host readings only raise exposure.
+5. **One grade-path signal** (R6b plan-review F2). Both callers set the
+   same state flag on entering the grade-approval callback; reaching it
+   already implies the owner-side witness and observer admission passed.
+   The successor sets it only after its terminal was written. A failure
+   after the flag gets no outbox observation. The R6b plan had proposed
+   the maintainer's `grade-approval.json` reply as the primary's signal;
+   the caller does not read a maintainer-written file to decide its own
+   outcome. One consequence: a failure in the owner's transition before
+   the callback (for example, the fresh retirement read) is now observed,
+   exit 3, with the copied v1 terminal recorded as
+   `w5_rank_terminal_complete_unwitnessed`.
+6. **H4.** The ruling sends a manifest-less attempt to "an O9
+   maintainer-decision path". O9 references O8 (section 7.4.4), and O8's
+   shape is unchanged, so neither can be written. R6b reads the ruling as:
+   the O8 writer refuses, no O8 or O9 is written, and the maintainer (the
+   prompter, under delegation) decides outside these records. A ledger
+   record of that decision needs its own name and shape (section 7.4.1).
+   **This reading needs prompter confirmation.**
+7. **F7 retry** (R6b plan-review F1). The raise path's single retry writes
+   the no-witness observation: `technical_failure`, null counts, refusal
+   `w5_rank_terminal_complete_unwitnessed`, the copies' manifest. If the
+   first create had succeeded before a later step failed, the retry
+   refuses on the existing name and the complete terminal stands; the
+   outbox then records the no-witness observation, and O8 compares with the
+   ledger terminal. If the retry also fails, there is no ledger terminal
+   and O8 cannot be written; the attempt goes to the maintainer as under
+   reading 6. Each case raises with the note
+   `w5_recovery_attempt_2_terminal_unwritten:<code>`.
+8. **Section 8.1 item 7 closure test.** Adding `run_w5_heldout_successor`
+   to `PROGRAM_ENTRIES` brings the recovery ledger into the publication
+   program, and through `w5_recovery_review` also
+   `tools/w5_preflight_diagnostic_output.py`. That module imports only the
+   standard library, is a `tools/w5_*` path on the item 4(c) allow-list and
+   is no `PUBLICATION_PROGRAM` file, so item 7 allows it. R5b3's closure
+   test was stricter than the spec; R6b amends it to allow exactly that
+   module, reached only through `w5_recovery_review`, and computes the
+   item 7 additions instead of asserting them (R6b plan-review F3).
+9. **Merging with R7** (R6b plan-review F8). R7 runs on a sibling branch
+   from `d87b6e9a`. The host census, the role-source map and the
+   retention inventory are generated: when R6b and R7 are combined they are
+   regenerated, not text-merged, and each phase's cohort records stay
+   additive.
+10. **The successor precheck.** Disposition-1 absent and a later record
+    (O6, the attempt 2 terminal, O8 or O9) each have their own refusal. An
+    O0 record that disposition-1 names cannot be absent: the loader
+    refuses such a ledger first. For ruling F5's whole-file comparison, the
+    full commitment is the provisioning record's `input_commitment`.
+    `require_available`, before the spend, requires its digest to equal H's
+    runtime envelope pin (`w5_heldout_operational_provisioning.py:241`),
+    and the precheck requires that pin to equal the envelope pin and the
+    dossier digest. The chain therefore compares the full commitment with
+    the envelope pin.
+11. **The grade plan.** The maintainer's grade-plan computation recomputes
+    the rank plan, so it takes the same optional keyword.
+12. **Closeout corrections** (R6b work review F1 and F2).
+    - *Census bound.* A complete ranking writes 146 events (prepared, an
+      admitted and an observed event for each of the 72 slots, closed).
+      With `terminal.json`, the evidence census is then 152 entries:
+      the manifest, the terminal, `ranking/`, the journal,
+      `ranking/events/`, the lock and 146 events. The custody bound is
+      therefore `6 + MAX_EVENTS`. Without the fix, `read_rank_evidence`
+      would refuse every complete ranking, and the successor would record
+      a successful attempt 2 as a no-witness failure. The pre-R6b bound
+      (`4 + MAX_EVENTS`) already refused a full 146-event chain without a
+      terminal (151 entries). That was a latent defect: no test built a
+      full chain. Tests now cover a full chain with and without the
+      terminal, and `complete_observation` on one. The custody row,
+      owner manifest, map and host census are re-pinned in the same change.
+    - *Unrecordable observation.* A terminal can pass the witness's shape
+      rules and still break a record rule; for example, `_require_v2_shape`
+      bounds each count but not J4's ranked-plus-refused sum. Before any
+      ledger write or outbox create, the host validates the chosen
+      observation. If the record would be refused, the host records a
+      no-witness observation instead (reading R8): `technical_failure`,
+      null counts, the failed rule's code as the refusal (for example
+      `w5_rank_terminal_observation_j4`), the copies' digests and
+      `ranks_produced_unopened` after rank approval. Every spent attempt
+      therefore still gets exactly one observation (R4a), on both the
+      witness path and the copied path.
+
+### H.5 Plan disposition and review findings
+
+The R6b plan proposal was **amended**: its structure was kept, and every
+finding of its independent plan review was adopted.
+
+| Finding | Disposition |
+|---|---|
+| R6 plan F3 (copied-path exposure) | reading 4; copied-terminal tests |
+| R6 plan F4 (refusal fallback, v1 in place) | section 3.4; ruling H2; observation tests |
+| R6 plan F7 (terminal write failure) | section 3.4; reading 7; successor run tests |
+| R6 plan F8 (ledger line budget) | terminal checks in `w5_recovery_attempt_2_terminal.py`; the ledger stays within 400 lines |
+| R6b plan F1 (retry semantics) | reading 7 |
+| R6b plan F2 (one grade-path signal) | reading 5 |
+| R6b plan F3 (import direction) | `w5_rank_terminal_observation.py` imports no witness, custody or recovery module; the floor module re-exports only from it; reading 8 |
+| R6b plan F4 (empty copies after rank approval) | reading 4 |
+| R6b plan F5 (H4 wording) | reading 6, flagged for confirmation |
+| R6b plan F6 (caller line budget) | reading 2 |
+| R6b plan F7 (precheck coverage) | section 7.6; reading 10; precheck tests |
+| R6b plan F8 (R7 merge) | reading 9 |
+| R6b work review F1 (census bound) | reading 12; full-chain census and grade-approval tests; re-pin |
+| R6b work review F2 (record-rule fallback) | reading 12; witness-path and copied-path tests |
+| R6b work review F3 (H4 reading) | reading 6 stays open for prompter confirmation; nothing writes O8 or O9 for a manifest-less attempt |
+
+**Re-pin (section 8.1 item 6).** Owner rows re-hashed:
+`w5_rank_evidence_custody.py` (`f6b2e3ea…` to `26d15bd5…`),
+`w5_native_control_issuer.py` (`1cd45ca8…` to `0b61d279…`) and
+`w5_heldout_role_staging.py` (`a23b56d8…` to `9c7eefe7…`). Owner manifest
+`f8d39a5f…` to
+`fbd8838c34ab966634bc1a79dbe0d4d13f552bd57ee3e647215cc98613b4636e`;
+role-source map `4cf95c64…` to
+`ddd3cebda5ed6d64046f03dc32d9b705e37e6efb6bde7a4eff84fae146353c51`; host
+census `b35f626a…` to
+`a6cd9995d85ed2ba210782981f2d6b674e11be35ec6564be55643171a39ca5d3` (only
+the custody row changed). The rank, grade and model sections are
+unchanged.

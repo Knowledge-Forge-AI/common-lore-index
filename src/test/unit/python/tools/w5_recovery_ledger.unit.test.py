@@ -10,7 +10,10 @@ from typing import Any
 import pytest
 
 from retrieval_supplement_primitives import canonical_bytes
-from w5_generated_recovery_ledger import build_generated_ledgers, generated_diagnostic, write_generated_diagnostic
+from w5_generated_recovery_ledger import (
+    build_generated_ledgers, generated_attempt_2_observation, generated_attempt_2_terminal, generated_diagnostic,
+    write_generated_diagnostic,
+)
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import bind_recovery_root, load_recovery_ledger, write_recovery_record
 from w5_recovery_records import (
@@ -46,6 +49,12 @@ def _write(root: Path, name: str, record: dict) -> str:
 
 def _load(root: Path):
     return load_recovery_ledger(root, identity=_identity(root), cohort_sha256=COHORT)
+
+
+def _terminal_raw() -> bytes:
+    """A valid R6 attempt 2 terminal (a kept floor), so only the ledger rules can refuse it."""
+    observation = generated_attempt_2_observation(COHORT, "inconclusive_floor", ("F5_multi_entry_file",))
+    return canonical_bytes(generated_attempt_2_terminal(COHORT, observation))
 
 
 def _place(root: Path, name: str, raw: bytes, mode: int = 0o600) -> str:
@@ -247,7 +256,7 @@ def test_loader_refuses_a_hand_placed_stale_disposition_1(roots):
 @pytest.mark.parametrize("change,code", [
     (lambda root: _place(root, ".hidden.body-tmp", b"{}"), "w5_recovery_member_name"),
     (lambda root: _place(root, "w5r-review-1.json", b"{}", 0o644), "w5_recovery_member_custody"),
-    (lambda root: _place(root, ATTEMPT_2_TERMINAL, b"{}"), "w5_recovery_attempt_2_without_decision"),
+    (lambda root: _place(root, ATTEMPT_2_TERMINAL, _terminal_raw()), "w5_recovery_attempt_2_without_decision"),
     (lambda root: os.link(root / DISPOSITION_1, root.parent / "second-link"), "w5_recovery_member_custody"),
     (lambda root: (root / diagnostic_name(1, COHORT)).symlink_to(root / DISPOSITION_1), "w5_recovery_member_custody"),
     (lambda root: _place(root, diagnostic_name(2, COHORT), canonical_bytes(generated_diagnostic(COHORT, 2))),
@@ -341,7 +350,7 @@ def test_decision_rests_on_the_latest_review_and_closes_reviews(roots):
     _write(recovery, decision_name(COHORT), _decision(first, review, ref))
     with pytest.raises(ValueError, match="w5_recovery_review_closed"):
         _write(recovery, review_name(2), _review(first, 2))
-    _place(recovery, ATTEMPT_2_TERMINAL, b"{}")
+    _place(recovery, ATTEMPT_2_TERMINAL, _terminal_raw())
     assert _load(recovery).decision.name.kind == "decision"
 
 

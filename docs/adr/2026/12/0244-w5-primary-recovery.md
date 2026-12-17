@@ -93,6 +93,53 @@ the operator cleans up. Phase R5b3 recorded those rulings and implemented
 the rest of R5b. Spec Appendix G.9 names where each item is resolved, and
 G.10 records the readings R5b3 adopted for the reviewer.
 
+On 2026-12-17 the prompter also accepted R3b's Appendix F readings R1 to
+R8 as written. Two of them bind later phases:
+
+- **R7.** A floor that the host lowers after it parsed a possibly
+  rank-bearing journal, whose census, shape or row-state checks failed,
+  records `ranks_produced_unopened`.
+- **R8.** An attempt with no witness still gets an observation and a
+  terminal. Its status is one of the five, it supports only
+  `incomplete_technical` or `inadmissible`, and its exposure comes from the
+  copied census.
+
+The prompter's R4a rulings, the same day, require that every attempt get
+exactly one outbox observation and that no path exit without one. When
+the supervisor raised and the copies hold a terminal, the host witnesses
+the copied terminal and journal, read from the evidence root after
+verified teardown, and parses only what the witness already parses. When
+the witness refuses, or there is no terminal, the host writes an R8
+observation with the witness's refusal code.
+
+The first R6 attempt stopped before any code on blockers H1 to H7 and
+review findings F5 and F7, and the prompter ruled on all of them. The
+rulings are these:
+
+- the copy writes the terminal as evidence member `terminal.json`, and an
+  observation built from a copied terminal never keeps a floor or a
+  complete ranking (H1);
+- observation v1 gains a `refusal` field in place (H2);
+- an attempt is a spent slot, and a record's digests may be null under
+  strict joint rules (H3);
+- O8 refuses an attempt 2 terminal with no evidence manifest, and that
+  attempt goes to the maintainer (H4);
+- the plan builders take the expected measurement digest as one optional
+  keyword argument (H5);
+- the complete attempt 2 terminal is written after observer admission,
+  and that order is disclosed (H6);
+- module splits are allowed (H7);
+- attempt 1's commitment is the digest pinned in the reviewed diagnostic
+  envelope (F5);
+- a failed terminal write fails closed, and a written terminal stands
+  (F7).
+
+Implementation phase CLOE-RC010-W5REC-R6b (operator-approved) recorded
+these rulings in this ADR and the spec, then implemented R6 and the R4a
+rulings as amended. Spec Appendix H records the stop, the rulings, where
+each is applied, and the readings R6b adopted. Reading H.4.6, on H4,
+awaits the prompter's confirmation.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R8 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
@@ -283,6 +330,25 @@ grading handoff applies the same complete-only gate
        the journal as absent. Such evidence supports only
        `incomplete_technical` or `inadmissible` (prompter ruling, spec
        Appendix F).
+     - The copy also writes the terminal bytes as member `terminal.json`,
+       listed as the manifest's last row under the terminal digest. The
+       census accepts the member exactly when that digest is non-null
+       (ruling H1, spec Appendix H).
+   - **Every spent attempt is observed** (R4a rulings; rulings H1 to H3).
+     After the verified teardown, the operational caller writes exactly one
+     outbox observation for each spent attempt that did not enter the grade
+     path:
+     - from the witness, if it accepts;
+     - from the copied terminal, if the owner raised. That observation
+       never keeps a floor or a complete ranking, and its refusal is
+       `w5_rank_terminal_copied`, or `w5_rank_terminal_complete_unwitnessed`
+       for a copied complete terminal;
+     - with no witness (reading R8) otherwise, carrying the refusal code.
+     The observation's `refusal` field is null or a bounded `w5_` code, and
+     unclassifiable error text records `w5_rank_refusal_unclassified`.
+     Exposure only rises with host readings: reading R7 for a lowered floor
+     whose rows fail, and `ranks_produced_unopened` for copies that are
+     empty or unreadable after rank approval.
    - **Floor acceptance.** An `inconclusive_floor` terminal is accepted
      only after the host verifies the persisted 72-slot all-unstarted
      ledger and its event chain.
@@ -499,6 +565,24 @@ grading handoff applies the same complete-only gate
      - the O9 disposition, which records the label.
 
      After O6 or O9, nothing more is written under this ADR.
+   - **The attempt 2 terminal** (R6; rulings H3, H4, H6 and F7). The
+     successor writes `w5r-attempt-2-terminal.json` once for every status.
+     - A witnessed complete rank's terminal is written at the
+       grade-approval callback. That is after the owner's observer
+       admission and before grade authorization is requested, and the
+       record discloses it as `written_at` `grade_approval`. Every other
+       status is written after teardown.
+     - If that write fails, no grade step follows. The raise path writes
+       the no-witness observation and tries the ledger once more. A
+       terminal that was written stands and is never rewritten, and later
+       failures belong to the grade path.
+     - O8 must match the terminal's status and manifest, and its exposure
+       must be at least the terminal's. A terminal with no evidence
+       manifest refuses O8, and that attempt goes to the maintainer outside
+       the O8 and O9 records (spec Appendix H, reading 6).
+     - The successor's precheck takes attempt 1's commitment from the
+       reviewed diagnostic envelope's pin. That pin must equal the
+       dossier's digest and H's runtime pin (ruling F5).
    - **Ledger.** Recovery records go to a separate append-only recovery
      ledger. The reservation ledger holds only reservation slots.
 5. **Release consequences.**

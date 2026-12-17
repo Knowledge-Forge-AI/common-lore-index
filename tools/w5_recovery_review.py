@@ -25,6 +25,7 @@ from retrieval_w5_matched_floor import (
 )
 from retrieval_w5_matched_inputs import require_match
 from w5_preflight_diagnostic_output import validate_diagnostic_record
+from w5_recovery_attempt_2_terminal import validate_attempt_2_terminal
 from w5_recovery_records import (
     BRANCHES, E_CAUSES, MAX_RECORD_BYTES, MemberName, boolean, choice, classify_member_name, count, head_identity,
     hex_digest, member_ref, optional_hex, reservation_slot, validate_attempt_2_disposition, validate_attempt_2_review,
@@ -240,7 +241,7 @@ def validate_decision(record: Mapping[str, Any], cohort_sha256: str) -> None:
 
 
 def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName:
-    """Validate one decoded record against the shape its name selects. Only the attempt 2 terminal (R6) is opaque."""
+    """Validate one decoded record against the shape its name selects; R6 makes the attempt 2 terminal parseable."""
     member = classify_member_name(name, cohort_sha256)
     require_match(isinstance(record, dict), "w5_recovery_record_object")
     assert isinstance(record, dict)
@@ -260,6 +261,8 @@ def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName
             _names(classification["floor"], FLOOR_CONDITIONS, "w5r_terminal_floor")
             _names(classification["technical"], TECHNICAL_CONDITIONS, "w5r_terminal_technical")
         defect_codes(record["defect_codes"], record["branch"])
+    elif member.kind == "attempt_2_terminal":
+        validate_attempt_2_terminal(record)
     elif member.kind == "attempt_2_review":
         validate_attempt_2_review(record, cohort_sha256)
     elif member.kind == "attempt_2_disposition":

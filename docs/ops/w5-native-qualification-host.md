@@ -794,14 +794,16 @@ re-pin" below), re-hashed for the launch gate and terminal v2 by
 `CLOE-RC010-W5REC-R2` (see "W5 recovery R2 re-pin" below), and since
 `CLOE-RC010-W5REC-R3a` the owner tracked closure carries the rank-evidence
 custody (see "W5 recovery R3a re-pin" below), re-hashed for the rank-terminal
-witness by `CLOE-RC010-W5REC-R3b` (see "W5 recovery R3b re-pin" below). The in-tree `project_role_source` reader accepts all four
+witness by `CLOE-RC010-W5REC-R3b` (see "W5 recovery R3b re-pin" below) and
+for the copied terminal and the expected measurement digest by
+`CLOE-RC010-W5REC-R6b` (see "W5 recovery R6b re-pin" below). The in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
 | Role | Manifest |
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `f8d39a5f…` (W5REC-R3b; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `fbd8838c…` (W5REC-R6b; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1068,8 +1070,25 @@ roles with no exception specific to the generated run.
   `w5_native_source_projection.unit.test.py` first swaps the R3b owner rows
   back and checks the R3a manifests, then reverts the R3a, R2 and R1 rows as
   before.
-- **Map digest and `base_head`.** The map's own digest is now `4cf95c64…`
-  (W5REC-R3b; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R6b re-pin (W5REC-R6b).** ADR 0244 phase R6 (spec sections
+  3.3, 7.6 and Appendix H) copies the terminal as `terminal.json` and takes
+  the successor decision's expected measurement digest as one optional
+  keyword argument. It touches only owner rows, so the rank, grade and model
+  sections and pins are unchanged:
+  - `tools/w5_rank_evidence_custody.py`: `f6b2e3ea…` to `26d15bd5…`;
+  - `tools/w5_native_control_issuer.py`: `1cd45ca8…` to `0b61d279…`;
+  - `tools/w5_heldout_role_staging.py`: `a23b56d8…` to `9c7eefe7…`.
+
+  The owner section keeps 238 tracked members (manifest `f8d39a5f…` to
+  `fbd8838c…`). The new R6b modules are not owner members. The host import
+  census re-hashes only the custody row and keeps 652 members; `--check`
+  reports `a6cd9995…` (`b35f626a…` before).
+  `w5_native_source_projection.unit.test.py` first swaps the R6b owner rows
+  back and checks the R3b manifests, then reverts the R3b, R3a, R2 and R1
+  rows as before. When R6b and R7 (a sibling branch) are combined, the map,
+  the census and the retention inventory are regenerated, not text-merged.
+- **Map digest and `base_head`.** The map's own digest is now `ddd3cebd…`
+  (W5REC-R6b; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1726,7 +1745,10 @@ ADR 0244, recovery spec section 3.3, implemented by
   root-run supervisor hands them over with `fchown`), and each is read back
   against its digest. The journal must match the terminal's
   `journal_sha256`. A missing terminal is recorded as `terminal_sha256: null`
-  and any journal is still copied.
+  and any journal is still copied. Since R6b (ruling H1) the copy also
+  writes the terminal bytes as `terminal.json` (exclusive create, 0600),
+  listed as the manifest's last row under `terminal_sha256`; the row exists
+  exactly when that digest is non-null.
 - **No journal (prompter ruling, spec Appendix F).** If the guest was
   interrupted before it wrote the journal, the supervisor still copies every
   existing event-chain member: `.lock` and the contiguous `NNNNN.json` chain
@@ -1772,9 +1794,10 @@ ADR 0244, recovery spec section 3.3, implemented by
   `w5_rank_evidence_unverified:<type>`) note as D1, and re-raises without
   writing a result record.
 - **Read-back census.** The evidence root must be 0700, owned by the host
-  user, at its pinned identity. Its members must be exactly the manifest
-  plus, when it lists any member, `ranking/`, `ranking/events/` and the listed
-  files.
+  user, at its pinned identity. Its members must be exactly the manifest,
+  `terminal.json` when the manifest's terminal digest is non-null, and, when
+  it lists any chain member, `ranking/`, `ranking/events/` and the listed
+  files. The D2 export includes `terminal.json`.
   Each is regular, 0600, with one link and no symlinks, and every digest is
   re-checked. The census is taken again after the reads.
 - **Not yet proven.** How Docker Desktop reports the writable bind, and how
@@ -1823,14 +1846,87 @@ witness a non-complete rank terminal without any grade step.
     row-state checks failed. Otherwise it is `none`.
   - The commitment digest is a required argument, so no caller can skip
     its cross-check.
-  - Until R4a writes the outbox observation, the caller then refuses with
-    `w5_heldout_operational_rank_terminal` and the note
+  - The caller then publishes `rank-terminal-observation.json` to the outbox
+    (R4a) and exits 3, printing `w5_heldout_operational_rank_terminal`. The
+    raised error carries the note
     `w5_rank_terminal:<observed status>:<manifest digest>:<exposure>`,
-    followed by the refusal code when the floor was lowered.
+    followed by the refusal code when there is one.
+  - Since R6b (R4a rulings as amended by the R6 rulings; spec 3.3, 3.4 and
+    Appendix H), every spent attempt outside the grade path gets exactly
+    one observation (`tools/w5_rank_terminal_copied.py`):
+    - a refused witness gives a no-witness observation with the witness's
+      refusal code;
+    - an owner that raised after the copy gives an observation from the
+      copied `terminal.json`, never a kept floor or complete ranking
+      (refusal `w5_rank_terminal_copied`; a copied v1 complete terminal
+      records `w5_rank_terminal_complete_unwitnessed` with no counts);
+    - no terminal, or unparseable copies, give a no-witness observation;
+      after rank approval, empty, unreadable or other-plan copies record
+      `ranks_produced_unopened` with a null manifest digest;
+    - a failure after the spend and before rank approval gives null plan,
+      manifest and rank-observation digests and exposure `none`.
+
+    The record's `refusal` field is null or a `w5_[a-z0-9_]{1,60}` code
+    (`w5_rank_refusal_unclassified` otherwise). A failure before the spend
+    is a refusal (exit 1), and one after the grade-approval callback was
+    entered stays the grade path's error. If publishing the observation
+    fails, the original error keeps the note
+    `w5_rank_terminal_unobserved:<type>`.
 - **G.** Unchanged until R7. The witness record crosses the owner, the
   inner module and the mailbox, but the grade stage is never approved, so
   the runner's result writer refuses with `terminal_stages`. No TERMINAL
   record is written.
+
+### Successor launcher (W5REC-R6)
+
+ADR 0244 phase R6 (spec section 7.6, Appendix H):
+`tools/run_w5_heldout_successor.py` runs attempt 2.
+
+- **Arguments.** The primary's arguments, plus:
+  - `--recovery-ledger` and `--recovery-ledger-identity DEV:INO`;
+  - `--recovery-decision-sha256` (bare hex);
+  - `--diagnostic-envelope` (an absolute path; read once, bounded);
+  - `--attempt-1-commitment-sha256`, copied from the primary result review
+    dossier.
+- **Precheck** (`verify_successor_authority`), before any Docker work, in
+  this order. Each refusal is `w5_heldout_successor_*` unless noted:
+  - the activation, reviewed runtime, owner plan and review result, as for
+    the primary;
+  - the reservation ledger holds `primary-<P>.json` (`_primary_absent`) and
+    no `successor-` slot (`_slot_exists`);
+  - the recovery root is private, outside any qualification home and apart
+    from every other root (`w5_recovery_root`, `w5_recovery_root_overlap`,
+    `w5_recovery_qualification_home`), at the pinned identity
+    (`_recovery_identity`), and loads under H's validators;
+  - disposition-1 (`_disposition_1_absent`), the latest O0 record of each
+    kind (`_o0_absent`) and the pinned decision (`_decision`) exist;
+  - the latest review reaches branch (a) or (b) (`_branch`), and no O6 or
+    attempt 2 record exists (`_later_disposition`);
+  - the decision's H equals the reviewed envelope's source and the running
+    checkout (`_head`), and it carries a 64-hex expected measurement digest
+    (`_expected_measurement`);
+  - the diagnostic envelope is canonical, bound to the cohort and named by
+    every cited diagnostic (`_envelope`, `_envelope_cohort`), and its
+    `input_commitment` pin equals the dossier digest and H's runtime pin
+    (`_commitment`).
+- **Run.** The provisioner is built with the decision's expected digest,
+  which the issued rank plan carries; the maintainer passes
+  `--expected-measurement-sha256` to `w5_heldout_rank_plan` and
+  `w5_heldout_grade_plan`. The slot spent is `successor-1-<S1>.json`
+  (`cloe-w5-successor-reservation-v1`).
+- **Ledger writes.** `w5r-attempt-2-terminal.json` is written once:
+  - for a witnessed complete rank, at the grade-approval callback, before
+    the grade observation is published;
+  - for every other observed attempt, after teardown, before the outbox
+    record.
+
+  If the callback's write fails, no grade step follows, and the raise path
+  writes the no-witness terminal once. A ledger write that still fails adds
+  the note `w5_recovery_attempt_2_terminal_unwritten:<code>`, printed to
+  stderr. A written terminal is never rewritten.
+- **Exit codes.** 0 (`w5_heldout_successor_complete`) after grading; 3
+  (`w5_heldout_operational_rank_terminal`) for an observed rank terminal,
+  with the error's code on stderr; 1 for a refusal; 2 for a usage error.
 
 ### Order and refusals
 

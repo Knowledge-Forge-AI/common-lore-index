@@ -139,7 +139,8 @@ OPERATIONAL_MODULES = ("run_w5_heldout_primary", "w5_heldout_operational_caller"
                        "w5_heldout_study_inputs", "w5_heldout_rank_disclosure", "w5_heldout_rank_plan",
                        "w5_heldout_cohort_markers", "w5_heldout_publication_inputs", "w5_heldout_role_programs",
                        "w5_heldout_grade_disclosure", "w5_heldout_grade_plan", "w5_heldout_release_identity",
-                       "w5_heldout_checkout_identity", "w5_rank_entry_render")
+                       "w5_heldout_checkout_identity", "w5_rank_entry_render", "run_w5_heldout_successor",
+                       "w5_heldout_successor_caller", "w5_heldout_successor_owner")
 
 
 def test_operational_modules_never_load_test_support_or_qualification_owners():

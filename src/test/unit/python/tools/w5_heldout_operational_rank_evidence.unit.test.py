@@ -17,6 +17,7 @@ from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
 from w5_rank_evidence_custody import JOURNAL
+from w5_rank_terminal_observation import RankTerminalObserved
 
 OTHER = "b" * 64
 
@@ -89,20 +90,29 @@ def test_a_completed_run_without_the_approved_journal_refuses_after_teardown(tmp
 
 
 def test_a_raising_owner_keeps_its_error_with_a_note_on_the_copies(tmp_path):
+    """W5REC-R6b: after rank approval the spent attempt is observed (ruling H3); its cause keeps the owner's error and
+    the copies note. The copied v1 terminal is never kept (refusal ``w5_rank_terminal_*``, never a complete rank)."""
     world, evidence = _world(tmp_path)
-    with pytest.raises(ValueError, match="w5_generated_guest_failure") as raised:
+    with pytest.raises(RankTerminalObserved) as observed:
         _run(world, evidence, _persist(raise_after=True))
-    notes = raised.value.__notes__
+    cause = observed.value.__cause__
+    assert isinstance(cause, ValueError) and "w5_generated_guest_failure" in str(cause)
+    notes = cause.__notes__
     assert len([note for note in notes if note.startswith("w5_rank_evidence:")]) == 1
     assert "w5_rank_evidence:empty" not in notes and "evidence-read" not in world.events
+    observation = observed.value.observation
+    assert observation.observed_status == "technical_failure" and observation.ranked_slots is None
+    assert observation.exposure == "ranks_produced_unopened" and str(observation.refusal).startswith("w5_rank_terminal_")
     (tmp_path / "again").mkdir()
     world, evidence = _world(tmp_path / "again")
 
     def fail(world, approved, evidence):
         raise ValueError("matched_input:w5_generated_guest_failure")
-    with pytest.raises(ValueError, match="w5_generated_guest_failure") as raised:
+    with pytest.raises(RankTerminalObserved) as observed:
         _run(world, evidence, fail)
-    assert "w5_rank_evidence:empty" in raised.value.__notes__
+    assert observed.value.__cause__ is not None and "w5_rank_evidence:empty" in observed.value.__cause__.__notes__
+    assert observed.value.observation.evidence_manifest_sha256 is None
+    assert observed.value.observation.exposure == "ranks_produced_unopened"  # Empty copies after rank approval.
 
 
 @pytest.mark.parametrize("case", ("not-empty", "ledger", "outbox", "inside-outbox", "home", "mode", "relative"))
@@ -132,6 +142,10 @@ def test_an_evidence_root_inside_a_guest_root_refuses_before_any_guest(tmp_path)
     inputs = world.inputs()
     inside = private(world.mounts["grade"]["/assessment"].parent / "rank-evidence")
     world.mounts["grade"]["/assessment"] = inside
-    with pytest.raises(ValueError, match="w5_heldout_evidence_guest_overlap"):
+    with pytest.raises(RankTerminalObserved) as observed:
         _run(world, inside, _persist(), inputs)
     assert "dispatch-bound-guests" not in world.events
+    # Refused inside provisioning, after the spend and before rank approval: null digests (ruling H3, rule J2).
+    observation = observed.value.observation
+    assert observation.refusal == "w5_heldout_evidence_guest_overlap" and observation.plan_sha256 is None
+    assert observation.evidence_manifest_sha256 is None and observation.exposure == "none"

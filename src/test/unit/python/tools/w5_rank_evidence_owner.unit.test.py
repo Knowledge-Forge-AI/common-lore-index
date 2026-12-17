@@ -77,7 +77,8 @@ def _complete(roots, events, terminal=TERMINAL_V1):
 def test_the_journal_is_persisted_after_the_rank_exits_and_before_the_exit_witness(tmp_path: Path, monkeypatch) -> None:
     world = _world(tmp_path, monkeypatch)
     assert supervisor.run_native_supervisor(**world.kwargs, evidence_root=world.evidence) == "study"
-    assert world.events == ["rank-exited", ("issue", [MANIFEST, "ranking"]), ("closed", "rank-exit")]
+    # W5REC-R6b ruling H1: the copy also holds the terminal's bytes.
+    assert world.events == ["rank-exited", ("issue", [MANIFEST, "ranking", "terminal.json"]), ("closed", "rank-exit")]
     persisted = read_rank_evidence(world.evidence, expected_identity=identity(world.evidence))
     assert persisted is not None and persisted.plan_sha256 == PLAN
     assert (world.evidence / JOURNAL).read_bytes() == (world.roots.attempt / JOURNAL).read_bytes()

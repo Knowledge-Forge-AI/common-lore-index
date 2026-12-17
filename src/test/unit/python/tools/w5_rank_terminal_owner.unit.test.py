@@ -5,7 +5,8 @@ The real ``run_native_supervisor`` and the real ``run_separate_roles`` run over 
 terminal without an evidence root, and a v1 terminal shaped like attempt 1's, still reach the unchanged
 ``issue_rank_exit_evidence`` and are refused. The D1 caller accepts a returned witness on the persisted copies after
 the verified teardown. R3b's interim refusal (reading R5) is now W5REC-R4a's outcome: the caller publishes the
-observation record and raises ``RankTerminalObserved`` with ``w5_heldout_operational_rank_terminal``. G re-reads a
+observation record and raises ``RankTerminalObserved`` with ``w5_heldout_operational_rank_terminal``. A witness the
+host refuses is recorded without a witness, carrying the refusal code (R4a ruling 2, W5REC-R6b). G re-reads a
 floor copy and a chain-only copy; its unchanged ``write_result`` records no TERMINAL without all five stages.
 """
 
@@ -27,7 +28,7 @@ import w5_heldout_native_owner as owner
 import w5_heldout_operational_caller as caller
 from w5_native_qualification_attempt import STAGES
 from w5_native_rank_exit_witness import RankTerminalEvidence, parse_rank_terminal_witness
-import w5_rank_floor_journal as journal
+import w5_rank_terminal_copied as copied
 from w5_rank_floor_journal import RANK_TERMINAL_CODE, RANK_TERMINAL_OBSERVATION, RankTerminalObserved, accept_rank_terminal
 
 
@@ -93,14 +94,14 @@ def _d1(world: World, *, terminal_status: str = "technical_failure", commitment:
         world.events.append("observe-endpoint")
         return world.live_endpoint
 
-    original = journal.observe_rank_terminal
+    original = copied.accept_rank_terminal
 
     def observe_terminal(*args, **kwargs):
         world.events.append("rank-terminal-accepted")
         return original(*args, **kwargs)
 
     with patch.object(owner, "run_docker_native_study", run_guests), patch.object(owner, "observe_endpoint", observe), \
-            patch.object(journal, "observe_rank_terminal", observe_terminal):
+            patch.object(copied, "accept_rank_terminal", observe_terminal):
         return caller.run_operational_primary(
             world.inputs(), source=world.source, provisioner=world.provisioner(), engine=world.engine(),
             docker=Path("/fixture/docker"), socket=Path("/fixture/socket"), wait_timeout=1, controller_timeout=1,
@@ -128,9 +129,15 @@ def test_d1_accepts_the_witness_after_teardown_then_publishes_the_observation(tm
     assert error.observation.observed_status == "technical_failure" and error.observation.ranked_slots == 0
 
 
-def test_d1_refuses_a_witness_bound_to_another_commitment(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="w5_rank_terminal_commitment"):
-        _d1(World(tmp_path / "w").authorize(), commitment="sha256:" + "0" * 64)
+def test_d1_records_a_witness_bound_to_another_commitment_without_a_witness(tmp_path: Path) -> None:
+    """R4a ruling 2: the refused witness's code, null counts, and the copied journal's exposure."""
+    world = World(tmp_path / "w").authorize()
+    with pytest.raises(RankTerminalObserved) as raised:
+        _d1(world, commitment="sha256:" + "0" * 64)
+    observation = raised.value.observation
+    assert (observation.observed_status, observation.refusal) == ("technical_failure", "w5_rank_terminal_commitment")
+    assert observation.planned_slots is None and observation.exposure == "ranks_produced_unopened"
+    assert (world.outbox / RANK_TERMINAL_OBSERVATION).exists()
 
 
 # G: the host re-read after the outer container is gone, and the unchanged result writer.

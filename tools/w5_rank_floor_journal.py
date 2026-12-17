@@ -16,17 +16,13 @@ Appendix F, reading R7); otherwise ``none``.
 The checks run on the host because ``revalidate_event_seal`` requires the copies to be owned by the reading user,
 which in G is the host user, not the root-run supervisor.
 
-W5REC-R4a (spec sections 3.4 and 9 item 5; Appendix F, readings R5 and R8): the D1 caller publishes every observation
-as the closed, digests-only outbox record ``rank-terminal-observation.json`` and exits with its own status. An
-attempt with no witness still gets an observation when the owner raised after rank approval and the copies lack a
-journal or a terminal (so a complete rank, which always has both, never does): status ``technical_failure``, null
-counts, and exposure from the copied census without parsing (a persisted journal, or a journal-less chain of more
-than two events, is ``ranks_produced_unopened``). The caller's raise path observes any ``Exception``, so a
-programming error after rank approval with such copies also exits with that status, never a traceback.
+W5REC-R4a and the R6 rulings (spec sections 3.3 and 3.4, Appendix H): the observation, its outbox record and
+``RankTerminalObserved`` live in ``w5_rank_terminal_observation`` and are re-exported here by name. The callers'
+returned-witness, copied-terminal and no-witness paths live in ``w5_rank_terminal_copied``. Since R6 the copies also
+hold ``terminal.json`` (ruling H1), so the floor census is the journal, the lock, ``00000``, ``00001`` and the
+terminal.
 """
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from itertools import permutations
 from pathlib import Path
 import re
@@ -34,27 +30,27 @@ from typing import Any
 
 from retrieval_body_study_files import read_member
 from retrieval_body_study_journal_io import JournalRefusal, canonical
-from retrieval_supplement_primitives import canonical_bytes, check_keys, strict_json
+from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_design import Arm
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_journal import revalidate_event_seal
-from w5_native_rank_exit_witness import (
-    _CONDITION, NON_COMPLETE, WITNESS_SCHEMA, RankTerminalEvidence, parse_rank_terminal_witness,
-)
+from w5_native_rank_exit_witness import WITNESS_SCHEMA, RankTerminalEvidence, parse_rank_terminal_witness
 from w5_rank_evidence_custody import (
-    EVENTS, EVENT_LIMIT, JOURNAL, JOURNAL_LIMIT, LOCK, RankEvidence, describe_rank_evidence, read_rank_evidence,
+    EVENTS, EVENT_LIMIT, JOURNAL, JOURNAL_LIMIT, LOCK, TERMINAL, RankEvidence, read_rank_evidence,
+)
+from w5_rank_terminal_observation import (
+    OBSERVATION_FIELDS, OBSERVATION_SCHEMA, RANK_TERMINAL_CODE, RANK_TERMINAL_OBSERVATION, RankTerminalObservation,
+    RankTerminalObserved, parse_rank_terminal_observation, rank_terminal_observation_record,
 )
 
+__all__ = [
+    "OBSERVATION_FIELDS", "OBSERVATION_SCHEMA", "RANK_TERMINAL_CODE", "RANK_TERMINAL_OBSERVATION",
+    "RankTerminalObservation", "RankTerminalObserved", "accept_rank_terminal", "chain_events", "is_rank_terminal_witness",
+    "matched_schedule", "observe_rank_terminal", "parse_rank_terminal_observation", "rank_terminal_observation_record",
+    "terminal_exposure", "verify_floor_chain", "verify_floor_journal", "verify_floor_rows",
+]
+
 JOURNAL_SCHEMA = "cloe-w5-matched-ranking-v1"
-RANK_TERMINAL_CODE = "w5_heldout_operational_rank_terminal"
-RANK_TERMINAL_OBSERVATION = "rank-terminal-observation.json"
-OBSERVATION_SCHEMA = "cloe-w5-heldout-rank-terminal-observation-v1"
-OBSERVATION_FIELDS = ("schema", "rank_observation_sha256", "plan_sha256", "terminal_sha256", "evidence_manifest_sha256",
-                      "journal_sha256", "observed_status", "planned_slots", "ranked_slots", "refused_slots",
-                      "floor_conditions", "technical_conditions", "measurement_sha256", "exposure")
-_OBSERVATION_LIMIT = 16 * 1024
-_EXPOSURES = frozenset({"none", "ranks_produced_unopened"})
-_HEX = re.compile(r"[0-9a-f]{64}\Z")
 _JOURNAL_KEYS = frozenset({"schema", "evaluation_sha256", "cases_sha256", "grading_sha256", "publication_pair_sha256",
                            "event_seal", "preflight", "postflight", "slots"})
 _ROW_KEYS = frozenset({"ordinal", "arm", "state", "hits", "coverage", "refusal_correct", "effective_mode", "fallback",
@@ -65,28 +61,6 @@ _PREPARED_KEYS = frozenset({"evaluation_sha256", "publication_pair_sha256", "sql
 _CLOSED_KEYS = frozenset({"postflight", "observed_slots", "pending_slot", "sqlite_postflight", "postgres_postflight"})
 _FIRST_TWO = (f"{EVENTS}/00000.json", f"{EVENTS}/00001.json")
 _CODE = re.compile(r"(?:matched_input:)?(w5_rank_floor_[a-z_]{1,40})\Z")
-
-
-@dataclass(frozen=True, slots=True)
-class RankTerminalObservation:
-    """The host's observed terminal: what R4a's outbox record and R6's attempt 2 terminal carry.
-
-    Without a witness (reading R8) the counts are ``None``: there is no terminal the host may count.
-    """
-
-    observed_status: str
-    refusal: str | None
-    plan_sha256: str
-    terminal_sha256: str | None
-    evidence_manifest_sha256: str
-    journal_sha256: str | None
-    planned_slots: int | None
-    ranked_slots: int | None
-    refused_slots: int | None
-    floor_conditions: tuple[str, ...]
-    technical_conditions: tuple[str, ...]
-    measurement_sha256: str | None
-    exposure: str
 
 
 def matched_schedule() -> tuple[tuple[int, str], ...]:
@@ -107,7 +81,7 @@ def verify_floor_rows(evidence_root: Path, evidence: RankEvidence) -> dict[str, 
     """The census, shape and row-state checks: once they pass, the copies hold two events and 72 unranked rows."""
     require_match(type(evidence) is RankEvidence and evidence.journal_sha256 is not None, "w5_rank_floor_journal_absent")
     members = dict(evidence.members)
-    require_match(set(members) == {JOURNAL, LOCK, *_FIRST_TWO}, "w5_rank_floor_event_census")
+    require_match(set(members) == {JOURNAL, LOCK, TERMINAL, *_FIRST_TWO}, "w5_rank_floor_event_census")
     raw = read_member(evidence_root, JOURNAL, max_bytes=JOURNAL_LIMIT,
                       expected_sha256="sha256:" + str(evidence.journal_sha256))
     journal = strict_json(raw, maximum_bytes=JOURNAL_LIMIT)
@@ -170,14 +144,15 @@ def verify_floor_journal(
                        approved_plan_sha256=approved_plan_sha256)
 
 
-def _events(evidence: RankEvidence) -> int:
+def chain_events(evidence: RankEvidence) -> int:
     """The copied ``NNNNN.json`` census, counted from the manifest without opening any event."""
     return sum(1 for path, _digest in evidence.members if path != LOCK and path.startswith(EVENTS + "/"))
 
 
-def _exposure(witness: RankTerminalEvidence, evidence: RankEvidence, *, rows_unverified: bool) -> str:
-    unparsed = evidence.journal_sha256 is None and _events(evidence) > 2
-    raised = witness.ranked_slots > 0 or unparsed or (rows_unverified and evidence.journal_sha256 is not None)
+def terminal_exposure(ranked_slots: int, evidence: RankEvidence, *, rows_unverified: bool) -> str:
+    """Section 3.3 exposure of a counted terminal: ranked slots, an unparsed long chain, or unverified floor rows."""
+    unparsed = evidence.journal_sha256 is None and chain_events(evidence) > 2
+    raised = ranked_slots > 0 or unparsed or (rows_unverified and evidence.journal_sha256 is not None)
     return "ranks_produced_unopened" if raised else "none"
 
 
@@ -217,7 +192,7 @@ def accept_rank_terminal(
         status, refusal, witness.plan_sha256, witness.terminal_sha256, evidence.manifest_sha256,
         evidence.journal_sha256, witness.planned_slots, witness.ranked_slots, witness.refused_slots,
         witness.floor_conditions, witness.technical_conditions, witness.measurement_sha256,
-        _exposure(witness, evidence, rows_unverified=rows_unverified),
+        terminal_exposure(witness.ranked_slots, evidence, rows_unverified=rows_unverified),
     )
 
 
@@ -237,142 +212,11 @@ def observe_rank_terminal(result: object, evidence_root: Path, *, expected_ident
                           expected_commitment_sha256: object) -> RankTerminalObservation | None:
     """D1, after teardown: the accepted observation of a returned witness, or ``None`` for any other result.
 
-    A witness that ``accept_rank_terminal`` refuses stays a refusal; it never becomes an observation.
+    A witness that ``accept_rank_terminal`` refuses raises here; ``w5_rank_terminal_copied`` then records a
+    no-witness observation carrying the refusal code (R4a ruling 2).
     """
     if not is_rank_terminal_witness(result):
         return None
     return accept_rank_terminal(result, evidence_root, expected_identity=expected_identity,
                                 approved_plan_sha256=approved_plan_sha256,
                                 expected_commitment_sha256=expected_commitment_sha256)
-
-
-def observe_unwitnessed(evidence_root: Path, *, expected_identity: tuple[int, int],
-                        approved_plan_sha256: object) -> RankTerminalObservation | None:
-    """Reading R8: the observation of an attempt whose owner raised after copying, from the census alone.
-
-    ``None`` for an empty root, and for copies holding both a journal and a terminal: a complete rank always has
-    both, and a later raise on its grade path is not a rank terminal. Copies bound to another plan refuse.
-    """
-    evidence = read_rank_evidence(evidence_root, expected_identity=expected_identity)
-    if evidence is None:
-        return None
-    require_match(evidence.plan_sha256 == approved_plan_sha256, "w5_rank_terminal_evidence")
-    if evidence.journal_sha256 is not None and evidence.terminal_sha256 is not None:
-        return None
-    # No terminal counts the rows of a persisted journal, and a journal-less chain may hold observed ranks.
-    raised = evidence.journal_sha256 is not None or _events(evidence) > 2
-    return RankTerminalObservation(
-        "technical_failure", None, evidence.plan_sha256, evidence.terminal_sha256, evidence.manifest_sha256,
-        evidence.journal_sha256, None, None, None, (), (), None, "ranks_produced_unopened" if raised else "none",
-    )
-
-
-def rank_terminal_observation_record(observation: RankTerminalObservation, *,
-                                    rank_observation_sha256: object) -> dict[str, Any]:
-    """The outbox record (spec section 3.4): digests, status, counts, condition names and exposure only."""
-    require_match(type(observation) is RankTerminalObservation and type(rank_observation_sha256) is str,
-                  "w5_rank_terminal_observation")
-    record = {
-        "schema": OBSERVATION_SCHEMA,
-        "rank_observation_sha256": str(rank_observation_sha256).removeprefix("sha256:"),
-        "plan_sha256": observation.plan_sha256, "terminal_sha256": observation.terminal_sha256,
-        "evidence_manifest_sha256": observation.evidence_manifest_sha256,
-        "journal_sha256": observation.journal_sha256, "observed_status": observation.observed_status,
-        "planned_slots": observation.planned_slots, "ranked_slots": observation.ranked_slots,
-        "refused_slots": observation.refused_slots, "floor_conditions": list(observation.floor_conditions),
-        "technical_conditions": list(observation.technical_conditions),
-        "measurement_sha256": observation.measurement_sha256, "exposure": observation.exposure,
-    }
-    parse_rank_terminal_observation(canonical_bytes(record))
-    return record
-
-
-def _hex(value: object, *, nullable: bool = False) -> bool:
-    return (nullable and value is None) or (type(value) is str and _HEX.fullmatch(str(value)) is not None)
-
-
-def _names(value: object) -> bool:
-    return (type(value) is list and all(type(name) is str and _CONDITION.fullmatch(name) for name in value)
-            and value == sorted(set(value)))
-
-
-def parse_rank_terminal_observation(raw: object) -> dict[str, Any]:
-    """The closed outbox record; it never names a complete terminal or an opened rank."""
-    require_match(type(raw) is bytes, "w5_rank_terminal_observation")
-    assert isinstance(raw, bytes)
-    require_match(len(raw) <= _OBSERVATION_LIMIT, "w5_rank_terminal_observation")
-    value = check_keys(strict_json(raw, maximum_bytes=_OBSERVATION_LIMIT), OBSERVATION_FIELDS,
-                       "w5_rank_terminal_observation")
-    counts = tuple(value[key] for key in ("planned_slots", "ranked_slots", "refused_slots"))
-    witnessed = all(type(count) is int for count in counts)
-    floors, technical = value["floor_conditions"], value["technical_conditions"]
-    require_match(
-        raw == canonical_bytes(value) and value["schema"] == OBSERVATION_SCHEMA
-        and all(_hex(value[key]) for key in ("rank_observation_sha256", "plan_sha256", "evidence_manifest_sha256"))
-        and all(_hex(value[key], nullable=True) for key in ("terminal_sha256", "journal_sha256", "measurement_sha256"))
-        and value["observed_status"] in NON_COMPLETE and value["exposure"] in _EXPOSURES
-        and _names(floors) and _names(technical)
-        and (witnessed or all(count is None for count in counts)), "w5_rank_terminal_observation")
-    if witnessed:
-        planned, ranked, refused = counts
-        require_match(value["terminal_sha256"] is not None and planned == 72 and 0 <= ranked and 0 <= refused
-                      and ranked + refused <= 72 and (ranked == 0 or value["exposure"] == "ranks_produced_unopened"),
-                      "w5_rank_terminal_observation")
-    else:
-        # Reading R8: no terminal was counted, so a persisted journal is exposed and nothing more is claimed.
-        require_match(value["observed_status"] == "technical_failure" and not floors and not technical
-                      and value["measurement_sha256"] is None
-                      and (value["terminal_sha256"] is None or value["journal_sha256"] is None)
-                      and (value["journal_sha256"] is None or value["exposure"] == "ranks_produced_unopened"),
-                      "w5_rank_terminal_observation")
-    if value["observed_status"] == "inconclusive_floor":
-        require_match(witnessed and bool(floors) and not technical and value["journal_sha256"] is not None
-                      and counts == (72, 0, 0) and value["exposure"] == "none", "w5_rank_terminal_observation")
-    return value
-
-
-class RankTerminalObserved(Exception):
-    """A non-complete rank terminal, observed and published to the outbox; deliberately not a ``ValueError``."""
-
-    def __init__(self, observation: RankTerminalObservation, record_sha256: str) -> None:
-        super().__init__("matched_input:" + RANK_TERMINAL_CODE)
-        self.observation, self.record_sha256 = observation, record_sha256
-
-
-def _published(publish: Callable[[str, dict[str, Any]], str], state: Mapping[str, str],
-               observation: RankTerminalObservation) -> RankTerminalObserved:
-    """Publish the record (the channel's exclusive create in the pinned outbox); note R3b's bounded summary."""
-    require_match("rank_observation" in state, "w5_heldout_operational_order")
-    published = publish(RANK_TERMINAL_OBSERVATION, rank_terminal_observation_record(
-        observation, rank_observation_sha256=state["rank_observation"]))
-    observed = RankTerminalObserved(observation, published)
-    observed.add_note(f"w5_rank_terminal:{observation.observed_status}:{observation.evidence_manifest_sha256}"
-                      f":{observation.exposure}" + ("" if observation.refusal is None else ":" + observation.refusal))
-    return observed
-
-
-def raise_observed_terminal(publish: Callable[[str, dict[str, Any]], str], state: Mapping[str, str], result: object,
-                            evidence_root: Path, identity: tuple[int, int]) -> None:
-    """D1, after the verified teardown: raise ``RankTerminalObserved`` for a returned witness the copies accept."""
-    observation = observe_rank_terminal(result, evidence_root, expected_identity=identity,
-                                        approved_plan_sha256=state.get("rank"),
-                                        expected_commitment_sha256=state.get("commitment"))
-    if observation is not None:
-        raise _published(publish, state, observation)
-
-
-def raise_observed_failure(publish: Callable[[str, dict[str, Any]], str], state: Mapping[str, str],
-                           evidence_root: Path, identity: tuple[int, int], error: BaseException) -> None:
-    """D1, after a raising owner: note the copies, then raise ``RankTerminalObserved`` from ``error`` if reading R8
-    observes them. Otherwise ``error`` stays the outcome, noted when observing or publishing itself failed."""
-    error.add_note(describe_rank_evidence(evidence_root, expected_identity=identity))
-    if "rank" not in state or "rank_observation" not in state:
-        return
-    try:
-        observation = observe_unwitnessed(evidence_root, expected_identity=identity, approved_plan_sha256=state["rank"])
-        observed = None if observation is None else _published(publish, state, observation)
-    except Exception as failure:
-        error.add_note("w5_rank_terminal_unobserved:" + type(failure).__name__)
-        return
-    if observed is not None:
-        raise observed from error

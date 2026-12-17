@@ -31,8 +31,9 @@ REPO = Path(capsules.__file__).resolve().parents[1]
 # W5REC-R2 (589a268c before) re-hashed the launch, floor, interrupt-probe and qualification-owner rows;
 # W5REC-R3a (316fe6f6 before) re-hashed five owner rows and added w5_rank_evidence_custody.py;
 # W5REC-R3b (02baf469 before) re-hashed the custody, exit-witness, supervisor, handoff and docker-study rows;
+# W5REC-R6b (f8d39a5f before) re-hashed the custody, control-issuer and role-staging rows;
 # w5_native_source_projection proves the map plus the recorded row deltas is the executed manifest.
-OWNER_MANIFEST = "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"
+OWNER_MANIFEST = "fbd8838c34ab966634bc1a79dbe0d4d13f552bd57ee3e647215cc98613b4636e"
 
 
 def sha(raw: bytes) -> str:

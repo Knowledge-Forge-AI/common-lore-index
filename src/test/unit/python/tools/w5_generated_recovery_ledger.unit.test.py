@@ -8,7 +8,8 @@ import pytest
 
 from retrieval_supplement_primitives import digest_bytes
 from w5_generated_recovery_ledger import (
-    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, write_generated_diagnostic,
+    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, write_generated_attempt_2_terminal,
+    write_generated_diagnostic,
 )
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import load_recovery_ledger
@@ -124,7 +125,7 @@ def test_extended_ledgers_hold_each_new_kind_and_load_cleanly(tmp_path, branch, 
                                    recovery_identity=built.recovery_identity, cohort_sha256=COHORT)
     written = extend_generated_ledger(recovery, branch=branch, **options)
     if branch in ("a", "b"):
-        _place(recovery, ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+        write_generated_attempt_2_terminal(recovery, **options)
         written |= complete_generated_attempt_2(recovery, **options)
     ledger = load_recovery_ledger(recovery, **options)
     added = sorted(item.name.kind for item in ledger.members.values()
@@ -148,7 +149,7 @@ def test_attempt_2_records_wait_for_the_placed_terminal_and_can_stop_after_o8(tm
         extend_generated_ledger(recovery, branch="b", **options)
     with pytest.raises(ValueError, match="w5_generated_attempt_2_terminal_missing"):
         complete_generated_attempt_2(recovery, **options)
-    _place(recovery, ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+    write_generated_attempt_2_terminal(recovery, **options)
     assert list(complete_generated_attempt_2(recovery, disposition=False, **options)) == ["w5r-attempt-2-review.json"]
     assert "w5r-attempt-2-disposition-1.json" not in os.listdir(recovery)
     with pytest.raises(ValueError, match="w5_generated_recovery_branch"):

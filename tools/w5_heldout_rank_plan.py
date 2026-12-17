@@ -67,8 +67,12 @@ def require_v2_envelope(runtime: RuntimePins | ReviewedRuntime, code: str) -> Ma
 def compute_rank_plan(
     runtime: RuntimePins | ReviewedRuntime, disclosure: RankDisclosure, owners: ObservedGuestOwnership, *,
     decision_sha256: str, rank_bootstrap: bytes, publication_program: Mapping[str, str],
+    expected_measurement_sha256: str | None = None,
 ) -> tuple[MatchedLaunchPlan, tuple[str, ...]]:
-    """Rebuild the issued held-out rank plan and its command template from reviewed pins and observed values."""
+    """Rebuild the issued held-out rank plan and its command template from reviewed pins and observed values.
+
+    The successor passes its recovery decision's expected measurement digest (spec 7.6, ruling H5).
+    """
     pins = require_v2_envelope(runtime, "w5_heldout_rank_plan_envelope_schema")
     require_match(type(disclosure) is RankDisclosure and type(owners) is ObservedGuestOwnership
                   and type(rank_bootstrap) is bytes, "w5_heldout_rank_plan_scope")
@@ -107,6 +111,7 @@ def compute_rank_plan(
         disclosure.commitment, "held_out", decision, _bare(pins["protocol"]), witness, owners.attempt,
         owners.evaluator, owners.rank_authority, owners.grade_authority,
         split_runtime=disclosure.split(_bare(pins["release_wheel"])),
+        expected_measurement_sha256=expected_measurement_sha256,
     )
     plan.identity()
     return plan, template
@@ -135,7 +140,7 @@ def read_pinned_envelope(envelope_raw: bytes, envelope_sha256: str, code: str) -
 
 def compute_rank_approval(
     envelope_raw: bytes, observation_raw: bytes, *, envelope_sha256: str, decision_sha256: str,
-    rank_bootstrap: bytes, publication_program: Mapping[str, str],
+    rank_bootstrap: bytes, publication_program: Mapping[str, str], expected_measurement_sha256: str | None = None,
 ) -> RankApproval:
     """Compute the rank-pins reply and both retirement members from the two pinned inputs."""
     runtime = read_pinned_envelope(envelope_raw, envelope_sha256, "w5_heldout_rank_plan_envelope_digest")
@@ -145,7 +150,8 @@ def compute_rank_approval(
     require_match(_bare(observation.decision_sha256) == _bare(decision_sha256), "w5_heldout_rank_plan_decision")
     plan, _template = compute_rank_plan(runtime, observation.disclosure, observation.owners,
                                         decision_sha256=decision_sha256, rank_bootstrap=rank_bootstrap,
-                                        publication_program=publication_program)
+                                        publication_program=publication_program,
+                                        expected_measurement_sha256=expected_measurement_sha256)
     rank = plan.identity()
     route = observation.database_route
     scope = canonical_bytes({
@@ -173,6 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--rank-observation", type=Path, required=True)
     parser.add_argument("--rank-observation-sha256", required=True)
     parser.add_argument("--decision-sha256", required=True)
+    parser.add_argument("--expected-measurement-sha256", default=None)
     parser.add_argument("--output", type=Path, required=True)
     return parser
 
@@ -187,7 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         bootstrap = read_member(RANK_BOOTSTRAP.parent, RANK_BOOTSTRAP.name, max_bytes=BOOTSTRAP_MAX_BYTES)
         approval = compute_rank_approval(envelope, observation, envelope_sha256=args.runtime_envelope_sha256,
                                          decision_sha256=args.decision_sha256, rank_bootstrap=bootstrap,
-                                         publication_program=read_publication_program(REPO))
+                                         publication_program=read_publication_program(REPO),
+                                         expected_measurement_sha256=args.expected_measurement_sha256)
         identity = private_authority_backing(args.output).identity
         for name, raw in (("retirement-scope.json", approval.retirement_scope),
                           ("retirement-runtime.json", approval.retirement_runtime),

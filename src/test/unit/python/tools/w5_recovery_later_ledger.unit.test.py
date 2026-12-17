@@ -8,8 +8,8 @@ import pytest
 
 from retrieval_supplement_primitives import canonical_bytes
 from w5_generated_recovery_ledger import (
-    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, generated_diagnostic,
-    write_generated_diagnostic,
+    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger, generated_attempt_2_observation,
+    generated_diagnostic, write_generated_attempt_2_terminal, write_generated_diagnostic,
 )
 from w5_recovery_ledger import load_recovery_ledger, write_recovery_record
 from w5_recovery_records import (
@@ -124,12 +124,13 @@ def attempt_2_review(ledger: Ledger, outcome: str, observed: str | None = None, 
     observed = observed or outcome
     members = ledger.load().members
     # An absent attempt 2 terminal is cited by a made-up digest, so the order rules can be shown refusing it.
-    terminal_ref = {"name": ATTEMPT_2_TERMINAL, "sha256": members[ATTEMPT_2_TERMINAL].sha256
-                    if ATTEMPT_2_TERMINAL in members else "5" * 64}
+    placed = members.get(ATTEMPT_2_TERMINAL)
+    terminal_ref = {"name": ATTEMPT_2_TERMINAL, "sha256": "5" * 64 if placed is None else placed.sha256}
+    manifest = "1" * 64 if placed is None else placed.record["evidence_manifest_sha256"]
     record = {
         "schema": "cloe-w5-heldout-attempt-2-review-v1", "decision": ledger.ref(decision_name(COHORT)),
         "attempt_2_terminal": terminal_ref, "observed_status": observed, "deployment": "D1",
-        "evidence_manifest_sha256": "1" * 64, "launcher_export_record_sha256": None, "evidence_checks_passed": True,
+        "evidence_manifest_sha256": manifest, "launcher_export_record_sha256": None, "evidence_checks_passed": True,
         "reviewed_outcome": outcome, "exposure": "ranks_opened" if observed == "ranking_complete" else "none",
         "o0_error_after_decision": False,
     }
@@ -161,11 +162,11 @@ def late_o0(ledger: Ledger) -> dict:
     return ledger.record(original["name"]) | {"supersedes_sha256": original["sha256"], "reason": "late"}
 
 
-def decided(make, branch: str = "a") -> Ledger:
-    """A ledger holding the decision for ``branch`` and the placed attempt 2 terminal."""
+def decided(make, branch: str = "a", observation=None) -> Ledger:
+    """A ledger holding the decision for ``branch`` and the attempt 2 terminal (R6: a parsed record)."""
     ledger = make(2)
     extend_generated_ledger(ledger.root, branch=branch, **ledger.options)
-    ledger.place(ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+    write_generated_attempt_2_terminal(ledger.root, observation=observation, **ledger.options)
     return ledger
 
 
@@ -273,7 +274,7 @@ def test_o8_needs_the_decision_and_the_attempt_2_terminal(make):
     ledger.place(ATTEMPT_2_REVIEW, canonical_bytes(record))
     refused("w5_recovery_attempt_2_review_order", ledger.load)
     (ledger.root / ATTEMPT_2_REVIEW).unlink()
-    ledger.place(ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+    write_generated_attempt_2_terminal(ledger.root, **ledger.options)
     stale = {"name": decision_name(COHORT), "sha256": "0" * 64}
     refused("w5_recovery_attempt_2_review_order", ledger.write, ATTEMPT_2_REVIEW,
             attempt_2_review(ledger, "ranking_complete", decision=stale))
@@ -283,7 +284,7 @@ def test_o8_needs_the_decision_and_the_attempt_2_terminal(make):
 
 @pytest.mark.parametrize("branch,outcome", [("a", "inconclusive_floor"), ("b", "ranking_complete")])
 def test_an_outcome_kept_against_the_decision_branch_is_refused(make, branch, outcome):
-    ledger = decided(make, branch)
+    ledger = decided(make, branch, generated_attempt_2_observation(COHORT, outcome, ("F5_multi_entry_file",)))
     refused("w5_recovery_attempt_2_review_branch", ledger.write, ATTEMPT_2_REVIEW, attempt_2_review(ledger, outcome))
     # Lowered, it is recorded and goes to the maintainer (section 7.4.3).
     ledger.write(ATTEMPT_2_REVIEW, attempt_2_review(ledger, "incomplete_technical", outcome))

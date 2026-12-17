@@ -57,7 +57,7 @@ class ReleaseInputs:
 
 def stage_heldout_rank(
     *, mounts: Mounts, commitment: InputCommitment, database_roles: Mapping[str, Any], files, program, owners,
-    release, prepared_primary: PreparedPrimary, guest_uid, guest_gid,
+    release, prepared_primary: PreparedPrimary, guest_uid, guest_gid, expected_measurement_sha256: str | None = None,
 ):
     """Issue held_out rank controls bound to the reserved primary's decision and protocol."""
     require_match(type(prepared_primary) is PreparedPrimary, "w5_heldout_staging_primary")
@@ -67,12 +67,13 @@ def stage_heldout_rank(
         decision_sha256=prepared_primary.activation.decision_sha256.removeprefix("sha256:"),
         protocol_sha256=prepared_primary.runtime.pins["protocol"].removeprefix("sha256:"),
         guest_uid=guest_uid, guest_gid=guest_gid, prepared_primary=prepared_primary,
+        expected_measurement_sha256=expected_measurement_sha256,
     )
 
 
 def stage_rank(
     *, mounts, commitment, database_roles, files, program, owners, release, decision_sha256, protocol_sha256,
-    guest_uid, guest_gid, prepared_primary,
+    guest_uid, guest_gid, prepared_primary, expected_measurement_sha256: str | None = None,
 ):
     """Use the measured guest owners and separate database grants for the rank plan."""
     require_match(type(owners) is ObservedGuestOwnership and type(release) is ReleaseInputs,
@@ -95,6 +96,7 @@ def stage_rank(
         split=split, decision=decision_sha256, protocol=protocol_sha256, runtime=runtime,
         attempt_owner=owners.attempt, evaluator_owner=owners.evaluator, authority_owner=owners.rank_authority,
         grade_authority_owner=owners.grade_authority, prepared_primary=prepared_primary,
+        expected_measurement_sha256=expected_measurement_sha256,
     )
 
 

@@ -100,8 +100,11 @@ def _assert_reviewed_controls(prepared, *, commitment, rank_runtime, release, ro
 
 def issue_rank_controls(root, *, publish, files, program, configuration, commitment, split, decision,
                         protocol, runtime, attempt_owner, evaluator_owner, authority_owner, grade_authority_owner,
-                        prepared_primary: PreparedPrimary | None = None):
-    """Prepare a plan for a subsequent exact, separately recorded rank grant."""
+                        prepared_primary: PreparedPrimary | None = None, expected_measurement_sha256: str | None = None):
+    """Prepare a plan for a subsequent exact, separately recorded rank grant.
+
+    ``expected_measurement_sha256`` is the successor's decision's expected measurement digest (spec 7.6, ruling H5).
+    """
     mode = _admitted_mode(prepared_primary, decision, protocol)
     _assert_program(root, program, "rank")
     require_match(type(runtime) is MatchedRuntimeWitness and type(split) is SplitRuntimeAuthority
@@ -117,6 +120,7 @@ def issue_rank_controls(root, *, publish, files, program, configuration, commitm
     plan = MatchedLaunchPlan(
         commitment, mode, decision, protocol, replace(runtime, command_sha256=role_command_template_sha256(template)),
         attempt_owner, evaluator_owner, authority_owner, grade_authority_owner, split_runtime=split,
+        expected_measurement_sha256=expected_measurement_sha256,
     )
     plan.identity()
     if prepared_primary is not None:

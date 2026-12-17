@@ -250,7 +250,17 @@ _R3B_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
      "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3"),
     ("tools/w5_separated_owner_handoff.py", "b5513c9596cdfffbb664f7e559d3c485d68c2270db9d51bc4adce1a620c99447",
      "b78f38fb7e0f523bdace8f318fb8499b5373aad6a1d16f13fd5cb40ebe77b35b"))}
-_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"}
+_PRE_R6B_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "f8d39a5f4151e80e277cac071ae26e959b1b80cc492a9fe718400e159383765d"}
+# CLOE-RC010-W5REC-R6b (W5 recovery R6, ADR 0244, spec 3.3, 7.6 and Appendix H): the terminal.json evidence member and
+# the decision's expected measurement digest. Owner-only rows as (pre-R6b sha256, candidate sha256).
+_R6B_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_heldout_role_staging.py", "a23b56d88782d66523b02c90778bce1fba3a98102100b789b5038ff949eaca06",
+     "9c7eefe74092d9b747d17d7a840200ae66921b8a460d0b1ae8e4f4b61dc951ac"),
+    ("tools/w5_native_control_issuer.py", "1cd45ca8b9f133c50876c4aef989606d6a642392ecdc3ead31a17e69ce670a0b",
+     "0b61d27921f158bbfb57e21e83bcecf9b1cd2e021ad928f45d40502ae89c4f09"),
+    ("tools/w5_rank_evidence_custody.py", "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3",
+     "26d15bd5c40d299dd85c710c3542e249eccab55d46617248a085f80e2d817c61"))}
+_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "fbd8838c34ab966634bc1a79dbe0d4d13f552bd57ee3e647215cc98613b4636e"}
 _NATIVE7_OWNER = "731b22d8d7c2b23fe6d4660df4c5316b95b81e318fd2ac818256fe26bb38bff5"
 _QUALIFICATION_RANK_ENTRY = _EXECUTED_TO_CANDIDATE_ENTRIES["rank"][2]
 
@@ -268,6 +278,10 @@ def test_real_map_reconstructs_the_executed_capsule_manifests() -> None:
         rows = mapping["roles"][role]
         assert sha256(_manifest(role, rows)).hexdigest() == _CANDIDATE[role]
         rows = dict(rows)
+        for member, pre_r6b, r6b in _R6B_ROWS[role]:
+            assert rows.pop(member) == {"sha256": r6b, "tracked_origin": member}
+            rows[member] = {"sha256": pre_r6b, "tracked_origin": member}
+        assert sha256(_manifest(role, rows)).hexdigest() == _PRE_R6B_CANDIDATE[role]
         for member, pre_r3b, r3b in _R3B_ROWS[role]:
             assert rows.pop(member) == {"sha256": r3b, "tracked_origin": member}
             rows[member] = {"sha256": pre_r3b, "tracked_origin": member}

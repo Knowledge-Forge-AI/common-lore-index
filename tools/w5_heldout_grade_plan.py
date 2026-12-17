@@ -77,7 +77,7 @@ def _hash(raw: bytes) -> str:
 def compute_grade_plan(
     runtime: RuntimePins | ReviewedRuntime, rank: RankDisclosure, owners: ObservedGuestOwnership,
     grade: GradeDisclosure, *, decision_sha256: str, role_bootstrap: bytes, publication_program: Mapping[str, str],
-    retirement_sha256: str,
+    retirement_sha256: str, expected_measurement_sha256: str | None = None,
 ) -> tuple[MatchedGradePlan, tuple[str, ...]]:
     """Rebuild the issued grade plan and its command template from reviewed pins and observed digests."""
     pins = require_v2_envelope(runtime, "w5_heldout_grade_plan_envelope_schema")
@@ -86,7 +86,7 @@ def compute_grade_plan(
     grade.verify()
     rank_plan, _rank_template = compute_rank_plan(
         runtime, rank, owners, decision_sha256=decision_sha256, rank_bootstrap=role_bootstrap,
-        publication_program=publication_program,
+        publication_program=publication_program, expected_measurement_sha256=expected_measurement_sha256,
     )
     rank_sha = rank_plan.identity()
     split = rank_plan.split_runtime
@@ -155,6 +155,7 @@ def _canonical_record(raw: bytes, limit: int, code: str):
 def compute_grade_approval(
     envelope_raw: bytes, rank_observation_raw: bytes, grade_observation_raw: bytes, *, envelope_sha256: str,
     decision_sha256: str, role_bootstrap: bytes, publication_program: Mapping[str, str],
+    expected_measurement_sha256: str | None = None,
 ) -> GradeApproval:
     """Compute the ``grade-approval.json`` reply from the three pinned inputs."""
     runtime = read_pinned_envelope(envelope_raw, envelope_sha256, "w5_heldout_grade_plan_envelope_digest")
@@ -170,11 +171,13 @@ def compute_grade_approval(
     # The retirement digest the maintainer approved, recomputed from the same pinned rank observation.
     rank_approval = compute_rank_approval(envelope_raw, rank_observation_raw, envelope_sha256=envelope_sha256,
                                           decision_sha256=decision_sha256, rank_bootstrap=role_bootstrap,
-                                          publication_program=publication_program)
+                                          publication_program=publication_program,
+                                          expected_measurement_sha256=expected_measurement_sha256)
     plan, _template = compute_grade_plan(runtime, rank.disclosure, rank.owners, observed.disclosure,
                                          decision_sha256=decision_sha256, role_bootstrap=role_bootstrap,
                                          publication_program=publication_program,
-                                         retirement_sha256=rank_approval.retirement_sha256)
+                                         retirement_sha256=rank_approval.retirement_sha256,
+                                         expected_measurement_sha256=expected_measurement_sha256)
     grade_sha256 = plan.identity()
     reply = canonical_bytes({"schema": GRADE_APPROVAL_SCHEMA, "observation_sha256": digest_bytes(grade_observation_raw),
                              "grade_plan_sha256": grade_sha256})
@@ -192,6 +195,7 @@ def build_parser() -> argparse.ArgumentParser:
         parser.add_argument("--" + name, type=Path, required=True)
         parser.add_argument("--" + name + "-sha256", required=True)
     parser.add_argument("--decision-sha256", required=True)
+    parser.add_argument("--expected-measurement-sha256", default=None)
     parser.add_argument("--output", type=Path, required=True)
     return parser
 
@@ -208,6 +212,7 @@ def main(argv: list[str] | None = None) -> int:
         approval = compute_grade_approval(
             envelope, rank, grade, envelope_sha256=args.runtime_envelope_sha256, decision_sha256=args.decision_sha256,
             role_bootstrap=bootstrap, publication_program=read_publication_program(REPO),
+            expected_measurement_sha256=args.expected_measurement_sha256,
         )
         identity = private_authority_backing(args.output).identity
         publish_pinned_root_member(args.output, "grade-approval.json", approval.reply, expected_identity=identity)

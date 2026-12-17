@@ -5,8 +5,8 @@ exclusive-create, mode 0600, single-link regular files that are never rewritten,
 census. The loader reads every member through one no-follow directory descriptor under a shared ``flock``. The
 writer holds an exclusive ``flock`` on that descriptor from the load through publication, so two cooperating writers
 cannot both pass the write-time rules; every refusal happens before any byte is written. A crashed publication can
-leave a temporary member, which the loader then refuses (fail closed). The attempt 2 terminal is R6's and stays
-opaque here. Every diagnostic a review or decision cites must be a present member with exactly the cited digest.
+leave a temporary member, which the loader then refuses (fail closed). R6 parses the attempt 2 terminal and checks O8
+against it (``w5_recovery_attempt_2_terminal``). Every cited diagnostic must be present with exactly the cited digest.
 
 R5b parses diagnostics (each carrying its H), writes them after disposition-1 and never after the decision, and
 checks a review's ``head`` against them (section 7.4.5); ``w5_preflight_diagnostic_state`` holds the 5.4 preconditions.
@@ -34,9 +34,10 @@ from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_native_role_inspection import Backing
 from w5_recovery_records import (
     ATTEMPT_2_DISPOSITION, ATTEMPT_2_REVIEW, ATTEMPT_2_TERMINAL, DISPOSITION_1, EXPOSURE_CLASSES, MAX_DIAGNOSTICS,
-    MAX_OPAQUE_BYTES, MAX_RECORD_BYTES, MAX_REVIEWS, MAX_SUPERSESSIONS, O0_KINDS, TERMINAL_DISPOSITION, MemberName,
-    attempt_2_label, classify_member_name, sha256_hex,
+    MAX_RECORD_BYTES, MAX_REVIEWS, MAX_SUPERSESSIONS, O0_KINDS, TERMINAL_DISPOSITION, MemberName, attempt_2_label,
+    classify_member_name, sha256_hex,
 )
+from w5_recovery_attempt_2_terminal import review_terminal_rules
 from w5_recovery_review import encode_record, parse_record
 
 _MAX_MEMBERS = 32
@@ -251,14 +252,14 @@ def _terminal_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
 
 
 def _attempt_2_review_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
-    """O8 against the decision and the attempt 2 terminal (section 7.4.3); the terminal's own checks are R6's."""
-    decision = ledger.decision
+    """O8 against the decision and the attempt 2 terminal (sections 7.4.3 and 7.4.5)."""
+    decision, terminal = ledger.decision, ledger.member(ATTEMPT_2_TERMINAL)
     require_match(decision is not None and record["decision"] == _ref(decision)
-                  and record["attempt_2_terminal"] == _ref(ledger.member(ATTEMPT_2_TERMINAL)),
-                  "w5_recovery_attempt_2_review_order")
-    assert decision is not None and decision.record is not None
+                  and record["attempt_2_terminal"] == _ref(terminal), "w5_recovery_attempt_2_review_order")
+    assert decision is not None and decision.record is not None and terminal is not None and terminal.record is not None
     kept = {"inconclusive_floor": "b", "ranking_complete": "a"}.get(record["reviewed_outcome"])
     require_match(kept is None or decision.record["branch"] == kept, "w5_recovery_attempt_2_review_branch")
+    review_terminal_rules(terminal.record, record, decision.record)
 
 
 def _attempt_2_disposition_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
@@ -293,10 +294,8 @@ def _load(fd: int, identity: tuple[int, int], cohort_sha256: str) -> RecoveryLed
     members: dict[str, LedgerMember] = {}
     for name in sorted(names):
         member = classify_member_name(name, cohort_sha256)
-        opaque = member.kind == "attempt_2_terminal"
-        raw = _read(fd, name, MAX_OPAQUE_BYTES if opaque else MAX_RECORD_BYTES)
-        record = None if opaque else parse_record(name, raw, cohort_sha256)
-        members[name] = LedgerMember(member, raw, sha256_hex(raw), record)
+        raw = _read(fd, name, MAX_RECORD_BYTES)
+        members[name] = LedgerMember(member, raw, sha256_hex(raw), parse_record(name, raw, cohort_sha256))
     require_match(sorted(os.listdir(fd)) == sorted(names), "w5_recovery_member_census_changed")
     return _view(members, identity, cohort_sha256)
 
@@ -321,7 +320,8 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
                       "w5_recovery_supersession_digest")
         return
     require_match(named.kind in ("disposition", "diagnostic", "review", "decision", "terminal_disposition",
-                                 "attempt_2_review", "attempt_2_disposition"), "w5_recovery_writer_kind")
+                                 "attempt_2_terminal", "attempt_2_review", "attempt_2_disposition"),
+                  "w5_recovery_writer_kind")
     if named.name == DISPOSITION_1:
         for kind in O0_KINDS:
             latest = ledger.latest_o0(kind)
@@ -363,7 +363,9 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
                       "w5_recovery_decision_review_mismatch")
         require_match(record["head"] == review["head"], "w5_recovery_decision_head")
         return
+    # The attempt 2 terminal needs only the decision, which the loader rules below already require (section 7.4.1).
     rule = {"terminal_disposition": _terminal_rules, "attempt_2_review": _attempt_2_review_rules,
+            "attempt_2_terminal": lambda _ledger, _record: None,
             "attempt_2_disposition": _attempt_2_disposition_rules}[named.kind]
     rule(ledger, record)
 
