@@ -1,9 +1,14 @@
 """Review and decision shapes of the W5 recovery ledger, and validation of any record by name (ADR 0244).
 
-Recovery spec sections 5.4, 7.1, 7.2 and 7.3. The validators check each record's shape and the branch rules that
+Recovery spec sections 5.4, 7.1 to 7.4. The validators check each record's shape and the branch rules that
 the record itself can show. They do not resolve precedence between branch (c) and an (e) cause where the spec does
 not: a review may reach (c) or (e) whenever that branch's own conditions hold, and the reviewer chooses. Checks
 against other records (the latest review, the diagnostics' H) belong to the ledger writer and to R5b and R6.
+
+The review's ``head`` is H, non-null exactly when the comparison is present with a true ``head`` flag (R0C). That
+flag is not an agreement field: a false flag means the pair does not count, so it supports
+``fewer_than_two_complete_diagnostics`` and never ``diagnostics_disagree`` (section 7.1). ``validate_record`` also
+dispatches the R4c terminal disposition (O6), attempt 2 review (O8) and O9 disposition (section 7.4).
 """
 
 from collections.abc import Mapping
@@ -18,8 +23,9 @@ from retrieval_w5_matched_floor import (
 )
 from retrieval_w5_matched_inputs import require_match
 from w5_recovery_records import (
-    BRANCHES, E_CAUSES, MAX_RECORD_BYTES, MemberName, boolean, choice, classify_member_name, count, git_id,
-    hex_digest, member_ref, optional_hex, reservation_slot, validate_disposition, validate_o0,
+    BRANCHES, E_CAUSES, MAX_RECORD_BYTES, MemberName, boolean, choice, classify_member_name, count, head_identity,
+    hex_digest, member_ref, optional_hex, reservation_slot, validate_attempt_2_disposition, validate_attempt_2_review,
+    validate_disposition, validate_o0, validate_terminal_disposition,
 )
 
 REVIEW_SCHEMA = "cloe-w5-heldout-recovery-review-v1"
@@ -41,7 +47,7 @@ _MAX_ATTRIBUTIONS = 32
 _REVIEW_FIELDS = (
     "schema", "index", "disposition_1_sha256", "diagnostics", "comparison", "p_old", "classification",
     "request_caps_passed", "disclosures", "attributions", "branch", "cause", "defect_codes",
-    "expected_measurement_sha256",
+    "expected_measurement_sha256", "head",
 )
 # Section 5.4: two complete diagnostics on the same H ("head"), agreeing on every compared field.
 _COMPARISON_FIELDS = ("head", "p_old_verdict", "p_old_clauses", "conditions", "disclosures", "request_caps_passed",
@@ -116,16 +122,17 @@ def _p_old(value: object) -> dict[str, Any] | None:
     return p_old
 
 
-def _agree(comparison: Mapping[str, Any] | None) -> bool:
+def _agree(comparison: Mapping[str, Any] | None) -> tuple[bool, bool]:
+    """``(same_head, others_agree)``: the ``head`` flag, and whether every other compared field agrees."""
     if comparison is None:
-        return False
+        return False, False
     clauses = comparison["p_old_clauses"]
     if clauses is not None:
         require_match(type(clauses) is list and len(clauses) == P_OLD_CLAUSES
                       and all(type(item) is bool for item in clauses), "w5r_review_comparison_clauses")
     flags = [boolean(comparison[name], f"w5r_review_comparison_{name}")
-             for name in _COMPARISON_FIELDS if name != "p_old_clauses"]
-    return all(flags) and (clauses is None or all(clauses))
+             for name in _COMPARISON_FIELDS if name not in ("head", "p_old_clauses")]
+    return boolean(comparison["head"], "w5r_review_comparison_head"), all(flags) and (clauses is None or all(clauses))
 
 
 def _subject(value: object) -> None:
@@ -134,7 +141,8 @@ def _subject(value: object) -> None:
                   or (type(value) is str and value in CONDITION_NAMES), "w5r_review_attribution_subject")
 
 
-def _review_branch(record: Mapping[str, Any], branch: str, diagnostics: int, agree: bool) -> None:
+def _review_branch(record: Mapping[str, Any], branch: str, diagnostics: int, same_head: bool, others: bool) -> None:
+    agree = same_head and others
     p_old, floor, technical = record["p_old"], record["_floor"], record["_technical"]
     caps = record["request_caps_passed"]
     if branch in ("a", "b", "c"):
@@ -151,10 +159,12 @@ def _review_branch(record: Mapping[str, Any], branch: str, diagnostics: int, agr
     if branch == "c":
         require_match(bool(technical), "w5r_review_branch_c_technical")
     cause = record["cause"]
+    # Section 7.1 (R0C): a pair on different H is fewer than two complete diagnostics, never a disagreement.
     if cause == "fewer_than_two_complete_diagnostics":
-        require_match(diagnostics < 2, "w5r_review_cause_evidence")
+        require_match(diagnostics < 2 or (record["comparison"] is not None and not same_head),
+                      "w5r_review_cause_evidence")
     elif cause == "diagnostics_disagree":
-        require_match(diagnostics == 2 and record["comparison"] is not None and not agree,
+        require_match(diagnostics == 2 and record["comparison"] is not None and same_head and not others,
                       "w5r_review_cause_evidence")
     elif cause == "attempt_1_not_reproduced":
         require_match(p_old is not None and record["classification"] is not None and caps is not None
@@ -172,7 +182,7 @@ def validate_review(index: int, record: Mapping[str, Any], cohort_sha256: str) -
     diagnostics = _diagnostics(record["diagnostics"], cohort_sha256, exact=False)
     comparison = _optional(record, "comparison", _COMPARISON_FIELDS)
     require_match(comparison is None or len(diagnostics) == 2, "w5r_review_comparison")
-    agree = _agree(comparison)
+    same_head, others = _agree(comparison)
     p_old = _p_old(record["p_old"])
     classification = _optional(record, "classification", ("floor", "technical"))
     floor: tuple[str, ...] = ()
@@ -200,7 +210,13 @@ def validate_review(index: int, record: Mapping[str, Any], cohort_sha256: str) -
     defect_codes(record["defect_codes"], branch)
     optional_hex(record["expected_measurement_sha256"], "w5r_review_expected_measurement")
     _review_branch({**record, "p_old": p_old, "_floor": floor, "_technical": technical}, branch,
-                   len(diagnostics), agree)
+                   len(diagnostics), same_head, others)
+    # After the branch rules, so R4b's refusal codes keep their precedence.
+    if record["head"] is None:
+        require_match(not same_head, "w5r_review_head_missing")
+    else:
+        require_match(same_head, "w5r_review_head_unexpected")
+        head_identity(record["head"], "w5r_review_head")
 
 
 def validate_decision(record: Mapping[str, Any], cohort_sha256: str) -> None:
@@ -217,9 +233,7 @@ def validate_decision(record: Mapping[str, Any], cohort_sha256: str) -> None:
     defect_codes(record["defect_codes"], branch)
     _floor_names(record["floor_conditions"], branch)
     hex_digest(record["expected_measurement_sha256"], "w5r_decision_expected_measurement")
-    head = check_keys(record["head"], ("commit", "tree"), "w5r_decision_head")
-    git_id(head["commit"], "w5r_decision_head_commit")
-    git_id(head["tree"], "w5r_decision_head_tree")
+    head_identity(record["head"], "w5r_decision_head")
 
 
 def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName:
@@ -235,6 +249,18 @@ def validate_record(name: str, record: object, cohort_sha256: str) -> MemberName
         validate_review(member.index, record, cohort_sha256)
     elif member.kind == "decision":
         validate_decision(record, cohort_sha256)
+    elif member.kind == "terminal_disposition":
+        validate_terminal_disposition(record, cohort_sha256)
+        # The review vocabulary for O6's copies of the review's fields; the ledger requires them equal.
+        if (classification := record["classification"]) is not None:
+            check_keys(classification, ("floor", "technical"), "w5r_terminal_classification")
+            _names(classification["floor"], FLOOR_CONDITIONS, "w5r_terminal_floor")
+            _names(classification["technical"], TECHNICAL_CONDITIONS, "w5r_terminal_technical")
+        defect_codes(record["defect_codes"], record["branch"])
+    elif member.kind == "attempt_2_review":
+        validate_attempt_2_review(record, cohort_sha256)
+    elif member.kind == "attempt_2_disposition":
+        validate_attempt_2_disposition(record, cohort_sha256)
     else:
         require_match(False, "w5_recovery_record_opaque")
     return member

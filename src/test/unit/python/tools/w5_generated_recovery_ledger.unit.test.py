@@ -1,15 +1,20 @@
-"""Generated evidence for the R4b generated reservation and recovery ledger builder (ADR 0244, section 5.4)."""
+"""Generated evidence for the generated reservation and recovery ledger builder (ADR 0244, R4b and R4c)."""
 
 import os
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from retrieval_supplement_primitives import digest_bytes
-from w5_generated_recovery_ledger import build_generated_ledgers
+from w5_generated_recovery_ledger import (
+    build_generated_ledgers, complete_generated_attempt_2, extend_generated_ledger,
+)
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import load_recovery_ledger
-from w5_recovery_records import DISPOSITION_1, O0_KINDS, o0_name, reservation_slot
+from w5_recovery_records import (
+    ATTEMPT_2_TERMINAL, DISPOSITION_1, O0_KINDS, diagnostic_name, o0_name, reservation_slot,
+)
 
 COHORT = "sha256:" + "9" * 64
 
@@ -92,3 +97,57 @@ def test_builder_refuses_unfit_roots(tmp_path):
     (home / QUALIFICATION_HOME_MARKER).write_text("")
     with pytest.raises(ValueError, match="w5_recovery_qualification_home"):
         build_generated_ledgers(_root(home / "reservation"), _root(home / "recovery"), cohort_sha256=COHORT)
+
+
+def _place(root: Path, name: str, raw: bytes) -> None:
+    """Stands in for R5b's diagnostics and R6's attempt 2 terminal, which the builder never places."""
+    fd = os.open(root / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.write(fd, raw)
+    os.close(fd)
+
+
+@pytest.mark.parametrize("branch,diagnostics,kinds", [
+    ("a", 2, ["attempt_2_disposition", "attempt_2_review", "attempt_2_terminal", "decision"]),
+    ("b", 2, ["attempt_2_disposition", "attempt_2_review", "attempt_2_terminal", "decision"]),
+    ("c", 2, ["terminal_disposition"]),
+    ("d", 0, ["terminal_disposition"]),
+    ("d", 3, ["terminal_disposition"]),
+    ("e", 0, ["terminal_disposition"]),
+    ("e", 4, ["terminal_disposition"]),
+])
+def test_extended_ledgers_hold_each_new_kind_and_load_cleanly(tmp_path, branch, diagnostics, kinds):
+    reservation, recovery = _roots(tmp_path.resolve())
+    built = build_generated_ledgers(reservation, recovery, cohort_sha256=COHORT)
+    for index in range(1, diagnostics + 1):
+        _place(recovery, diagnostic_name(index, COHORT), b"generated diagnostic %d" % index)
+    options: dict[str, Any] = {"identity": built.recovery_identity, "cohort_sha256": COHORT}
+    written = extend_generated_ledger(recovery, branch=branch, **options)
+    if branch in ("a", "b"):
+        _place(recovery, ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+        written |= complete_generated_attempt_2(recovery, **options)
+    ledger = load_recovery_ledger(recovery, **options)
+    added = sorted(item.name.kind for item in ledger.members.values()
+                   if item.name.kind not in ("o0", "disposition", "diagnostic", "review"))
+    assert added == kinds
+    assert {name: ledger.members[name].sha256 for name in written} == written
+    assert [item.name.index for item in ledger.reviews] == [1]
+
+
+def test_attempt_2_records_wait_for_the_placed_terminal_and_can_stop_after_o8(tmp_path):
+    reservation, recovery = _roots(tmp_path.resolve())
+    built = build_generated_ledgers(reservation, recovery, cohort_sha256=COHORT)
+    options: dict[str, Any] = {"identity": built.recovery_identity, "cohort_sha256": COHORT}
+    with pytest.raises(ValueError, match="w5_generated_recovery_diagnostics"):
+        extend_generated_ledger(recovery, branch="b", **options)
+    for index in (1, 2):
+        _place(recovery, diagnostic_name(index, COHORT), b"generated diagnostic %d" % index)
+    extend_generated_ledger(recovery, branch="b", **options)
+    with pytest.raises(ValueError, match="w5_generated_recovery_extension_state"):
+        extend_generated_ledger(recovery, branch="b", **options)
+    with pytest.raises(ValueError, match="w5_generated_attempt_2_terminal_missing"):
+        complete_generated_attempt_2(recovery, **options)
+    _place(recovery, ATTEMPT_2_TERMINAL, b"generated attempt 2 terminal")
+    assert list(complete_generated_attempt_2(recovery, disposition=False, **options)) == ["w5r-attempt-2-review.json"]
+    assert "w5r-attempt-2-disposition-1.json" not in os.listdir(recovery)
+    with pytest.raises(ValueError, match="w5_generated_recovery_branch"):
+        extend_generated_ledger(recovery, branch="f", **options)

@@ -7,8 +7,13 @@ writer holds an exclusive ``flock`` on that descriptor from the load through pub
 cannot both pass the write-time rules; every refusal happens before any byte is written. A crashed publication can
 leave a temporary member, which the loader then refuses (fail closed). Diagnostic records and the attempt 2
 terminal are written by R5b and R6; the cap and ordering rules of section 5.4 beyond those below are theirs.
-Every diagnostic a review or decision cites must be a present member with exactly the cited digest. Dispositions
-later than disposition-1 have no spec-defined member name yet (see ``w5_recovery_records``), so none can be loaded.
+Every diagnostic a review or decision cites must be a present member with exactly the cited digest.
+
+R4c adds the section 7.4 records and every chain rule of section 7.4.1. The terminal disposition (O6) and the O9
+disposition close the ledger: the writer then refuses every kind. The loader holds at most one of the decision and
+O6, the decision's review is the latest review and its ``head`` equals that review's, O6 names the latest review
+and every present diagnostic, and O9 needs O8, which needs the attempt 2 terminal, which needs the decision. So a
+review, diagnostic or decision placed after O6 is refused at load as well as at write.
 """
 
 from collections.abc import Iterable, Iterator, Mapping
@@ -26,8 +31,9 @@ from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_native_role_inspection import Backing
 from w5_recovery_records import (
-    ATTEMPT_2_TERMINAL, DISPOSITION_1, EXPOSURE_CLASSES, MAX_DIAGNOSTICS, MAX_OPAQUE_BYTES, MAX_RECORD_BYTES,
-    MAX_REVIEWS, MAX_SUPERSESSIONS, O0_KINDS, MemberName, classify_member_name, sha256_hex,
+    ATTEMPT_2_DISPOSITION, ATTEMPT_2_REVIEW, ATTEMPT_2_TERMINAL, DISPOSITION_1, EXPOSURE_CLASSES, MAX_DIAGNOSTICS,
+    MAX_OPAQUE_BYTES, MAX_RECORD_BYTES, MAX_REVIEWS, MAX_SUPERSESSIONS, O0_KINDS, TERMINAL_DISPOSITION, MemberName,
+    attempt_2_label, classify_member_name, sha256_hex,
 )
 from w5_recovery_review import encode_record, parse_record
 
@@ -194,6 +200,60 @@ def _check_chains(ledger: RecoveryLedger) -> None:
                   "w5_recovery_attempt_2_without_decision")
     require_match(first is not None or len(members) == sum(len(chain) for chain in ledger.o0_chains.values()),
                   "w5_recovery_without_disposition_1")
+    decision = ledger.decision
+    require_match(decision is None or TERMINAL_DISPOSITION not in members, "w5_recovery_one_ending")
+    if decision is not None:
+        assert decision.record is not None
+        latest = ledger.reviews[-1] if ledger.reviews else None
+        require_match(latest is not None and decision.record["review"] == _ref(latest),
+                      "w5_recovery_decision_latest_review")
+        assert latest is not None and latest.record is not None
+        require_match(decision.record["head"] == latest.record["head"], "w5_recovery_decision_head")
+    for name, rule in ((TERMINAL_DISPOSITION, _terminal_rules), (ATTEMPT_2_REVIEW, _attempt_2_review_rules),
+                       (ATTEMPT_2_DISPOSITION, _attempt_2_disposition_rules)):
+        if (member := members.get(name)) is not None:
+            assert member.record is not None
+            rule(ledger, member.record)
+
+
+def _terminal_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
+    """O6 against the ledger without it: one ending, the latest review, every present diagnostic (section 7.4.2)."""
+    require_match(ledger.decision is None, "w5_recovery_one_ending")
+    latest = ledger.reviews[-1] if ledger.reviews else None
+    require_match(record["previous"] == _ref(ledger.disposition_1), "w5_recovery_terminal_previous")
+    require_match(latest is not None and record["review"] == _ref(latest), "w5_recovery_terminal_latest_review")
+    require_match(record["diagnostics"] == [_ref(item) for item in ledger.diagnostics],
+                  "w5_recovery_terminal_diagnostics")
+    assert latest is not None and latest.record is not None
+    require_match(all(record[field] == latest.record[field]
+                      for field in ("branch", "cause", "classification", "defect_codes")),
+                  "w5_recovery_terminal_review_mismatch")
+
+
+def _attempt_2_review_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
+    """O8 against the decision and the attempt 2 terminal (section 7.4.3); the terminal's own checks are R6's."""
+    decision = ledger.decision
+    require_match(decision is not None and record["decision"] == _ref(decision)
+                  and record["attempt_2_terminal"] == _ref(ledger.member(ATTEMPT_2_TERMINAL)),
+                  "w5_recovery_attempt_2_review_order")
+    assert decision is not None and decision.record is not None
+    kept = {"inconclusive_floor": "b", "ranking_complete": "a"}.get(record["reviewed_outcome"])
+    require_match(kept is None or decision.record["branch"] == kept, "w5_recovery_attempt_2_review_branch")
+
+
+def _attempt_2_disposition_rules(ledger: RecoveryLedger, record: Mapping[str, Any]) -> None:
+    """O9 against disposition-1, O8 and the decision, with the section 7.4.4 label rules (section 7.4.4)."""
+    review, decision = ledger.member(ATTEMPT_2_REVIEW), ledger.decision
+    require_match(review is not None and decision is not None and record["review"] == _ref(review)
+                  and record["decision"] == _ref(decision) and record["previous"] == _ref(ledger.disposition_1),
+                  "w5_recovery_attempt_2_disposition_order")
+    assert review is not None and review.record is not None and decision is not None and decision.record is not None
+    require_match(record["head"] == decision.record["head"], "w5_recovery_attempt_2_disposition_head")
+    require_match(record["reviewed_outcome"] == review.record["reviewed_outcome"]
+                  and record["exposure"] == review.record["exposure"], "w5_recovery_attempt_2_disposition_review")
+    expected = attempt_2_label(review.record["reviewed_outcome"], review.record["o0_error_after_decision"])
+    require_match((record["label"], record["w5_outcome"], record["maintainer_decides"]) == expected,
+                  "w5_recovery_attempt_2_disposition_label")
 
 
 def _view(members: Mapping[str, LedgerMember], identity: tuple[int, int], cohort_sha256: str) -> RecoveryLedger:
@@ -228,6 +288,9 @@ def load_recovery_ledger(root: Path, *, identity: tuple[int, int], cohort_sha256
 
 
 def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str, Any]) -> None:
+    # Section 7.4.1: nothing this spec defines is written after O6 or O9.
+    require_match(TERMINAL_DISPOSITION not in ledger.members and ATTEMPT_2_DISPOSITION not in ledger.members,
+                  "w5_recovery_closed")
     first = ledger.disposition_1
     if named.kind == "o0":
         assert named.o0_kind is not None
@@ -237,7 +300,8 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
         require_match(not named.index or record["supersedes_sha256"] == chain[-1].sha256,
                       "w5_recovery_supersession_digest")
         return
-    require_match(named.kind in ("disposition", "review", "decision"), "w5_recovery_writer_kind")
+    require_match(named.kind in ("disposition", "review", "decision", "terminal_disposition", "attempt_2_review",
+                                 "attempt_2_disposition"), "w5_recovery_writer_kind")
     if named.name == DISPOSITION_1:
         for kind in O0_KINDS:
             latest = ledger.latest_o0(kind)
@@ -267,6 +331,11 @@ def _write_rules(ledger: RecoveryLedger, named: MemberName, record: Mapping[str,
                       and record["expected_measurement_sha256"] == review["expected_measurement_sha256"]
                       and record["floor_conditions"] == review["classification"]["floor"],
                       "w5_recovery_decision_review_mismatch")
+        require_match(record["head"] == review["head"], "w5_recovery_decision_head")
+        return
+    rule = {"terminal_disposition": _terminal_rules, "attempt_2_review": _attempt_2_review_rules,
+            "attempt_2_disposition": _attempt_2_disposition_rules}[named.kind]
+    rule(ledger, record)
 
 
 def _require_private_umask() -> None:

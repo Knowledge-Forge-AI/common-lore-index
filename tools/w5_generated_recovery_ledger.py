@@ -4,6 +4,10 @@ NATIVE10-C, R5b and R6 tests and R7's wiring meet the section 5.4 preconditions 
 reservation ledger holding ``primary-<Pg>.json`` (written by the existing ``reserve_primary``), and a fresh
 recovery ledger holding three O0 records, any superseding records, and disposition-1, every one written through
 the validating writer. Values are deterministic digests of the generated cohort. There is no precondition bypass.
+
+``extend_generated_ledger`` and ``complete_generated_attempt_2`` add the section 7.4 records (R4c) to such a
+ledger, again only through the validating writer. Diagnostics and the attempt 2 terminal are written by R5b and R6,
+so this module never places them: the caller places them first, and the records cite them by their present bytes.
 """
 
 from collections.abc import Mapping
@@ -11,15 +15,20 @@ from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
+from typing import Any
 
 from retrieval_w5_matched_inputs import require_match
 from w5_heldout_authority_channel import private_authority_backing
 from w5_heldout_primary_reservation import reserve_primary
-from w5_recovery_ledger import refuse_qualification_home, write_recovery_record
+from w5_recovery_ledger import load_recovery_ledger, refuse_qualification_home, write_recovery_record
 from w5_recovery_records import (
-    ATTEMPT_1_RECORD, CANDIDATE_COMMIT, DISPOSITION_1, EXPOSURE_CLASSES, INCOMPLETE_TECHNICAL, LAUNCHER,
-    MAX_SUPERSESSIONS, O0_KINDS, O0_SCHEMAS, PROVENANCE, DISPOSITION_SCHEMA, o0_name, reservation_slot,
+    ATTEMPT_1_RECORD, ATTEMPT_2_DISPOSITION, ATTEMPT_2_DISPOSITION_SCHEMA, ATTEMPT_2_REVIEW, ATTEMPT_2_REVIEW_SCHEMA,
+    ATTEMPT_2_TERMINAL, BRANCHES, CANDIDATE_COMMIT, DISPOSITION_1, EXPOSURE_CLASSES, INCOMPLETE_TECHNICAL, LAUNCHER,
+    MAX_SUPERSESSIONS, O0_KINDS, O0_SCHEMAS, PROVENANCE, DISPOSITION_SCHEMA, TERMINAL_DISPOSITION,
+    TERMINAL_DISPOSITION_SCHEMA, attempt_2_label, decision_name, o0_name, reservation_slot, review_name,
+    successor_slot,
 )
+from w5_recovery_review import COMMON_DEFECT_CODES, DECISION_SCHEMA, REVIEW_SCHEMA
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,3 +108,106 @@ def build_generated_ledgers(
         }, identity=recovery, cohort_sha256=cohort_sha256)
     return GeneratedLedgers(reservation, recovery, primary, latest, first)
 
+
+_COMPARED = ("head", "p_old_verdict", "conditions", "disclosures", "request_caps_passed", "measurement_sha256")
+
+
+def _review(cohort_sha256: str, branch: str, first: str, diagnostics: list[dict[str, str]]) -> dict[str, Any]:
+    """Review 1 reaching ``branch``: (a) a misfired at-most-one clause, (b) F5, (c) T3, (d), (e) a late O0 error."""
+    pair = branch in ("a", "b", "c")
+    rule = ["R_lexical_entries_exactly_one"] if branch == "a" else []
+    return {
+        "schema": REVIEW_SCHEMA, "index": 1, "disposition_1_sha256": first, "diagnostics": diagnostics if pair else [],
+        "comparison": dict.fromkeys(_COMPARED, True) | {"p_old_clauses": [True] * 10} if pair else None,
+        "p_old": {"verdict": "below_floor", "clauses": [index == 3 for index in range(10)]} if pair else None,
+        "classification": {"floor": ["F5_multi_entry_file"] if branch == "b" else [],
+                           "technical": ["T3_lexical_scope"] if branch == "c" else []} if pair else None,
+        "request_caps_passed": True if pair else None,
+        "disclosures": {"gap": 0, "gap_covered": 0, "zero_entry_measured": 1, "zero_entry_unmeasured": 0}
+        if pair else None,
+        "attributions": [{"subject": 3, "ruling": "T6"}] if branch == "a" else [], "branch": branch,
+        "cause": "o0_error_after_disposition_1" if branch == "e" else None,
+        "defect_codes": sorted([*COMMON_DEFECT_CODES, *rule]),
+        "expected_measurement_sha256": _value(cohort_sha256, "measurement") if pair else None,
+        "head": {"commit": _value(cohort_sha256, "head-commit")[:40], "tree": _value(cohort_sha256, "head-tree")[:40]}
+        if pair else None,
+    }
+
+
+def _ref(name: str, digest: str) -> dict[str, str]:
+    return {"name": name, "sha256": digest}
+
+
+def extend_generated_ledger(
+    recovery_root: Path, *, identity: tuple[int, int], cohort_sha256: str, branch: str,
+) -> dict[str, str]:
+    """Write review 1 for ``branch`` and the record it leads to; return each written member's digest.
+
+    The ledger holds disposition-1 and no review. Branches (c), (d) and (e) end in the terminal disposition (O6),
+    citing every present diagnostic; (c) needs exactly two present. Branches (a) and (b) need exactly two, and end in
+    the decision; ``complete_generated_attempt_2`` continues once the caller has placed the attempt 2 terminal.
+    """
+    require_match(branch in BRANCHES, "w5_generated_recovery_branch")
+    ledger = load_recovery_ledger(recovery_root, identity=identity, cohort_sha256=cohort_sha256)
+    first = ledger.disposition_1
+    require_match(first is not None and not ledger.reviews, "w5_generated_recovery_extension_state")
+    assert first is not None
+    present = [_ref(item.name.name, item.sha256) for item in ledger.diagnostics]
+    require_match(len(present) == 2 or branch in ("d", "e"), "w5_generated_recovery_diagnostics")
+    review = _review(cohort_sha256, branch, first.sha256, present)
+    digests = {review_name(1): write_recovery_record(recovery_root, review_name(1), review, identity=identity,
+                                                     cohort_sha256=cohort_sha256)}
+    review_ref = _ref(review_name(1), digests[review_name(1)])
+    if branch in ("c", "d", "e"):
+        name, record = TERMINAL_DISPOSITION, {
+            "schema": TERMINAL_DISPOSITION_SCHEMA, "reservation_slot": reservation_slot(cohort_sha256),
+            "previous": _ref(DISPOSITION_1, first.sha256), "review": review_ref, "diagnostics": present,
+            "branch": branch, "cause": review["cause"], "classification": review["classification"],
+            "defect_codes": review["defect_codes"], "reviewed_outcome": INCOMPLETE_TECHNICAL, "exposure": "none",
+            "maintainer_decision_sha256": _value(cohort_sha256, "maintainer-decision") if branch == "e" else None,
+        }
+    else:
+        name, record = decision_name(cohort_sha256), {
+            "schema": DECISION_SCHEMA, "index": 1, "reservation_slot": reservation_slot(cohort_sha256),
+            "disposition_1_sha256": first.sha256, "branch": branch, "review": review_ref, "diagnostics": present,
+            "defect_codes": review["defect_codes"], "floor_conditions": review["classification"]["floor"],
+            "expected_measurement_sha256": review["expected_measurement_sha256"], "head": review["head"],
+        }
+    digests[name] = write_recovery_record(recovery_root, name, record, identity=identity, cohort_sha256=cohort_sha256)
+    return digests
+
+
+def complete_generated_attempt_2(
+    recovery_root: Path, *, identity: tuple[int, int], cohort_sha256: str, disposition: bool = True,
+) -> dict[str, str]:
+    """After the decision and the caller-placed attempt 2 terminal, write O8 and (unless told not to) O9.
+
+    O8 keeps the outcome the decision's branch expects: a complete ranking under (a), in D2 with ranks produced and
+    unopened, or a floor under (b) with exposure ``none``. O9 takes its label from the section 7.4.4 rules.
+    """
+    ledger = load_recovery_ledger(recovery_root, identity=identity, cohort_sha256=cohort_sha256)
+    decision, terminal, first = ledger.decision, ledger.member(ATTEMPT_2_TERMINAL), ledger.disposition_1
+    require_match(decision is not None and terminal is not None and first is not None,
+                  "w5_generated_attempt_2_terminal_missing")
+    assert decision is not None and decision.record is not None and terminal is not None and first is not None
+    branch = decision.record["branch"]
+    outcome = "ranking_complete" if branch == "a" else "inconclusive_floor"
+    exposure = "ranks_produced_unopened" if branch == "a" else "none"
+    decision_ref = _ref(decision.name.name, decision.sha256)
+    digests = {ATTEMPT_2_REVIEW: write_recovery_record(recovery_root, ATTEMPT_2_REVIEW, {
+        "schema": ATTEMPT_2_REVIEW_SCHEMA, "decision": decision_ref,
+        "attempt_2_terminal": _ref(ATTEMPT_2_TERMINAL, terminal.sha256), "observed_status": outcome,
+        "deployment": "D2", "evidence_manifest_sha256": _value(cohort_sha256, "evidence-manifest"),
+        "launcher_export_record_sha256": _value(cohort_sha256, "launcher-export"), "evidence_checks_passed": True,
+        "reviewed_outcome": outcome, "exposure": exposure, "o0_error_after_decision": False,
+    }, identity=identity, cohort_sha256=cohort_sha256)}
+    if not disposition:
+        return digests
+    label, w5_outcome, maintainer_decides = attempt_2_label(outcome, False)
+    digests[ATTEMPT_2_DISPOSITION] = write_recovery_record(recovery_root, ATTEMPT_2_DISPOSITION, {
+        "schema": ATTEMPT_2_DISPOSITION_SCHEMA, "reservation_slot": successor_slot(cohort_sha256),
+        "previous": _ref(DISPOSITION_1, first.sha256), "review": _ref(ATTEMPT_2_REVIEW, digests[ATTEMPT_2_REVIEW]),
+        "decision": decision_ref, "head": decision.record["head"], "reviewed_outcome": outcome, "exposure": exposure,
+        "label": label, "w5_outcome": w5_outcome, "maintainer_decides": maintainer_decides,
+    }, identity=identity, cohort_sha256=cohort_sha256)
+    return digests

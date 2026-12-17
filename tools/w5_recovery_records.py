@@ -5,9 +5,10 @@ and bare lowercase SHA-256 hex digests. Names carry the cohort scope digests P, 
 to one cohort, passed by the caller. Diagnostic records (R5a) and the attempt 2 terminal (R6) are only name-checked.
 The review and decision shapes, and ``parse_record`` over every shape, live in ``w5_recovery_review``.
 
-Only disposition-1 has a member name and shape here. The spec (sections 5.4 and 7.4) requires a terminal disposition
-at O6 and an O9 disposition after attempt 2, but names neither file, so this module does not invent one: any later
-disposition is outside the closed census and refused until a spec amendment names it.
+Dispositions are named only where section 5.4 lists them: disposition-1, the terminal disposition (O6, section
+7.4.2) and the O9 disposition (7.4.4), which rests on the O8 attempt 2 review (7.4.3); any other is refused. These
+validators check each record alone. ``w5_recovery_review.validate_record`` checks O6's classification and defect-code
+vocabulary, and ``w5_recovery_ledger`` every rule against other members (the latest review, the decision, O8).
 """
 
 from collections.abc import Mapping
@@ -64,6 +65,24 @@ ATTEMPT_1_RECORD: Mapping[str, Any] = {
 
 DISPOSITION_1 = "w5r-attempt-1-disposition-1.json"
 ATTEMPT_2_TERMINAL = "w5r-attempt-2-terminal.json"
+TERMINAL_DISPOSITION = "w5r-attempt-1-disposition-2.json"
+ATTEMPT_2_REVIEW = "w5r-attempt-2-review.json"
+ATTEMPT_2_DISPOSITION = "w5r-attempt-2-disposition-1.json"
+TERMINAL_DISPOSITION_SCHEMA = "cloe-w5-heldout-attempt-terminal-disposition-v1"
+ATTEMPT_2_REVIEW_SCHEMA = "cloe-w5-heldout-attempt-2-review-v1"
+ATTEMPT_2_DISPOSITION_SCHEMA = "cloe-w5-heldout-attempt-2-disposition-v1"
+_FIXED_NAMES = {DISPOSITION_1: "disposition", ATTEMPT_2_TERMINAL: "attempt_2_terminal",
+                TERMINAL_DISPOSITION: "terminal_disposition", ATTEMPT_2_REVIEW: "attempt_2_review",
+                ATTEMPT_2_DISPOSITION: "attempt_2_disposition"}
+REVIEWED_OUTCOMES = ("ranking_complete", "inconclusive_floor", INCOMPLETE_TECHNICAL, "inadmissible")
+# Section 7.4.3: each of the five section 3.2 statuses, and the reviewed outcomes it allows (kept or lowered).
+_LOWERED = (INCOMPLETE_TECHNICAL, "inadmissible")
+OUTCOME_RULES = {"ranking_complete": ("ranking_complete", *_LOWERED),
+                 "inconclusive_floor": ("inconclusive_floor", *_LOWERED), "technical_failure": _LOWERED,
+                 "inadmissible": ("inadmissible",), "cleanup_unverified": _LOWERED}
+OBSERVED_STATUSES = tuple(OUTCOME_RULES)
+# Section 7.4.2: the (e) causes that allow a terminal disposition below review index 3.
+TERMINAL_E_CAUSES = ("cap_reached", "o0_error_after_disposition_1")
 
 _HEX = re.compile(r"\A[0-9a-f]{64}\Z")
 _GIT_ID = re.compile(r"\A[0-9a-f]{40}\Z")
@@ -104,6 +123,11 @@ def reservation_slot(cohort_sha256: str) -> str:
     return f"primary-{primary_scope(cohort_sha256)}.json"
 
 
+def successor_slot(cohort_sha256: str) -> str:
+    """Attempt 2's reservation slot ``successor-1-<S1>.json`` (sections 7.3 and 7.4.4)."""
+    return f"successor-1-{successor_scope(cohort_sha256)}.json"
+
+
 def o0_name(kind: str, cohort_sha256: str, supersession: int = 0) -> str:
     require_match(kind in O0_KINDS and type(supersession) is int and 0 <= supersession <= MAX_SUPERSESSIONS,
                   "w5_recovery_o0_name")
@@ -138,10 +162,8 @@ def classify_member_name(name: object, cohort_sha256: str) -> MemberName:
     """Classify a member name against the closed ledger census; anything else (temporaries, dotfiles) is refused."""
     require_match(type(name) is str, "w5_recovery_member_name")
     assert isinstance(name, str)
-    if name == DISPOSITION_1:
-        return MemberName(name, "disposition")
-    if name == ATTEMPT_2_TERMINAL:
-        return MemberName(name, "attempt_2_terminal")
+    if name in _FIXED_NAMES:
+        return MemberName(name, _FIXED_NAMES[name])
     if (match := _O0_NAME.fullmatch(name)) is not None:
         require_match(match[2] == primary_scope(cohort_sha256), "w5_recovery_member_scope")
         return MemberName(name, "o0", match[1], int(match[3] or 0))
@@ -279,3 +301,98 @@ def validate_disposition(name: str, record: Mapping[str, Any], cohort_sha256: st
         ref = member_ref(refs[kind], "w5r_disposition_o0")
         named = classify_member_name(ref["name"], cohort_sha256)
         require_match(named.kind == "o0" and named.o0_kind == kind, "w5r_disposition_o0_kind")
+
+
+def head_identity(value: object, label: str) -> dict[str, str]:
+    """H as ``{commit, tree}`` git identities (sections 7.1, 7.3 and 7.4.4)."""
+    head = check_keys(value, ("commit", "tree"), label)
+    git_id(head["commit"], f"{label}_commit")
+    git_id(head["tree"], f"{label}_tree")
+    return head
+
+
+def _ref_to(value: object, label: str, cohort_sha256: str, kind: str) -> MemberName:
+    named = classify_member_name(member_ref(value, label)["name"], cohort_sha256)
+    require_match(named.kind == kind, f"{label}_kind")
+    return named
+
+
+_TERMINAL_FIELDS = ("schema", "reservation_slot", "previous", "review", "diagnostics", "branch", "cause",
+                    "classification", "defect_codes", "reviewed_outcome", "exposure", "maintainer_decision_sha256")
+_ATTEMPT_2_REVIEW_FIELDS = ("schema", "decision", "attempt_2_terminal", "observed_status", "deployment",
+                            "evidence_manifest_sha256", "launcher_export_record_sha256", "evidence_checks_passed",
+                            "reviewed_outcome", "exposure", "o0_error_after_decision")
+_ATTEMPT_2_DISPOSITION_FIELDS = ("schema", "reservation_slot", "previous", "review", "decision", "head",
+                                 "reviewed_outcome", "exposure", "label", "w5_outcome", "maintainer_decides")
+
+
+def validate_terminal_disposition(record: Mapping[str, Any], cohort_sha256: str) -> None:
+    """O6 (section 7.4.2), including the (e) rule: an (e) ending needs a terminal cause or review index 3."""
+    check_keys(record, _TERMINAL_FIELDS, "w5r_terminal")
+    require_match(record["schema"] == TERMINAL_DISPOSITION_SCHEMA, "w5r_terminal_schema")
+    require_match(record["reservation_slot"] == reservation_slot(cohort_sha256), "w5r_terminal_slot")
+    _ref_to(record["previous"], "w5r_terminal_previous", cohort_sha256, "disposition")
+    review = _ref_to(record["review"], "w5r_terminal_review", cohort_sha256, "review")
+    diagnostics = record["diagnostics"]
+    require_match(type(diagnostics) is list and len(diagnostics) <= MAX_DIAGNOSTICS, "w5r_terminal_diagnostics")
+    indices = [_ref_to(item, "w5r_terminal_diagnostic", cohort_sha256, "diagnostic").index for item in diagnostics]
+    require_match(indices == sorted(set(indices)), "w5r_terminal_diagnostics_order")
+    branch = choice(record["branch"], ("c", "d", "e"), "w5r_terminal_branch")
+    if branch == "e":
+        cause = choice(record["cause"], E_CAUSES, "w5r_terminal_cause")
+        require_match(cause in TERMINAL_E_CAUSES or review.index == MAX_REVIEWS, "w5r_terminal_e_below_cap")
+    else:
+        require_match(record["cause"] is None, "w5r_terminal_cause_e_only")
+    require_match(record["reviewed_outcome"] == INCOMPLETE_TECHNICAL, "w5r_terminal_reviewed_outcome")
+    require_match(record["exposure"] == "none", "w5r_terminal_exposure")
+    maintainer = optional_hex(record["maintainer_decision_sha256"], "w5r_terminal_maintainer_decision")
+    require_match((maintainer is not None) == (branch == "e"), "w5r_terminal_maintainer_decision")
+
+
+def validate_attempt_2_review(record: Mapping[str, Any], cohort_sha256: str) -> None:
+    """O8 (section 7.4.3): the outcome and exposure rules that the record itself can show."""
+    check_keys(record, _ATTEMPT_2_REVIEW_FIELDS, "w5r_attempt_2_review")
+    require_match(record["schema"] == ATTEMPT_2_REVIEW_SCHEMA, "w5r_attempt_2_review_schema")
+    _ref_to(record["decision"], "w5r_attempt_2_review_decision", cohort_sha256, "decision")
+    _ref_to(record["attempt_2_terminal"], "w5r_attempt_2_review_terminal", cohort_sha256, "attempt_2_terminal")
+    observed = choice(record["observed_status"], OBSERVED_STATUSES, "w5r_attempt_2_review_observed")
+    deployment = choice(record["deployment"], ("D1", "D2"), "w5r_attempt_2_review_deployment")
+    hex_digest(record["evidence_manifest_sha256"], "w5r_attempt_2_review_evidence_manifest")
+    export = optional_hex(record["launcher_export_record_sha256"], "w5r_attempt_2_review_launcher_export")
+    require_match((export is not None) == (deployment == "D2"), "w5r_attempt_2_review_launcher_export")
+    checks = boolean(record["evidence_checks_passed"], "w5r_attempt_2_review_evidence_checks")
+    outcome = choice(record["reviewed_outcome"], REVIEWED_OUTCOMES, "w5r_attempt_2_review_outcome")
+    exposure = choice(record["exposure"], EXPOSURE_STATES, "w5r_attempt_2_review_exposure")
+    boolean(record["o0_error_after_decision"], "w5r_attempt_2_review_o0_error")
+    require_match(outcome in OUTCOME_RULES[observed], "w5r_attempt_2_review_outcome_rule")
+    require_match(outcome != "inconclusive_floor" or (checks and exposure == "none"), "w5r_attempt_2_review_kept_floor")
+    require_match(outcome != "ranking_complete" or checks, "w5r_attempt_2_review_kept_ranking")
+    require_match(observed != "ranking_complete" or exposure != "none", "w5r_attempt_2_review_exposure_rule")
+
+
+def attempt_2_label(outcome: str, o0_error_after_decision: bool) -> tuple[str | None, str | None, bool]:
+    """Section 7.4.4 label rules, in order: ``(label, w5_outcome, maintainer_decides)``."""
+    if o0_error_after_decision:
+        return None, None, True
+    if outcome == "ranking_complete":
+        return "primary", "attempt_2_graded_outcome", False
+    if outcome == "inconclusive_floor":
+        return "attempt 2", "inconclusive_floor", False
+    return "attempt 2", None, True
+
+
+def validate_attempt_2_disposition(record: Mapping[str, Any], cohort_sha256: str) -> None:
+    """O9 (section 7.4.4): the label follows from the outcome under one of the two O0-error values."""
+    check_keys(record, _ATTEMPT_2_DISPOSITION_FIELDS, "w5r_attempt_2_disposition")
+    require_match(record["schema"] == ATTEMPT_2_DISPOSITION_SCHEMA, "w5r_attempt_2_disposition_schema")
+    require_match(record["reservation_slot"] == successor_slot(cohort_sha256), "w5r_attempt_2_disposition_slot")
+    _ref_to(record["previous"], "w5r_attempt_2_disposition_previous", cohort_sha256, "disposition")
+    _ref_to(record["review"], "w5r_attempt_2_disposition_review", cohort_sha256, "attempt_2_review")
+    _ref_to(record["decision"], "w5r_attempt_2_disposition_decision", cohort_sha256, "decision")
+    head_identity(record["head"], "w5r_attempt_2_disposition_head")
+    outcome = choice(record["reviewed_outcome"], REVIEWED_OUTCOMES, "w5r_attempt_2_disposition_outcome")
+    choice(record["exposure"], EXPOSURE_STATES, "w5r_attempt_2_disposition_exposure")
+    boolean(record["maintainer_decides"], "w5r_attempt_2_disposition_maintainer_decides")
+    labels = (record["label"], record["w5_outcome"], record["maintainer_decides"])
+    require_match(labels in (attempt_2_label(outcome, False), attempt_2_label(outcome, True)),
+                  "w5r_attempt_2_disposition_label")

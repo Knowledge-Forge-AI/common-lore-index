@@ -1,4 +1,4 @@
-"""Generated evidence for the W5 recovery-ledger names, O0 records and disposition-1 (ADR 0244, R4b)."""
+"""Generated evidence for the W5 recovery-ledger names, O0 records and disposition-1 (ADR 0244, R4b and R4c)."""
 
 import copy
 import hashlib
@@ -67,6 +67,9 @@ def test_scopes_match_the_reservation_formula_and_section_7_3():
     (o0_name("launcher", COHORT), "o0", 0), (o0_name("exposure", COHORT, 3), "o0", 3),
     (DISPOSITION_1, "disposition", 0), (diagnostic_name(4, COHORT), "diagnostic", 4),
     (review_name(3), "review", 3), (decision_name(COHORT), "decision", 1), (ATTEMPT_2_TERMINAL, "attempt_2_terminal", 0),
+    ("w5r-attempt-1-disposition-2.json", "terminal_disposition", 0),
+    ("w5r-attempt-2-review.json", "attempt_2_review", 0),
+    ("w5r-attempt-2-disposition-1.json", "attempt_2_disposition", 0),
 ])
 def test_closed_census_classifies_every_member_kind(name, kind, index):
     member = classify_member_name(name, COHORT)
@@ -78,8 +81,8 @@ def test_closed_census_classifies_every_member_kind(name, kind, index):
     o0_name("launcher", COHORT)[:-5] + "-s0.json", "w5r-diagnostic-5-" + "0" * 64 + ".json",
     diagnostic_name(1, COHORT).replace("-1-", "-2-"), "w5r-review-4.json", "w5r-review-0.json",
     "w5r-decision-2-" + successor_scope(COHORT) + ".json", "w5r-decision-1-" + primary_scope(COHORT) + ".json",
-    "w5r-attempt-1-disposition-2.json", "w5r-attempt-2-disposition-2.json", "w5r-attempt-1-disposition-3.json",
-    "w5r-attempt-2-disposition-1.json", "primary-x.json", 7,
+    "w5r-attempt-2-disposition-2.json", "w5r-attempt-1-disposition-3.json", "w5r-attempt-2-review-1.json",
+    "w5r-attempt-3-disposition-1.json", "primary-x.json", 7,
 ])
 def test_names_outside_the_census_are_refused(name):
     with pytest.raises(ValueError, match="w5_recovery_member"):

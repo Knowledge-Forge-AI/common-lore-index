@@ -1,4 +1,4 @@
-"""Generated evidence for the W5 recovery-ledger root checks, loader and validating writer (ADR 0244, R4b)."""
+"""Generated evidence for the W5 recovery-ledger root checks, loader and validating writer (ADR 0244, R4b, R4c)."""
 
 import fcntl
 import hashlib
@@ -20,6 +20,7 @@ from w5_recovery_records import (
 
 COHORT = "sha256:" + "7" * 64
 COMMON = ["host_rank_terminal_unwitnessed", "rank_journal_not_persisted"]
+HEAD = {"commit": "a" * 40, "tree": "b" * 40}
 
 
 def _root(path: Path) -> Path:
@@ -94,7 +95,7 @@ def _review(first: str, index: int = 1, branch: str = "d", diagnostics=(), cause
         "attributions": [{"subject": 3, "ruling": "T6"}] if a else [], "branch": branch,
         "cause": cause if branch == "e" else None,
         "defect_codes": sorted([*COMMON, "R_lexical_entries_exactly_one"]) if a else COMMON,
-        "expected_measurement_sha256": "f" * 64 if a else None,
+        "expected_measurement_sha256": "f" * 64 if a else None, "head": dict(HEAD) if a else None,
     }
 
 
@@ -108,8 +109,7 @@ def _decision(first: str, review: dict, review_ref: dict) -> dict:
             "reservation_slot": reservation_slot(COHORT), "disposition_1_sha256": first,
             "branch": review["branch"], "review": review_ref, "diagnostics": review["diagnostics"],
             "defect_codes": review["defect_codes"], "floor_conditions": review["classification"]["floor"],
-            "expected_measurement_sha256": review["expected_measurement_sha256"],
-            "head": {"commit": "a" * 40, "tree": "b" * 40}}
+            "expected_measurement_sha256": review["expected_measurement_sha256"], "head": review["head"]}
 
 
 def test_root_checks(tmp_path):
@@ -289,7 +289,8 @@ def test_a_review_must_cite_present_diagnostics_by_their_exact_digest(roots):
     disagree = _review(first, 1, "a")["comparison"] | {"measurement_sha256": False}
 
     def review(diagnostics: list[dict]) -> dict:
-        return _review(first, 1, "e", diagnostics, cause="diagnostics_disagree") | {"comparison": disagree}
+        return _review(first, 1, "e", diagnostics, cause="diagnostics_disagree") | {"comparison": disagree,
+                                                                                   "head": dict(HEAD)}
 
     with pytest.raises(ValueError, match="w5_recovery_diagnostic_reference"):
         _write(recovery, review_name(1), review([cited[0], {**cited[1], "sha256": "0" * 64}]))
@@ -309,14 +310,14 @@ def test_loader_refuses_a_review_citing_an_absent_diagnostic(roots):
         _load(recovery)
 
 
-def test_later_dispositions_are_outside_the_census_until_the_spec_names_them(roots):
+@pytest.mark.parametrize("name", ["w5r-attempt-1-disposition-3.json", "w5r-attempt-2-disposition-2.json"])
+def test_dispositions_the_spec_does_not_name_stay_outside_the_census(roots, name):
     generated = _ready(roots)
     _, recovery = roots
     later = {"schema": DISPOSITION_SCHEMA, "previous_sha256": generated.disposition_1_sha256}
-    for name in ("w5r-attempt-1-disposition-2.json", "w5r-attempt-2-disposition-2.json"):
-        with pytest.raises(ValueError, match="w5_recovery_member_name"):
-            _write(recovery, name, later)
-    _place(recovery, "w5r-attempt-1-disposition-2.json", canonical_bytes(later))
+    with pytest.raises(ValueError, match="w5_recovery_member_name"):
+        _write(recovery, name, later)
+    _place(recovery, name, canonical_bytes(later))
     with pytest.raises(ValueError, match="w5_recovery_member_name"):
         _load(recovery)
 
