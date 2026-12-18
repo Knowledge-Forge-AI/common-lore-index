@@ -24,28 +24,22 @@ import stat
 from types import MappingProxyType
 from typing import Any
 
-import pytest
-
 import w5_preflight_diagnostic_controller as controller
 from retrieval_semantic_experiment_contracts import canonical_json_bytes
 from retrieval_semantic_generator_worker_contracts import REQUEST_SCHEMA
 from retrieval_w5_matched_inputs import InputCommitment
 from w5_generated_recovery_ledger import generated_measurement
-from w5_native_role_host import HostRuntime, role_create_arguments
-from w5_native_role_inspection import measure_role_backings
+from w5_native_role_host import HostRuntime
 from w5_preflight_diagnostic_engine import check_create_arguments
 from w5_preflight_diagnostic_identities import MEMBER as IDENTITIES_MEMBER
 from w5_preflight_diagnostic_identities import encode_admission_identities
 from w5_preflight_diagnostic_inputs import (
     EXPECTATIONS_MEMBER, INPUT_MEMBER, MEASUREMENT_MEMBER, OUTPUT_MEMBER, REMOVAL_MEMBER, REQUEST_MEMBER,
-    REQUEST_MEMBERS, VERIFIER_MEMBERS, read_measurement_input, read_verifier_expectations, removal_record,
+    REQUEST_MEMBERS, read_measurement_input, read_verifier_expectations, removal_record,
 )
 from w5_preflight_diagnostic_output import canonical
 from w5_preflight_diagnostic_plan import DiagnosticAuthority, DiagnosticRuntime
-from w5_preflight_diagnostic_render import (
-    INIT_PROGRAM, check_diagnostic_guest, check_diagnostic_worker, init_arguments, measurement_arguments,
-    verifier_arguments, worker_arguments,
-)
+from w5_preflight_diagnostic_render import INIT_PROGRAM
 
 UID, GID = os.getuid(), os.getgid()
 GUEST_IMAGE = "sha256:" + "8" * 64

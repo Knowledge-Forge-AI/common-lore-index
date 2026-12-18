@@ -2892,6 +2892,12 @@ python tools/w5_recovery_carry_forward_check.py <H> \
   4(b)). The checker never reads that record.
 - One `PASS` or `FAIL` line per item, with its failure codes, and a final
   line with the report's SHA-256, go to stderr.
+- Run it with an interpreter that imports `psycopg`, such as the CLOE
+  development virtual environment (`env -u PYTHONOPTIMIZE
+  <venv>/bin/python3`). The frozen functions run under the checker's own
+  interpreter and import census members that import `psycopg`. Without
+  it, W5REC-R9B saw item 4(e) fail with `set_unavailable` and item 7 with
+  `frozen_error` (`ModuleNotFoundError`), exit 1.
 
 The checker extracts `43d6659c` and H with `git archive` into a scratch
 directory and checks every extracted file against its tree entry (blob id,
@@ -3013,6 +3019,12 @@ I.4, reading 16; ADR 0244 decision 1):
   ADR 0244's "No destruction" rule, and the run record says so;
 - the run record also carries the evidence manifest's digest (`null` when
   no manifest exists) and whether the supervisor was removed.
+
+**Ruling P4 (spec Appendix J.6).** The out-of-tree launcher (`eccca0a7…`)
+keeps the supervisor whenever the ledger shows a spend and no export
+manifest exists (O2 finding M4, `ledger_spend`). Spec section 3.3 cites
+that behaviour; there is no residual. The launcher revision produced at O1
+for a new H must keep it, and its O2 review checks it.
 
 **D2 launcher rehearsal (O1 D2 ruling; placed by W5REC-R9).** D2 is not a
 NATIVE10 leg and never produces a `FLOOR-QUALIFIED` record; NATIVE10-A

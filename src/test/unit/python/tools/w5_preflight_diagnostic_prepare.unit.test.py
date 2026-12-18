@@ -12,7 +12,6 @@ import functools
 import hashlib
 import io
 import json
-import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -184,7 +183,7 @@ def test_prepare_run_refuses_worker_sources_off_the_envelope(tmp_path: Path, mon
 def test_prepare_run_refuses_a_closure_entry_the_manifest_does_not_carry(tmp_path: Path,
                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
     """The closure's own pin still holds, but its file is not a manifest member with that digest."""
-    host, census = Host(tmp_path), Census()
+    host = Host(tmp_path)
     closure = WORKER_CLOSURE | {"retrieval_semantic_generator_inputs.py": "sha256:" + "2" * 64}
     pins = PIN | {"worker_closure": entry.closure_identity("worker", closure)}
     authority = replace(Records().bind(), pins=pins)

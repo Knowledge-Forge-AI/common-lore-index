@@ -84,7 +84,9 @@ on-disk worker sources and model root, gives every returned non-witness
 rank result exactly one observation, and writes the O1 sequencing rulings
 into sections 8.3 and 9. Appendix J records each finding, the readings R9
 adopted, the open points for the prompter, and the re-pins. R9 makes a new
-H, so O1 and O2 restart on it (section 9, restarts).
+H, so O1 and O2 restart on it (section 9, restarts). R9B ran R9's gates and
+records the prompter's rulings on R9's readings and open points in
+Appendix J.6.
 
 ## 0. Terms
 
@@ -483,6 +485,13 @@ root.
     ADR 0244's "No destruction" rule, and the run record says so;
   - the run record also carries the evidence manifest's digest (or `null`
     when no manifest exists) and whether the supervisor was removed.
+
+  Ruling P4 (Appendix J.6): the out-of-tree custodian launcher
+  (`eccca0a7…`) keeps the supervisor whenever the ledger shows a spend and
+  no export manifest exists (O2 finding M4, `ledger_spend`). This section
+  cites that behaviour; it states no residual. J.5 supersedes launcher v2,
+  so the launcher revision the custodian produces at O1 for the new H must
+  keep that behaviour, and the O2 review of that revision checks it.
 - **G:** the outer supervisor envelope gains exactly one writable member,
   `rank-evidence`. It is bound read-write to a fresh, empty host directory
   at one fixed container path outside `/inputs`, set by R3a. No role guest
@@ -1293,7 +1302,8 @@ document vectors together**.
   wrong form fails closed. The engine itself is not queried before the
   run root, because the closed engine call set is unchanged (reading
   J.R3). The custodian's O4 gate (section 9) checks both pins on the
-  engine instead, before approval.
+  engine instead, before approval; that gate is mandatory (ruling
+  J.R3/F2, Appendix J.6).
 
   **Engine authority and a killed controller (R5b2 open item; R5b3).**
   Before any start, the controller lists, by name only, every container
@@ -2003,7 +2013,9 @@ Before the diagnostic touches the sealed cohort:
   section 5.1): the database image runs PostgreSQL 16 with the pinned
   database arguments, the guest image holds the Python the guests exec,
   each pin is in the digest form its store reports, and the guest image's
-  provenance is stated (Appendix J.4, open point P1);
+  provenance is stated: the guest image is the `sdk_image` of attempt 1's
+  operational database plan, and the envelope records that equality
+  check (ruling P1, Appendix J.6);
 - the operator approves that exact envelope.
 
 ## 6. Custodian records for attempt 1 (O0)
@@ -3108,8 +3120,9 @@ corrected by R9 for O2 findings M3 and M5).**
 - **NATIVE10-C's diagnostic** runs under a generated-cohort diagnostic
   envelope (v2, section 5.1). It cannot be the sealed diagnostic
   envelope, whose cohort and attempt-1 pins are the held-out values. That
-  envelope is still to be specified and reviewed before O3 (O2 finding
-  M1; Appendix J.4, open point P3).
+  envelope binds `bind_attempt_1` on a generated cohort; the custodian
+  builds it on H during O1, and O2 review 2 reviews it before O3 (O2
+  finding M1; ruling P3, Appendix J.6).
 - **The D2 launcher rehearsal** runs under an H v2 runtime envelope that
   the H builder produces from the H prior-refresh record. That envelope
   can exist only after NATIVE10's records on H do, so D2 runs after O3
@@ -3811,6 +3824,13 @@ approval.
    review record is retained. The prompter, as custodian, compares
    NATIVE10-C's output with the expected output by hand and records that
    comparison as an O3 evidence member (R7 ruling F4; section 8.3).
+
+   At O3 the custodian also configures the D2 inner engine with the
+   containerd snapshotter disabled (classic store) and verifies that both
+   pinned images report their pinned config digests there (database
+   `4b8c5fb1…`). If a classic-store inner engine cannot be produced, O4
+   stops until a new ruling re-pins the database arguments in
+   index-digest form (ruling P2, Appendix J.6).
 
    **O3b (after O3, before O7; R9, O2 findings M3 and M5).** In this
    order:
@@ -5485,8 +5505,8 @@ bound to `9662dcc5` is superseded (J.5).
 | m7 (cleanup raise recorded as False) | Recorded as `None`; the floor is still not kept (reading J.R4) |
 | M3 (D2 cannot run where ruled) | Section 8.3 (D2) and section 9 step O3b: D2 runs after the H prior-refresh record, before O7 |
 | M5 (offers re-render at O2; wrong caller named) | Section 8.3 and section 9: the mailbox helper renders the offers at O3; O2 reviewed only the renderer; the offers are checked in the O3b review |
-| M1 (no NATIVE10-C diagnostic envelope) | Not fixed; open point P3 |
-| M4 (empty "complete" export allows teardown) | Not fixed (launcher, outside the repository); open point P4 |
+| M1 (no NATIVE10-C diagnostic envelope) | Not fixed in source; ruled P3 (J.6): the custodian builds the envelope on H during O1, and O2 review 2 reviews it before O3 |
+| M4 (empty "complete" export allows teardown) | Not fixed in the repository (launcher, outside it); ruled P4 (J.6): closed by the launcher's `ledger_spend` behaviour, cited in section 3.3 |
 
 ### J.2 Plan disposition and plan-review findings
 
@@ -5543,7 +5563,8 @@ R9's plan was **amended**, not accepted as written:
   store is checked by the custodian at the O4 gate, and by the existing
   `Image ==` checks on created containers after the run root. A wrong
   store or pin form therefore still fails closed, but after the spend,
-  unless the O4 gate catches it.
+  unless the O4 gate catches it. (Superseded by ruling J.R3/F2, J.6: the
+  O4 gate is mandatory, so the mismatch is refused before the spend.)
 - **J.R4.** A raise in the rank and worker cleanup check is recorded as
   `process_cleanup_verified: null` (unknown), not `false`. The witness
   parser accepts null for this one field; the floor precheck requires
@@ -5563,6 +5584,7 @@ R9's plan was **amended**, not accepted as written:
   envelope pins as its owner plan. R9 does not bind the guest pin to that
   plan in code; the custodian's choice, and the check that it equals that
   plan's `sdk_image`, belong in the rebuilt O1 envelope and its review.
+  Ruled: J.6, P1.
 - **P2 (O4 engine store).** O1 ruled the database arguments byte for byte
   with attempt 1's. They embed `4b8c5fb1…`, which is a config digest, so
   O4 must declare `image_store: classic` and pin both images as config
@@ -5570,12 +5592,13 @@ R9's plan was **amended**, not accepted as written:
   the containerd store on the host engine, where both images report index
   digests. Running O4 there needs either a classic-store engine or a
   ruling to re-pin the database arguments in index-digest form.
+  Ruled: J.6, P2.
 - **P3 (M1).** NATIVE10-C needs a generated-cohort diagnostic envelope
   (v2) that binds `bind_attempt_1` on a generated cohort. It must be
-  specified and reviewed before O3.
+  specified and reviewed before O3. Ruled: J.6, P3.
 - **P4 (M4).** Whether the launcher keeps the supervisor whenever the
   ledger shows a spend and no manifest exists, or spec 3.3 states the
-  residual. The launcher is outside the repository.
+  residual. The launcher is outside the repository. Closed: J.6, P4.
 
 **Other O2 minors, disclosed and not changed by R9.** m3 (grant
 verification does not cover function `EXECUTE` and other privilege
@@ -5587,7 +5610,7 @@ qualification-home refusal on the successor's diagnostic-envelope path);
 m11 to m13 and the launcher part of m16 (launcher, outside the
 repository); m14 and m15 (values and digests for the re-review to pin);
 m17 (the W4 attestation's closure is short of five unchanged `src/main`
-modules).
+modules). These stay disclosed for O2 review 2 (J.6).
 
 ### J.5 Re-pins and superseded artifacts
 
@@ -5619,3 +5642,45 @@ role-source map `46e7b755…` (`grade_source` `7e939051…` is unchanged);
 and the W4 attestation's
 intersection with the changed paths, which must be recomputed against the
 new B..H path list.
+
+### J.6 Prompter rulings on R9
+
+Phase CLOE-RC010-W5REC-R9B (operator-approved by the CLOE v0.1.0
+prompter) ran R9's gates on `5da2f893` and records these rulings. The
+prompter's text, verbatim (prompter, 2026-12-18):
+
+> ## R9 open points (prompter, 2026-12-18)
+>
+> R9 work committed as produced at `5da2f893` (gates not yet run; R9B runs them).
+>
+> - **J.R1 accepted.** The init container runs from `guest_image`.
+> - **J.R2 accepted.** A returned non-witness outside the grade path gets one no-witness observation (`w5_rank_terminal_witness_oversize` over 16 KiB, else `w5_rank_terminal_unwitnessed_return`).
+> - **J.R3 / F2 accepted.** No new engine operation. The custodian's O4 gate must record, from the engine that will run O4, the declared store and each pinned image's `.Id`, and refuse O4 on any mismatch. This gate is mandatory, not advisory.
+> - **J.R4 / F5 accepted.** `process_cleanup_verified: null` means unknown; the floor precheck still requires `true`. Witness schema name unchanged (no sealed run wrote a witness).
+> - **J.R5 accepted.** O3b may overlap O4–O6; only O7 waits for its review.
+> - **J.R6 accepted.** v1 diagnostic envelopes are refused, not migrated.
+> - **P1 ruled.** `guest_image` = the `sdk_image` of attempt 1's operational database plan. The custodian's rebuilt O1 envelope pins it and records the equality check against that plan; O2 review 2 verifies it.
+> - **P2 ruled.** O4 keeps the database arguments byte-identical with attempt 1, so O4 runs with `image_store: classic`. The custodian configures the D2 inner engine with the containerd snapshotter disabled (classic store) and, at O3, verifies that both pinned images report the pinned config digests there (database `4b8c5fb1…`). If a classic-store inner engine cannot be produced, O4 stops and a new ruling re-pinning the arguments in index-digest form is required before O4; it is not to be improvised.
+> - **P3 ruled (reaffirms M1).** The custodian builds the NATIVE10-C generated-cohort diagnostic envelope (v2, binding `bind_attempt_1` on a generated cohort) on the new H during O1; O2 review 2 reviews it before O3.
+> - **P4 closed.** The out-of-tree launcher (`eccca0a7…`) already keeps the supervisor whenever the ledger shows a spend and no export manifest (M4 `ledger_spend`); spec 3.3 should cite that behaviour rather than a residual.
+> - **Other O2 minors** (m3, m4, m5, m8–m17) stay disclosed for O2 review 2; none blocks R9B.
+
+Where each ruling applies:
+
+| Ruling | Effect |
+|---|---|
+| J.R1 | Reading J.R1 (J.3) stands as adopted; no change. |
+| J.R2 | Reading J.R2 (J.3) stands as adopted; no change. |
+| J.R3 / F2 | Reading J.R3 stands, and the section 9 O4 gate is **mandatory**: from the engine that will run O4 it records the declared store and each pinned image's `.Id`, and O4 is refused on any mismatch. J.3's clause "unless the O4 gate catches it" is superseded: the gate always runs, so a wrong store or pin form is refused before the spend. Section 5.1 cites this ruling. |
+| J.R4 / F5 | Reading J.R4 (J.3) stands as adopted: `null` means unknown and the floor precheck still requires `true`; the witness schema name is unchanged. |
+| J.R5 | Reading J.R5 (J.3) and section 9 step O3b stand; no change. |
+| J.R6 | Reading J.R6 (J.3) stands; v1 envelopes are refused. |
+| P1 | `guest_image` is the `sdk_image` of attempt 1's operational database plan. The rebuilt O1 envelope pins it and records the equality check; O2 review 2 verifies it (section 5.6, J.4 P1). |
+| P2 | O4 runs with `image_store: classic` and the database arguments byte-identical with attempt 1. The custodian configures the D2 inner engine with the containerd snapshotter disabled and checks at O3 that both pinned images report their pinned config digests there. If that engine cannot be produced, O4 stops until a new ruling re-pins the arguments in index-digest form (J.4 P2). Section 9 step O3 states this check. Open for O2 review 2: the D2 rehearsal itself runs at O3b, and the ruling does not say that O4 runs on that inner engine; the mandatory O4 gate (J.R3) checks whichever engine runs O4. |
+| P3 | The custodian builds the NATIVE10-C generated-cohort diagnostic envelope on H during O1, and O2 review 2 reviews it before O3 (sections 8.3 and J.1 M1, J.4 P3). |
+| P4 | Closed. Section 3.3 (D2) cites the launcher's `ledger_spend` behaviour; no residual is stated (J.1 M4, J.4 P4). |
+| Other O2 minors | m3, m4, m5 and m8 to m17 stay disclosed for O2 review 2 (J.4); none blocks R9B. |
+
+None of these rulings changes source, a frozen record shape (section 6),
+the attempt 1 record (section 1), the witness schema name or the v2
+envelope's field set.

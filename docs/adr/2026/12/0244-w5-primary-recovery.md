@@ -175,7 +175,8 @@ offers rendered at O3, the launcher rehearsal runs after the H
 prior-refresh record and before O7, and the H runtime envelope follows
 NATIVE10. R9 makes a new head, so O1 and O2 restart on it. Spec Appendix J
 records the findings, R9's readings, the open points for the prompter and
-the re-pins.
+the re-pins. Phase CLOE-RC010-W5REC-R9B ran R9's gates and recorded the
+prompter's rulings on those readings and open points in Appendix J.6.
 
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R9 of

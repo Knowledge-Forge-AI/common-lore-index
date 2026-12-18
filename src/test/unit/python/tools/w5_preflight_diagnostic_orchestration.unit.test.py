@@ -14,9 +14,14 @@ import pytest
 
 from src.test.unit.python.tools.w5_preflight_diagnostic_orchestration_fixtures import (
     DATABASE, DATABASE_IMAGE, GID, UID, FakeEngine, FakeHost, GUEST_IMAGE, Guests, INIT_PROGRAM, INPUT_MEMBER,
-    VERIFIER_MEMBERS, _private, _run, authority, canonical, check_create_arguments, check_diagnostic_guest,
-    check_diagnostic_worker, controller, init_arguments, measure_role_backings, measurement_arguments,
-    role_create_arguments, runtime, synthesize, verifier_arguments, worker_arguments,
+    _private, _run, authority, canonical, check_create_arguments, controller, runtime, synthesize,
+)
+from w5_native_role_host import role_create_arguments
+from w5_native_role_inspection import measure_role_backings
+from w5_preflight_diagnostic_inputs import VERIFIER_MEMBERS
+from w5_preflight_diagnostic_render import (
+    check_diagnostic_guest, check_diagnostic_worker, init_arguments, measurement_arguments, verifier_arguments,
+    worker_arguments,
 )
 
 
