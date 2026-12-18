@@ -202,9 +202,10 @@ def test_an_observation_breaking_a_record_rule_still_gets_one_no_witness_observa
     assert list(outbox.records) == [RANK_TERMINAL_OBSERVATION] and written == [observation]
 
 
-def test_observe_returned_ignores_a_non_witness_and_records_a_refused_witness(tmp_path):
+def test_observe_returned_records_a_refused_witness(tmp_path):
     root, evidence = _copies(tmp_path)
-    observe_returned(Outbox(), STATE, b"graded", root, identity(root))  # a non-witness result returns quietly
+    # A non-witness result returns quietly only once the run entered the grade path (O2 finding M2).
+    observe_returned(Outbox(), {**STATE, "grade": "entered"}, b"graded", root, identity(root))
 
     def refuse(*_args, **_kwargs):
         raise ValueError("matched_input:w5_rank_terminal_commitment")
@@ -214,3 +215,43 @@ def test_observe_returned_ignores_a_non_witness_and_records_a_refused_witness(tm
     observation = observed.value.observation
     assert observation.refusal == "w5_rank_terminal_commitment" and observation.ranked_slots is None
     assert observation.terminal_sha256 == evidence.terminal_sha256 and observation.exposure == "ranks_produced_unopened"
+
+
+@pytest.mark.parametrize(("result", "code"), [
+    (b"x" * (16 * 1024 + 1), copied.WITNESS_OVERSIZE),
+    (b"{" + b" " * (16 * 1024 - 2) + b"}", copied.UNWITNESSED_RETURN),
+    (b"graded", copied.UNWITNESSED_RETURN),
+    (None, copied.UNWITNESSED_RETURN),
+])
+def test_a_returned_non_witness_outside_the_grade_path_gets_exactly_one_observation(tmp_path, result, code):
+    """O2 finding M2: an oversize witness (over the 16 KiB parse limit) or any other non-witness result after the spend
+    is a no-witness observation from the copies' census, never zero observations (R4a)."""
+    root, evidence = _copies(tmp_path)
+    outbox, written = Outbox(), []
+    with pytest.raises(RankTerminalObserved) as observed:
+        observe_returned(outbox, STATE, result, root, identity(root),
+                         record_terminal=lambda observation, _rank: written.append(observation))
+    observation = observed.value.observation
+    assert observation.refusal == code and observation.observed_status == "technical_failure"
+    assert observation.ranked_slots is None and observation.terminal_sha256 == evidence.terminal_sha256
+    assert list(outbox.records) == [RANK_TERMINAL_OBSERVATION] and written == [observation]
+    assert outbox.records[RANK_TERMINAL_OBSERVATION]["refusal"] == code
+
+
+def test_a_returned_non_witness_whose_copies_fail_still_gets_one_observation(tmp_path):
+    """Plan-review F6: a copy-read failure in the no-witness branch records that failure's code, not no observation."""
+    root, _evidence = _copies(tmp_path)
+    outbox = Outbox()
+    with pytest.raises(RankTerminalObserved) as observed:
+        observe_returned(outbox, {**STATE, "rank": "0" * 64}, b"x" * (16 * 1024 + 1), root, identity(root))
+    assert observed.value.observation.refusal == "w5_rank_terminal_evidence"
+    assert observed.value.observation.terminal_sha256 is None and list(outbox.records) == [RANK_TERMINAL_OBSERVATION]
+
+
+def test_a_returned_non_witness_before_rank_approval_has_null_digests(tmp_path):
+    root, _evidence = _copies(tmp_path)
+    with pytest.raises(RankTerminalObserved) as observed:
+        observe_returned(Outbox(), {}, b"graded", root, identity(root))
+    observation = observed.value.observation
+    assert (observation.refusal, observation.plan_sha256, observation.exposure) == (
+        copied.UNWITNESSED_RETURN, None, "none")

@@ -63,7 +63,9 @@ from w5_recovery_records import (
     successor_slot,
 )
 
-ENVELOPE_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-envelope-v1"
+# The reviewed diagnostic envelope's schema; a unit test pins it to ``w5_preflight_diagnostic_plan.ENVELOPE_SCHEMA``
+# (this module does not import the diagnostic program). W5REC-R9: v2 (separate database and guest images).
+ENVELOPE_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-envelope-v2"
 _ENVELOPE_LIMIT = 1024 * 1024
 _HEX = re.compile(r"[0-9a-f]{64}\Z")
 _PIN = re.compile(r"sha256:[0-9a-f]{64}\Z")

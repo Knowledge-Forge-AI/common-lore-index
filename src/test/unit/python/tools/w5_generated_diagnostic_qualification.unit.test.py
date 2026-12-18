@@ -24,6 +24,9 @@ from w5_generated_diagnostic_qualification import (
     HOST_CONFIGURATION, ROOTS, diagnostic_commitment, generated_attempt_1_envelope, generated_attempt_1_sha256,
     prepare_generated_diagnostic,
 )
+from src.test.unit.python.tools.w5_preflight_diagnostic_plan_fixtures import (
+    DATABASE_ARGS, PIN as PLAN_PIN, WORKER_CLOSURE, model_root, runtime_block, worker_sources,
+)
 from w5_generated_recovery_ledger import generated_diagnostic
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_heldout_reviewed_runtime import read_runtime_pins
@@ -31,8 +34,8 @@ from w5_native_qualification_authority import native_qualification_commitment
 from w5_preflight_diagnostic_engine import call_set_sha256
 from w5_preflight_diagnostic_grants import grants_sha256
 from w5_preflight_diagnostic_plan import (
-    ADMISSION_PHASE, ADMISSION_SCOPE, ATTEMPT_1_PINS, CUSTODY_MEMBER, MEASUREMENT_NETWORK, private_markers_sha256,
-    read_custody_directory,
+    ADMISSION_PHASE, ADMISSION_SCOPE, ATTEMPT_1_PINS, CUSTODY_MEMBER, ENVELOPE_SCHEMA, MEASUREMENT_NETWORK,
+    private_markers_sha256, read_custody_directory,
 )
 from w5_preflight_diagnostic_render import init_program_sha256
 from w5_preflight_diagnostic_state import diagnostic_preconditions
@@ -42,12 +45,11 @@ from w5_synthetic_matched_archives import make_native_qualification_archives, sy
 _REPO = Path(__file__).resolve().parents[5]
 HEAD = ("a" * 40, "b" * 40)
 MARKERS = ("generated-private-marker",)
-WORKER_CLOSURE = {"retrieval_evaluation_attempts.py": "sha256:" + "1" * 64}
 COMMITMENT, COHORT = diagnostic_commitment()
 PIN = {name: "sha256:" + hashlib.sha256(name.encode()).hexdigest() for name in ATTEMPT_1_PINS} | {
     "input_commitment": COHORT, "worker_closure": closure_identity("worker", WORKER_CLOSURE),
     "model_bootstrap": "sha256:" + hashlib.sha256((_REPO / "tools/w5_model_worker_preimport.py").read_bytes()).hexdigest(),
-}
+} | {name: PLAN_PIN[name] for name in ("model", "model_source_manifest", "model_requirements")}
 CAPSULES = {"measurement": "a" * 64, "verifier": "b" * 64}
 COMPUTED = {"publication_inputs_sha256": "6" * 64,
             "diagnostic_program": {"tools/w5_preflight_diagnostic_plan.py": "7" * 64},
@@ -56,21 +58,21 @@ COMPUTED = {"publication_inputs_sha256": "6" * 64,
             "capsules": dict(CAPSULES)}
 
 
-def _records(attempt_1: bytes) -> dict[str, bytes]:
+def _records(attempt_1: bytes, **envelope_changes: Any) -> dict[str, bytes]:
     """The custodian and operator records for diagnostic 1 on the generated cohort (generated values)."""
     bare = COHORT.removeprefix("sha256:")
     envelope = canonical_bytes({
-        "schema": "cloe-w5-heldout-preflight-diagnostic-envelope-v1", "commit": HEAD[0], "tree": HEAD[1],
+        "schema": ENVELOPE_SCHEMA, "commit": HEAD[0], "tree": HEAD[1],
         "cohort_sha256": bare, "attempt_1_envelope_sha256": hashlib.sha256(attempt_1).hexdigest(),
         "pins": dict(PIN), "publication_inputs_sha256": COMPUTED["publication_inputs_sha256"],
         "diagnostic_program": COMPUTED["diagnostic_program"],
-        "runtime": {"image": "sha256:" + "8" * 64, "phase": "w5-diagnostic-generated", "guest_uid": 1000,
-                    "guest_gid": 1000, "postgres_uid": 999, "postgres_port": 5432, "database_args_sha256": "9" * 64},
+        # W5REC-R9: v2, a PostgreSQL database image and a distinct Python guest image (O2 finding B1).
+        "runtime": runtime_block(),
         "measurement_network": MEASUREMENT_NETWORK, "init_program_sha256": COMPUTED["init_program_sha256"],
         "capsules": dict(CAPSULES), "grants_sha256": COMPUTED["grants_sha256"],
         "private_markers_sha256": COMPUTED["private_markers_sha256"],
         "admission": {"phase": ADMISSION_PHASE, "scope": ADMISSION_SCOPE},
-        "engine_call_set_sha256": COMPUTED["engine_call_set_sha256"]})
+        "engine_call_set_sha256": COMPUTED["engine_call_set_sha256"]} | envelope_changes)
     review = canonical_bytes({"schema": "cloe-w5-heldout-preflight-diagnostic-envelope-review-v1",
                               "envelope_sha256": hashlib.sha256(envelope).hexdigest(),
                               "review_result_sha256": "c" * 64, "verdict": "pass"})
@@ -87,16 +89,18 @@ def _records(attempt_1: bytes) -> dict[str, bytes]:
             "attempt_1_envelope": attempt_1}
 
 
-def _prepare(tmp_path: Path, base: Path | None = None):
+def _prepare(tmp_path: Path, base: Path | None = None, **envelope_changes: Any):
     parent = tmp_path.resolve()
     records = parent / "records"
     records.mkdir(mode=0o700, exist_ok=True)
+    if not (parent / "model").exists():
+        model_root(parent)
     attempt_1 = generated_attempt_1_envelope({name: PIN[name] for name in ATTEMPT_1_PINS}, cohort_sha256=COHORT)
-    for name, raw in _records(attempt_1).items():
+    for name, raw in _records(attempt_1, **envelope_changes).items():
         (records / name).write_bytes(raw)
     return prepare_generated_diagnostic(
         base or parent / "diagnostic", records={name: records / name for name in entry._RECORDS},
-        worker_source_closure=WORKER_CLOSURE, private_markers=MARKERS, database_args=("--pull", "never"),
+        worker_source_closure=WORKER_CLOSURE, private_markers=MARKERS, database_args=DATABASE_ARGS,
         database_environment=(), model_root=parent / "model", docker=Path("/usr/local/bin/docker"),
         socket=parent / "docker.sock", psql=Path("/usr/bin/psql"), nsenter=Path("/usr/bin/nsenter"))
 
@@ -144,7 +148,7 @@ def test_prepare_refuses_an_existing_relative_or_qualification_home_base(tmp_pat
     home.mkdir()
     (home / QUALIFICATION_HOME_MARKER).write_bytes(b"")
     _refused("w5_recovery_qualification_home", _prepare, tmp_path, home / "diagnostic")
-    assert sorted(os.listdir(parent)) == ["home", "records", "taken"] and os.listdir(home) == [
+    assert sorted(os.listdir(parent)) == ["home", "model", "records", "taken"] and os.listdir(home) == [
         QUALIFICATION_HOME_MARKER]
 
 
@@ -179,6 +183,7 @@ def test_main_binds_the_prepared_inputs_and_records_diagnostic_1_in_the_generate
     census = Census()
     seen: dict[str, Any] = {}
     monkeypatch.setattr(entry, "recompute", lambda repo, authority, markers: dict(COMPUTED))
+    monkeypatch.setattr(entry, "check_worker_sources", worker_sources)
 
     def run(authority, *, engine, host, root):
         seen.update(authority=authority, root=root)
@@ -199,3 +204,16 @@ def test_main_binds_the_prepared_inputs_and_records_diagnostic_1_in_the_generate
     assert diagnostic_preconditions(reservation_root=base / "reservation", recovery_root=base / "recovery",
                                     reservation_identity=ledgers.reservation_identity,
                                     recovery_identity=ledgers.recovery_identity, cohort_sha256=COHORT) == 2
+
+
+def test_main_refuses_a_v1_single_image_envelope_before_the_run_root(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """O2 finding B1 on NATIVE10-C's path: the v1 envelope (one image) is refused before any run root or spend."""
+    v1 = {key: value for key, value in runtime_block().items()
+          if key not in ("database_image", "guest_image", "image_store")} | {"image": runtime_block()["database_image"]}
+    path, _raw, _ledgers = _prepare(tmp_path, schema="cloe-w5-heldout-preflight-diagnostic-envelope-v1", runtime=v1)
+    census = Census()
+    monkeypatch.setattr(entry, "run_diagnostic", pytest.fail)
+    assert entry.main([str(path)], repo=_REPO, bind_engine=lambda *args, **kwargs: {"census": census},
+                      host_binder=pytest.fail, source=lambda repo: HEAD) == 2
+    assert census.calls == 0 and os.listdir(tmp_path.resolve() / "diagnostic/runs") == []

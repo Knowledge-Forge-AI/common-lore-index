@@ -65,7 +65,7 @@ def _persist(*, events: int = 0, journal: bool = False, terminal: str | None = N
     return persist
 
 
-def _run(world: World, evidence_root: Path, persist=None, inputs=None):
+def _run(world: World, evidence_root: Path, persist=None, inputs=None, returned: bytes | None = None):
     clock = iter(range(10_000))
 
     def run_guests(**kwargs):
@@ -73,6 +73,8 @@ def _run(world: World, evidence_root: Path, persist=None, inputs=None):
             if persist is not None:
                 persist(world, lease.rank_approval_sha256, kwargs["evidence_root"])
         world.events.append("dispatch-bound-guests")
+        if returned is not None:
+            return returned
         return b"terminal:" + world.grade_approvals[-1]("1" * 64, "2" * 64, "3" * 64).encode("ascii")
 
     def observe(current, *, inspect, port, postgres_uid):
@@ -167,6 +169,23 @@ def test_every_spent_attempt_after_rank_approval_is_observed(tmp_path, persist, 
     assert record["exposure"] == "ranks_produced_unopened" or counts == (72, 0, 0)
     assert sorted(path.name for path in world.outbox.iterdir()) == [caller.RANK_OBSERVATION,
                                                                     RANK_TERMINAL_OBSERVATION]
+
+
+def test_an_oversize_returned_witness_gets_exactly_one_observation(tmp_path):
+    """O2 finding M2 on the primary caller (plan-review F6): bytes over the witness's 16 KiB limit are recorded as a
+    no-witness observation from the copies' census, never zero observations."""
+    world, evidence = _world(tmp_path)
+
+    def persist(world, approved, evidence_root):
+        rank_world(world.root / "rank-scratch", plan=approved, journal=True, terminal=TERMINAL_V2,
+                   evidence=evidence_root).persist()
+    with pytest.raises(RankTerminalObserved) as observed:
+        _run(world, evidence, persist, returned=b"x" * (16 * 1024 + 1))
+    observation = observed.value.observation
+    assert observation.refusal == "w5_rank_terminal_witness_oversize" and observation.ranked_slots is None
+    assert observation.terminal_sha256 is not None and observation.exposure == "ranks_produced_unopened"
+    assert sorted(path.name for path in world.outbox.iterdir() if path.name == RANK_TERMINAL_OBSERVATION) == [
+        RANK_TERMINAL_OBSERVATION]
 
 
 def test_a_failure_before_the_spend_is_a_refusal_with_no_observation(tmp_path):

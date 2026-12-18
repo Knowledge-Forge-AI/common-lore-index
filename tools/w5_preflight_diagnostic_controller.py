@@ -9,7 +9,8 @@ Sequence (spec 5.4 and G.4 causes in brackets); a failure before the database re
 
 1. preconditions give n; the four records bind to n and to the checkout's H; attempt 1's envelope, H's
    ``publication_inputs`` and every recomputed envelope value (both capsule manifests included), the worker source
-   closure and the model bootstrap are checked; the custody directory is refused unless
+   closure and the model bootstrap are checked, then the database image and the on-disk worker sources (W5REC-R9);
+   the custody directory is refused unless
    it holds exactly the committed ``evaluator.tar``; the name-only census must be empty; the run root is created
    exclusively;
 2. inside the owned diagnostic database: the publication and P's login [publication];
@@ -136,7 +137,8 @@ class _Run:
                  host: DiagnosticHost, root: Path, database: str) -> None:
         settings = authority.runtime
         self.authority, self.engine, self.host, self.root, self.database = authority, engine, host, root, database
-        self.runtime = HostRuntime(settings.image, settings.phase, settings.guest_uid, settings.guest_gid, database)
+        # O2 finding B1: every guest (P, W_x, V_x, init) runs from the guest image; only the database uses its own.
+        self.runtime = HostRuntime(settings.guest_image, settings.phase, settings.guest_uid, settings.guest_gid, database)
         self.runtime.validate()
 
     def container(self, kind: str, args: tuple[str, ...], check: Callable[[Mapping[str, Any], str], None],

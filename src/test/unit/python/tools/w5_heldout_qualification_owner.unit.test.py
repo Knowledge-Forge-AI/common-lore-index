@@ -251,6 +251,25 @@ def test_before_observer_failure_refuses_an_ineffective_interrupt(tmp_path, raw,
         qualification.verify_qualification_failure(**arguments)
 
 
+def _padded_terminal(names: int) -> bytes:
+    value = json.loads(rank_terminal("cleanup_unverified"))
+    value["technical_conditions"] = [f"T7_{index:03d}_" + "x" * 60 for index in range(names)]
+    return canonical_bytes(value)
+
+
+def test_a_terminal_over_8_kib_within_the_16_kib_limit_is_read(tmp_path):
+    """O2 finding m6 (W5REC-R9): the owner reads the rank terminal under the 16 KiB limit the witness and the custody
+    copy use, not 8192 bytes."""
+    raw = _padded_terminal(130)
+    assert 8192 < len(raw) <= qualification._TERMINAL_LIMIT == 16 * 1024
+    _engine, _roots, arguments = _failed_world(tmp_path, "before_observer")
+    (arguments["rank_authority"] / f"terminal-{PLAN}.json").write_bytes(raw)
+    assert qualification.verify_qualification_failure(**arguments).terminal_sha256 == sha256(raw).hexdigest()
+    (arguments["rank_authority"] / f"terminal-{PLAN}.json").write_bytes(_padded_terminal(240))
+    with pytest.raises(BodyStudyRefusal):
+        qualification.verify_qualification_failure(**arguments)
+
+
 @pytest.mark.parametrize("point", ["before_observer", "after_observer"])
 def test_failure_requires_the_rank_terminal_and_reservation_to_stay_present(tmp_path, point):
     _engine, _roots, arguments = _failed_world(tmp_path, point)

@@ -202,6 +202,8 @@ class QualificationFailure:
 _FAILURE_STATUSES = ("technical_failure", "cleanup_unverified")
 # A ranking_complete terminal keeps v1; every other status is v2 (W5 recovery spec section 3.1).
 _TERMINAL_V1 = "cloe-w5-matched-ranking-terminal-v1"
+# The rank terminal's read limit, equal to the witness's and the custody copy's (O2 finding m6, W5REC-R9).
+_TERMINAL_LIMIT = 16 * 1024
 _TERMINAL_V2 = "cloe-w5-matched-ranking-terminal-v2"
 _TERMINAL_V1_KEYS = frozenset({"schema", "mode", "stage", "report"})
 _TERMINAL_V2_KEYS = _TERMINAL_V1_KEYS | {"preflight", "postflight", "detailed_preflight", "floor_conditions",
@@ -210,8 +212,8 @@ _TERMINAL_V2_KEYS = _TERMINAL_V1_KEYS | {"preflight", "postflight", "detailed_pr
 
 def _verify_rank_terminal(rank_authority: Path, plan: str, observer: RankInterruptionObserver) -> str:
     """Require the rank terminal both failure points must leave intact, bound to the observer's view."""
-    raw = read_member(rank_authority, f"terminal-{plan}.json", max_bytes=8192)
-    terminal = strict_json(raw, maximum_bytes=8192)
+    raw = read_member(rank_authority, f"terminal-{plan}.json", max_bytes=_TERMINAL_LIMIT)
+    terminal = strict_json(raw, maximum_bytes=_TERMINAL_LIMIT)
     require_match(type(terminal) is dict and raw == canonical_bytes(terminal) and "schema" in terminal
                   and type(terminal.get("report")) is dict
                   and ((terminal["schema"] == _TERMINAL_V1 and set(terminal) == _TERMINAL_V1_KEYS

@@ -16,7 +16,9 @@ from w5_generated_recovery_ledger import (
 )
 from w5_heldout_cohort_markers import NATIVE_QUALIFICATION_COHORT, QUALIFICATION_HOME_MARKER
 from w5_heldout_operational_caller import FLOOR_QUALIFICATION_COHORT_SHA256
+from w5_heldout_successor_caller import ENVELOPE_SCHEMA as SUCCESSOR_ENVELOPE_SCHEMA
 from w5_heldout_successor_caller import verify_successor_authority
+from w5_preflight_diagnostic_plan import ENVELOPE_SCHEMA as DIAGNOSTIC_ENVELOPE_SCHEMA
 from w5_recovery_ledger import write_recovery_record
 from w5_recovery_records import TERMINAL_DISPOSITION, o0_name, successor_slot
 
@@ -105,6 +107,14 @@ def test_an_envelope_the_diagnostics_do_not_bind_refuses(tmp_path):
              diagnostic_envelope=envelope_bytes(world.world, extra="other envelope"))
     _refused(world, "w5_heldout_successor_envelope", diagnostic_envelope=world.envelope + b"\n")
     _refused(world, "w5_heldout_successor_envelope", diagnostic_envelope=canonical_bytes({"schema": "other"}))
+    # W5REC-R9: the v1 single-image envelope (attempt 1's O1 build) is no longer the reviewed schema.
+    _refused(world, "w5_heldout_successor_envelope", diagnostic_envelope=envelope_bytes(
+        world.world, schema="cloe-w5-heldout-preflight-diagnostic-envelope-v1"))
+
+
+def test_the_successor_reads_the_diagnostic_envelope_schema_the_reader_binds():
+    """The caller does not import the diagnostic program (spec 8.1 item 7), so its schema literal is pinned here."""
+    assert SUCCESSOR_ENVELOPE_SCHEMA == DIAGNOSTIC_ENVELOPE_SCHEMA == "cloe-w5-heldout-preflight-diagnostic-envelope-v2"
 
 
 def test_a_decision_on_another_h_refuses(tmp_path):

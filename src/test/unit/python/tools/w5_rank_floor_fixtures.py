@@ -275,7 +275,9 @@ class FloorRun:
             exit or Exit(), approved_container=(CONTAINER, IMAGE, PHASE), plan=plan or self.plan,
             approved_plan_sha256=self.digest, authority=self.authority,
             host_authority_owner=root_identity(self.authority), guest_uid=os.getuid(),
-            verify_rank_and_worker_cleanup=lambda: self.cleanup_verified, evidence=evidence,
+            # A callable ``cleanup_verified`` stands in for a check that raises (O2 finding m7).
+            verify_rank_and_worker_cleanup=lambda: (self.cleanup_verified() if callable(self.cleanup_verified)
+                                                    else self.cleanup_verified), evidence=evidence,
             grade_authority=self.grade, assessment=self.assessment if assessment is True else assessment or None,
         )
 

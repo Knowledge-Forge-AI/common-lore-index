@@ -175,6 +175,22 @@ def test_a_refused_witness_is_a_no_witness_terminal_with_its_code(tmp_path):
     _close(world, "incomplete_technical", True)
 
 
+@pytest.mark.parametrize(("returned", "code"), [(b"x" * (16 * 1024 + 1), copied.WITNESS_OVERSIZE),
+                                               (b"rank-terminal", copied.UNWITNESSED_RETURN)],
+                         ids=["oversize", "non-witness"])
+def test_a_returned_non_witness_is_one_no_witness_terminal(tmp_path, returned, code):
+    """O2 finding M2: an oversize witness, or any non-witness return outside the grade path, gets exactly one outbox
+    observation and one ledger terminal, supporting only incomplete_technical or inadmissible."""
+    world = SuccessorWorld(tmp_path)
+    with pytest.raises(RankTerminalObserved) as observed:
+        world.run(persist_rank(terminal=TERMINAL_V2), grade=False, returned=returned)
+    assert observed.value.observation.refusal == code, observed.value.observation
+    assert RANK_TERMINAL_OBSERVATION in _outbox(world), _outbox(world)
+    terminal = _terminal(world)
+    assert terminal["refusal"] == code and terminal["ranked_slots"] is None
+    _close(world, "incomplete_technical", True)
+
+
 def test_an_unwritable_ledger_terminal_is_a_note_and_the_outbox_record_stands(tmp_path):
     world = SuccessorWorld(tmp_path)
 

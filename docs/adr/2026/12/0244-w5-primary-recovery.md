@@ -163,8 +163,22 @@ Spec Appendix I records these rulings, R8's plan disposition, the
 readings R8 adopted for the prompter, and the check's report on the
 recovery head.
 
+The O2 independent review failed head `9662dcc5` on one blocker: the
+diagnostic ran its PostgreSQL 16 database and its Python guests from one
+image, and no pinned image holds both. Fix phase CLOE-RC010-W5REC-R9
+(operator-approved) split the diagnostic into a database image and a guest
+image (decision 3), stated each pin's digest form, added pre-spend checks
+of the database arguments and the on-disk worker sources, gave every
+returned non-witness rank result one observation, and wrote the O1
+sequencing rulings into decision 5: the generated legs run under the v1
+offers rendered at O3, the launcher rehearsal runs after the H
+prior-refresh record and before O7, and the H runtime envelope follows
+NATIVE10. R9 makes a new head, so O1 and O2 restart on it. Spec Appendix J
+records the findings, R9's readings, the open points for the prompter and
+the re-pins.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
-R5a, R5b and R6 to R8 of
+R5a, R5b and R6 to R9 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
 phases use generated data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own
@@ -475,8 +489,8 @@ grading handoff applies the same complete-only gate
      is behavioural. O2 therefore reviews the controller's engine calls,
      not only the rendered bindings. The closed call set has one more
      operation: a one-use init container per volume, from the pinned
-     image with no network and a read-only root, which sets the volume's
-     owner to the worker's uid:gid. W_x is the model role's exact profile
+     guest image with no network and a read-only root, which sets the
+     volume's owner to the worker's uid:gid. W_x is the model role's exact profile
      with one `/response` volume in place of the bind, proven by an
      argument-level bound and a `check_owned_role` variant; no frozen
      role-host code changes. Each verifier runs as the worker's uid:gid.
@@ -514,6 +528,18 @@ grading handoff applies the same complete-only gate
      ruling S1). The envelope also pins the private-marker list P's
      scope uses, which attempt 1 took from its rank auxiliary (spec
      Appendix G.10, reading R10).
+   - **Two images (R9, O2 finding B1).** The diagnostic database runs
+     from a database image and every guest (the measurement guest, the
+     workers, the verifiers and the init containers) from a guest image,
+     as the operational code does; no pinned image holds both PostgreSQL
+     16 and Python. The envelope (v2) pins both and the engine's image
+     store, and each pin is the identity that store reports: the config
+     digest under the classic store, the index digest under containerd
+     (O2 finding m18). Before the run root the controller checks the
+     database arguments against the database image and the on-disk worker
+     sources and model root against their pins (O2 finding M6); the
+     custodian checks both images on the engine at the O4 gate. The closed
+     engine call set is unchanged.
    - **Ledger.** It has its own ledger names, a state machine and a cap. It
      neither consumes nor creates an attempt slot.
    - **Not exposure.** It is recorded as a structural disclosure.
@@ -674,7 +700,7 @@ grading handoff applies the same complete-only gate
    - **Requalification.** Before any successor, NATIVE10 qualifies the new
      head with three legs, in this order:
      - a generated below-floor run through the in-tree requalification
-       entry point, under G and under the launcher;
+       entry point, under G;
      - a generated diagnostic run on a cohort with no conditions;
      - a generated complete run on that cohort, gated on the diagnostic's
        digest.
@@ -701,15 +727,29 @@ grading handoff applies the same complete-only gate
      (`w5_heldout_floor_qualification_cohort`; R7 ruling F5), and any root
      inside a qualification home. So no generated qualification can run
      either operational caller.
+     The generated legs run under the v1 runtime offers that the
+     operator-side mailbox helper renders at O3 and the operator reviews;
+     O2 reviews only the renderer, and the rendered offers are retained and
+     checked before O7 (O1 sequencing ruling; R9, O2 finding M5).
+   - **Launcher rehearsal (D2).** The custodian launcher's export contract
+     is proven by a rehearsal on a synthetic below-floor cohort through the
+     operational path O7 uses, not by a qualification leg. It needs the H
+     prior-refresh record, which needs NATIVE10's records, so it runs after
+     O3 and before O7 (R9, O2 finding M3). The host must record
+     `inconclusive_floor` and the export must be complete and equal to the
+     manifest. Its record is never called floor-qualified.
    - **Census, role map and launcher.** The host import census and the
      role-source map are committed in the R phases and never rewritten.
      At O1 the custodian re-derives both from the frozen head and compares
-     them, generates the envelopes, and produces the launcher revision. At
-     O2 an independent reviewer re-derives both again and reviews them
-     with the envelopes and that revision. O3 runs under exactly those.
+     them, generates the diagnostic envelope, and produces the launcher
+     revision. At O2 an independent reviewer re-derives both again and
+     reviews them with the diagnostic envelope, that revision and the
+     offer renderer. The H runtime envelope (v2) is generated after O3 from
+     NATIVE10's records, and is reviewed with the launcher rehearsal before
+     O7 activation.
 6. **Implementation plan.** The plan is the spec's phases R1, R2, R3a, R3b,
-   R4a, R4b, R4c, R5a, R5b and R6 to R8. Each is one dispatch with
-   generated data and tests.
+   R4a, R4b, R4c, R5a, R5b and R6 to R8, and the fix phase R9 after the
+   O2 review. Each is one dispatch with generated data and tests.
    - R4a is the operational caller.
    - R4b holds the recovery-record validators, moved ahead of O0 and the
      diagnostic.

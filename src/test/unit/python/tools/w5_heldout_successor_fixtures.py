@@ -94,7 +94,7 @@ class SuccessorWorld:
         return self.world.provisioner()
 
     def run(self, persist: Persist | None = None, *, grade: bool = True, successor: SuccessorInputs | None = None,
-            inputs=None, source: tuple[str, str] | None = None):
+            inputs=None, source: tuple[str, str] | None = None, returned: bytes = b"rank-terminal"):
         """Drive ``run_operational_successor`` with the faked guest study; grade approval names the copied terminal.
 
         Without ``grade`` the study returns a non-grade result (the tests stand in the witness), as a floor would."""
@@ -107,7 +107,7 @@ class SuccessorWorld:
                 copied = persist(world, lease.rank_approval_sha256, kwargs["evidence_root"])
             world.events.append("dispatch-bound-guests")
             if not grade:
-                return b"rank-terminal"
+                return returned
             terminal = "2" * 64 if copied is None or copied.terminal_sha256 is None else copied.terminal_sha256
             world.grade_disclosure = replace(world.grade_disclosure, terminal_sha256=terminal)
             return b"terminal:" + world.grade_approvals[-1]("1" * 64, terminal, "3" * 64).encode("ascii")

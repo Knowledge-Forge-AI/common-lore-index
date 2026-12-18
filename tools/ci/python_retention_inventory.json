@@ -21365,6 +21365,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r9.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_preflight_diagnostic_orchestration_fixtures.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_plan_fixtures.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_prepare.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r9.tools",
+      "members": [
+        "tools/w5_preflight_diagnostic_prespend.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w6_hosted_supply.test_owners",
       "members": [
         "src/test/unit/python/tools/ci/qualification_w6_supply_contract.unit.test.py"
@@ -79495,6 +79517,42 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_recovery_carry_forward_repo.py",
       "rationale": "ADR 0244 W5 primary recovery R8 carry-forward check: tools/w5_recovery_carry_forward_check.py and its pinned helpers evaluate W5 recovery spec section 8.1 items 1 to 7 between 43d6659c and a candidate head from two git-archive extractions verified against their trees, running the frozen closure, candidate-set and publication-program functions from the extracted revisions in isolated children, with the ADR 0245 allowance, the retention inventory rule, the item 6 pinned AST allowances and the floor import bound; all verified on generated Git repositories that pass and that fail each item, and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_prespend.py",
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_orchestration_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_plan_fixtures.py",
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_prepare.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
       "root": "test_owners",
       "status": "active_unit_test"
     }

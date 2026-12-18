@@ -4,6 +4,10 @@ Both operational callers (primary and successor) run these paths after the owner
 
 - **Returned witness.** ``accept_rank_terminal`` binds it to the copies. If it refuses, the host records a
   no-witness observation carrying the refusal code (R4a ruling 2).
+- **Returned non-witness outside the grade path** (O2 finding M2, phase W5REC-R9). A returned owner result is always
+  after the spend, so a result that is not a witness gets a no-witness observation too: refusal
+  ``w5_rank_terminal_witness_oversize`` for bytes over the witness's 16 KiB parse limit, otherwise
+  ``w5_rank_terminal_unwitnessed_return``. Only a result after the run entered the grade path returns quietly.
 - **Owner raised, copies hold a terminal** (R4a ruling 1, ruling H1). After the verified teardown the host parses
   the copied ``terminal.json`` under its manifest digest, using only the shape rules the witness already applies.
   The pre-teardown facts are unknown, so the result never keeps a floor or a complete ranking:
@@ -52,6 +56,9 @@ from w5_rank_terminal_observation import (
 Publish = Callable[[str, dict[str, Any]], str]
 RecordTerminal = Callable[[RankTerminalObservation, "str | None"], object]
 _TERMINAL_LIMIT = 16 * 1024
+# O2 finding M2: the two no-witness refusals of a returned result that ``is_rank_terminal_witness`` does not accept.
+WITNESS_OVERSIZE = "w5_rank_terminal_witness_oversize"
+UNWITNESSED_RETURN = "w5_rank_terminal_unwitnessed_return"
 _FAILURES = (ValueError, OSError, JournalRefusal)
 
 
@@ -208,21 +215,31 @@ def _published(publish: Publish, state: Mapping[str, str], observation: RankTerm
 
 def observe_returned(publish: Publish, state: Mapping[str, str], result: object, root: Path,
                      identity: tuple[int, int], *, record_terminal: RecordTerminal | None = None) -> None:
-    """After the verified teardown: raise ``RankTerminalObserved`` for any returned witness, accepted or refused."""
+    """After the verified teardown: raise ``RankTerminalObserved`` for any returned witness, accepted or refused,
+    and for any other result outside the grade path (R4a: exactly one observation per spent attempt)."""
     if not is_rank_terminal_witness(result):
-        return
+        if state.get("grade") == "entered":
+            return
+        oversize = type(result) is bytes and len(result) > _TERMINAL_LIMIT
+        raise _published(publish, state, _no_witness(WITNESS_OVERSIZE if oversize else UNWITNESSED_RETURN,
+                                                     state, root, identity), record_terminal)
     try:
         observation = accept_rank_terminal(result, root, expected_identity=identity,
                                            approved_plan_sha256=state.get("rank"),
                                            expected_commitment_sha256=state.get("commitment"))
     except _FAILURES as refused:
-        plan = state.get("rank")
-        try:
-            evidence = None if plan is None else _copies(root, identity, plan)
-            observation = unwitnessed(refusal_code(refused), plan, evidence)
-        except _FAILURES as failure:
-            observation = unwitnessed(refusal_code(failure), plan, None)
+        observation = _no_witness(refusal_code(refused), state, root, identity)
     raise _published(publish, state, observation, record_terminal)
+
+
+def _no_witness(code: str, state: Mapping[str, str], root: Path, identity: tuple[int, int]) -> RankTerminalObservation:
+    """Reading R8 for a returned result: the copies' census when they read, else the copy failure's code."""
+    plan = state.get("rank")
+    try:
+        evidence = None if plan is None else _copies(root, identity, plan)
+        return unwitnessed(code, plan, evidence)
+    except _FAILURES as failure:
+        return unwitnessed(refusal_code(failure), plan, None)
 
 
 def observe_failure(publish: Publish, state: Mapping[str, str], root: Path, identity: tuple[int, int],

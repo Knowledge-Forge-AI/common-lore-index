@@ -5,7 +5,8 @@ Usage: ``run_w5_heldout_preflight_diagnostic.py <host-configuration.json>``
 
 The host configuration is a closed canonical-JSON record of absolute paths and two backing identities; it carries no
 secret and no case material. ``prepare_run`` is step 1 of the controller sequence: everything that refuses before a
-container exists. ``bind_host`` binds the frozen database, publication and model-staging functions into the
+container exists, including the pre-spend image and worker-source checks of
+``w5_preflight_diagnostic_prespend`` (W5REC-R9). ``bind_host`` binds the frozen database, publication and model-staging functions into the
 ``DiagnosticHost`` that ``run_diagnostic`` drives. ``main`` writes the record through ``record_diagnostic``.
 
 The frozen ``run_owned_database`` reads ``engine["census"]`` as the container-id census of ``run_owned_role``; the
@@ -54,6 +55,7 @@ from w5_preflight_diagnostic_plan import (
     DiagnosticAuthority, bind_attempt_1, bind_diagnostic, create_run_root, private_markers_sha256,
     read_custody_directory, verify_computed,
 )
+from w5_preflight_diagnostic_prespend import check_database_image, check_worker_sources
 from w5_preflight_diagnostic_render import init_program_sha256
 from w5_preflight_diagnostic_state import diagnostic_preconditions, record_diagnostic
 from w5_publication_policy_loader import POLICY_MEMBER
@@ -197,6 +199,9 @@ def prepare_run(inputs: HostInputs, *, engine: Mapping[str, Callable[..., Any]],
                    attempt_1_pins=read_runtime_pins(raw["attempt_1_envelope"]).pins)
     verify_computed(authority, recompute(repo, authority, inputs.private_markers))
     check_worker_pins(inputs, authority, repo)
+    # W5REC-R9 (O2 findings B1, m18, M6): the database image and the on-disk worker sources, before any spend.
+    check_database_image(authority, inputs.database_args)
+    check_worker_sources(authority, model_root=inputs.paths["model_root"], closure=inputs.worker_source_closure)
     custody_identity = read_custody_directory(inputs.paths["custody"], authority.commitment)
     containers, volumes = engine["census"]()
     require_match(not containers and not volumes, "w5_diagnostic_stale_resources")
@@ -240,7 +245,7 @@ def bind_host(
             return body(attachment.identifier)
 
         return run_owned_database(
-            engine=database_engine, image=settings.image, phase=settings.phase, args=inputs.database_args,
+            engine=database_engine, image=settings.database_image, phase=settings.phase, args=inputs.database_args,
             approved_args_sha256=settings.database_args_sha256, environment=inputs.database_environment,
             await_ready=lambda attachment: await_admin_ready(
                 attachment, inspect=engine["inspect"], port=settings.postgres_port,

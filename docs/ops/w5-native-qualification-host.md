@@ -799,7 +799,8 @@ the copied terminal and the expected measurement digest by
 `CLOE-RC010-W5REC-R6b` (see "W5 recovery R6b re-pin" below), for generated
 qualification support by `CLOE-RC010-W5REC-R7` (see "W5 recovery R7 re-pin"
 below), and for the merge of those two sibling phases and the floor-cohort
-refusal by `CLOE-RC010-W5REC-R6m` (see "W5 recovery R6m re-pin" below). The
+refusal by `CLOE-RC010-W5REC-R6m` (see "W5 recovery R6m re-pin" below), and
+for the O2 fixes by `CLOE-RC010-W5REC-R9` (see "W5 recovery R9 re-pin" below). The
 in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
@@ -807,7 +808,7 @@ roles with no exception specific to the generated run.
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `71fc542d…` (W5REC-R6m; branch values W5REC-R7 `65a09ef5…` and W5REC-R6b `fbd8838c…`; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `28082ec4…` (W5REC-R9; W5REC-R6m `71fc542d…`; branch values W5REC-R7 `65a09ef5…` and W5REC-R6b `fbd8838c…`; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1153,8 +1154,21 @@ roles with no exception specific to the generated run.
   rows back to R7's manifests, then reverts R7, R3b, R3a, R2 and R1 as
   before. R6b's own branch layer (`f8d39a5f…` to `fbd8838c…`) is subsumed by
   the R6m layer.
-- **Map digest and `base_head`.** The map's own digest is now `46e7b755…`
-  (W5REC-R6m; branch values W5REC-R7 `3ac1c58e…` and W5REC-R6b `ddd3cebd…`; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R9 re-pin (W5REC-R9).** R9 fixes the O2 review findings
+  (spec Appendix J). Two owner rows change; the rank, grade and model
+  sections and pins are unchanged:
+  - `tools/w5_heldout_qualification_owner.py`: `95cfe3b9…` to `ff0a0df2…`
+    (the 16 KiB terminal read, O2 finding m6);
+  - `tools/w5_native_rank_exit_witness.py`: `1a14ecff…` to `dadfbb62…`
+    (an unknown cleanup result, O2 finding m7).
+
+  The owner section keeps 239 tracked members (manifest `71fc542d…` to
+  `28082ec4…`). The host import census re-hashes only the exit-witness row
+  and keeps 657 members; `--check` reports `8f366a6e…` (`08ef1e33…` on R6m).
+  `w5_native_source_projection_phases.py` adds the R9 layer first, which
+  swaps those two rows back to the R6m manifests.
+- **Map digest and `base_head`.** The map's own digest is now `f43bf9f2…`
+  (W5REC-R9; W5REC-R6m `46e7b755…`; branch values W5REC-R7 `3ac1c58e…` and W5REC-R6b `ddd3cebd…`; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1638,11 +1652,13 @@ canonical with the pinned graph and limits
 The program (CALLER6) is the static import closure that
 `w5_static_import_closure.static_closure` computes over `tools` and
 `src/main/python` (the entrypoint's `sys.path` order) from
-`run_w5_heldout_primary` and `w5_heldout_publisher_child`. Added to it are the
+`run_w5_heldout_primary` and `w5_heldout_publisher_child`, and, since
+W5REC-R6, `run_w5_heldout_successor`. Added to it are the
 checkout files the operational path reads as bytes (`OPERATIONAL_DATA`, 23
 members): the role-source map, the rank entry template, the role and model
 bootstraps, the ownership probe, `retrieval_semantic_generator_pins.json` and
-the worker source files. At this candidate the program has 777 members. The
+the worker source files. At `43d6659c` the program had 777 members; on the W5
+recovery head (W5REC-R8 onward, still at W5REC-R9) it has 791. The
 eleven `PUBLICATION_PROGRAM` modules must be a subset. A change to any
 transitive module therefore changes the pin. The entrypoint reads the map
 from its checkout and requires its digest to equal the program's map entry
@@ -2966,7 +2982,9 @@ and fails, rather than skips, if `43d6659c` or INV4 is missing.
 
 The custodian launcher is out of tree. ADR 0244 (decision 1) and spec
 section 3.3 state its contract, O1 produces the revision that implements
-it, O2 reviews that revision, and O3 runs under exactly it. Attempt 1's
+it, and O2 reviews that revision. Its D2 rehearsal runs after O3 (see
+"D2 launcher rehearsal" below), and O7 runs under the reviewed revision.
+Attempt 1's
 launcher exported only the terminal and removed the supervisor, which is
 why its journal was lost (spec section 1).
 
@@ -2983,8 +3001,8 @@ why its journal was lost (spec section 1).
   manifest and the run record at O8; the O8 record carries
   `launcher_export_record_sha256`, and `evidence_checks_passed` covers that
   comparison (spec section 7.4.3).
-- NATIVE10-A under D2 produces `FLOOR-QUALIFIED` only when the run record's
-  exported digests equal the manifest (spec section 8.3).
+- The D2 launcher rehearsal passes only when the run record's export is
+  complete and its exported digests equal the manifest (spec section 8.3).
 
 **R8 readings, flagged for the prompter** (spec section 3.3 and Appendix
 I.4, reading 16; ADR 0244 decision 1):
@@ -2995,6 +3013,60 @@ I.4, reading 16; ADR 0244 decision 1):
   ADR 0244's "No destruction" rule, and the run record says so;
 - the run record also carries the evidence manifest's digest (`null` when
   no manifest exists) and whether the supervisor was removed.
+
+**D2 launcher rehearsal (O1 D2 ruling; placed by W5REC-R9).** D2 is not a
+NATIVE10 leg and never produces a `FLOOR-QUALIFIED` record; NATIVE10-A
+runs once, through G, and produces that record. D2 proves this export
+contract on a real engine through the operational path O7 uses:
+
+- **Cohort.** The launcher's synthetic below-floor rehearsal cohort
+  (`rehearse --floor`), recomputed from H. It is not either generated
+  qualification cohort, so the operational callers accept it; it is
+  acceptable only because the rehearsal writes no qualification record.
+- **When.** After O3: the custodian first writes the H prior-refresh
+  record and the `prior_pins` file from NATIVE10's records on H. The
+  launcher's `prepare` runs the H builder, which refuses a prior record
+  attesting another commit's role-source map, so D2 cannot run earlier.
+  It runs before O7.
+- **Required result.** The host records the guest terminal
+  `inconclusive_floor` (not a refusal), and the run record's
+  `evidence_export` is complete with `exported_equals_manifest` true. The
+  verdict comes from the run record alone (`check_export_record`).
+- **Then.** The custodian generates the H v2 runtime envelope with the H
+  builder revision, and one independent review covers that envelope, the
+  launcher revision, the D2 run record and export, and the v1 runtime
+  offers retained from O3, before O7 activation (spec section 9, O3b).
+- `qualify` and `qualify-probe` are not part of the reviewed launcher.
+
+**NATIVE10 G legs.** They run under the v1 generated runtime offers. The
+operator-side mailbox helper (`tools/w5_native_qualification_mailbox.py`)
+calls `render_runtime_offer` at O3 on the live publication observation,
+and each offer needs an operator runtime review
+(`cloe-w5-generated-runtime-review-v1`); `run_w5_generated_qualification.py`
+does not call the renderer. O2 reviews the renderer only. Retain every
+offer and its review with the NATIVE10 records for the O3b review.
+
+## Preflight diagnostic runtime (W5REC-R9)
+
+The diagnostic envelope is
+`cloe-w5-heldout-preflight-diagnostic-envelope-v2`; v1 is refused. Its
+runtime block pins two images and the engine's image store:
+
+- `database_image` starts only the disposable diagnostic database, with the
+  pinned database arguments (third-from-last argument = this image);
+- `guest_image` runs the measurement guest, the workers, the verifiers and
+  the init containers;
+- `image_store` is `classic` or `containerd`. Each pin is what that store
+  reports as `docker image inspect --format '{{.Id}}'`: the config digest
+  under `classic`, the index digest under `containerd`.
+
+Before the run root, `prepare_run` checks the database arguments against
+the database image and the on-disk model root and worker-closure files
+against the envelope pins (`tools/w5_preflight_diagnostic_prespend.py`).
+**O4 gate:** before approving the O4 plan, the custodian runs the same
+source checks on the model root, and on the engine O4 will use records the
+store and both images' `{{.Id}}`, each equal to its pin. Both go in the O4
+plan; O4 does not start without them (spec section 9).
 
 ## Open items and consequences
 

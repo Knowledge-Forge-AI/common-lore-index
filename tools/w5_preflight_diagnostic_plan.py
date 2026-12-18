@@ -4,7 +4,8 @@ Four closed canonical-JSON records bind one diagnostic run before any engine cal
 
 - the **envelope** (reviewed at O2): H's commit and tree, the cohort, the digest of attempt 1's reviewed runtime
   envelope and the nine pins that must be byte-identical to it, H's recomputed ``publication_inputs``, the digests
-  of the diagnostic program, the runtime (image, phase, guest and PostgreSQL ids, the database arguments), P's
+  of the diagnostic program, the runtime (the database and guest images and the engine image store they are pinned
+  for, phase, guest and PostgreSQL ids, the database arguments), P's
   network literal (R5b2 ruling S2), the init program, the P and V capsule manifests, P's grants, the private
   markers P's scope refuses (G.10 reading R10), the admission constants and the engine call set;
 - its **review**, which names the envelope's digest and passes;
@@ -33,7 +34,8 @@ from retrieval_supplement_primitives import SupplementError, canonical_bytes, di
 from retrieval_w5_matched_inputs import InputCommitment, require_match
 
 PLAN_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-plan-v1"
-ENVELOPE_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-envelope-v1"
+# W5REC-R9 (O2 finding B1): v2 splits the runtime image into a database image and a guest image; v1 is refused.
+ENVELOPE_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-envelope-v2"
 REVIEW_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-envelope-review-v1"
 APPROVAL_SCHEMA = "cloe-w5-heldout-preflight-diagnostic-approval-v1"
 # G.10 reading R9: the packet mirrors ``matched_worker_admission_bytes`` field for field with these values.
@@ -60,8 +62,14 @@ _ENVELOPE_FIELDS = ("schema", "commit", "tree", "cohort_sha256", "attempt_1_enve
                     "publication_inputs_sha256", "diagnostic_program", "runtime", "measurement_network",
                     "init_program_sha256", "capsules", "grants_sha256", "private_markers_sha256", "admission",
                     "engine_call_set_sha256")
-_RUNTIME_FIELDS = ("image", "phase", "guest_uid", "guest_gid", "postgres_uid", "postgres_port",
-                   "database_args_sha256")
+_RUNTIME_FIELDS = ("database_image", "guest_image", "image_store", "phase", "guest_uid", "guest_gid",
+                   "postgres_uid", "postgres_port", "database_args_sha256")
+# O2 finding m18: each image pin is the identifier the engine's image store reports for that image, which is what
+# ``docker image inspect --format {{.Id}}`` prints and what a created container's inspected ``Image`` field holds.
+# Under the classic store that is the image config digest; under the containerd store it is the image index (or
+# manifest) digest. The envelope declares the store the run's engine uses, and every ``Image ==`` check compares the
+# inspected value with the pin in that one form.
+IMAGE_STORES = ("classic", "containerd")
 _PLAN_FIELDS = ("schema", "index", "cohort_sha256", "input_commitment", "head", "envelope_sha256", "review_sha256",
                 "attempt_ids", "catalog_identity", "attempt_1_sha256", "item_7_check_sha256")
 _COMMITMENT_FIELDS = ("cohort", "evaluation_sha256", "frame_sha256", "cases_sha256", "grading_sha256")
@@ -115,7 +123,12 @@ def private_markers_sha256(markers: tuple[str, ...]) -> str:
 
 @dataclass(frozen=True, slots=True)
 class DiagnosticRuntime:
-    image: str
+    """The runtime block: the PostgreSQL 16 database runs from ``database_image``; P, W_x, V_x and the init container
+    run from ``guest_image`` (O2 finding B1). Both pins are in the form ``image_store`` reports (finding m18)."""
+
+    database_image: str
+    guest_image: str
+    image_store: str
     phase: str
     guest_uid: int
     guest_gid: int
@@ -185,7 +198,9 @@ def _envelope(raw: bytes) -> dict[str, Any]:
     for value in program.values():
         _hex(value, "w5_diagnostic_envelope_program")
     runtime = _keys(record["runtime"], _RUNTIME_FIELDS, "w5_diagnostic_envelope_runtime")
-    require_match(type(runtime["image"]) is str and _IMAGE.fullmatch(runtime["image"]) is not None
+    require_match(all(type(runtime[name]) is str and _IMAGE.fullmatch(runtime[name]) is not None
+                      for name in ("database_image", "guest_image"))
+                  and runtime["database_image"] != runtime["guest_image"] and runtime["image_store"] in IMAGE_STORES
                   and type(runtime["phase"]) is str and _PHASE.fullmatch(runtime["phase"]) is not None,
                   "w5_diagnostic_envelope_runtime")
     for name in ("guest_uid", "guest_gid", "postgres_uid"):
@@ -265,7 +280,11 @@ def bind_attempt_1(authority: DiagnosticAuthority, *, attempt_1_envelope_raw: by
                    attempt_1_pins: Mapping[str, str]) -> None:
     """Attempt 1's reviewed envelope: its digest is the envelope's, its nine pins are byte-identical, and its
     ``publication_inputs`` pin is the plan's ``attempt_1_sha256`` (spec 5.2). ``attempt_1_pins`` is
-    ``read_runtime_pins(attempt_1_envelope_raw).pins``, normalized ``sha256:`` values."""
+    ``read_runtime_pins(attempt_1_envelope_raw).pins``, normalized ``sha256:`` values.
+
+    Naming (O2 finding m1): the envelope's ``attempt_1_envelope_sha256`` is the SHA-256 of attempt 1's runtime-envelope
+    file; the plan's ``attempt_1_sha256`` is the ``publication_inputs`` pin inside that file. They are different
+    digests, and swapping them refuses here, before the run root."""
     require_match(type(authority) is DiagnosticAuthority and type(attempt_1_envelope_raw) is bytes
                   and sha256_hex(attempt_1_envelope_raw) == authority.attempt_1_envelope_sha256,
                   "w5_diagnostic_attempt_1_envelope")

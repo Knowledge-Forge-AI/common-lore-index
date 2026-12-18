@@ -118,6 +118,14 @@ _R6M_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
      "d8d090bd3f12ec66329e207ad2817924fe5a8113b4ec8376feef6da21c54f397"),
     ("tools/w5_rank_evidence_custody.py", "f6b2e3ea8ad627e38b67b23dfe4eb47e9856be97f16b905c30812f2f0bddcbf3",
      "26d15bd5c40d299dd85c710c3542e249eccab55d46617248a085f80e2d817c61"))}
-CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "71fc542d867e94bf2616e1b4132a66c32014f2454b0ea0be2c2b484fd70ff34d"}
-PHASES = ((_R6M_ROWS, _PRE_R6M_CANDIDATE), (_R7_ROWS, _PRE_R7_CANDIDATE), (_R3B_ROWS, _PRE_R3B_CANDIDATE),
+_PRE_R9_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "71fc542d867e94bf2616e1b4132a66c32014f2454b0ea0be2c2b484fd70ff34d"}
+# CLOE-RC010-W5REC-R9 (O2 findings m6 and m7): the qualification owner's 16 KiB terminal read and the exit witness's
+# unknown cleanup fact. Owner-only rows as (R6m sha256, R9 sha256); rank, grade and model are unchanged.
+_R9_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_heldout_qualification_owner.py", "95cfe3b9a9b5b49fd386eaf566f23b7e0af55a1b219d738987c99a60074fe5df",
+     "ff0a0df26632634a56b1a8c6b27edc3999a702a4f0da6a61cbf3315d1bf15461"),
+    ("tools/w5_native_rank_exit_witness.py", "1a14ecff09975e83b618a0c150f03f91c126cf3200923199401602e11eca3a7a",
+     "dadfbb627e664383c0e7460ce875bfc35c1620b23f7cb59e7a41731535e0dbba"))}
+CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "28082ec480a081679296d1c8f827f92f26ca8dfb9481b81e32d109662a4c1e1f"}
+PHASES = ((_R9_ROWS, _PRE_R9_CANDIDATE), (_R6M_ROWS, _PRE_R6M_CANDIDATE), (_R7_ROWS, _PRE_R7_CANDIDATE), (_R3B_ROWS, _PRE_R3B_CANDIDATE),
           (_R3A_ROWS, _PRE_R3A_CANDIDATE), (_R2_ROWS, _PRE_R2_CANDIDATE), (_R1_ROWS, _PRE_R1_CANDIDATE))

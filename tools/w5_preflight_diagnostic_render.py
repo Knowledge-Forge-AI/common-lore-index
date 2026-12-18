@@ -12,7 +12,10 @@
 - The **init container** per volume runs as ``0:0`` with ``--cap-drop ALL --cap-add CHOWN``, a read-only root, no
   network and only the volume; ``INIT_PROGRAM`` sets the volume root's mode and owner and verifies both.
 
-Frozen role-host modules are imported, never edited. Host-side; standard library plus those modules.
+Every guest here runs from the envelope's ``guest_image`` (``HostRuntime.image`` is that pin, O2 finding B1); the
+PostgreSQL database runs from ``database_image`` through the frozen database owner. Each inspected ``Image`` is compared
+with the pin in the form the envelope's ``image_store`` reports (finding m18). Frozen role-host modules are imported,
+never edited. Host-side; standard library plus those modules.
 """
 
 from collections.abc import Mapping

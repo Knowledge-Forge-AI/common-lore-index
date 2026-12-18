@@ -116,7 +116,8 @@ class RankTerminalEvidence:
     exit_code: int
     oom_killed: bool
     interrupted: bool
-    process_cleanup_verified: bool
+    # True, False, or None when the cleanup check itself raised (unknown; O2 finding m7, W5REC-R9 reading J.R4).
+    process_cleanup_verified: bool | None
     floor_precheck: str | None
 
     def record(self) -> bytes:
@@ -159,7 +160,7 @@ def rank_terminal_schema(authority: Path, plan_sha256: str) -> object:
 
 def _floor_precheck(*, exit: NativeRoleExit, terminal: dict[str, Any], report: dict[str, Any],
                     evidence: RankEvidence, authority: Path, plan_sha256: str, grade_authority: Path,
-                    assessment: Path | None, cleanup_verified: bool) -> str | None:
+                    assessment: Path | None, cleanup_verified: bool | None) -> str | None:
     """The first failed section 3.3 pre-teardown floor condition, or ``None``."""
     checks = (
         ("w5_rank_floor_exit", exit.exit_code == 0 and exit.oom_killed is False and exit.interrupted is False),
@@ -170,7 +171,7 @@ def _floor_precheck(*, exit: NativeRoleExit, terminal: dict[str, Any], report: d
          and not terminal["technical_conditions"]),
         ("w5_rank_floor_journal_absent", evidence.journal_sha256 is not None
          and report["journal_sha256"] == evidence.journal_sha256),
-        ("w5_rank_floor_process_cleanup", cleanup_verified),
+        ("w5_rank_floor_process_cleanup", cleanup_verified is True),
     )
     for code, passed in checks:
         if not passed:
@@ -213,10 +214,11 @@ def issue_rank_terminal_evidence(
     terminal_sha256 = sha256(raw).hexdigest()
     require_match(type(evidence) is RankEvidence and evidence.plan_sha256 == approved_plan_sha256
                   and evidence.terminal_sha256 == terminal_sha256, "w5_native_rank_evidence")
+    cleanup_verified: bool | None
     try:
         cleanup_verified = verify_rank_and_worker_cleanup() is True
     except Exception:
-        cleanup_verified = False
+        cleanup_verified = None  # The check raised: unknown, not False; the floor is still not kept (m7).
     floor = None if report["status"] != "inconclusive_floor" else _floor_precheck(
         exit=exit, terminal=terminal, report=report, evidence=evidence, authority=authority,
         plan_sha256=approved_plan_sha256, grade_authority=grade_authority, assessment=assessment,
@@ -255,7 +257,8 @@ def parse_rank_terminal_witness(raw: object) -> RankTerminalEvidence:
                   and type(value["commitment_sha256"]) is str and value["commitment_sha256"].startswith("sha256:")
                   and _hex(value["commitment_sha256"].removeprefix("sha256:"))
                   and value["mode"] in {"synthetic", "held_out"} and type(value["exit_code"]) is int
-                  and all(type(value[key]) is bool for key in ("oom_killed", "interrupted", "process_cleanup_verified"))
+                  and all(type(value[key]) is bool for key in ("oom_killed", "interrupted"))
+                  and (value["process_cleanup_verified"] is None or type(value["process_cleanup_verified"]) is bool)
                   and (value["floor_precheck"] is None
                        or (type(value["floor_precheck"]) is str and value["status"] == "inconclusive_floor"
                            and re.fullmatch(r"w5_rank_floor_[a-z_]{1,40}", value["floor_precheck"]) is not None)),

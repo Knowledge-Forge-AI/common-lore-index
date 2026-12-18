@@ -170,6 +170,29 @@ def test_a_floor_witness_never_parses_the_guest_attempt_root(tmp_path: Path, mon
     assert run.witness(evidence).floor_precheck is None
 
 
+def _cleanup_raises() -> bool:
+    raise RuntimeError("w5_role_lifecycle_cleanup_unverified")
+
+
+def test_a_raising_cleanup_check_is_recorded_unknown_and_never_keeps_the_floor(tmp_path: Path, monkeypatch) -> None:
+    """O2 finding m7 (W5REC-R9 reading): a cleanup check that raises records ``process_cleanup_verified`` as None
+    (unknown), not False; the floor precheck still fails on it, and the witness record round-trips."""
+    from retrieval_w5_matched_launch import MatchedLaunchPlan
+    monkeypatch.setattr(witness_module, "MatchedLaunchPlan", MatchedLaunchPlan)
+    floor_service(monkeypatch)
+    run = FloorRun(tmp_path)
+    run.run()
+    evidence = run.persist()
+    run.cleanup_verified = _cleanup_raises
+    witness = run.witness(evidence)
+    assert witness.process_cleanup_verified is None and witness.floor_precheck == "w5_rank_floor_process_cleanup"
+    assert parse_rank_terminal_witness(witness.record()) == witness
+    for value in (0, "unknown"):
+        raw = canonical_bytes(json.loads(witness.record()) | {"process_cleanup_verified": value})
+        with pytest.raises(ValueError, match="w5_rank_terminal_witness"):
+            parse_rank_terminal_witness(raw)
+
+
 def _only_authority(authority: Path):
     original = witness_module.read_member
 

@@ -76,6 +76,16 @@ listed. Appendix I records the rulings, where each is applied, R8's plan
 disposition, the readings R8 adopted (each a question for the prompter)
 and the check's report on the recovery head.
 
+Fix phase CLOE-RC010-W5REC-R9 (operator-approved by the prompter) follows
+the failed O2 review of H `9662dcc5`. It splits the diagnostic runtime into
+a database image and a guest image (envelope v2), states each image pin's
+digest form, adds pre-spend checks of the database arguments and of the
+on-disk worker sources and model root, gives every returned non-witness
+rank result exactly one observation, and writes the O1 sequencing rulings
+into sections 8.3 and 9. Appendix J records each finding, the readings R9
+adopted, the open points for the prompter, and the re-pins. R9 makes a new
+H, so O1 and O2 restart on it (section 9, restarts).
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -1224,8 +1234,9 @@ document vectors together**.
 
   **Volume ownership (R5b2 open item; R5b3).** A fresh volume's root is
   owned by root. The closed engine call set therefore gains exactly one
-  operation: a one-use **init container** per volume, from the same
-  pinned image, with `--network none`, a read-only root filesystem,
+  operation: a one-use **init container** per volume, from the pinned
+  guest image (R9, reading J.R1; see "Runtime images" below), with
+  `--network none`, a read-only root filesystem,
   `--user 0:0`, `--cap-drop ALL --cap-add CHOWN`, no new privileges, and
   only that volume mounted at `/response`. It runs a fixed program, pinned
   in the diagnostic envelope by digest, that requires `/response` to be
@@ -1247,6 +1258,42 @@ document vectors together**.
   the frozen `check_owned_role` unchanged. The `/response` mount is
   therefore the only difference from the model role's profile. Frozen
   role-host code is not edited.
+
+  **Runtime images (R9; O2 finding B1).** The diagnostic runs two
+  images, as the operational code does
+  (`w5_heldout_role_provision.py:61`,
+  `w5_generated_rehearsal_owner.py:70`). No pinned image holds both
+  PostgreSQL 16 and Python: attempt 1's PostgreSQL image has no
+  `python3`, and the SDK image has PostgreSQL 17 only. The envelope's
+  runtime block (schema
+  `cloe-w5-heldout-preflight-diagnostic-envelope-v2`; v1 is refused)
+  therefore carries:
+
+  - `database_image`: the disposable diagnostic database only. The host
+    starts it through the frozen `run_owned_database`, which requires the
+    inspected `Image` to equal it and requires it as the third-from-last
+    database argument;
+  - `guest_image`: P, every W_x, every V_x and every init container.
+    Each guest check (`check_diagnostic_guest`, the `check_owned_role`
+    variant) compares the inspected `Image` with this pin;
+  - `image_store`: `classic` or `containerd`, the image store of the
+    engine the diagnostic runs against.
+
+  The reader refuses a block in which the two images are equal, or the
+  store is neither value.
+
+  **Digest form of each pin (R9; O2 finding m18).** Each image pin is the
+  identity that the declared store reports: the value of
+  `docker image inspect --format '{{.Id}}'` and of a created container's
+  `Image` field. Under the `classic` store that is the image **config**
+  digest; under the `containerd` store it is the image **index** (or
+  manifest) digest. One OCI archive therefore has two possible pin
+  values, and only the one matching the declared store can pass. Every
+  `Image ==` check compares against the pin as written, so a pin in the
+  wrong form fails closed. The engine itself is not queried before the
+  run root, because the closed engine call set is unchanged (reading
+  J.R3). The custodian's O4 gate (section 9) checks both pins on the
+  engine instead, before approval.
 
   **Engine authority and a killed controller (R5b2 open item; R5b3).**
   Before any start, the controller lists, by name only, every container
@@ -1484,7 +1531,10 @@ binds three bare-hex digests in its `publication_inputs` field (section
 5.3):
 
 - `attempt_1_sha256`: the `publication_inputs` pin of attempt 1's
-  reviewed runtime envelope (`ba59405e…`);
+  reviewed runtime envelope (`e3d1a711…`). That envelope file's own
+  SHA-256 (`ba59405e…`) is a different value, the diagnostic envelope's
+  `attempt_1_envelope_sha256` (R9; O2 finding m1). `bind_attempt_1`
+  checks both, each against its own value;
 - `head_sha256`: `publication_inputs_sha256` recomputed on H;
 - `item_7_check_sha256`: the section 8.1 item 7 checker's result digest.
 
@@ -1494,8 +1544,10 @@ three. Each is bound to the reviewed inputs of the run instead:
 
 - `attempt_1_sha256` is carried by the diagnostic plan. The custodian
   writes it from attempt 1's reviewed runtime envelope. The controller
-  reads that envelope from the path the plan names, requires its digest
-  to equal the diagnostic envelope's `attempt_1_envelope` pin, and
+  reads that envelope from the path the host configuration names
+  (`records.attempt_1_envelope`; the plan has no path field), requires
+  its digest to equal the diagnostic envelope's
+  `attempt_1_envelope_sha256` field, and
   requires its `publication_inputs` pin to equal the plan's value.
 - `item_7_check_sha256` is carried by the diagnostic plan. The custodian
   computes it when writing the plan, as the SHA-256 of the exact bytes of
@@ -1820,6 +1872,28 @@ count, every disclosure count, `request_caps_passed` and
   worker source closure and the model bootstrap against their envelope
   pins, and the custody directory (R5b3 closeout, review findings F1 and
   F3).
+- **Pre-spend source checks (R9; O2 findings M6 and B1).** In the same
+  step, before the custody directory, the engine census and the run root,
+  `prepare_run` runs `tools/w5_preflight_diagnostic_prespend.py`:
+  - `check_database_image`: the host's database arguments hash to
+    `database_args_sha256`, name `database_image` as the third-from-last
+    argument followed by `-c` (the shape `run_owned_database` later
+    requires), and never name `guest_image`
+    (`w5_diagnostic_database_args`, `w5_diagnostic_database_image`);
+  - `check_worker_sources`: the on-disk files, not only the host
+    configuration dict. The model source manifest is read under its
+    `model_source_manifest` pin; `verify_capsule` requires the model
+    root's `source` directory to hold exactly the manifest's members with
+    equal digests; every worker-closure entry equals its manifest entry,
+    and `closure_identity("worker", …)` equals `worker_closure`
+    (`w5_diagnostic_worker_sources`). The model root's `artifacts`
+    directory passes `verify_artifact_directory`, its profile identity
+    equals the `model` pin, and the derived requirements equal
+    `model_requirements` (`w5_diagnostic_model_root`).
+
+  A failure therefore refuses before any run root, publication or index
+  spend. `stage_worker` still checks the same bytes again after the run
+  root, and the frozen worker's equality check still runs last.
 - **Before any start.** The controller lists, by name only, every
   container and volume whose name starts with `cloe-w5-diag-`, and
   refuses while any exists.
@@ -1925,6 +1999,11 @@ Before the diagnostic touches the sealed cohort:
   constants; the private-marker list P's scope uses
   (`private_markers_sha256`, reading R10); and the closed inputs the
   controller writes for P and for each verifier;
+- it reviews the runtime block's two images and declared store (R9,
+  section 5.1): the database image runs PostgreSQL 16 with the pinned
+  database arguments, the guest image holds the Python the guests exec,
+  each pin is in the digest form its store reports, and the guest image's
+  provenance is stated (Appendix J.4, open point P1);
 - the operator approves that exact envelope.
 
 ## 6. Custodian records for attempt 1 (O0)
@@ -3008,9 +3087,36 @@ record.
 
 ### 8.3 Requalification on H (NATIVE10)
 
-Each leg uses generated data, and each needs an operator approval. O3 runs
-the legs under exactly the envelopes and launcher revision that O2
-reviewed.
+Each leg uses generated data, and each needs an operator approval.
+
+**Which envelopes each leg runs under (O1 envelope-sequencing ruling,
+corrected by R9 for O2 findings M3 and M5).**
+
+- **G legs (NATIVE10-A G, NATIVE10-C, NATIVE10-B)** run under the v1
+  generated runtime offers. Generated qualification renders and requires
+  v1 offers, and refuses the operational v2 runtime envelope. The offers
+  are rendered at O3, not before: the operator-side mailbox helper
+  (`tools/w5_native_qualification_mailbox.py:77`) calls
+  `render_runtime_offer` (`tools/w5_native_qualification_runtime_offer.py`)
+  on the live publication observation, and each offer needs an operator
+  runtime review (`cloe-w5-generated-runtime-review-v1`).
+  `run_w5_generated_qualification.py` does not call the renderer. O2
+  therefore reviewed the renderer and its H-only pins only, not the
+  offers. Every offer O3 renders, with its review record, is retained
+  with the NATIVE10 records and is checked against H's renderer in the
+  pre-O7 review (section 9).
+- **NATIVE10-C's diagnostic** runs under a generated-cohort diagnostic
+  envelope (v2, section 5.1). It cannot be the sealed diagnostic
+  envelope, whose cohort and attempt-1 pins are the held-out values. That
+  envelope is still to be specified and reviewed before O3 (O2 finding
+  M1; Appendix J.4, open point P3).
+- **The D2 launcher rehearsal** runs under an H v2 runtime envelope that
+  the H builder produces from the H prior-refresh record. That envelope
+  can exist only after NATIVE10's records on H do, so D2 runs after O3
+  and before O7 (section 9, step O3b). This is an explicit exception to
+  "exactly the envelopes O2 reviewed": the rehearsal runs a synthetic
+  cohort, activates nothing, and its envelope, export record and the
+  launcher revision are reviewed together before O7.
 
 - **NATIVE10-A (below floor).**
   - **Cohort:** a generated cohort with one file that naturally projects
@@ -3022,15 +3128,33 @@ reviewed.
     `w5_heldout_operational_caller.py`; the floor cohort since R6m, R7
     ruling F5) and any root inside a qualification home
     (`_refuse_qualification_home`).
-  - **Runs:** once through G, and once inside the reviewed custodian
-    launcher revision (D2), whose export contract R8 documents.
+  - **Runs:** once, through G.
   - **Expected result:** `inconclusive_floor` through the section 3 host
     path.
-  - **Record:** it produces a `FLOOR-QUALIFIED` record, which requires two
-    things. In G, the host re-reads the persisted journal and event chain
-    from the `rank-evidence` host directory after the outer container is
-    gone. In D2, the launcher's run record lists the exported evidence
-    members with digests equal to the manifest.
+  - **Record:** it produces the `FLOOR-QUALIFIED` record that NATIVE10-B
+    succeeds. The host re-reads the persisted journal and event chain from
+    the `rank-evidence` host directory after the outer container is gone.
+- **D2 (launcher rehearsal; NATIVE10-A D2 ruling, placed by R9 for O2
+  finding M3).** Its purpose is to prove the custodian launcher's export
+  contract (R8) on a real engine, through the operational path O7 uses.
+  It is not a generated-qualification leg, and its record is never called
+  `FLOOR-QUALIFIED`.
+  - **Cohort:** the launcher's synthetic below-floor rehearsal cohort
+    (`rehearse --floor`), recomputed from H. It is not either generated
+    qualification cohort, so the operational callers' refusals do not
+    apply; this is acceptable only because the rehearsal produces no
+    qualification record.
+  - **Entry point:** the reviewed launcher revision, through the
+    operational caller. `qualify` and `qualify-probe` are removed from the
+    launcher.
+  - **When:** after the custodian writes the H prior-refresh record and
+    the `prior_pins` file from NATIVE10's records on H, and before O7. It
+    cannot run earlier: the launcher's `prepare` runs the H builder, which
+    refuses a prior record that attests another commit's role-source map.
+  - **Required result:** the host records the guest terminal
+    `inconclusive_floor` (not a refusal), and the run record's
+    `evidence_export` is complete with `exported_equals_manifest` true.
+    The verdict is taken from the run record alone (`check_export_record`).
 - **NATIVE10-C (diagnostic).**
   - **Cohort:** a generated cohort whose expected condition set is
     **empty**, so that NATIVE10-B can complete on it. Coverage of each F
@@ -3094,11 +3218,14 @@ after O1.
 
 - **O1:** the custodian re-derives both from frozen H into scratch and
   compares them byte for byte with the committed files. At the same step,
-  the custodian generates the H runtime envelope (v2 or later, with the
-  `rank-evidence` member) and the diagnostic envelope from H.
+  the custodian generates the diagnostic envelope (v2) from H.
 - **O2:** the independent reviewer re-derives both again, independently,
-  and reviews them together with the envelopes generated at O1.
-- **O3:** runs under exactly those envelopes.
+  and reviews them together with the diagnostic envelope and the
+  launcher revision recorded at O1, and the runtime-offer renderer.
+- **O3:** runs the G legs under the v1 offers rendered there (above).
+- **After O3, before O7:** the custodian generates the H runtime envelope
+  (v2 or later, with the `rank-evidence` member) from NATIVE10's records
+  on H, and it is reviewed independently before activation (section 9).
 - Any mismatch at O1 or O2 is a code change, and the sequence restarts at
   O1.
 
@@ -3654,13 +3781,16 @@ approval.
    - re-derives the host import census and the role-source map from H
      into scratch and compares them byte for byte with the committed
      files (section 8.3);
-   - generates the H runtime and diagnostic envelopes;
+   - generates the diagnostic envelope (v2, section 5.1) from H. The H
+     runtime envelope is not generated here; it needs NATIVE10's records
+     on H (step 6, O3b);
    - produces the custodian launcher revision that implements the export
      contract R8 documents, and records its SHA-256.
 5. **O2.** Independent review of:
-   - the H runtime and diagnostic envelopes generated at O1, and the
-     reviewer's own independent re-derivation of the census and the
-     role-source map;
+   - the diagnostic envelope generated at O1, and the reviewer's own
+     independent re-derivation of the census and the role-source map;
+   - the runtime-offer renderer and its H-only pins (the offers
+     themselves exist only at O3; section 8.3);
    - the `owner` diff, and the successor caller's diff against the primary
      caller;
    - the custodian launcher revision recorded at O1;
@@ -3674,12 +3804,44 @@ approval.
      `measurement_sha256` computation, and the measurement guest's
      residual native and lexical capability and PostgreSQL grants
      (sections 5.1, 5.3 and 5.6).
-6. **O3.** NATIVE10-A (G and D2), then NATIVE10-C, then NATIVE10-B, under
-   exactly the O2-reviewed envelopes and launcher revision. The prompter,
-   as custodian, compares NATIVE10-C's output with the expected output by
-   hand and records that comparison as an O3 evidence member (R7 ruling
-   F4; section 8.3).
+6. **O3.** NATIVE10-A (G), then NATIVE10-C, then NATIVE10-B, each G leg
+   under the v1 runtime offers that the mailbox helper renders at O3 and
+   the operator reviews (section 8.3), and NATIVE10-C under its reviewed
+   generated-cohort diagnostic envelope. Every rendered offer and its
+   review record is retained. The prompter, as custodian, compares
+   NATIVE10-C's output with the expected output by hand and records that
+   comparison as an O3 evidence member (R7 ruling F4; section 8.3).
+
+   **O3b (after O3, before O7; R9, O2 findings M3 and M5).** In this
+   order:
+   1. the custodian writes the H prior-refresh record and the
+      `prior_pins` file from NATIVE10's records on H;
+   2. the D2 launcher rehearsal runs on the synthetic below-floor cohort
+      (section 8.3) and must meet its required result;
+   3. the custodian generates the H v2 runtime envelope with the H builder
+      revision;
+   4. one independent review covers the H v2 runtime envelope, the
+      launcher revision, the D2 run record and export, and the O3 offers
+      and review records checked against H's renderer. O7 activation
+      requires this review.
+
+   O3b may run while O4 to O6 proceed; only O7 waits for it.
 7. **O4.** Diagnostics 1 and 2 on the sealed cohort.
+
+   **O4 gate (R9; O2 finding M6).** Before approving the O4 diagnostic
+   plan, the custodian:
+   - runs the section 5.4 pre-spend source checks against the envelope
+     on the custodian's model root (the source capsule against
+     `model_source_manifest`, the worker-closure files against
+     `worker_closure`, the artifacts against `model` and
+     `model_requirements`);
+   - on the engine the diagnostic will use, records the declared image
+     store and `docker image inspect --format '{{.Id}}'` of both image
+     pins, and requires each to equal its pin as written (section 5.1).
+
+   Both results are recorded in the O4 plan. O4 does not start without
+   them. The controller repeats the source checks before the run root,
+   and the container `Image` checks after it.
 8. **O5.** Rank-blind review.
 9. **O6.** The operator does one of three things:
    - writes the decision, which binds H, for branches (a) and (b);
@@ -3688,7 +3850,8 @@ approval.
      cap, and for (e) from an O0 error found after disposition-1;
    - writes nothing, for any other (e) below the cap, and O4 or O5
      continues within the cap.
-10. **O7.** Branches (a) and (b) only: fresh activation for H, then
+10. **O7.** Branches (a) and (b) only, and only after the O3b review:
+    fresh activation for H under the reviewed H v2 runtime envelope, then
     `successor-1`. The successor caller appends
     `w5r-attempt-2-terminal.json` (section 3.4).
 11. **O8.** Independent review of attempt 2's terminal observation and
@@ -4314,8 +4477,9 @@ changes in parallel.
 ### G.1 The two blockers
 
 1. **R5a ruling 1 could not hold.** It required attempt 1's
-   `publication_inputs` pin (`ba59405e…`) to equal the value recomputed on
-   H. That pin hashes the whole static closure of `PROGRAM_ENTRIES`
+   `publication_inputs` pin (`e3d1a711…`; R5a wrote `ba59405e…`, which is
+   the envelope file's own digest, see the note after G.2) to equal the
+   value recomputed on H. That pin hashes the whole static closure of `PROGRAM_ENTRIES`
    (`tools/w5_heldout_publication_inputs.py:59,92-118`). Two members of
    that closure changed between `43d6659c` and `bbe0867d`:
    `tools/run_w5_heldout_primary.py` and
@@ -4359,6 +4523,18 @@ changes in parallel.
 >    file with an extra field, a non-hex value or a mismatched
 >    request_sha256 is refused, and no path, term or vector bytes appear
 >    in it.
+
+**Naming note (R9; O2 finding m1).** The quote above is kept verbatim.
+Where it says "attempt 1's ba59405e...", the value it means is attempt 1's
+`publication_inputs` pin, which is `e3d1a711…`. `ba59405e…` is the SHA-256
+of attempt 1's runtime-envelope file. The code follows that reading
+(`bind_attempt_1` in `tools/w5_preflight_diagnostic_plan.py`): the
+diagnostic envelope's `attempt_1_envelope_sha256` (`ba59405e…`) must equal
+the digest of the envelope file the host configuration names
+(`records.attempt_1_envelope`), and that file's
+`publication_inputs` pin must equal the plan's `attempt_1_sha256`
+(`e3d1a711…`), which the record discloses. A swap of the two refuses
+before the run root.
 
 The R5a rulings of the same day that R5b2 also applies are these:
 
@@ -5286,3 +5462,160 @@ The helper digests pinned in the CLI were updated for the three changed
 helpers, so the checker and report digests of the I.5 development run are
 superseded; the closeout rerun on `1c18df9a` passed every item again, and
 the O1 custodian run on the committed H gives the binding digests.
+
+## Appendix J. R9: fixes after the O2 review of `9662dcc5`
+
+The O2 independent review (`evidence/RC010-W5REC-O2-REVIEW-1.md`,
+outside the repository) failed H `9662dcc5` on one blocker (B1). R9 fixes
+B1, M2, M6, m1, m6, m7 and m18 in source with tests, writes the O1
+sequencing rulings into sections 8.3 and 9 (M3, M5), and lists the rest as
+disclosures or open points. R9 makes a new H. Every O1 and O2 artifact
+bound to `9662dcc5` is superseded (J.5).
+
+### J.1 Findings and where each is fixed
+
+| Finding | Fix |
+|---|---|
+| B1 (one image for PG16 and the Python guests) | Envelope v2 runtime block with `database_image`, `guest_image` and `image_store` (`tools/w5_preflight_diagnostic_plan.py`); the database starts from `database_image` (`tools/run_w5_heldout_preflight_diagnostic.py` `bind_host`); P, W_x, V_x and init run from `guest_image` (`tools/w5_preflight_diagnostic_controller.py`); the successor caller's envelope schema literal moves to v2 (`tools/w5_heldout_successor_caller.py`), pinned to the plan's constant by a unit test; pre-spend database-argument check (`tools/w5_preflight_diagnostic_prespend.py`); section 5.1 |
+| m18 (digest form) | Section 5.1 rule: each pin is the declared store's `.Id`; `image_store` is a closed field; the engine check is the O4 gate (section 9) |
+| M2 (oversize witness, zero observations) | `observe_returned` (`tools/w5_rank_terminal_copied.py`) gives a returned non-witness outside the grade path one no-witness observation (reading J.R2); tests for the primary and the successor callers |
+| M6 (no pre-spend check of the on-disk worker sources) | `check_worker_sources` in `prepare_run`, before the custody read, the census and the run root (section 5.4); the O4 gate (section 9) |
+| m1 (`ba59405e` / `e3d1a711` naming) | Sections 5.2 and G.1, and a note after the G.2 quote |
+| m6 (8192-byte terminal read) | `_TERMINAL_LIMIT = 16 * 1024` in `tools/w5_heldout_qualification_owner.py` |
+| m7 (cleanup raise recorded as False) | Recorded as `None`; the floor is still not kept (reading J.R4) |
+| M3 (D2 cannot run where ruled) | Section 8.3 (D2) and section 9 step O3b: D2 runs after the H prior-refresh record, before O7 |
+| M5 (offers re-render at O2; wrong caller named) | Section 8.3 and section 9: the mailbox helper renders the offers at O3; O2 reviewed only the renderer; the offers are checked in the O3b review |
+| M1 (no NATIVE10-C diagnostic envelope) | Not fixed; open point P3 |
+| M4 (empty "complete" export allows teardown) | Not fixed (launcher, outside the repository); open point P4 |
+
+### J.2 Plan disposition and plan-review findings
+
+R9's plan was **amended**, not accepted as written:
+
+- **F1:** section 8.3 says O2 reviewed the renderer and its H-only pins
+  only, names the mailbox helper, and requires the O3 offers and their
+  review records to be retained and checked in the O3b review.
+- **F2:** the plan's two new engine operations (store and image
+  identity) were dropped. The closed engine call set stays as the R5b2
+  ruling fixed it; the engine-side image check is the custodian's O4 gate
+  (reading J.R3).
+- **F3:** R9 does not choose the guest image. Open point P1.
+- **F4:** J.5 lists every superseded artifact.
+- **F5:** the orchestration test was split; its fixtures moved to
+  `w5_preflight_diagnostic_orchestration_fixtures.py`. The plan test's
+  `prepare_run` cases moved to `w5_preflight_diagnostic_prepare.unit.test.py`
+  with `w5_preflight_diagnostic_plan_fixtures.py`.
+- **F6:** the primary operational caller has its own oversize test, and
+  the new no-witness branch reads the copies under the same failure
+  handling as the refused branch (`_no_witness`).
+- **F7:** `check_worker_sources` takes the artifact verifier and the
+  requirements deriver as keyword seams; the default is the frozen
+  `verify_artifact_directory`, and one test runs that real verifier and
+  requires its refusal of a generated directory to map to
+  `w5_diagnostic_model_root`. `verify_capsule`'s bare codes map to
+  `w5_diagnostic_worker_sources` or `w5_diagnostic_model_root`.
+- **F8:** m7 is a reading (J.R4), not a schema change.
+- **F9:** the v1 and single-image refusals are tested in the plan reader,
+  the successor precheck and the generated diagnostic's `main`.
+- **F10:** section 9's O3 step is corrected with section 8.3.
+- **F11:** the three new test files and the new tool module are recorded
+  only in two new cohort records,
+  `zzzzzzzzzzzz.cloe_rc010_w5rec_r9.test_owners` and
+  `zzzzzzzzzzzz.cloe_rc010_w5rec_r9.tools`; every existing record is
+  byte-identical (B2 ruling), and the carry-forward check passes item
+  4(c).
+
+### J.3 Readings R9 adopted (questions for the prompter)
+
+- **J.R1.** The init container runs from the guest image. The R5b2 open
+  item said "from the same pinned image", when there was one image. The
+  init program is Python, so it must use the guest image.
+- **J.R2.** A returned owner result that `is_rank_terminal_witness` does
+  not accept gets one no-witness observation (reading R8 of Appendix F),
+  unless the run has already entered the grade path, which owns the
+  attempt. The refusal is `w5_rank_terminal_witness_oversize` for bytes
+  over the 16 KiB parse limit, otherwise
+  `w5_rank_terminal_unwitnessed_return`. If the copies cannot be read, the
+  copy failure's code is recorded instead, as for a refused witness.
+- **J.R3.** No engine operation was added. Before the run root the
+  controller checks only what it can check without an engine (database
+  arguments, pins, on-disk sources). The image identity in the declared
+  store is checked by the custodian at the O4 gate, and by the existing
+  `Image ==` checks on created containers after the run root. A wrong
+  store or pin form therefore still fails closed, but after the spend,
+  unless the O4 gate catches it.
+- **J.R4.** A raise in the rank and worker cleanup check is recorded as
+  `process_cleanup_verified: null` (unknown), not `false`. The witness
+  parser accepts null for this one field; the floor precheck requires
+  `true`, so an unknown result still lowers the floor. The witness schema
+  name is unchanged, as with ruling H2: no sealed run wrote a witness.
+- **J.R5.** O3b may run while O4 to O6 proceed. Only O7 waits for its
+  review.
+- **J.R6.** A v1 diagnostic envelope is refused, not migrated. No sealed
+  diagnostic ran under v1.
+
+### J.4 Open points for the prompter
+
+- **P1 (guest image pin).** O1 ruled the database image (attempt 1's
+  PostgreSQL image). The guest image has no ruling. The candidate with
+  provenance is the `sdk_image` of attempt 1's operational database plan
+  (`tools/w5_heldout_operational_caller.py`), which attempt 1's runtime
+  envelope pins as its owner plan. R9 does not bind the guest pin to that
+  plan in code; the custodian's choice, and the check that it equals that
+  plan's `sdk_image`, belong in the rebuilt O1 envelope and its review.
+- **P2 (O4 engine store).** O1 ruled the database arguments byte for byte
+  with attempt 1's. They embed `4b8c5fb1…`, which is a config digest, so
+  O4 must declare `image_store: classic` and pin both images as config
+  digests, on an engine using the classic store. The qualify probe showed
+  the containerd store on the host engine, where both images report index
+  digests. Running O4 there needs either a classic-store engine or a
+  ruling to re-pin the database arguments in index-digest form.
+- **P3 (M1).** NATIVE10-C needs a generated-cohort diagnostic envelope
+  (v2) that binds `bind_attempt_1` on a generated cohort. It must be
+  specified and reviewed before O3.
+- **P4 (M4).** Whether the launcher keeps the supervisor whenever the
+  ledger shows a spend and no manifest exists, or spec 3.3 states the
+  residual. The launcher is outside the repository.
+
+**Other O2 minors, disclosed and not changed by R9.** m3 (grant
+verification does not cover function `EXECUTE` and other privilege
+kinds); m4 (P-chosen residual channels not listed in 5.3 and 5.6); m5
+(attempt 1's own `cohort_sha256` not compared); m8 (two custody refusals
+the spec does not list); m9 (an outbox publish failure and a
+`BaseException` after the spend get no observation); m10 (no
+qualification-home refusal on the successor's diagnostic-envelope path);
+m11 to m13 and the launcher part of m16 (launcher, outside the
+repository); m14 and m15 (values and digests for the re-review to pin);
+m17 (the W4 attestation's closure is short of five unchanged `src/main`
+modules).
+
+### J.5 Re-pins and superseded artifacts
+
+Every derived pin was regenerated, not hand-edited: the census with
+`tools/w5_native_qualification_host_closure.py --write` then `--check`,
+the role-source map's owner rows by the ops doc's re-render procedure.
+
+| Pin | Before (`9662dcc5`) | After (R9) |
+|---|---|---|
+| Host import census file | `08ef1e33…` (657 members) | `8f366a6e…` (657 members) |
+| `tools/w5_native_rank_exit_witness.py` row (census and owner) | `1a14ecff…` | `dadfbb62…` |
+| `tools/w5_heldout_qualification_owner.py` owner row | `95cfe3b9…` | `ff0a0df2…` |
+| Owner manifest | `71fc542d…` | `28082ec4…` |
+| Role-source map file | `46e7b755…` | `f43bf9f2…` |
+| Rank, grade, model manifests | `66461233…`, `7e939051…`, `98c44973…` | unchanged |
+| Publication program members (H's own reader) | 791 | 791 |
+| Retention inventory files, cohorts | 4682, 1967 | 4686, 1969 |
+
+The diagnostic envelope's H-determined values (`diagnostic_program`,
+`engine_call_set_sha256` and the rest) are recomputed by the custodian
+from the new H, not pinned here.
+
+Superseded by the new H, each needing a fresh O1 and O2: the frozen H
+itself; the O1 diagnostic envelope `ae12fb62…` (and the custodian's
+envelope builder, which must emit v2); the custodian carry-forward report
+`e780c97e…` used as `item_7_check_sha256`; the census and map re-derive
+report; launcher v2 and the H builder, which pin COMMIT and TREE and the
+role-source map `46e7b755…` (`grade_source` `7e939051…` is unchanged);
+and the W4 attestation's
+intersection with the changed paths, which must be recomputed against the
+new B..H path list.
