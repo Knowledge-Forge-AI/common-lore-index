@@ -656,7 +656,7 @@
     "tools/w5_native_qualification_stage_frames.py": "b0cfc9c3492395c7dbaabdd60f3bd8d717fad228f539bdbf2317ab52d1c1d3a5",
     "tools/w5_native_qualification_successor_boundary.py": "3015d795c2d04f800c4f8eacc18f1dcfbc7ad23a95ee5ee8bfc0a41e0ef2e410",
     "tools/w5_native_qualification_supervisor.py": "c5636a7f417f3f339273bf2f912291b9b34373cb1990ca6726d8775fb7784bca",
-    "tools/w5_native_rank_exit_witness.py": "dadfbb627e664383c0e7460ce875bfc35c1620b23f7cb59e7a41731535e0dbba",
+    "tools/w5_native_rank_exit_witness.py": "886e21c892a136c6c62145aa9ac5e43e3a004e9951c42552a6398e3aa6a55be3",
     "tools/w5_native_role_inspection.py": "625a483f559f055621e995fe2232f06003d3e4c4edc78247953c4c9873eff072",
     "tools/w5_postgres_grade_transition.py": "5745751a2433d927755859f4e81f444a7f7a8308889b44f8d8c256688f199c59",
     "tools/w5_rank_evidence_custody.py": "26d15bd5c40d299dd85c710c3542e249eccab55d46617248a085f80e2d817c61",

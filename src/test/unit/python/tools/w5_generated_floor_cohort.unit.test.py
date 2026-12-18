@@ -4,8 +4,14 @@ W5 recovery spec sections 8.3 and 9 item 11. The floor cohort differs from the n
 one public, gold-free file that the product chunker splits into exactly two lexical entries (``F5``); the authority
 accepts exactly these two cohorts; the inner module's expected-field rules; and the plan's optional
 ``expected_measurement_sha256`` reaches the issued ``rank-plan.json`` only when given.
+
+W5REC-R10 (ruling N10-2): the floor file is now 81 ASCII lines, and one test proves through the product's
+descriptor path that every semantic record and fusion query is at most 400 tokens, so ``F8`` cannot fire.
+No exact token-count test exists: ``tokenizers`` is not installed in the test environment and the pinned model's
+``tokenizer.json`` is not available to tests.
 """
 
+import ast
 from dataclasses import asdict, replace
 from hashlib import sha256
 import io
@@ -22,8 +28,8 @@ from common_lore_index_test_support.w5_heldout_operational_world import TOOLS, W
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes, digest_json
 from retrieval_w5_matched_authority import PostgresAuthority
 from w5_generated_floor_cohort import (
-    FLOOR_CONDITIONS, FLOOR_FILE, FLOOR_QUALIFICATION_COHORT, _archives, archives_commitment, floor_file_bytes,
-    floor_qualification_commitment, make_floor_qualification_archives,
+    FLOOR_CONDITIONS, FLOOR_FILE, FLOOR_LINES, FLOOR_QUALIFICATION_COHORT, _archives, archives_commitment,
+    floor_file_bytes, floor_qualification_commitment, make_floor_qualification_archives,
 )
 from w5_generated_role_config import RoleConfiguration
 from w5_heldout_prepare_primary import prepare_primary
@@ -69,7 +75,7 @@ def test_the_floor_cohort_differs_only_in_one_public_file_and_the_digests_over_i
     assert set(native.evaluator) == set(floor.evaluator) and set(native.grader) == set(floor.grader)
     assert {name for name in native.evaluator if native.evaluator[name] != floor.evaluator[name]} == {
         "cohort.json", "source-frame.json", member}
-    assert floor.evaluator[member] == floor_file_bytes() and floor.evaluator[member].startswith(native.evaluator[member])
+    assert floor.evaluator[member] == floor_file_bytes()
     # The file is public and carries no gold: the cases, plans and schedule are the native ones.
     assert json.loads(floor.evaluator["cohort.json"])["binding_policy"][FLOOR_FILE[0]] == "public-dev"
     golds = {(gold["binding"], gold["path"]) for row in json.loads(native.grader["golds.json"]) for gold in row["golds"]}
@@ -89,8 +95,91 @@ def test_the_product_chunker_projects_exactly_one_two_entry_file_only_in_the_flo
     assert _chunks(make_native_qualification_archives()) == {}
     member = "population/{}/{}".format(*FLOOR_FILE)
     assert _chunks(make_floor_qualification_archives()) == {member: 2}
-    lines = floor_file_bytes().decode().splitlines()
-    assert len(lines) == 96 and max(len(line) for line in lines) < 40 and FLOOR_CONDITIONS == ("F5_multi_entry_file",)
+    raw = floor_file_bytes()
+    assert raw.isascii() and len(raw.decode().splitlines()) == FLOOR_LINES == 81
+    defined = [node.name for node in ast.walk(ast.parse(raw)) if isinstance(node, ast.FunctionDef)]
+    assert defined == ["canopy_{}".format(FLOOR_FILE[1].removeprefix("specimen_").removesuffix(".py"))]
+    chunks = build_file_chunks(
+        file_projection_id="generated", binding_id=FLOOR_FILE[0], source_relative_path=member,
+        normalized_text=raw.decode(), artifact_privacy="public", policy_digest="generated",
+        publication_bundle_id="generated", max_chunk_lines=PRODUCTION_MAX_CHUNK_LINES,
+        max_chunk_bytes=PRODUCTION_MAX_CHUNK_BYTES)
+    assert [(chunk.start_line, chunk.end_line) for chunk in chunks] == [(1, 80), (81, FLOOR_LINES)]
+    assert FLOOR_CONDITIONS == ("F5_multi_entry_file",)
+
+
+def test_every_floor_cohort_semantic_record_is_provably_at_most_400_tokens(tmp_path: Path) -> None:
+    """N10-2: every semantic record of every floor-cohort population file, and every fusion query, has
+    ``len(model_text) + 2 <= 400``, which bounds its token count by 400 (F8 fires above 512).
+
+    The records are built by the product path: a SQLite publication of the population files, then
+    ``prepare_public_text_generation`` (descriptor admission, ``map_excerpt``, ``encode_model_text``) and
+    ``matched_document_records``, as ``build_matched_worker_request`` encodes them; each text is re-derived here from
+    its descriptor with ``map_excerpt`` and ``encode_model_text``, as ``_require_request_documents`` does. Extraction
+    and model text do not depend on the database backend, so PostgreSQL yields the same records. Queries are the
+    task clues ``matched_worker_queries`` sends; they are the native cohort's, unchanged.
+
+    Why the bound holds. Assumption, not derived from repository code (no ``tokenizer.json`` is in the repository):
+    the pinned ``BAAI/bge-small-en-v1.5`` tokenizer (pinned by the guest retention records) is BERT WordPiece,
+    i.e. ``BertNormalizer`` + ``BertPreTokenizer`` + ``WordPiece`` with ``[CLS]``/``[SEP]`` post-processing, applied
+    with special tokens and no truncation (``retrieval_semantic_generator_runtime.py``). On ASCII text the
+    normalizer (control-character cleaning, lowercasing, accent stripping, padding around CJK characters) never
+    lengthens the text. Pre-tokenization splits it into non-empty runs of non-whitespace characters. WordPiece turns
+    each run either into pieces of at least one character each or into a single ``[UNK]``. So the token count is at
+    most the number of non-whitespace characters plus 2, which is at most ``len(text) + 2``.
+    """
+    from dataclasses import replace
+
+    from common_lore_index_test_support.retrieval_body_fixtures import make_body_identity
+    from common_lore_index_test_support.retrieval_body_publication_fixture import (
+        BodyStoreFixture, publish_body_fixture, write_body_home,
+    )
+    from retrieval_public_text_contracts import PrivateMarkerScope
+    from retrieval_public_text_excerpt import encode_model_text, map_excerpt
+    from retrieval_w5_matched_design import Arm
+    from retrieval_w5_matched_inputs import load_matched_input
+    from retrieval_w5_matched_publications import refusal_for
+    from retrieval_w5_matched_worker_queries import matched_document_records
+    from w5_synthetic_matched_archives import EVALUATOR, PUBLIC, synthetic_policy
+
+    archives = make_floor_qualification_archives()
+    population = {tuple(name.split("/")[1:]): raw for name, raw in archives.evaluator.items()
+                  if name.startswith("population/")}
+    assert len(population) == 24 and all(raw.isascii() for raw in population.values())
+    for (alias, path), raw in population.items():
+        (tmp_path / "source" / alias).mkdir(parents=True, exist_ok=True)
+        (tmp_path / "source" / alias / path).write_bytes(raw)
+    policy, bindings = synthetic_policy()
+    published = {alias: bindings[alias] for alias in PUBLIC}
+    public_policy = replace(policy, bindings={key: policy.bindings[key] for key in published.values()})
+    identity = make_body_identity()
+    home = write_body_home(tmp_path / "sqlite", tmp_path / "source", identity=identity, bindings=published,
+                           policy=public_policy)
+    scope = PrivateMarkerScope.create(("SYNTHETIC_PRIVATE_MARKER",))
+    prepared = BodyStoreFixture(publish_body_fixture(home, identity=identity, policy=policy)).public_text(scope)
+    # The file nodes carry no excerpt span on either backend; they yield no semantic record.
+    assert {(item.canonical_key, item.reason) for item in prepared.exclusions} == {
+        (f"file:{alias}/{path}", "public_text_span_invalid") for alias, path in population}
+    alias_of = {binding: alias for alias, binding in published.items()}
+    texts, spans = [], set()
+    for document, record in zip(prepared.documents, matched_document_records(prepared), strict=True):
+        descriptor = document.descriptor
+        key = (alias_of[descriptor["source_binding_id"]], descriptor["source_relative_path"])
+        span, _ = map_excerpt(population[key], descriptor["start_line"], descriptor["end_line"],
+                              projected_raw_line_count=None, private_markers=scope.markers)
+        assert span is not None and record.text == document.model_text == encode_model_text(
+            descriptor["canonical_key"], descriptor["kind"], descriptor["display_name"], key[1], span.excerpt,
+            private_markers=scope.markers)
+        spans.add((key, descriptor["start_line"], descriptor["end_line"]))
+        texts.append(record.text)
+    assert {key for key, _, _ in spans} == set(population) and len(texts) == 48
+    assert (FLOOR_FILE, 1, FLOOR_LINES) in spans
+    commitment = archives.write(tmp_path / "custody", include_grade=False)
+    inputs = load_matched_input(tmp_path / "custody", EVALUATOR, commitment)
+    queries = [task.clue for task in inputs.tasks if refusal_for(task, Arm.FUSION) is None]
+    assert queries and all(text.isascii() for text in texts + queries)
+    longest = max(texts + queries, key=len)
+    assert len(longest) + 2 <= 400, (len(longest), longest[:120])
 
 
 def test_exactly_two_generated_qualification_cohorts_are_accepted() -> None:

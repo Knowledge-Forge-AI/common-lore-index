@@ -5,8 +5,15 @@ native qualification cohort with one change: the public, gold-free ``oak/specime
 product chunker (80 lines per chunk under the held-out projection limits) projects it as exactly two lexical
 entries. Every other member is built by the unchanged ``w5_synthetic_matched_archives`` helpers, so the two cohorts
 differ only in that file, its source-frame row and the digests that cover them; ``_archives`` with the unchanged
-source rebuilds the native cohort byte for byte (a unit test pins that). Each extra line is a short comment, so
-neither chunk approaches the record-token or byte limits and no other F or T condition can arise from it.
+source rebuilds the native cohort byte for byte (a unit test pins that).
+
+W5REC-R10 (ruling N10-2; NATIVE10-A refused, 2026-12-18): the R7 file (the native three lines, then 93 comment
+lines, 96 in all) made its whole-file ``python.module`` semantic record about 571 tokens, so ``F8_record_tokens``
+fired beside ``F5``. The file is now ``FLOOR_LINES`` = 81 pure-ASCII lines: one short function, 79 blank lines and
+one comment, so the chunks are lines 1-80 and 81-81. Every line still costs two model-text characters (the JSON
+``\\n``), so 96 lines leave about 20 characters of content under the 400 bound below and cannot keep the R7 head; 81
+lines leave a wide margin. ``w5_generated_floor_cohort.unit.test.py`` proves through the product's descriptor path that every semantic record of every population file, and every fusion query, has
+``len(model_text) + 2 <= 400``, which bounds its BERT WordPiece token count by 400.
 """
 
 from hashlib import sha1, sha256
@@ -21,15 +28,14 @@ from w5_synthetic_matched_archives import (
 FLOOR_QUALIFICATION_COHORT = "generated-native-qualification-floor"
 FLOOR_FILE = ("oak", "specimen_11.py")
 FLOOR_CONDITIONS = ("F5_multi_entry_file",)
-FLOOR_LINES = 96
+FLOOR_LINES = 81
 
 
 def floor_file_bytes() -> bytes:
-    """The two-entry file: the native file's three lines, then short comment lines up to ``FLOOR_LINES``."""
+    """The two-entry file: one short function, blank lines, then a comment as line ``FLOOR_LINES``."""
     alias, path = FLOOR_FILE
     number = int(path.removeprefix("specimen_").removesuffix(".py"))
-    head = f"def canopy_{number}():\n    # synthetic evidence\n    return '{alias} branch {number}'\n"
-    return (head + "".join(f"# ring {line}\n" for line in range(4, FLOOR_LINES + 1))).encode()
+    return (f"def canopy_{number}(): pass\n" + "\n" * (FLOOR_LINES - 2) + f"# {alias}\n").encode("ascii")
 
 
 def _floor_source() -> tuple[dict, dict[str, bytes]]:

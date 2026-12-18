@@ -620,7 +620,11 @@ accepting it:
   72/0/0, journal and detailed preflight `below_floor`, postflight
   `verified`, a non-empty `floor_conditions` and an empty
   `technical_conditions`;
-- the rank authority holds exactly the reservation and the terminal;
+- the rank authority holds exactly `reservation-<plan>.json`,
+  `native-custody-<plan>.json` (the rank custody envelope that
+  `execute_rank` publishes before ranking, which the grade path reads)
+  and `terminal-<plan>.json`; nothing else is tolerated (ruling N10-1,
+  Appendix J.7);
 - the grade authority and assessment roots are empty;
 - rank-container and worker cleanup is verified.
 
@@ -5684,3 +5688,198 @@ Where each ruling applies:
 None of these rulings changes source, a frozen record shape (section 6),
 the attempt 1 record (section 1), the witness schema name or the v2
 envelope's field set.
+
+### J.7 Prompter rulings on NATIVE10-A (R10)
+
+NATIVE10-A refused, 2026-12-18. The O3 native leg NATIVE10-A (section 8.3)
+ran once on H `89d50914`. The guest ended `inconclusive_floor`, with
+cleanup proven and 72/0/0 slots, but the host refused the floor for two
+reasons:
+
+- **(a) Floor conditions.** They were `[F5_multi_entry_file,
+  F8_record_tokens]`, not `F5` alone. R7's 96-line `oak/specimen_11.py`
+  gave its whole-file `python.module` semantic record about 571 tokens,
+  and F8 fires above 512 (`tools/retrieval_w5_matched_floor.py`). The R7
+  tests fixed every token count at 8 and never tokenized the fixture.
+- **(b) Rank-authority census.** The rank-terminal witness required the
+  rank authority to hold exactly the reservation and the terminal. But
+  `execute_rank` publishes `native-custody-<plan>.json` before ranking, so
+  the census returned `w5_rank_floor_rank_authority`. The R3b floor tests
+  never published that file. The same witness runs on the operational
+  native path, so every genuine native floor would have been lowered to
+  `technical_failure`.
+
+Because the witness refused first, the host's row and chain checks
+(`verify_floor_rows`, `verify_floor_chain`) and the grade-authority and
+assessment emptiness checks never ran natively.
+
+Phase CLOE-RC010-W5REC-R10 (operator-approved by the CLOE v0.1.0
+prompter under maintainer delegation) records these rulings. The
+prompter's text, verbatim:
+
+> PROMPTER RULINGS (binding; record them in the spec's recovery rulings appendix alongside J.6, citing 'NATIVE10-A refused, 2026-12-18'):
+>
+> N10-1. Amend spec 3.3: at the floor precheck the rank authority holds exactly reservation-<plan>.json, native-custody-<plan>.json and terminal-<plan>.json; nothing else is tolerated. Change the witness check to that exact set. Search for every other place (code, spec, ops doc, ADR 0244, tests, the generated and operational paths, the grading handoff) that states or enforces a census of the rank authority and make them consistent; report each.
+>
+> N10-2. Fix the generated floor fixture only (F8 rule unchanged): oak/specimen_11.py must still project exactly two lexical entries under the production chunker (so floor conditions stay exactly F5_multi_entry_file), and every semantic record of every population file in the floor cohort must be provably at most 400 tokens. A suggested shape: keep 96 lines but make them nearly token-free (e.g. the short head, blank lines, then a few short comment lines); check build_file_chunks still gives [(1,80),(81,96)] with production limits. Re-pin everything that depends on the cohort (cohort/commitment digests, the floor commitment accepted by require_native_qualification_commitment, docs and README values, the docstring, tests). The native cohort must not change.
+>
+> Proof without a native run: add a unit test that, for every semantic record the floor cohort produces (use the product's own descriptor/admission path to build the records and encode_model_text for the text), asserts len(model_text) + 2 <= 400. Justify in the test docstring why that bounds the token count (BERT WordPiece: normalization does not lengthen ASCII text; each pre-token yields at least one character per sub-token, or one [UNK]; plus [CLS]/[SEP]); if the fixture text is not pure ASCII, make it so. If the test image used by tools/run_tests.py has the tokenizers package and the pinned model's tokenizer.json is available to tests without network, also add an exact-count test; otherwise say so.
+>
+> N10-3. Add a floor-witness test that publishes the custody file the way the real rank entry does (through execute_rank, or a fixture that calls publish_rank_custody) and drives issue_rank_terminal_evidence through the full floor path, so that the census, verify_floor_rows, verify_floor_chain and the grade-authority and assessment checks all run and pass on a genuine floor, and each refuses on a one-member perturbation (extra member, missing custody file, non-empty grade authority, non-empty assessment).
+>
+> Also: correct the stale '1200-second' publication deadline wording if present in docs (the publication pin is 240 s), and change nothing else.
+
+Where each ruling applies:
+
+| Ruling | Effect |
+|---|---|
+| N10-1 | `_floor_precheck` in `tools/w5_native_rank_exit_witness.py` requires exactly the three members; the refusal code is unchanged (`w5_rank_floor_rank_authority`). Section 3.3 states the three-member census, and the ops doc's "Rank-terminal witness (W5REC-R3b)" section gains the same clause. |
+| N10-2 | `tools/w5_generated_floor_cohort.py`: `FLOOR_LINES = 81`, and the floor file is one short function, 79 blank lines and one comment, all ASCII. The docstring now gives the measured reason instead of the unchecked token claim. The F8 rule is unchanged, and so is the native cohort (`c595795d…`, byte-identical; a unit test rebuilds it). |
+| N10-2 proof | `test_every_floor_cohort_semantic_record_is_provably_at_most_400_tokens` in `w5_generated_floor_cohort.unit.test.py` (details below). |
+| N10-3 | `GeneratedRank.run` (`w5_rank_floor_fixtures.py`) publishes the custody envelope with the real `publish_rank_custody` before `run_matched_ranking`, as `execute_rank` does. `w5_rank_floor_journal.unit.test.py` adds a genuine-floor test, four one-member perturbations, a `missing-custody` forged variant, and a source check that `execute_rank` publishes custody to `RANK_AUTHORITY` before it ranks there. |
+| 1200-second wording | Not present. The only "1,200-second" phrases are body-study lifetimes (`tools/runner_body_study.py`, `tools/runner_pgvector_study.py`, `docs/specs/cloe-w5-supplement-study-v1.md`), which are unrelated. The ops doc already states the 240-second publication wait. Nothing changed. |
+
+**N10-1 census search.** Every place that states or enforces a census of
+the rank authority, and what R10 did with it:
+
+| Place | What it does | R10 |
+|---|---|---|
+| `w5_native_rank_exit_witness._floor_precheck` | Enforces the floor census | Changed to the three members |
+| Section 3.3 (floor precheck list) | States the census | Amended |
+| Ops doc, "Rank-terminal witness (W5REC-R3b)" | Listed the codes, stated no census | Census clause added |
+| ADR 0244 | States no rank-authority census | Unchanged |
+| `w5_native_sequential_supervisor` (before launch) | Requires an empty rank and grade authority | Consistent (the precondition before any member exists); unchanged |
+| `w5_generated_role_config`, `w5_preflight_diagnostic_composition` | Require empty roots before a run | Consistent; unchanged |
+| `retrieval_w5_matched_launch` | Publishes the reservation, then the terminal | Unchanged |
+| `w5_native_rank_entry.execute_rank` / `w5_rank_custody_envelope` | Publishes, and reads by name, the custody file | Unchanged (frozen reader) |
+| `w5_heldout_qualification_owner`, `w5_generated_rank_interrupt_probe` | Read the reservation and terminal by name | Unchanged |
+| `w5_generated_grade_predecessor`, grading handoff (`retrieval_w5_matched_grading_handoff`) | Read the terminal, reservation and custody by name; no listing | Unchanged |
+| `w5_rank_evidence_custody.copy_rank_evidence` | Copies only the terminal from the authority | Unchanged |
+| Generated and operational native paths | Both reach the same witness through `run_native_supervisor` | No other change needed |
+| Tests | The `rank-authority` forged variant (extra member) stays; `missing-custody` and the R10 tests are added; `w5_rank_terminal_witness.unit.test.py`'s floor cases stop at `journal_absent`, before the census | Unchanged apart from the R10 additions |
+
+No other census of the rank authority's members was found.
+
+**N10-2 shape: a recorded deviation from the suggested shape.** The
+suggested 96-line shape cannot pass the required proof while keeping the
+R7 head, and leaves almost no margin without it:
+
+- The model text is a JSON object (`encode_model_text`). Its fixed part
+  for this file (`v`, `canonical_key`, `kind`, `display_name`,
+  `source_relative_path` and the keys) is about 186 characters.
+- JSON writes each line break as the two characters `\n`, so 96 lines
+  cost at least 192 more characters.
+- That gives at least 378 characters before any content (`len + 2` about
+  380), leaving about 20 characters for the file's content. The R7 head
+  alone (66 characters) brings `len + 2` to about 446.
+
+The binding rules are two lexical entries and the 400 bound, so R10 uses
+81 lines instead, which keeps a short function and leaves a wide margin
+(closeout correction of work-review finding F1: an earlier draft said the
+96-line shape could not pass at all). The measured results:
+
+| Check | Result |
+|---|---|
+| `build_file_chunks`, production limits | `[(1, 80), (81, 81)]` |
+| Second chunk | One comment line. NATIVE10-A's second chunk was all comments and F5 fired, so a comment-only chunk counts. |
+| Longest record: the whole-file module record (1..81) | 374 characters (`len + 2` = 376) |
+| Other records | At most 270 characters |
+| Records | 48: a module and a function record per population file |
+| Exclusions | The 24 `file:` nodes (`public_text_span_invalid`), the same on every population file and backend |
+
+**The proof test.**
+
+- It publishes the 24 population files with SQLite (`write_body_home`,
+  `publish_body_fixture`) and builds the records with
+  `prepare_public_text_generation` and `matched_document_records`.
+- It re-derives each text from its descriptor with `map_excerpt` and
+  `encode_model_text`, as `_require_request_documents` does.
+- It also bounds every fusion query (the task clues
+  `matched_worker_queries` sends). F8 takes the maximum over documents
+  and queries, so the expectation that F5 alone fires also rests on the
+  queries; they are the native cohort's, unchanged.
+- It asserts that every text is ASCII and that `len(text) + 2 <= 400`.
+
+The docstring gives the bound and states its premise as an assumption.
+The pinned `BAAI/bge-small-en-v1.5` tokenizer is taken to be BERT
+WordPiece. Nothing in the repository shows this, because there is no
+`tokenizer.json`; the tokenizer identity is pinned in the guest
+retention records.
+
+**No exact token-count test.** The `tokenizers` package is not installed
+in the environment `tools/run_tests.py` uses: it is not in
+`pyproject.toml`'s extras, and the uv-locked development venv lacks it.
+No `tokenizer.json` is available to tests without network access.
+
+**Plan disposition.** R10's plan was **amended**:
+
+- **Shape.** The plan's 81-line shape was adopted, replacing the
+  suggested 96-line shape, for the reason above.
+- **"Nothing excluded".** The plan's assertion was wrong. The test
+  asserts the exact 24 `file:` exclusions instead.
+- **Review findings.**
+  - **F1:** fusion queries are bounded too.
+  - **F2:** the comment-only second chunk is cited above.
+  - **F3:** the census prediction was confirmed: only the witness row,
+    657 members.
+  - **F4:** the tokenizer premise is stated as an assumption.
+  - **F5:** every old floor value (evaluation `db02856c…`, frame
+    `d13a7e22…`, grading `26699358…`, cohort `d870b4b2…`, file
+    `d823df30…`) was searched for across the checkout. Only the
+    operational caller pin held one.
+  - **F6:** `ci/betterleaks_config.unit.test.py` was added to the gate.
+  - **F7:** the custody file now appears in every `GeneratedRank` rank
+    authority, including the complete-ranking, T7 and F8 runs of
+    `w5_heldout_operational_*` and `w5_generated_floor_*`. Those modules
+    are in the scoped gate.
+  - **F8:** the `verify_floor_rows` and `verify_floor_chain` spies patch
+    the `w5_rank_floor_journal` module globals, and
+    `witness.floor_precheck` is asserted directly.
+  - **F9:** the ops doc's "Below-floor cohort" bullet says the file
+    replaces the native one, and names the proof test.
+
+**Re-pins.** Every derived pin was regenerated, not hand-edited: the
+census with `--write` then `--check`, and the role-source map's owner
+rows by the ops doc's re-render procedure.
+
+| Pin | Before (`89d50914`) | After (R10) |
+|---|---|---|
+| Floor commitment `evaluation_sha256` | `db02856c…` | `0e442e3b…` |
+| Floor commitment `frame_sha256` | `d13a7e22…` | `a975031d…` |
+| Floor commitment `grading_sha256` | `26699358…` | `28520b75…` |
+| Floor commitment `cases_sha256` | `78f34627…` | unchanged |
+| Floor cohort digest (`FLOOR_QUALIFICATION_COHORT_SHA256`; `require_native_qualification_commitment` derives the commitment at run time, with no literal pin) | `d870b4b2…` | `b61c5f59…` |
+| Floor file `oak/specimen_11.py` | `d823df30…` (993 bytes) | `881765a0…` (107 bytes) |
+| Native commitment | `c595795d…` | unchanged |
+| `tools/w5_generated_floor_cohort.py` owner row | `6f2a0660…` | `5bc6fda0…` |
+| `tools/w5_native_rank_exit_witness.py` row (census and owner) | `dadfbb62…` | `886e21c8…` |
+| Owner manifest | `28082ec4…` | `6a1f71fc…` |
+| Role-source map file | `f43bf9f2…` | `5cfa2d49…` |
+| Host import census file | `8f366a6e…` (657 members) | `5c0e57b3…` (657 members) |
+| Rank, grade, model manifests | `66461233…`, `7e939051…`, `98c44973…` | unchanged |
+
+No README or other doc pinned the floor cohort digests.
+
+**Superseded by R10's commit**, as in J.5: any O1 or O2 artifact bound to
+H `89d50914` or to the values above. That includes envelopes or reviews
+that pin COMMIT, TREE, the role-source map `f43bf9f2…` or the floor cohort
+`d870b4b2…`. NATIVE10-A's record on `89d50914` stays a refused record and
+is not rewritten.
+
+**Not verified without a native run:**
+
+- the exact token counts (no tokenizer is available to tests);
+- that PostgreSQL yields the same model texts and descriptor spans as the
+  SQLite publication the proof test uses. The test assumes extraction and
+  model text do not depend on the database backend; NATIVE10-A ranks
+  against PostgreSQL, so its rerun is the check for this premise
+  (closeout addition, work-review finding F2);
+- that a native run of the new cohort reports `F5_multi_entry_file`
+  alone;
+- that the production lexical generation counts the mostly blank first
+  chunk as one entry. The chunker and NATIVE10-A's comment-only second
+  chunk both support this.
+
+None of these rulings changes the witness schema name, a frozen record
+shape (section 6), the F8 rule, the native cohort or the attempt 1
+record.

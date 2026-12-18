@@ -11,6 +11,10 @@ W5REC-R4a: ``GeneratedRank`` is the same real launch for any approved plan and r
 run can rank its own lease's plan: with two lexical entries for one file (``F5``), before vector generation (the
 partial-generation state, with a shortfall-bound fit) or with any fit. ``supervise_floor`` (moved from R3b's owner
 test) drives the real sequential supervisor's floor branch.
+
+W5REC-R10 (ruling N10-3): ``GeneratedRank.run`` first publishes the rank custody envelope with the real
+``publish_rank_custody``, as ``execute_rank`` does before ``run_matched_ranking``, so every rank authority here
+holds the custody file, the reservation and the terminal, and the witness census runs on the real member set.
 """
 
 from collections.abc import Callable, Iterator, Mapping
@@ -45,8 +49,10 @@ from retrieval_w5_matched_launch import (
 from retrieval_w5_matched_publications import (
     MatchedPublications, bind_matched_provisioning, bind_matched_publications, full_policy_digest,
 )
+from w5_native_custody_base import ConfigurationEvidence, RankCustodyEvidence
 from w5_native_rank_exit_witness import RankTerminalEvidence, issue_rank_terminal_evidence
 import w5_native_sequential_supervisor as supervisor
+from w5_rank_custody_envelope import publish_rank_custody
 from w5_rank_evidence_custody import JOURNAL, RankEvidence, copy_rank_evidence
 from w5_rank_floor_journal import RankTerminalObservation, accept_rank_terminal
 
@@ -166,6 +172,10 @@ class GeneratedRank:
         digest = plan.identity()
         split = plan.split_runtime
         assert split is not None
+        # As ``execute_rank`` does: the real custody envelope first, then the reservation and terminal (N10-3).
+        self.custody_sha256 = publish_rank_custody(authority, RankCustodyEvidence(
+            digest, (plan.attempt_owner, plan.evaluator_owner, (1000, 9), plan.authority_owner),
+            ConfigurationEvidence((1000, 10), "c" * 64, ("b" * 64,), split.rank.configuration_sha256)))
 
         @contextmanager
         def open_runtime(inputs: Any) -> Iterator[MatchedRankingRuntime]:

@@ -800,7 +800,9 @@ the copied terminal and the expected measurement digest by
 qualification support by `CLOE-RC010-W5REC-R7` (see "W5 recovery R7 re-pin"
 below), and for the merge of those two sibling phases and the floor-cohort
 refusal by `CLOE-RC010-W5REC-R6m` (see "W5 recovery R6m re-pin" below), and
-for the O2 fixes by `CLOE-RC010-W5REC-R9` (see "W5 recovery R9 re-pin" below). The
+for the O2 fixes by `CLOE-RC010-W5REC-R9` (see "W5 recovery R9 re-pin" below), and
+for the NATIVE10-A fixes by `CLOE-RC010-W5REC-R10` (see "W5 recovery R10 re-pin"
+below). The
 in-tree `project_role_source` reader accepts all four
 roles with no exception specific to the generated run.
 
@@ -808,7 +810,7 @@ roles with no exception specific to the generated run.
 |---|---|
 | grade | `7e939051…` (W5REC-R2; W5REC-R1B `76abf6dd…`; PRIOR-REFRESH1 `d30123c1…`; CI175-FIXES1 `c35af327…`; UNIT-REGRESSIONS1 `14da5f85…`; NATIVE7 and NATIVE8 executed `35d3109e…`) |
 | model | `98c44973…` (unchanged) |
-| owner | `28082ec4…` (W5REC-R9; W5REC-R6m `71fc542d…`; branch values W5REC-R7 `65a09ef5…` and W5REC-R6b `fbd8838c…`; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
+| owner | `6a1f71fc…` (W5REC-R10; W5REC-R9 `28082ec4…`; W5REC-R6m `71fc542d…`; branch values W5REC-R7 `65a09ef5…` and W5REC-R6b `fbd8838c…`; W5REC-R3b `f8d39a5f…`; W5REC-R3a `02baf469…`; W5REC-R2 `316fe6f6…`; W5REC-R1B `589a268c…`; CI175-FIXES3 `905af806…`; CI175-FIXES1 `28b6009f…`; UNIT-REGRESSIONS1 `e776cd39…`; NATIVE8 executed `8dc6744a…` from FAILPOINT-DIAG1; FAILPOINT-TERMINAL1 was `10abd663…`, CALLER5 `410bcf75…`, CALLER4 `87b91d99…`, CALLER3 `a54995cd…`, CALLER2 `a9492e19…`; NATIVE7 executed `731b22d8…`) |
 | rank | `66461233…` (W5REC-R2; W5REC-R1B `20f387f4…`; PRIOR-REFRESH1 `c3bd3bb0…`; CI175-FIXES1 `791c2112…`; UNIT-REGRESSIONS1 `c1796571…`; NATIVE7 and NATIVE8 executed `6cbc2a43…`) |
 
 - **Owner resources.** An owner `resources/rdbms/<path>` member (`.sql` or
@@ -1167,8 +1169,24 @@ roles with no exception specific to the generated run.
   and keeps 657 members; `--check` reports `8f366a6e…` (`08ef1e33…` on R6m).
   `w5_native_source_projection_phases.py` adds the R9 layer first, which
   swaps those two rows back to the R6m manifests.
-- **Map digest and `base_head`.** The map's own digest is now `f43bf9f2…`
-  (W5REC-R9; W5REC-R6m `46e7b755…`; branch values W5REC-R7 `3ac1c58e…` and W5REC-R6b `ddd3cebd…`; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
+- **W5 recovery R10 re-pin (W5REC-R10).** R10 fixes the NATIVE10-A refusal
+  (spec Appendix J.7, rulings N10-1 and N10-2). Two owner rows change; the
+  rank, grade and model sections and pins are unchanged:
+  - `tools/w5_generated_floor_cohort.py`: `6f2a0660…` to `5bc6fda0…` (the
+    81-line floor file, N10-2);
+  - `tools/w5_native_rank_exit_witness.py`: `dadfbb62…` to `886e21c8…`
+    (the three-member rank-authority census, N10-1).
+
+  The owner section keeps 239 tracked members (manifest `28082ec4…` to
+  `6a1f71fc…`). The floor cohort is not a host import census member, so the
+  census re-hashes only the exit-witness row and keeps 657 members;
+  `--check` reports `5c0e57b3…` (`8f366a6e…` on R9). The operational
+  caller's `FLOOR_QUALIFICATION_COHORT_SHA256` moves from `d870b4b2…` to
+  `b61c5f59…`; the caller is in neither the map nor the census.
+  `w5_native_source_projection_phases.py` adds the R10 layer first, which
+  swaps those two rows back to the R9 manifests.
+- **Map digest and `base_head`.** The map's own digest is now `5cfa2d49…`
+  (W5REC-R10; W5REC-R9 `f43bf9f2…`; W5REC-R6m `46e7b755…`; branch values W5REC-R7 `3ac1c58e…` and W5REC-R6b `ddd3cebd…`; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).
   `base_head` is unchanged and isn't read by the reader.
 - **Re-rendering.** Recompute the owner rows from
@@ -1909,6 +1927,12 @@ witness a non-complete rank terminal without any grade step.
     check as `floor_precheck` (`w5_rank_floor_exit`, `_terminal`,
     `_journal_absent`, `_process_cleanup`, `_roots_unreadable`,
     `_rank_authority`, `_grade_authority`, `_assessment`).
+  - The rank authority must hold exactly `reservation-<plan>.json`,
+    `native-custody-<plan>.json` (published by `execute_rank` before
+    ranking) and `terminal-<plan>.json`; anything else, or a missing
+    member, is `_rank_authority` (W5REC-R10, ruling N10-1; spec
+    Appendix J.7). Before R10 the check required only the reservation and
+    the terminal, so NATIVE10-A's genuine floor was refused.
 - **Record.** `run_separate_roles` checks the witness against the rank plan
   and the terminal digest and returns its canonical record
   (`cloe-w5-rank-terminal-witness-v1`). It never runs the transition, the
@@ -2713,12 +2737,21 @@ digest). Generated data only.
 
 - **Below-floor cohort.** `tools/w5_generated_floor_cohort.py` builds
   `generated-native-qualification-floor`: the native qualification cohort
-  plus one public, gold-free file, `oak/specimen_11.py`, of 96 lines. The
+  with its public, gold-free `oak/specimen_11.py` replaced by an 81-line
+  ASCII file (one short function, 79 blank lines, one comment). The
   product chunker (80-line chunks) projects it as exactly two lexical
-  entries, so the floor condition set is `F5_multi_entry_file` alone. That
-  no other F or T condition fires is proven natively only by NATIVE10-A; the
-  unit tests prove the chunking and that the cohort differs from the native
-  one only in that file and its frame.
+  entries (lines 1-80 and 81), so the expected floor condition set is
+  `F5_multi_entry_file` alone. R7's 96-line file made its whole-file
+  semantic record about 571 tokens, so NATIVE10-A also reported
+  `F8_record_tokens` and was refused; W5REC-R10 (ruling N10-2, spec
+  Appendix J.7) changed the file. The unit tests prove the chunking, that
+  the cohort differs from the native one only in that file and its frame,
+  and, through the product's descriptor path, that every semantic record
+  of every population file and every fusion query satisfies
+  `len(model_text) + 2 <= 400`, which bounds its token count by 400
+  (`test_every_floor_cohort_semantic_record_is_provably_at_most_400_tokens`).
+  That no other F or T condition fires is still proven natively only by a
+  NATIVE10-A run.
 - **Two cohorts, no more.** `require_native_qualification_commitment`
   accepts exactly the native and the floor commitments, and the owner digests
   the fixture's own commitment for its scope. The inner module selects the

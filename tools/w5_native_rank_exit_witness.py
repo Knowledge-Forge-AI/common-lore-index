@@ -161,7 +161,11 @@ def rank_terminal_schema(authority: Path, plan_sha256: str) -> object:
 def _floor_precheck(*, exit: NativeRoleExit, terminal: dict[str, Any], report: dict[str, Any],
                     evidence: RankEvidence, authority: Path, plan_sha256: str, grade_authority: Path,
                     assessment: Path | None, cleanup_verified: bool | None) -> str | None:
-    """The first failed section 3.3 pre-teardown floor condition, or ``None``."""
+    """The first failed section 3.3 pre-teardown floor condition, or ``None``.
+
+    The rank authority holds exactly the reservation, the rank custody envelope that ``execute_rank`` publishes
+    before ranking (``native-custody-<plan>.json``) and the terminal; nothing else (ruling N10-1, spec J.7).
+    """
     checks = (
         ("w5_rank_floor_exit", exit.exit_code == 0 and exit.oom_killed is False and exit.interrupted is False),
         ("w5_rank_floor_terminal", terminal["stage"] == "cleanup" and report["cleanup"] == "proven"
@@ -182,7 +186,8 @@ def _floor_precheck(*, exit: NativeRoleExit, terminal: dict[str, Any], report: d
         assessment_members = None if assessment is None else os.listdir(assessment)
     except OSError:
         return "w5_rank_floor_roots_unreadable"
-    if authority_members != sorted((f"reservation-{plan_sha256}.json", f"terminal-{plan_sha256}.json")):
+    if authority_members != sorted((f"reservation-{plan_sha256}.json", f"native-custody-{plan_sha256}.json",
+                                    f"terminal-{plan_sha256}.json")):
         return "w5_rank_floor_rank_authority"
     if grade_members:
         return "w5_rank_floor_grade_authority"

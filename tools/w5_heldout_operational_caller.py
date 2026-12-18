@@ -62,7 +62,7 @@ _BANNED_KEYS = frozenset({
 _BANNED_SCHEMAS = ("cloe-w5-native-qualification", "cloe-w5-generated")
 _IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _GUEST_NAME = re.compile(r"/cloe-w5-(?:rank|grade|model)-[0-9a-f]{32}\Z")
-FLOOR_QUALIFICATION_COHORT_SHA256 = "sha256:d870b4b2dee94f7fa89e586394bdd8a9f8ad99d1d222c76ec96d31ee9f27a7ac"  # R7 F5
+FLOOR_QUALIFICATION_COHORT_SHA256 = "sha256:b61c5f59e319df9df7aa41e1c9d446ca44e0e6fe41008760bd7b0f580fc3f29e"  # R7 F5; re-pinned W5REC-R10 (N10-2)
 
 
 @dataclass(frozen=True, slots=True)

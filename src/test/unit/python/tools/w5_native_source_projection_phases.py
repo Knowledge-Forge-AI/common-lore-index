@@ -126,6 +126,16 @@ _R9_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
      "ff0a0df26632634a56b1a8c6b27edc3999a702a4f0da6a61cbf3315d1bf15461"),
     ("tools/w5_native_rank_exit_witness.py", "1a14ecff09975e83b618a0c150f03f91c126cf3200923199401602e11eca3a7a",
      "dadfbb627e664383c0e7460ce875bfc35c1620b23f7cb59e7a41731535e0dbba"))}
-CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "28082ec480a081679296d1c8f827f92f26ca8dfb9481b81e32d109662a4c1e1f"}
-PHASES = ((_R9_ROWS, _PRE_R9_CANDIDATE), (_R6M_ROWS, _PRE_R6M_CANDIDATE), (_R7_ROWS, _PRE_R7_CANDIDATE), (_R3B_ROWS, _PRE_R3B_CANDIDATE),
-          (_R3A_ROWS, _PRE_R3A_CANDIDATE), (_R2_ROWS, _PRE_R2_CANDIDATE), (_R1_ROWS, _PRE_R1_CANDIDATE))
+_PRE_R10_CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "28082ec480a081679296d1c8f827f92f26ca8dfb9481b81e32d109662a4c1e1f"}
+# CLOE-RC010-W5REC-R10 (NATIVE10-A refused; rulings N10-1 and N10-2): the exit witness's three-member rank-authority
+# census and the floor cohort's 81-line file. Owner-only rows as (R9 sha256, R10 sha256); rank, grade and model are
+# unchanged.
+_R10_ROWS = {"grade": (), "model": (), "rank": (), "owner": (
+    ("tools/w5_generated_floor_cohort.py", "6f2a066054e6d0bf34e0fea6ad25e980c37eb8d2aef2fe6c71e77e45d411a902",
+     "5bc6fda08e4f9af4ee1657245033f94be9b8e1c8d62ca8ec977528ca6dc0ef04"),
+    ("tools/w5_native_rank_exit_witness.py", "dadfbb627e664383c0e7460ce875bfc35c1620b23f7cb59e7a41731535e0dbba",
+     "886e21c892a136c6c62145aa9ac5e43e3a004e9951c42552a6398e3aa6a55be3"))}
+CANDIDATE = _PRE_R3A_CANDIDATE | {"owner": "6a1f71fca89f8d57b340fd6118d9a0a32c880127c39d954adc90ff73a6486dea"}
+PHASES = ((_R10_ROWS, _PRE_R10_CANDIDATE), (_R9_ROWS, _PRE_R9_CANDIDATE), (_R6M_ROWS, _PRE_R6M_CANDIDATE),
+          (_R7_ROWS, _PRE_R7_CANDIDATE), (_R3B_ROWS, _PRE_R3B_CANDIDATE), (_R3A_ROWS, _PRE_R3A_CANDIDATE),
+          (_R2_ROWS, _PRE_R2_CANDIDATE), (_R1_ROWS, _PRE_R1_CANDIDATE))

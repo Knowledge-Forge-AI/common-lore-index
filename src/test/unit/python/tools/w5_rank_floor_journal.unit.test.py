@@ -4,8 +4,15 @@ A genuine floor is produced by the real ``run_matched_ranking`` with an ``F1`` f
 witnessed by ``issue_rank_terminal_evidence`` and accepted by ``accept_rank_terminal``. Every forged variant that
 section 9 lists is rewritten guest-side so that only its own check fails, and each is lowered to a
 ``technical_failure`` observation with its own code, never a floor.
+
+W5REC-R10 (ruling N10-3): the fixture's rank authority also holds the custody envelope the real rank entry
+publishes, so a genuine floor reaches the census, ``verify_floor_rows``, ``verify_floor_chain`` and the
+grade-authority and assessment checks, and each one-member root perturbation is refused.
 """
 
+import ast
+import inspect
+import os
 from pathlib import Path
 import random
 
@@ -15,6 +22,8 @@ from common_lore_index_test_support.retrieval_w5_matched_fixture import bind_syn
 from retrieval_body_study_files import publish_member
 from retrieval_w5_matched_design import Case, plan_slots
 from src.test.unit.python.tools.w5_rank_floor_fixtures import FloorRun, floor_service
+from w5_rank_custody_envelope import read_rank_custody
+import w5_rank_floor_journal as floor_journal
 from w5_rank_floor_journal import matched_schedule
 
 
@@ -105,6 +114,8 @@ VARIANTS = {
     "grade-authority": (lambda run: publish_member(run.grade, "litter.json", b"{}"), "w5_rank_floor_grade_authority"),
     "assessment": (lambda run: publish_member(run.assessment, "litter.json", b"{}"), "w5_rank_floor_assessment"),
     "rank-authority": (lambda run: publish_member(run.authority, "litter.json", b"{}"), "w5_rank_floor_rank_authority"),
+    "missing-custody": (lambda run: (run.authority / f"native-custody-{run.digest}.json").unlink(),
+                        "w5_rank_floor_rank_authority"),
 }
 
 RANK_BEARING = frozenset({"ranked-row", "extra-event"})
@@ -151,6 +162,67 @@ def test_a_terminal_that_is_not_floor_shaped_lowers_the_floor(tmp_path: Path) ->
     run.write_terminal(terminal | {"technical_conditions": ["T10_measurement_drift"]})
     observation = run.observe()
     assert (observation.observed_status, observation.refusal) == ("technical_failure", "w5_rank_floor_terminal")
+
+
+def _spy(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    """Count the host's row and chain checks; ``accept_rank_terminal`` calls them by bare module name."""
+    calls = {"verify_floor_rows": 0, "verify_floor_chain": 0}
+    for name in calls:
+        def counted(*args, _name=name, _real=getattr(floor_journal, name), **kwargs):
+            calls[_name] += 1
+            return _real(*args, **kwargs)
+        monkeypatch.setattr(floor_journal, name, counted)
+    return calls
+
+
+def test_a_genuine_floor_with_the_published_rank_custody_runs_every_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """N10-3: the rank authority holds the custody file ``execute_rank`` publishes, and every floor check runs."""
+    calls = _spy(monkeypatch)
+    run = FloorRun(tmp_path)
+    assert run.run().status == "inconclusive_floor"
+    assert sorted(os.listdir(run.authority)) == sorted(
+        f"{kind}-{run.digest}.json" for kind in ("native-custody", "reservation", "terminal"))
+    custody = read_rank_custody(run.authority, approved_rank_plan_sha256=run.digest,
+                                approved_rank_custody_sha256=run.generated.custody_sha256)
+    assert custody.plan_sha256 == run.digest
+    witness = run.witness(run.persist())
+    # None: the exit, terminal, journal, cleanup, census, grade-authority and assessment checks all passed.
+    assert witness.floor_precheck is None and calls == {"verify_floor_rows": 0, "verify_floor_chain": 0}
+    observation = run.accept(witness)
+    assert (observation.observed_status, observation.refusal, observation.exposure) == (
+        "inconclusive_floor", None, "none")
+    assert calls == {"verify_floor_rows": 1, "verify_floor_chain": 1}
+
+
+@pytest.mark.parametrize(("name", "code"), (
+    ("rank-authority", "w5_rank_floor_rank_authority"), ("missing-custody", "w5_rank_floor_rank_authority"),
+    ("grade-authority", "w5_rank_floor_grade_authority"), ("assessment", "w5_rank_floor_assessment"),
+))
+def test_each_one_member_root_perturbation_refuses_the_genuine_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, code: str,
+) -> None:
+    calls = _spy(monkeypatch)
+    run = FloorRun(tmp_path)
+    run.run()
+    VARIANTS[name][0](run)
+    witness = run.witness(run.persist())
+    assert witness.floor_precheck == code
+    observation = run.accept(witness)
+    assert (observation.observed_status, observation.refusal, observation.exposure) == ("technical_failure", code, "none")
+    assert calls == {"verify_floor_rows": 0, "verify_floor_chain": 0}
+
+
+def test_the_fixture_publishes_custody_where_and_when_the_rank_entry_does() -> None:
+    """``execute_rank`` publishes custody to the rank authority before ``run_matched_ranking`` ranks there."""
+    import w5_native_rank_entry
+    tree = ast.parse(inspect.getsource(w5_native_rank_entry.execute_rank))
+    calls = {node.func.id: node for node in ast.walk(tree)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    publish, rank = calls["publish_rank_custody"], calls["run_matched_ranking"]
+    assert ast.unparse(publish.args[0]) == "RANK_AUTHORITY" and publish.lineno < rank.lineno
+    assert {item.arg: ast.unparse(item.value) for item in rank.keywords}["authority_root"] == "RANK_AUTHORITY"
 
 
 def test_the_floor_checks_never_run_twice_on_a_changed_copy(tmp_path: Path) -> None:
