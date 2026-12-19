@@ -11,6 +11,7 @@ from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 
@@ -67,7 +68,7 @@ class _World:
 
     def witness(self, *, exit=None, container=(CONTAINER, IMAGE, PHASE), evidence=None, plan=None):
         return issue_rank_terminal_evidence(
-            exit or Exit(), approved_container=container, plan=plan or _Plan(),  # type: ignore[arg-type]
+            exit or Exit(), approved_container=container, plan=cast(Any, plan or _Plan()),
             approved_plan_sha256=PLAN,
             authority=self.rank.authority, host_authority_owner=identity(self.rank.authority), guest_uid=os.getuid(),
             verify_rank_and_worker_cleanup=lambda: self.cleanup, evidence=evidence or self.rank.persist(),

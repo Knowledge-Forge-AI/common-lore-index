@@ -14,7 +14,7 @@ from w5_generated_recovery_ledger import (
 from w5_heldout_cohort_markers import QUALIFICATION_HOME_MARKER
 from w5_recovery_ledger import load_recovery_ledger
 from w5_recovery_records import (
-    ATTEMPT_2_TERMINAL, DISPOSITION_1, O0_KINDS, o0_name, reservation_slot,
+    DISPOSITION_1, O0_KINDS, o0_name, reservation_slot,
 )
 
 COHORT = "sha256:" + "9" * 64

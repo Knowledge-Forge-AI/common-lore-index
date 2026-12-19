@@ -84,7 +84,7 @@ def _compare_level(old: list, new: list, scope: Scope, where: str, result: Compa
     used_open: set[str] = set()
 
     def nested(before: ast.stmt, after: ast.stmt, path: StatementPath, _here: StatementPath) -> bool:
-        name = getattr(after, "name", None)
+        name: Any = getattr(after, "name", None)
         if not (isinstance(after, _DEFINITIONS) and type(before) is type(after) and name in scope.opened
                 and getattr(before, "name", None) == name):
             return False

@@ -22,7 +22,7 @@ import shutil
 from secrets import token_hex
 import stat
 from types import MappingProxyType
-from typing import Any
+from typing import Any, cast
 
 import w5_preflight_diagnostic_controller as controller
 from retrieval_semantic_experiment_contracts import canonical_json_bytes
@@ -58,7 +58,8 @@ def runtime(database: str = DATABASE) -> HostRuntime:
 
 
 def _mount_rows(spec: str, volumes: dict[str, Path]) -> tuple[dict[str, Any], dict[str, Any]]:
-    fields = dict(item.split("=", 1) if "=" in item else (item, "") for item in spec.split(","))
+    fields: dict[str, str] = dict(cast(Any, (item.split("=", 1) if "=" in item else (item, "")
+                                            for item in spec.split(","))))
     if fields["type"] == "volume":
         name = fields["src"]
         assert name in volumes, "a volume the fake engine never created"
@@ -68,7 +69,7 @@ def _mount_rows(spec: str, volumes: dict[str, Path]) -> tuple[dict[str, Any], di
     readonly = "readonly" in fields
     options = {"Propagation": fields["bind-propagation"],
                "ReadOnlyForceRecursive" if readonly else "NonRecursive": True}
-    host = {"Type": "bind", "Source": fields["src"], "Target": fields["dst"], "BindOptions": options}
+    host: dict[str, Any] = {"Type": "bind", "Source": fields["src"], "Target": fields["dst"], "BindOptions": options}
     if readonly:
         host["ReadOnly"] = True
     return host, {"Type": "bind", "Source": fields["src"], "Destination": fields["dst"], "Mode": "",

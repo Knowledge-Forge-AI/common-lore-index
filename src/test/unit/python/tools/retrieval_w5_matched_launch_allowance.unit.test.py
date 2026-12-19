@@ -11,6 +11,7 @@ from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import subprocess
+from typing import Any, cast
 
 import pytest
 
@@ -128,7 +129,7 @@ def _align(old: list, new: list, old_path: tuple, new_path: tuple, seen: dict) -
             for index, (a, b) in enumerate(zip(old[i].handlers if isinstance(old[i], ast.Try) else (),
                                                statement.handlers if isinstance(statement, ast.Try) else (),
                                                strict=True)):
-                assert ast.dump(a.type) == ast.dump(b.type) and a.name == b.name  # type: ignore[arg-type]
+                assert ast.dump(cast(ast.AST, a.type)) == ast.dump(cast(ast.AST, b.type)) and a.name == b.name
                 _align(a.body, b.body, there + ("handlers", index), here + ("handlers", index), seen)
         i += 1
     assert i == len(old), old_path
@@ -158,11 +159,11 @@ def test_run_matched_ranking_stays_within_the_pinned_launch_allowance() -> None:
     assert isinstance(initializer, ast.Assign) and all(
         isinstance(value, ast.Constant) and value.value is None
         or isinstance(value, ast.Tuple) and not value.elts
-        for value in initializer.value.elts)  # type: ignore[attr-defined]
+        for value in cast(ast.Tuple, initializer.value).elts)
     for _, statement in seen["inserted"]:
         assert isinstance(statement, ast.Assign) and len(statement.targets) == 1
         target = statement.targets[0]
-        names = [target] if isinstance(target, ast.Name) else target.elts  # type: ignore[attr-defined]
+        names = [target] if isinstance(target, ast.Name) else cast(Any, target).elts
         assert all(isinstance(name, ast.Name) for name in names) and {name.id for name in names} <= CLOSED_NAMES
         assert not any(isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, ast.Store)
                        for node in ast.walk(statement))
@@ -178,7 +179,7 @@ def test_run_matched_ranking_stays_within_the_pinned_launch_allowance() -> None:
     for path in ((17, "body", 7), (17, "finalbody", 0, "body", 1)):
         replaced = seen["replaced"][path][1]
         assert {type(node) for node in ast.walk(replaced) if isinstance(node, ast.stmt)} <= {ast.If, ast.Assign}
-        assert {target.id for node in ast.walk(replaced) if isinstance(node, ast.Assign)  # type: ignore[attr-defined]
+        assert {cast(ast.Name, target).id for node in ast.walk(replaced) if isinstance(node, ast.Assign)
                 for target in node.targets} == {"status"}
         assert _calls(replaced) <= {"all", "any", "sum"}
     old_publish, publish = seen["replaced"][(17, "finalbody", 4)]

@@ -10,7 +10,7 @@ import ast
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -134,14 +134,14 @@ def _pair(tmp_path: Path, entries: dict[int, int]) -> MatchedPublications:
 
 def _measure(pair: MatchedPublications, fit: Any, exclusions: tuple = (), text: MeasuredText | None = None) -> dict:
     postgres = _Postgres()
-    readiness = MatchedBaselineReadiness(pair, None, postgres, Path("/generated/git"), (1, 2, 3, 4),  # type: ignore[arg-type]
+    readiness = MatchedBaselineReadiness(pair, cast(Any, None), cast(Any, postgres), Path("/generated/git"), (1, 2, 3, 4),
                                          MappingProxyType(dict(ready_fit(pair).reachable_baselines)))
     object.__setattr__(readiness, "_issued_identity", id(readiness))
     queries = tuple(SemanticText(f"query:matched-{ordinal:02}", "generated clue", SemanticMode.QUERY)
                     for ordinal in sorted(floor.census(pair).queries))
     split = SplitRequests(b"{}", b"{}", (), queries, True)
     return measure(pair, fit, baseline_readiness=readiness, postgres=postgres, plan_sha256=_PLAN, requests=split,
-                   preparation=SimpleNamespace(exclusions=exclusions),  # type: ignore[arg-type]
+                   preparation=cast(Any, SimpleNamespace(exclusions=exclusions)),
                    text=text or MeasuredText((), (), 1))
 
 

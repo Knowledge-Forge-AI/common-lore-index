@@ -87,7 +87,8 @@ def _pin(value: object, code: str) -> str:
 
 def _positive(value: object, code: str, maximum: int = 2**31 - 1) -> int:
     require_match(type(value) is int and 0 < value <= maximum, code)
-    return int(value)  # type: ignore[call-overload]
+    assert isinstance(value, int)
+    return int(value)
 
 
 def _keys(value: object, fields: tuple[str, ...], code: str) -> dict[str, Any]:

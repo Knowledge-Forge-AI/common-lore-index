@@ -20161,6 +20161,20 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_release_hygiene1.test_owners",
+      "members": [
+        "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal_fixtures.py",
+        "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal_stages.unit.test.py",
+        "src/test/unit/python/tools/w5_rank_entry_render_fixtures.py",
+        "src/test/unit/python/tools/w5_rank_entry_render_operational.unit.test.py",
+        "src/test/unit/python/tools/w5_recovery_carry_forward_post_h5.unit.test.py"
+      ],
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 W5 test owners: the two file-length splits of the W5 recovery R2 launch-terminal and rank entry render unit tests (tests and helpers moved unchanged), and the unit tests of the post-H5 descent check (ADR 0245 decision 10).",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w2_build1.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_evaluation_w2_closure.unit.test.py"
@@ -79642,6 +79656,51 @@
       "rationale": "ADR 0244 W5 primary recovery R13 (NATIVE10-C two-process scope): the controller mints one privacy scope id per diagnostic run and writes it into both of P's closed stage inputs, and P builds its private marker scope under that id in both one-use containers, so P-measure rebuilds the same document and query request bytes P-requests wrote; the integration test runs the guest's real entry for both stages as separate processes with different hash seeds and scratch roots against a temporary PostgreSQL; all verified with generated data.",
       "root": "test_owners",
       "status": "active_integration_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal_fixtures.py",
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 file-length split: cohesive groups of W5 recovery tests and their shared helpers moved unchanged out of two over-limit unit tests (retrieval_w5_matched_launch_terminal and w5_rank_entry_render), whose original paths and cohort records stay, so that every module meets the 400-line file-length profile; no test or assertion was edited.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/retrieval_w5_matched_launch_terminal_stages.unit.test.py",
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 file-length split: cohesive groups of W5 recovery tests and their shared helpers moved unchanged out of two over-limit unit tests (retrieval_w5_matched_launch_terminal and w5_rank_entry_render), whose original paths and cohort records stay, so that every module meets the 400-line file-length profile; no test or assertion was edited.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_entry_render_fixtures.py",
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 file-length split: cohesive groups of W5 recovery tests and their shared helpers moved unchanged out of two over-limit unit tests (retrieval_w5_matched_launch_terminal and w5_rank_entry_render), whose original paths and cohort records stay, so that every module meets the 400-line file-length profile; no test or assertion was edited.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_rank_entry_render_operational.unit.test.py",
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 file-length split: cohesive groups of W5 recovery tests and their shared helpers moved unchanged out of two over-limit unit tests (retrieval_w5_matched_launch_terminal and w5_rank_entry_render), whose original paths and cohort records stay, so that every module meets the 400-line file-length profile; no test or assertion was edited.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_recovery_carry_forward_post_h5.unit.test.py",
+      "rationale": "CLOE-RC010-RELEASE-HYGIENE1 post-H5 descent check (ADR 0245 decision 10): H5 is an ancestor of the head and every path changed in H5..head is on the post-H5 allow-list, refusing src/main, pyproject.toml, the item 2 pathspec, the protocol, the item 6 frozen files, the W2/W4 study closures and anything else; verified as a table, on generated Git repositories, against this working tree's study closures and on this clone's HEAD.",
+      "root": "test_owners",
+      "status": "active_unit_test"
     }
   ],
   "historical_revise10_counts": {

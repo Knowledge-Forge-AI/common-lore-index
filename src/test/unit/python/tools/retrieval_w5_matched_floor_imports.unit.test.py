@@ -17,6 +17,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from typing import cast
 
 import pytest
 
@@ -113,7 +114,7 @@ def test_every_floor_import_is_within_the_43d6659c_bound(base: dict) -> None:
             assert (found is None) is (head.file(prefix) is None), prefix
             if found is not None:
                 files[prefix] = found.relative_to(base["tree"]).as_posix()
-                assert files[prefix] == head.file(prefix).relative_to(_REPO).as_posix(), prefix  # type: ignore[union-attr]
+                assert files[prefix] == cast(Path, head.file(prefix)).relative_to(_REPO).as_posix(), prefix
         if not files:
             assert parts[0] in sys.stdlib_module_names, name
             continue

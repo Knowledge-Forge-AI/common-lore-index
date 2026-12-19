@@ -1,8 +1,9 @@
 """W5 recovery R8: the carry-forward checker's CLI, report and exit codes (spec 8.1; spec 9 item 12; ADR 0244).
 
 A generated repository whose H commits the checker files exits 3 without the W4 attestation and 0 with it; a failing
-H exits 1; usage errors and refusals exit 2. The production profile runs on this clone's HEAD and must pass every
-item; it needs the ``43d6659c`` and INV4 objects and fails, not skips, when they are missing.
+H exits 1; usage errors and refusals exit 2. The production profile runs on the fixed commit H5 (the commit the
+check is the check of; ADR 0245 decision 10) and must pass every item; it needs the H5, ``43d6659c`` and INV4 objects
+and fails, not skips, when they are missing. Commits after H5 are checked by the separate post-H5 descent check.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import pytest
 
 from src.test.unit.python.tools.w5_recovery_carry_forward_repo import GeneratedRepo
 import w5_recovery_carry_forward_check as checker
+from w5_recovery_carry_forward_paths import H5
 from w5_recovery_carry_forward_profile import PRODUCTION, PROTOCOL
 
 _TOOLS = Path(checker.__file__).resolve().parent
@@ -126,17 +128,17 @@ def test_a_tree_that_an_attribute_alters_is_refused(tmp_path: Path) -> None:
     assert _main(repo, head, tmp_path / "altered.json") == 2
 
 
-def test_this_clone_head_passes_every_item_under_the_production_profile() -> None:
-    """The release-time run on this clone's HEAD (about half a minute: two full extractions and every closure)."""
+def test_h5_passes_every_item_under_the_production_profile() -> None:
+    """The production run on H5 in this clone (about half a minute: two full extractions and every closure)."""
     clone = _TOOLS.parent
-    for revision in (PRODUCTION.base, PRODUCTION.inv4):
+    for revision in (H5, PRODUCTION.base, PRODUCTION.inv4):
         present = subprocess.run(("git", "-C", str(clone), "cat-file", "-e", f"{revision}^{{commit}}"),
                                  capture_output=True).returncode == 0
         assert present, f"w5_carry_forward_objects_missing: this clone lacks {revision}"
-    report, status = checker.run("HEAD", clone, None)
+    report, status = checker.run(H5, clone, None)
     failing = {name: item["failures"] for name, item in report["items"].items() if not item["passed"]}
     assert report["passed"] and not failing, failing
-    assert status == 3 and report["base"]["commit"] == PRODUCTION.base
+    assert status == 3 and report["base"]["commit"] == PRODUCTION.base and report["head"]["commit"] == H5
     assert report["items"]["4a"]["details"]["entries"] == 149
     assert report["items"]["7"]["details"]["program_entries"][-1] == "run_w5_heldout_successor"
     assert all(hit["passed"] for hit in report["items"]["4d"]["details"]["hits"])

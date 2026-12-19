@@ -219,6 +219,72 @@ this commit.
    could not be carried out under the literal reading, because the rule it
    amends lives in `tools/ci`.
 
+10. **Post-H5 descent (amendment).** This paragraph was added on 2026-12-19
+    by approved phase CLOE-RC010-RELEASE-HYGIENE1. It records a binding
+    ruling of the CLOE v0.1.0 prompter, made under the maintainer's delegated
+    authority. The Status section above is unchanged.
+
+    The ruling: the carry-forward check (W5 recovery spec section 8.1; ADR
+    0244) checks H5's own descent from the W2 and W4 bases. H5 is
+    `8b780635827638420867537e8f654bf9ee0ec958` (W5REC-R13). The check keeps
+    exactly its current semantics, and its production unit test runs it on
+    H5 instead of HEAD.
+
+    Commits after H5 are checked separately and mechanically by
+    `post_h5_descent` in `tools/w5_recovery_carry_forward_paths.py`. The
+    carry-forward checker never calls it. The check passes only when both
+    hold:
+    - H5 is an ancestor of the head.
+    - Every path in `git diff --name-status --no-renames H5 head` passes
+      `post_h5_allowed`.
+
+    The allowed paths are:
+    - `docs/**`, `CHANGELOG.md` and `README.md`;
+    - `tools/ci/**` and `.github/workflows/**`;
+    - test code under `src/test/**`;
+    - the W5 tool files item 4(c) admits: `tools/w5_*.py` and
+      `tools/run_w5_*.py`, minus `W5_TOOL_EXCEPTIONS` and the `43d6659c`
+      publication program.
+
+    Changes under `src/main/**`, to `pyproject.toml`, to the W2 and W4 study
+    closures, or to anything else are refused. A refusal lists every refused
+    path.
+
+    The phase applied the ruling with these readings, each recorded for the
+    prompter's confirmation:
+    - a. **The host import census is admitted.** The census is
+      `tools/w5_native_qualification_host_closure.json`. It pins the bytes of
+      the W5 tool files it covers, and item 4(c) admits it. The ruling asks
+      for both the retention `F401` fix in `tools/w5_rank_floor_journal.py`,
+      which is a census member, and a passing check on this clone. Both are
+      possible only if the census re-pin is admitted. The role-source map
+      stays refused.
+    - b. **Item 2's pathspec is refused in full, before any allowance.** This
+      includes `src/test/support/**`, `src/test/fixtures/**`, the lock and
+      requirements files, and `tools/ci/pre_review_python.{in,lock}`, even
+      though the last two are inside the ruled `tools/ci/**`. Item 2 holds
+      these paths unchanged at H5. W4's static closure roots also include
+      `src/test/support/python`.
+    - c. **"Test code only" means Python files.** It covers `.py` files under
+      `src/test/` outside item 2's pathspec. Files whose names start with a
+      `TEST_EXCLUDED_PREFIXES` entry are excluded, because those are the W4
+      candidate test names.
+    - d. **Files the other items freeze are refused.** These are the W5
+      protocol `docs/specs/cloe-w5-matched-heldout-v1.md`, which is inside
+      the ruled `docs/**`, and the item 6 `FROZEN_FILES`, three of which are
+      `tools/w5_*.py`. Items 4(c) and 6 hold them byte-identical.
+    - e. **Study closures are refused by the path rule.** The check computes
+      no closure at run time. Instead,
+      `w5_recovery_carry_forward_post_h5.unit.test.py` computes, on the
+      working tree, the W2 `matched_closure`, the 4(a) closure, the
+      restricted 4(b) set and item 5's T closure. It requires that
+      `post_h5_allowed` admits no member of any of them.
+    - f. **The function lives in an existing helper.** The ruling asks for a
+      small function in the carry-forward tools. It is added to the existing
+      helper `w5_recovery_carry_forward_paths.py`, so the key set of
+      `HELPER_SHA256`, and therefore the checker report's format, is
+      unchanged. That helper's pinned digest changes.
+
 ## Consequences
 
 - The rationale rule still applies to every other change, in every context:
@@ -292,6 +358,24 @@ this commit.
   check fails until
   ADR 0244 and that spec are amended, or the INV commits are kept out of
   that range.
+- **Decision 10.** `w5_recovery_carry_forward_cli.unit.test.py` runs the
+  production profile on H5, and the test fails rather than skips when H5,
+  `43d6659c` or INV4 is missing. Hosted CI checks out with `fetch-depth: 0`.
+  `w5_recovery_carry_forward_post_h5.unit.test.py` holds the post-H5 rule as
+  a table, on generated repositories, against the study closures, and on this
+  clone's HEAD.
+
+  In the same phase, retention and scanner fixes changed five carry-forward
+  helpers, the checker's own file and `HELPER_SHA256`. Their runtime
+  behaviour is unchanged. The checker at HEAD therefore no longer equals
+  H5's checker byte for byte, so a run of the HEAD checker on H5 can show
+  that every item passes (exit 3) but can never be a custodian pass. A
+  custodian pass (exit 0) still requires H5's own checker, run on a clean
+  checkout of H5 with the W4 attestation, as before.
+
+  In the pull-request context the hosted head is GitHub's merge commit. If
+  `main` gains commits that are not on the branch, those paths enter
+  `H5..head`, and the check names them.
 
 ## This decision would be wrong if
 
@@ -322,3 +406,10 @@ this commit.
   imported under a package prefix. Spy names, the `PASS_THROUGH` keys and the
   `node_location_queries.node_locations` suffix filter would then stop
   matching without an import error.
+- Under decision 10, any of the following holds:
+  - A member of a W2 or W4 study closure, or a file the carry-forward items
+    hold byte-identical, matches the post-H5 allow-list.
+  - H5 is not the commit the carry-forward check passed on.
+  - A post-H5 change to an admitted W5 tool file changes a W5 decision,
+    measurement, refusal or record format. The path rule cannot see this;
+    only review of each change can.

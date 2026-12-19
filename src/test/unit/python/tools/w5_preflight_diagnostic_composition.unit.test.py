@@ -237,5 +237,6 @@ def test_the_rank_configuration_refuses_an_occupied_root(tmp_path: Path) -> None
 
 
 def test_the_frozen_publisher_is_unchanged_by_the_diagnostic() -> None:
-    assert frozen_publisher.bind_operational_catalog_publisher is not composition.bind_diagnostic_catalog_publisher
+    operational: object = frozen_publisher.bind_operational_catalog_publisher
+    assert operational is not composition.bind_diagnostic_catalog_publisher
     assert "grade_root" in frozen_publisher.prepare_generated_role_configurations.__code__.co_varnames

@@ -34,7 +34,7 @@ from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_design import Arm
 from retrieval_w5_matched_inputs import digest_value, require_match
 from retrieval_w5_matched_journal import revalidate_event_seal
-from w5_native_rank_exit_witness import WITNESS_SCHEMA, RankTerminalEvidence, parse_rank_terminal_witness
+from w5_native_rank_exit_witness import WITNESS_SCHEMA, parse_rank_terminal_witness
 from w5_rank_evidence_custody import (
     EVENTS, EVENT_LIMIT, JOURNAL, JOURNAL_LIMIT, LOCK, TERMINAL, RankEvidence, read_rank_evidence,
 )

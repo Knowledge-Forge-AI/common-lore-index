@@ -8,7 +8,7 @@ the pair, the classifier and ``MatchedAttempt`` are real, on the unrelated synth
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -122,13 +122,14 @@ def _bind_partial(monkeypatch: pytest.MonkeyPatch, pair: MatchedPublications, fi
     monkeypatch.setattr(worker, "MatchedLaunchPlan", _Plan)
     monkeypatch.setattr(worker, "VerifiedWorkerResponse", _Response)
     monkeypatch.setattr(worker, "matched_worker_fit", fit_owner)
-    catalog, readiness = object(), object()
+    catalog: Any = object()
+    readiness: Any = object()
     runtime = worker.bind_worker_ranking_runtime(
-        _Plan(pair), approved_plan_sha256=_PLAN, capture=ProvisioningPublications(pair),  # type: ignore[arg-type]
-        postgres=SimpleNamespace(study_catalog=catalog), catalog=catalog, preparation=None,  # type: ignore[arg-type]
-        scope=PrivateMarkerScope.create(("SYNTHETIC_PRIVATE_MARKER",)), response=_Response(),  # type: ignore[arg-type]
+        cast(Any, _Plan(pair)), approved_plan_sha256=_PLAN, capture=ProvisioningPublications(pair),
+        postgres=cast(Any, SimpleNamespace(study_catalog=catalog)), catalog=catalog, preparation=None,
+        scope=PrivateMarkerScope.create(("SYNTHETIC_PRIVATE_MARKER",)), response=cast(Any, _Response()),
         expected_request_sha256="request-generated", expected_admission_sha256="admission-generated",
-        attest_baselines=lambda bound: readiness, rebind_ranking=lambda: pytest.fail("rebind"),  # type: ignore[arg-type,return-value]
+        attest_baselines=lambda bound: readiness, rebind_ranking=lambda: pytest.fail("rebind"),
         check_owner=lambda: None,
     )
     assert seen["pair"] is pair and seen["launch_plan_sha256"] == _PLAN and seen["baseline_readiness"] is readiness

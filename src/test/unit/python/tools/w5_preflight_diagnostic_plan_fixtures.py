@@ -185,7 +185,7 @@ class Host:
         for root in roots.values():
             root.mkdir(mode=0o700)
         built = build_generated_ledgers(roots["reservation"], roots["recovery"], cohort_sha256="sha256:" + COHORT)
-        self.ledgers = {"reservation_root": roots["reservation"], "recovery_root": roots["recovery"],
+        self.ledgers: dict[str, Any] = {"reservation_root": roots["reservation"], "recovery_root": roots["recovery"],
                         "reservation_identity": built.reservation_identity,
                         "recovery_identity": built.recovery_identity, "cohort_sha256": "sha256:" + COHORT}
         for _ in range(index - 1):

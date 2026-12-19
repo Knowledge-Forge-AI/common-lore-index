@@ -20,6 +20,7 @@ Neither check starts an engine call; the engine's image identity in the declared
 from collections.abc import Callable, Mapping
 from hashlib import sha256
 from pathlib import Path
+from typing import Any
 
 from retrieval_body_study_files import read_member
 from retrieval_public_text_sources import closure_identity
@@ -58,7 +59,7 @@ def _manifest(model_root: Path, pin: str) -> tuple[bytes, dict[str, str]]:
 def check_worker_sources(
     authority: DiagnosticAuthority, *, model_root: Path, closure: Mapping[str, str],
     verify_artifacts: Callable[[Path], object] = verify_artifact_directory,
-    requirements: Callable[[object], str] = derive_offline_requirements,
+    requirements: Callable[[Any], str] = derive_offline_requirements,
 ) -> None:
     """The model root's source capsule, the worker closure and the artifact profile against the envelope pins."""
     pins = authority.pins

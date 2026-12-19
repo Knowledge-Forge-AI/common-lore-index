@@ -261,7 +261,7 @@ def test_the_variant_refuses_any_other_difference(tmp_path: Path, change) -> Non
 
 
 def _guest(tmp_path: Path, kind: str):
-    command = ("-I", "-B", "-c", "print(1)", "sha256:" + "1" * 64, "requests")
+    command: tuple[str, ...] = ("-I", "-B", "-c", "print(1)", "sha256:" + "1" * 64, "requests")
     if kind == "measurement":
         mounts = _roots(tmp_path / kind, ("/source", "/controls", "/evaluator", "/publications", "/postgres-config",
                                           "/input", "/output"))

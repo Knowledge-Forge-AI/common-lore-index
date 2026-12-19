@@ -133,10 +133,11 @@ def launch_rules(module: ast.Module, comparison: Comparison) -> list[str]:
         targets = statement.targets if isinstance(statement, ast.Assign) else []
         names = [] if len(targets) != 1 else [targets[0]] if isinstance(targets[0], ast.Name) else getattr(
             targets[0], "elts", [None])
-        if not names or not all(isinstance(name, ast.Name) and name.id in CLOSED_NAMES for name in names):
+        if not names or not isinstance(statement, ast.Assign) or not all(
+                isinstance(name, ast.Name) and name.id in CLOSED_NAMES for name in names):
             broken.append("inserted_targets")
             continue
-        value = statement.value  # type: ignore[attr-defined]
+        value = statement.value
         if any(isinstance(node, (ast.Attribute, ast.Subscript)) and isinstance(node.ctx, ast.Store)
                for node in ast.walk(statement)):
             broken.append("inserted_store")
@@ -160,9 +161,9 @@ def launch_rules(module: ast.Module, comparison: Comparison) -> list[str]:
         if new is None or not kinds <= {ast.If, ast.Assign}:
             broken.append("mapping_statements")
             continue
-        targets = {getattr(target, "id", None) for node in ast.walk(new) if isinstance(node, ast.Assign)
-                   for target in node.targets}
-        if targets != {"status"} or not _calls(new) <= MAPPING_CALLS:
+        assigned = {getattr(target, "id", None) for node in ast.walk(new) if isinstance(node, ast.Assign)
+                    for target in node.targets}
+        if assigned != {"status"} or not _calls(new) <= MAPPING_CALLS:
             broken.append("mapping_assignments")
     publish = replaced.get(RANKING_PUBLISH)
     if publish is None or not _calls(publish[1]) <= _calls(publish[0]) | PUBLISH_EXTRA_CALLS:

@@ -45,6 +45,7 @@ from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_inputs import load_matched_input
 from retrieval_w5_matched_launch import EVALUATOR_MEMBER
 from retrieval_w5_matched_observer import config_bytes
+from runner_coverage_observer import launch_observed_process
 from w5_generated_publication_controls import bind_generated_publication_controls
 from w5_generated_publication_staging import stage_generated_retained_publication
 from w5_preflight_diagnostic_identities import MEMBER as IDENTITIES_MEMBER
@@ -196,9 +197,9 @@ def test_p_requests_and_measure_agree_across_two_processes(tmp_path: Path, monke
                 publish_member(roots["input"], member, data)
             env = {**os.environ, "PYTHONHASHSEED": seed, "TMPDIR": str(roots["scratch"]),
                    "PYTHONPATH": os.pathsep.join(item for item in sys.path if item)}
-            result = subprocess.run(
+            result = launch_observed_process(
                 [sys.executable, str(driver), kind, json.dumps({key: str(path) for key, path in roots.items()}), login],
-                env=env, capture_output=True, text=True, timeout=600, cwd=str(run), check=False)
+                family="cli_module", pid_namespace_relation="shared", env=env, text=True, timeout=600, cwd=str(run))
             return result, roots["output"]
 
         before = _tree(dirs["publications"])

@@ -90,7 +90,7 @@ def test_a_publication_code_survives_a_later_teardown_failure(tmp_path: Path) ->
         body(DATABASE)
         raise RuntimeError("teardown")
 
-    host.own_database = own_database  # type: ignore[method-assign]
+    setattr(host, "own_database", own_database)
     record, _engine, _guests, root = _run(tmp_path, host=host)
     assert record["incomplete_cause"] == "cleanup_unverified"
     assert [(item["stage"], item["code"]) for item in _sibling(root, record)["refusals"]] == [
@@ -109,7 +109,7 @@ def test_a_teardown_after_p_ran_has_one_constant_code(tmp_path: Path, error: Exc
         original(body)
         raise error
 
-    host.own_database = own_database  # type: ignore[method-assign]
+    setattr(host, "own_database", own_database)
     record, _engine, _guests, root = _run(tmp_path, host=host)
     assert record["incomplete_cause"] == "cleanup_unverified"
     assert _sibling(root, record)["refusals"] == [
@@ -123,7 +123,7 @@ def test_a_failing_census_has_the_constant_code(tmp_path: Path) -> None:
     def census():
         raise OSError("engine gone")
 
-    engine.census = census  # type: ignore[method-assign]
+    setattr(engine, "census", census)
     record, _engine, _guests, root = _run(tmp_path, guests=guests, engine=engine)
     assert _sibling(root, record)["refusals"] == [
         {"stage": "cleanup_unverified", "code": "matched_input:w5_diagnostic_cleanup"}]
@@ -135,7 +135,7 @@ def test_a_capsule_staging_failure_is_a_coded_publication(tmp_path: Path) -> Non
     def stage_capsule(root: Path, kind: str) -> None:
         raise ValueError("matched_input:w5_diagnostic_capsule_manifest")
 
-    host.stage_capsule = stage_capsule  # type: ignore[method-assign]
+    setattr(host, "stage_capsule", stage_capsule)
     record, _engine, _guests, root = _run(tmp_path, host=host)
     assert record["incomplete_cause"] == "publication"
     assert _sibling(root, record)["refusals"] == [

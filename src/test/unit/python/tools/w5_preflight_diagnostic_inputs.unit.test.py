@@ -87,6 +87,7 @@ def _expectations(**changes: Any) -> dict[str, Any]:
 def test_the_verifier_expectations_are_closed() -> None:
     raw = encode_verifier_expectations(**_expectations())
     assert read_verifier_expectations(raw)["mode"] == "query"
+    change: dict[str, Any]
     for change in ({"mode": "grade"}, {"request_sha256": "1" * 64}, {"source_closure": {}},
                    {"source_closure": {"../escape.py": "sha256:" + "4" * 64}}):
         with pytest.raises(ValueError):

@@ -41,16 +41,16 @@ if str(_TOOLS) not in sys.path:
 SCHEMA = "cloe-w5-recovery-carry-forward-check-v1"
 HELPER_SHA256 = {
     "w5_recovery_carry_forward_allowances.py": "46359bd9670a9c79bb174505a1546ba36c4a5ea123a628f67279d0dfd8a6f16b",
-    "w5_recovery_carry_forward_ast.py": "e5c91e4a03e0a434dcc53d277e586387b30ba28df64da3feb72f21c671213e90",
-    "w5_recovery_carry_forward_bound.py": "0b752bcdc94939742e2b766bb4e028b6b3883a231483f4626123a349776b9d78",
+    "w5_recovery_carry_forward_ast.py": "85cd05c10de8996cbca7e0c7ec7d63f37211d670cafd6468597f74375df1dbab",
+    "w5_recovery_carry_forward_bound.py": "366c2a7b878459265aa4b4abde95b6b93f8114d22bbdf4ace6b2bdf77eba50df",
     "w5_recovery_carry_forward_closures.py": "c639ba29b047b7449123eabe4768ed8c40668dbb99a94be406ea62924ed27aeb",
     "w5_recovery_carry_forward_context.py": "db85e668d69c172f23163cb2c2b3d67abc31c1d887fb38b9b9e8543120025989",
     "w5_recovery_carry_forward_frozen.py": "2de535a632af26763eb665f3626706f20095668b794d80e7f45c65bd5932ae04",
     "w5_recovery_carry_forward_git.py": "9f3eeed2bb953a7dcf25d306aca9698eb3b2e6c2715b0dc2f3e34412b7c6a953",
-    "w5_recovery_carry_forward_inventory.py": "0cf60705c7f7201dcec95370f04a019ddb795e1db01289c0f2ab43001a95b434",
-    "w5_recovery_carry_forward_paths.py": "ddcd4c1f222eb3d915577e8158e57491f093d72bea047a3c4b9fef67574c7317",
+    "w5_recovery_carry_forward_inventory.py": "148498f663fd1c2cce32794abebb21aa8bcd465893b6baf6f71a890708e0f315",
+    "w5_recovery_carry_forward_paths.py": "5b34867dcdc8170a82e7e066de5906e6458cf8355f483a1bcf45c6a3caa387fc",
     "w5_recovery_carry_forward_profile.py": "1f53f4e0c7043f8d0a26a6f9963df842dd392481b40f8f4498f68d20fba81575",
-    "w5_recovery_carry_forward_reach.py": "51c96d60d51f5f449e355767acc040de6d8f62ef361a2f6fc5b933612a6ab7e6",
+    "w5_recovery_carry_forward_reach.py": "813be5760b923a4dfec9fbb6325ca7a36e2f9bc57aeeef898838a5f24538f2db",
 }
 ITEMS = ("1", "2", "3", "4a", "4b", "4c", "4d", "4e", "5", "6", "7")
 _HEX = re.compile(r"[0-9a-f]{64}")
@@ -85,7 +85,7 @@ def evaluate(context) -> dict[str, Any]:
     for name in ITEMS:
         try:
             reports[name] = runners[name](context).report()
-        except Exception as error:  # noqa: BLE001 - an item that cannot be evaluated fails
+        except Exception as error:  # an item that cannot be evaluated fails
             reports[name] = Item(name, [{"code": "item_error", "source": "spec", "error": type(error).__name__,
                                          "message": str(error)[:300]}]).report()
     return reports
@@ -105,7 +105,7 @@ def run(head: str, repo: Path, attestation: dict[str, Any] | None, profile=None)
         helpers = helper_digests()
         helpers_at_head = {name: git.blob(context.head, f"tools/{name}") for name in helpers}
         checkout_head = git.commit("HEAD")
-        report = {
+        report: dict[str, Any] = {
             "schema": SCHEMA,
             "checker_sha256": sha256(_HERE.read_bytes()).hexdigest(),
             "helper_sha256": helpers,
@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None, *, profile=None) -> int:
     except CheckRefused as refusal:
         print(f"REFUSED w5_carry_forward:{refusal}", file=sys.stderr)
         return 2
-    except Exception as error:  # noqa: BLE001 - outside an item, any error is a refusal (exit 2), never exit 1
+    except Exception as error:  # outside an item, any error is a refusal (exit 2), never exit 1
         print(f"REFUSED w5_carry_forward_error:{type(error).__name__}", file=sys.stderr)
         return 2
     raw = canonical_bytes(report)

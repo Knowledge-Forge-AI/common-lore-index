@@ -18,7 +18,6 @@ Generated data only; no Docker.
 
 from dataclasses import asdict, replace
 from hashlib import sha256
-import json
 import os
 from pathlib import Path
 from unittest.mock import patch
@@ -26,7 +25,7 @@ from unittest.mock import patch
 import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import SETUP, TEARDOWN, World
-from retrieval_supplement_primitives import canonical_bytes, digest_json
+from retrieval_supplement_primitives import digest_json
 from src.test.unit.python.tools.w5_rank_evidence_fixtures import (
     TERMINAL_V1, TERMINAL_V2, identity, private, rank_world, write_event_chain,
 )

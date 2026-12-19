@@ -126,7 +126,7 @@ def test_a_failed_best_effort_copy_only_adds_a_note(tmp_path: Path, monkeypatch)
 
 def _unverified_attribute() -> ValueError:
     error = ValueError("matched_input:w5_generated_rank_failure")
-    error.w5_unverified_role = ("f" * 64, "image", "phase")  # type: ignore[attr-defined]
+    setattr(error, "w5_unverified_role", ("f" * 64, "image", "phase"))
     return error
 
 

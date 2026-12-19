@@ -1192,6 +1192,15 @@ roles with no exception specific to the generated run.
   `b61c5f59…`; the caller is in neither the map nor the census.
   `w5_native_source_projection_phases.py` adds the R10 layer first, which
   swaps those two rows back to the R9 manifests.
+- **Retention re-pin (RELEASE-HYGIENE1).** `CLOE-RC010-RELEASE-HYGIENE1`
+  removes one unused import (`RankTerminalEvidence`, a retention `F401`
+  finding) from `tools/w5_rank_floor_journal.py`: `360027e0…` to
+  `28bdcb44…`. The module's runtime behaviour is unchanged; it still imports
+  `w5_native_rank_exit_witness` for its other names. The journal is in neither
+  the map nor its manifests, so the map, its digest and every role section
+  are unchanged. The host import census re-hashes only that row and keeps 657
+  members; `--check` reports `6b5be906…` (`5c0e57b3…` on R10). ADR 0245
+  decision 10 admits the census to the post-H5 allow-list for this reason.
 - **Map digest and `base_head`.** The map's own digest is now `5cfa2d49…`
   (W5REC-R10; W5REC-R9 `f43bf9f2…`; W5REC-R6m `46e7b755…`; branch values W5REC-R7 `3ac1c58e…` and W5REC-R6b `ddd3cebd…`; W5REC-R3b `4cf95c64…`; W5REC-R3a `12294cc5…`; W5REC-R2 `9d7f1a47…`; W5REC-R1B `268d3d10…`; PRIOR-REFRESH1 `a2fbb026…`; before that `37210421…` from CI175-FIXES3, CI175-FIXES1 `b20658e1…`, UNIT-REGRESSIONS1 `502e2f2c…`, FAILPOINT-DIAG1 `05b52f0a…`, FAILPOINT-TERMINAL1 `df9f997e…`, CALLER5 `45aed082…`, CALLER4 `7da1c169…`,
   CALLER3 `48ebb67c…`, CALLER2 `df454f59…`, before that `fa5f4fce…`).

@@ -58,6 +58,7 @@ def test_prepare_run_refuses_an_approval_for_another_index(tmp_path: Path, monke
 
 
 def test_prepare_run_refuses_stale_diagnostic_resources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    found: tuple[frozenset[str], frozenset[str]]
     for found in ((frozenset({"cloe-w5-diag-worker-query-" + "0" * 32}), frozenset()),
                   (frozenset(), frozenset({"cloe-w5-diag-response-query-" + "0" * 32}))):
         base = tmp_path / str(len(list(tmp_path.iterdir())))

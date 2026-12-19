@@ -13,13 +13,16 @@ three installed release-wheel rows of the map (executed manifest ``6cbc2a43``; o
 before UNIT-REGRESSIONS1 and ``35b6c3d2``/``e41fccb1`` before CI175-FIXES1); the entry, auxiliary and tracked
 members are unchanged. W5REC-R1B changed tracked rows: manifest ``20f387f4``, operational ``81478106``/``8e43f126``.
 W5REC-R2 re-hashed the launch and floor rows: manifest ``66461233``, operational ``4a63e2f9``/``0029cd39``.
+
+CLOE-RC010-RELEASE-HYGIENE1 moved the golden digests and render helpers, unchanged, to
+``w5_rank_entry_render_fixtures.py`` and the operational render tests that need no capsule to
+``w5_rank_entry_render_operational.unit.test.py``, so that each module meets the 400-line file-length profile.
 """
 
 import ast
 import json
 import shutil
 import stat
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -30,49 +33,11 @@ from retrieval_semantic_generator_worker_contracts import WORKER_SOURCE_FILES
 from retrieval_supplement_primitives import canonical_bytes
 from w5_native_source_projection import project_role_source
 from w5_rank_auxiliary import read_rank_auxiliary
-
-REPO = Path(render.__file__).resolve().parents[1]
-TEMPLATE_SHA256 = "55823c6727a13fa65838c517586a3002726548df680b817a2e76caff406d9ecd"
-BOOTSTRAP_SHA256 = "83e5bb56ed9e29ee53c0e4ca1b529b126b2306cf46404ac3aaa6b07eee91e903"
-AUXILIARY_SHA256 = "e880c6afce85851f618bf23f6c4f42c5b74cf128ad505c73b8fceb3a832d086f"
-QUALIFICATION_ENTRY = "844a5184ceaca22f24dcf5e24bf43b374420e9fb08dca75b7e6a48db076cacd3"
-SYNTHETIC_ENTRY = "faf64d18cb59c71d7580dc3a546a1dafd940eb8877b3ecd6ea0670842aa3b9c3"
-# Executed as 6cbc2a43; since then installed, entry and W5REC-R1B and -R2 tracked rows changed
-# (w5_native_source_projection; 20f387f4 before W5REC-R2).
-RANK_MANIFEST = "6646123361cfb94d9d7c0abd9a3f8eb845490f351252b2a517df8c8e71594664"
-CI176_ENTRY = "0585d9c67bc1fb4114735a544ce9c1594d53207bc300df701c8796c66d81d376"
-CI176_RUNTIME_SHA256 = "466dcca411aad0ff6f9c0a747cce5625342130aefbca4ef4039bddf72eefe626"
-CI176_WHEEL = "f378e4ce91fcf1d30af1b290036004a7c10ce6a8f2c395b762403548de8baf6a"
-RUNTIME_RECEIPT = canonical_bytes({
-    "artifact_profile_sha256": "033cf41ffc5ca108b6e26638573554bac64b84be744903809904ef3364722180",
-    "release_wheel_sha256": "79ba7f7f9863f5d59e079bca1b131136a1eacdf0e578ed888153041f4fbd1905",
-    "requirements_sha256": "0adf170008a08e879ad0b5df9eefbf5b3a054695a60b6b5dcc3b8f47cc41d92b",
-    "role": "rank",
-    "runtime_archive_sha256": "efa131b8123911f523845d4b36411936a2e63a66c15457cdc5ac86cd4c7a3a66",
-})
-RUNTIME_SHA256 = "8bf1c6b099d9e005661f849b1da06769ac5afd2f523e7f0e6827458a165fa74e"
-OPERATIONAL_ATTEMPT = "rc010-w5-operational-golden1"
-OPERATIONAL_MARKERS = ("GOLDEN_FIXTURE_PRIVATE_MARKER",)
-OPERATIONAL_AUXILIARY = "1856a4772c4eff8b9f399c6a0c9085ee55bf048daf9b713192d87178bbaa3f1c"
-OPERATIONAL_ENTRY = "368697c307e9b3ae30c5ec6f04835050f9ffdbd2698a7e80c532ddb754742d46"
-OPERATIONAL_MANIFEST = "4a63e2f9e35217b2ab4caf6bdf8ec2a412583c67cb87187bf3e436243a92dbc1"
-OPERATIONAL_SHAPE = "sha256:0029cd39772f17bfdfff6f4549bc86de0815bf281b0ce499981b86bb939c9d22"
-
-
-def sha(raw: bytes) -> str:
-    return sha256(raw).hexdigest()
-
-
-def rendered(modes=render.QUALIFICATION_MODES, template: bytes | None = None, **digests) -> bytes:
-    values = dict(bootstrap_sha256=BOOTSTRAP_SHA256, runtime_receipt_sha256=RUNTIME_SHA256,
-                  rank_auxiliary_sha256=AUXILIARY_SHA256) | digests
-    return render.render_rank_entry(render.read_template(REPO) if template is None else template,
-                                    diagnostic_modes=modes, **values)
-
-
-def _real_map() -> tuple[bytes, dict]:
-    raw = (REPO / render.MAP).read_bytes()
-    return raw, json.loads(raw)
+from src.test.unit.python.tools.w5_rank_entry_render_fixtures import (
+    REPO, TEMPLATE_SHA256, BOOTSTRAP_SHA256, AUXILIARY_SHA256, QUALIFICATION_ENTRY, SYNTHETIC_ENTRY, RANK_MANIFEST,
+    CI176_ENTRY, CI176_RUNTIME_SHA256, CI176_WHEEL, RUNTIME_RECEIPT, RUNTIME_SHA256, OPERATIONAL_ATTEMPT,
+    OPERATIONAL_MARKERS, sha, rendered, _real_map, _operational,
+)
 
 
 def test_every_embedded_input_derives_from_the_candidate(tmp_path: Path) -> None:
@@ -270,73 +235,6 @@ def test_the_renderer_contains_no_assert_statement() -> None:
 
 # Operational rank capsule (CALLER6) ----------------------------------------------------------------------------
 
-def _operational(repo: Path = REPO, map_raw: bytes | None = None, *, receipt: bytes = RUNTIME_RECEIPT,
-                 auxiliary: bytes | None = None, map_sha256: str | None = None):
-    raw = _real_map()[0] if map_raw is None else map_raw
-    aux = render.render_rank_auxiliary(repo, attempt_id=OPERATIONAL_ATTEMPT, private_markers=OPERATIONAL_MARKERS) \
-        if auxiliary is None else auxiliary
-    return render.operational_rank_source(repo, raw, expected_map_sha256=map_sha256 or sha(raw),
-                                          runtime_receipt=receipt, auxiliary=aux)
-
-
-def test_the_operational_render_of_the_real_map_is_golden_and_replaces_only_the_entry_row() -> None:
-    raw, mapping = _real_map()
-    source = _operational()
-    auxiliary = render.render_rank_auxiliary(REPO, attempt_id=OPERATIONAL_ATTEMPT, private_markers=OPERATIONAL_MARKERS)
-    assert sha(auxiliary) == OPERATIONAL_AUXILIARY
-    assert sha(source.entry) == OPERATIONAL_ENTRY != QUALIFICATION_ENTRY
-    assert source.entry == rendered(rank_auxiliary_sha256=OPERATIONAL_AUXILIARY)
-    assert source.manifest_sha256 == OPERATIONAL_MANIFEST and source.attempt_id == OPERATIONAL_ATTEMPT
-    assert render.rank_command_shape(source.bootstrap, source.manifest_sha256) == OPERATIONAL_SHAPE
-    qualification = json.loads(canonical_bytes({m: "sha256:" + r["sha256"] for m, r in mapping["roles"]["rank"].items()}))
-    operational = json.loads(source.manifest)
-    assert {m for m in operational if operational[m] != qualification[m]} == {render.ENTRY}
-    assert set(source.tracked) == {m for m, r in mapping["roles"]["rank"].items() if "tracked_origin" in r}
-
-
-def test_the_rank_credential_is_the_generated_role_configuration_member() -> None:
-    from w5_generated_role_config import CREDENTIAL_MEMBER
-    assert render.RANK_CREDENTIAL == CREDENTIAL_MEMBER
-
-
-@pytest.mark.parametrize("attempt, markers, code", (
-    (render.QUALIFICATION_ATTEMPT_ID, OPERATIONAL_MARKERS, "operational_attempt"),
-    ("bad attempt id", OPERATIONAL_MARKERS, "operational_attempt"),
-    (OPERATIONAL_ATTEMPT, [], "operational_markers"),
-    (OPERATIONAL_ATTEMPT, ["  "], "operational_markers"),
-    (OPERATIONAL_ATTEMPT, ["bad\u0000marker"], "operational_markers"),
-    (OPERATIONAL_ATTEMPT, "MARKER", "operational_markers"),
-))
-def test_the_operational_auxiliary_names_a_new_attempt_and_valid_markers(attempt, markers, code) -> None:
-    raw = canonical_bytes({"attempt_id": attempt, "private_markers": markers,
-                           "worker_source_closure": dict(render.worker_closure(REPO).digests)})
-    with pytest.raises(ValueError, match="w5_rank_capsule_" + code + "$"):
-        _operational(auxiliary=raw)
-
-
-def test_the_operational_auxiliary_must_be_the_in_tree_canonical_render() -> None:
-    good = json.loads(render.render_rank_auxiliary(REPO, attempt_id=OPERATIONAL_ATTEMPT,
-                                                   private_markers=OPERATIONAL_MARKERS))
-    stale = dict(good, worker_source_closure=dict(good["worker_source_closure"],
-                                                  **{WORKER_SOURCE_FILES[0]: "sha256:" + "0" * 64}))
-    for raw in (canonical_bytes(stale), json.dumps(good, indent=1).encode(),
-                canonical_bytes(dict(good, extra="x"))):
-        with pytest.raises(ValueError, match="w5_rank_capsule_operational_auxiliary$"):
-            _operational(auxiliary=raw)
-
-
-def test_the_operational_render_refuses_map_receipt_and_manifest_drift() -> None:
-    raw, mapping = _real_map()
-    with pytest.raises(ValueError, match="w5_rank_capsule_map$"):
-        _operational(map_sha256="0" * 64)
-    mapping["manifest_sha256"]["rank"] = "1" * 64
-    drifted = json.dumps(mapping, indent=2, sort_keys=True).encode() + b"\n"
-    with pytest.raises(ValueError, match="w5_rank_capsule_manifest$"):
-        _operational(map_raw=drifted)
-    with pytest.raises(ValueError, match="w5_rank_capsule_runtime_receipt$"):
-        _operational(receipt=canonical_bytes(json.loads(RUNTIME_RECEIPT) | {"role": "grade"}))
-
-
 def test_the_operational_builder_writes_a_capsule_the_map_does_not_pin(capsule) -> None:
     root, repo, build = capsule
     report = build(operational=True)
@@ -386,17 +284,3 @@ def test_a_drifted_checkout_renders_another_operational_entry(capsule) -> None:
     (repo / "tools" / WORKER_SOURCE_FILES[0]).write_bytes(b"# drifted worker\n")
     with pytest.raises(ValueError, match="w5_rank_capsule_operational_auxiliary$"):
         _operational(repo, mapping, receipt=receipt, auxiliary=auxiliary)
-
-
-def test_the_cli_requires_both_operational_options_and_reads_canonical_markers(tmp_path: Path, capsys) -> None:
-    with pytest.raises(SystemExit) as exited:
-        render.main(["--map-sha256", "0" * 64, "--installed", str(tmp_path), "--runtime-receipt", str(tmp_path / "r"),
-                     "--output", str(tmp_path / "o"), "--operational-attempt-id", OPERATIONAL_ATTEMPT])
-    assert exited.value.code == 2 and "required together" in capsys.readouterr().err
-    markers = tmp_path.resolve() / "markers.json"
-    markers.write_bytes(canonical_bytes(list(OPERATIONAL_MARKERS)))
-    assert render.read_private_markers(markers) == OPERATIONAL_MARKERS
-    for raw in (b'[ "A"]', canonical_bytes([]), canonical_bytes(["A", 1])):
-        markers.write_bytes(raw)
-        with pytest.raises(ValueError, match="w5_rank_capsule_operational_markers$"):
-            render.read_private_markers(markers)

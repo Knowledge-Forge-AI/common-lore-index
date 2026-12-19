@@ -9,7 +9,7 @@ R5a would stop for a design decision (spec section 5.1); this test is that proof
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -59,7 +59,7 @@ def _records() -> tuple[tuple[SemanticText, ...], tuple[SemanticText, ...]]:
 def _request(records: tuple[SemanticText, ...], attempt_id: str) -> bytes:
     publications = SimpleNamespace(inputs=SimpleNamespace(commitment=SimpleNamespace(evaluation_sha256="1" * 64)))
     return split_request_bytes(records, attempt_id=attempt_id, plan_identity="2" * 64,
-                               publications=publications,  # type: ignore[arg-type]
+                               publications=cast(Any, publications),
                                publication_identity="sha256:" + "3" * 64, report_identity="sha256:" + "5" * 64,
                                artifact_profile_identity=PROFILE)
 

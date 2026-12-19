@@ -10,7 +10,7 @@ from dataclasses import replace
 import json
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -65,7 +65,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def _readiness(pair: MatchedPublications, postgres: Any, git: tuple | None) -> Any:
     observations = MappingProxyType(dict(ready_fit(pair).reachable_baselines))
-    readiness = MatchedBaselineReadiness(pair, None, postgres, Path("/generated/git"), git, observations)  # type: ignore[arg-type]
+    readiness = MatchedBaselineReadiness(pair, cast(Any, None), postgres, Path("/generated/git"), git, observations)
     object.__setattr__(readiness, "_issued_identity", id(readiness))
     return readiness
 
@@ -86,7 +86,7 @@ def _measure(pair: MatchedPublications, fit: Any, postgres: Any = None, *, git: 
     documents = sum(len(counts) for counts in fit.document_tokens.values()) if fit is not None else 24
     return measure(pair, fit, baseline_readiness=_readiness(pair, postgres, git), postgres=postgres,
                    plan_sha256=_PLAN, requests=_requests(pair, documents, caps),
-                   preparation=SimpleNamespace(exclusions=()),  # type: ignore[arg-type]
+                   preparation=cast(Any, SimpleNamespace(exclusions=())),
                    text=MeasuredText((), (), 1))
 
 

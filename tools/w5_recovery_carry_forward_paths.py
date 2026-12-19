@@ -4,18 +4,28 @@
 three ways: each path's status in the ``--no-renames`` diff, its H blob against INV4's, and the table constant
 against its own constraints. The artifact search reads only tracked files that are new in H or differ from
 ``43d6659c``, outside ``*.py``, ``docs/**`` and the allow-list.
+
+``post_h5_descent`` is not an item and the checker never calls it. It is the separate post-H5 descent check (ADR 0245
+decision 10): H5 is an ancestor of the head, and every path changed in H5..head is on the post-H5 allow-list.
 """
 
 from __future__ import annotations
 
 from hashlib import sha256
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 from w5_recovery_carry_forward_context import Context, Item
+from w5_recovery_carry_forward_git import Git
 from w5_recovery_carry_forward_profile import (
-    ADR_0245_TABLE, BOUNDED_TOOLS, CENSUS, INVENTORY, ITEM_2_PATHSPEC, MAP, PROTOCOL, PUBLICATION_PROGRAM,
-    TEMPLATES, TEST_DIRECTORIES, TEST_EXCLUDED_PREFIXES, W5_TOOL_EXCEPTIONS,
+    ADR_0245_TABLE, BOUNDED_TOOLS, CENSUS, FROZEN_FILES, INVENTORY, ITEM_2_PATHSPEC, MAP, PROTOCOL,
+    PUBLICATION_PROGRAM, TEMPLATES, TEST_DIRECTORIES, TEST_EXCLUDED_PREFIXES, W5_TOOL_EXCEPTIONS,
 )
+
+# H5, the commit the carry-forward check passed on (W5REC-R13); ADR 0245 decision 10.
+H5 = "8b780635827638420867537e8f654bf9ee0ec958"
+_POST_H5_FILES = ("CHANGELOG.md", "README.md", CENSUS)
+_POST_H5_DIRECTORIES = ("docs/", "tools/ci/", ".github/workflows/")
 
 
 def allowed(path: str) -> bool:
@@ -123,3 +133,39 @@ def _artifacts(context: Context, item: Item) -> None:
     item.details["artifact_hits"] = hits
     if hits:
         item.fail("artifact_names_changed_path", paths=[hit["path"] for hit in hits])
+
+
+def post_h5_allowed(path: str) -> bool:
+    """ADR 0245 decision 10's post-H5 allow-list; everything else is refused.
+
+    Refused first: the item 2 pathspec (``src/main/**`` and ``pyproject.toml`` among it), the protocol file and the
+    item 6 frozen files, which the carry-forward check holds unchanged. Then allowed: ``docs/**``, ``CHANGELOG.md``,
+    ``README.md``, ``tools/ci/**``, ``.github/workflows/**``, the host import census, Python test code under
+    ``src/test/`` (not the W4 candidate test names) and the W5 tool files item 4(c) admits.
+    """
+    pure = PurePosixPath(path)
+    name = pure.name
+    if (any(path == spec or path.startswith(spec + "/") for spec in ITEM_2_PATHSPEC) or path == PROTOCOL
+            or path in FROZEN_FILES):
+        return False
+    if path in _POST_H5_FILES or path.startswith(_POST_H5_DIRECTORIES):
+        return True
+    if path.startswith("src/test/"):
+        return name.endswith(".py") and not name.startswith(TEST_EXCLUDED_PREFIXES)
+    if str(pure.parent) == "tools" and name.endswith(".py") and name.startswith(("w5_", "run_w5_")):
+        return path not in W5_TOOL_EXCEPTIONS and path not in PUBLICATION_PROGRAM
+    return False
+
+
+def post_h5_descent(repo: Path, head: str = "HEAD", h5: str = H5) -> dict[str, Any]:
+    """H5 is an ancestor of ``head`` and every path in ``git diff --no-renames H5 head`` is ``post_h5_allowed``.
+
+    An unknown revision raises ``CheckRefused``. ``refused`` lists every refused path, so that a failure names them.
+    """
+    git = Git(repo)
+    base, tip = git.commit(h5), git.commit(head)
+    ancestor = git.is_ancestor(base, tip)
+    changed = git.name_status(base, tip) if ancestor else {}
+    refused = sorted(path for path in changed if not post_h5_allowed(path))
+    return {"h5": base, "head": tip, "ancestor": ancestor, "changed": dict(sorted(changed.items())),
+            "refused": refused, "passed": ancestor and not refused}

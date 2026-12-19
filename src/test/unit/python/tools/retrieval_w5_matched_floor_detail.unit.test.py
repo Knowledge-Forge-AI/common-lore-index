@@ -8,7 +8,7 @@ import ast
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -69,7 +69,7 @@ def service(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 def _readiness(pair: MatchedPublications, postgres: Any, git: tuple | None) -> Any:
     observations = MappingProxyType(dict(ready_fit(pair).reachable_baselines))
-    readiness = MatchedBaselineReadiness(pair, None, postgres, Path("/generated/git"), git, observations)  # type: ignore[arg-type]
+    readiness = MatchedBaselineReadiness(pair, cast(Any, None), postgres, Path("/generated/git"), git, observations)
     object.__setattr__(readiness, "_issued_identity", id(readiness))
     return readiness
 
@@ -220,7 +220,7 @@ def test_t3_codes_are_exactly_what_scope_resolution_can_emit() -> None:
                     if isinstance(node, ast.FunctionDef) and node.name == "resolve_lexical_query_scope")
     calls = [node for node in ast.walk(function) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
              and node.func.id.endswith("_envelope")]
-    assert {call.func.id for call in calls} == {"refused_envelope", "unavailable_envelope"}  # type: ignore[attr-defined]
+    assert {cast(ast.Name, call.func).id for call in calls} == {"refused_envelope", "unavailable_envelope"}
     enums = {"ExclusionReason": floor.ExclusionReason, "UnavailableReason": floor.UnavailableReason}
     named = {getattr(enums[node.value.id], node.attr).value for node in ast.walk(function)
              if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in enums}

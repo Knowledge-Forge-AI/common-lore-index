@@ -26,7 +26,7 @@ import os
 from pathlib import Path
 import shutil
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -181,7 +181,7 @@ class GeneratedRank:
         def open_runtime(inputs: Any) -> Iterator[MatchedRankingRuntime]:
             pair = self.bind(inputs)
             fit = self.make_fit(pair, digest)
-            yield MatchedRankingRuntime(pair, _Baselines(pair, fit), self.postgres, fit,  # type: ignore[arg-type]
+            yield MatchedRankingRuntime(pair, cast(Any, _Baselines(pair, fit)), cast(Any, self.postgres), fit,
                                         lambda *_: None, lambda: None)
 
         return run_matched_ranking(
@@ -226,7 +226,7 @@ class FloorRun:
         )
         self.digest = self.plan.identity()
         self.make_fit = make_fit
-        self.cleanup_verified = True
+        self.cleanup_verified: bool | Callable[[], bool] = True
 
     def run(self) -> Any:
         return self.generated.run(self.plan, attempt=self.attempt, evaluator=self.evaluator, authority=self.authority)
@@ -292,7 +292,7 @@ class FloorRun:
         )
 
     def accept(self, witness: RankTerminalEvidence | bytes) -> RankTerminalObservation:
-        raw = witness if type(witness) is bytes else witness.record()  # type: ignore[union-attr]
+        raw = witness if type(witness) is bytes else cast(RankTerminalEvidence, witness).record()
         return accept_rank_terminal(raw, self.evidence, expected_identity=root_identity(self.evidence),
                                     approved_plan_sha256=self.digest,
                                     expected_commitment_sha256=digest_json(asdict(self.plan.commitment)))
@@ -339,6 +339,6 @@ def supervise_floor(run: FloorRun, monkeypatch: Any, *, guest: Callable[[FloorRu
         rank_plan=run.plan, rank_approval_sha256=run.digest, rank_template=("rank",), launch=None, drive_rank=None,
         exact_container_absent=lambda identifier: identifier == CONTAINER, verify_worker_cleanup=lambda: True,
         database_route=None, catalog_identity=None, reviewed_grade_source="d" * 64, reviewed_grade_owner=(1, 2),
-        retirement_approval=_Scope(), observe_retirement_attachment_sha256=lambda: "0" * 64,  # type: ignore[arg-type]
+        retirement_approval=cast(Any, _Scope()), observe_retirement_attachment_sha256=lambda: "0" * 64,
         evidence_root=run.evidence if evidence else None, **grade,
     )

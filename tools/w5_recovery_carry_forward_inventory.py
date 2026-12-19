@@ -114,7 +114,8 @@ def _cohorts(item: Item, base_value: Any, head_value: Any, added_paths: set[str]
 
 def _recorded(item: Item, base: dict, head: dict) -> None:
     """The ADR 0245 exception: exactly the one member added, in sorted position, every other field identical."""
-    old, new = base.get("members"), head.get("members")
+    old: Any = base.get("members")
+    new: Any = head.get("members")
     expected = sorted([*old, RECORDED_MEMBER]) if isinstance(old, list) and RECORDED_MEMBER not in old else None
     if expected is None or new != expected or old != sorted(old):
         item.fail("inv_recorded_members", id=RECORDED_COHORT)

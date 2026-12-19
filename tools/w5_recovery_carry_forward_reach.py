@@ -13,7 +13,7 @@ member is byte-identical at ``43d6659c`` and the hit names no changed module. Th
 from __future__ import annotations
 
 import ast
-from typing import Any
+from typing import Any, cast
 
 from w5_recovery_carry_forward_closures import restricted_4b, w4_entries
 from w5_recovery_carry_forward_context import Context, Item, error_of
@@ -110,13 +110,13 @@ def sets_on(context: Context, side: str) -> dict[str, set[str]]:
             sets[name] = set(restricted_4b(result) if name == "4b" else result)
     roles = context.roles(side)
     rank = roles.get("rank", {})
-    sets["5b"] |= {entry.get("tracked_origin") for path, entry in rank.items() if path in sets["5b"]
-                   and isinstance(entry, dict)} - {None}
+    sets["5b"] |= cast(set[str], {entry.get("tracked_origin") for path, entry in rank.items() if path in sets["5b"]
+                                  and isinstance(entry, dict)} - {None})
     for role in ("rank", "grade", "owner", "model"):
         keys = set(roles.get(role, {}))
         sets[f"roles.{role}"] = keys | ({f"tools/{key}" for key in keys} if role == "model" else set())
-        sets[f"origins.{role}"] = {entry.get("tracked_origin") for entry in roles.get(role, {}).values()
-                                   if isinstance(entry, dict)} - {None}
+        sets[f"origins.{role}"] = cast(set[str], {entry.get("tracked_origin") for entry in roles.get(role, {}).values()
+                                                  if isinstance(entry, dict)} - {None})
     census = context.json(side, CENSUS)
     sets["census"] = set(census.get("members", {})) if isinstance(census, dict) else {"<unreadable>"}
     return sets

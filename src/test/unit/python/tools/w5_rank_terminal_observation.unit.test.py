@@ -7,6 +7,7 @@ re-exports them. Generated values only.
 
 from dataclasses import replace
 import json
+from typing import Any, cast
 
 import pytest
 
@@ -103,7 +104,7 @@ def test_the_record_builder_refuses_an_invalid_observation():
     for observation, rank in ((_observation(observed_status="ranking_complete"), RANK), (_observation(), "sha256:short"),
                               (object(), RANK), (_observation(**UNWITNESSED | {"refusal": None}), RANK)):
         with pytest.raises(ValueError, match="w5_rank_terminal_observation"):
-            rank_terminal_observation_record(observation, rank_observation_sha256=rank)  # type: ignore[arg-type]
+            rank_terminal_observation_record(cast(Any, observation), rank_observation_sha256=rank)
 
 
 @pytest.mark.parametrize("error,code", [

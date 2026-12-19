@@ -9,7 +9,7 @@ import ast
 import hashlib
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -104,7 +104,7 @@ def test_the_profile_pin_canonical_bytes_and_size_are_enforced() -> None:
         _read(json.dumps(json.loads(raw), indent=1).encode())
     for bad in (b"", raw.decode(), b"x" * (identities.MAX_BYTES + 1), b"\xff"):
         with pytest.raises(ValueError, match="matched_input:w5_diagnostic_identities_bytes$"):
-            _read(bad)  # type: ignore[arg-type]
+            _read(cast(bytes, bad))
     with pytest.raises(ValueError, match="matched_input:w5_diagnostic_identities_request$"):
         _read(raw, query=QUERY + b" ")
     other = _request("document", "w5-diagnostic-document-1", profile="8" * 64)

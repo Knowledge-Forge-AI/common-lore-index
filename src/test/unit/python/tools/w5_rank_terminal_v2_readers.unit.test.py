@@ -12,7 +12,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Literal
+from typing import Any, Literal, cast
 
 import pytest
 
@@ -88,7 +88,7 @@ def test_the_grading_handoff_refuses_every_v2_terminal(tmp_path: Path, status: s
     with pytest.raises(ValueError, match="matched_terminal:unknown_fields"):
         reopen_released_ranking(plan, expected_plan_sha256=digest, expected_terminal_sha256=sha256(raw).hexdigest(),
                                 authority_root=authority, attempt_root=attempt,
-                                publications=None)  # type: ignore[arg-type]
+                                publications=cast(Any, None))
 
 
 @pytest.mark.parametrize("status", STATUSES)

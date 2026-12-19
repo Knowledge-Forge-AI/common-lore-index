@@ -5,28 +5,21 @@ from dataclasses import asdict, replace
 from hashlib import sha256
 import json
 import os
-from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
 from common_lore_index_test_support.w5_heldout_operational_world import RECIPE, RUNTIME_V1, TOOLS, World, published_files
 from retrieval_supplement_primitives import canonical_bytes, digest_bytes
-from retrieval_w5_matched_authority import PostgresAuthority, SplitRuntimeAuthority
+from retrieval_w5_matched_authority import PostgresAuthority
 from w5_generated_role_config import RoleConfiguration
 from w5_heldout_operational_provisioning import load_operational_provisioning
 from src.test.unit.python.tools.w5_rank_evidence_fixtures import provisioning_v5
-from w5_heldout_pre_guest_bindings import bind_pre_guest_approvals
 from w5_heldout_prepare_primary import prepare_primary
-from w5_heldout_publication_inputs import read_publication_program
-from w5_heldout_rank_disclosure import disclose_rank, rank_observation_record, read_rank_observation, recipe_sha256
+from w5_heldout_rank_disclosure import read_rank_observation, recipe_sha256
 from w5_heldout_reviewed_runtime import bind_reviewed_runtime
-from w5_heldout_role_staging import ObservedGuestOwnership, ReleaseInputs, stage_heldout_rank
 from w5_heldout_role_programs import DeferredGradeProgram, OperationalRoleStager
-from w5_native_control_issuer import RoleProgram
 from w5_postgres_grade_transition import StudyDatabase
-from w5_role_command_envelope import reviewed_command_shape_sha256, role_command_template
 import w5_heldout_rank_plan as rank_plan
 from src.test.unit.python.tools.w5_heldout_rank_plan_fixtures import (
     BOOTSTRAP, CONFIG_SHA, FILES, MANIFEST, OWNERS, PROGRAM, Issued, _shape, json_digest,
