@@ -8,7 +8,9 @@ secret and no case material. ``prepare_run`` is step 1 of the controller sequenc
 container exists, including the pre-spend image and worker-source checks of
 ``w5_preflight_diagnostic_prespend`` (W5REC-R9). ``bind_host`` binds the frozen database, publication and model-staging functions into the
 ``DiagnosticHost`` that ``run_diagnostic`` drives; a failed publisher child's own refusal code is relayed from the
-work root (``relay_publisher_refusal``, W5REC-R11). ``main`` writes the record through ``record_diagnostic``.
+work root (``relay_publisher_refusal``, W5REC-R11). The publication members the publisher wrote as euid 0 are then
+given to the guest (``give_generated_publications_to_guest``, W5REC-R12), as in both primary flows, before the
+publisher is retired. ``main`` writes the record through ``record_diagnostic``.
 
 The frozen ``run_owned_database`` reads ``engine["census"]`` as the container-id census of ``run_owned_role``; the
 database owner is therefore handed the closed engine with that key bound to the ``ids`` operation. No operation is
@@ -31,6 +33,7 @@ from retrieval_public_text_sources import closure_identity
 from retrieval_supplement_primitives import canonical_bytes, strict_json
 from retrieval_w5_matched_inputs import digest_value, require_match
 from w5_generated_postgres_bootstrap import BOOTSTRAP_ROUTE, GeneratedCredentials, prepare_generated_postgres
+from w5_generated_publication_ownership import give_generated_publications_to_guest
 from w5_generated_rank_admission import retire_generated_publisher
 from w5_generated_model_staging import stage_generated_model
 from w5_generated_role_config import CONFIG_MEMBER
@@ -294,6 +297,8 @@ def bind_host(
             raise relay_publisher_refusal(work_root, error) from None
         check_published_files(catalog.files, publication_inputs_record(authority.commitment,
                                                                       read_publication_program(repo)))
+        # W5REC-R12: the three members were written as euid 0; P reads them as the guest, as the primary flows do.
+        give_generated_publications_to_guest(mounts["rank"]["/publications"], **guest)
         secret = token_hex(24)
         open_study, verify_study = supervised(route)
         with open_study() as connection:

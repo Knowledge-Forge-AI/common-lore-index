@@ -194,10 +194,27 @@ leaves the record and ledger unchanged. R11 makes a new head, so O1 to O3
 restart on it. Spec Appendix K records the finding, R11's readings, its
 plan disposition and its re-pins.
 
+NATIVE10-C diagnostic 1 on H `b9caf7d9` (2026-12-18) published, which
+confirms R11's fix, and then ended incomplete with cause
+`measurement_guest_requests`. The diagnostic entry runs as euid 0, so the
+three publication members it writes (`sqlite-local`, `sqlite-attempts`,
+`postgres-attempts`) are root-owned 0700 and 0600. Both primary flows give
+those members to the guest before any guest reads them. The diagnostic's
+`publish` never did, so P-requests, which runs as uid 1000 with every
+capability dropped, could not read `/publications/sqlite-local/state`. A
+host reproduction with those trees owned by 1000:1000 got past that
+stage. Fix phase CLOE-RC010-W5REC-R12 (operator-approved by the prompter
+under delegated authority) makes the same handoff call in the diagnostic's
+`publish`, after the published-files check and before the publisher is
+retired. R12 audited every other tree a diagnostic guest mounts and every
+relation P's login reads, and found no other gap. W5REC-R12 makes a new
+head, so O1 to O3 restart on it. Spec Appendix K (K.7 to K.10) records the
+finding, the audit, the re-pins and the verification.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R9 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md), and the
-fix phases R10 and R11, each operator-approved by the prompter under
+fix phases R10, R11 and R12, each operator-approved by the prompter under
 delegated authority (spec Appendices J and K). Those phases use generated
 data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own

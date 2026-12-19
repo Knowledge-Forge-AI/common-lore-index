@@ -97,6 +97,16 @@ the record (section 5.3). Appendix K records the finding, R11's readings,
 its plan disposition and its re-pins. R11 makes a new H, so O1 to O3
 restart on it (section 9, restarts).
 
+Fix phase CLOE-RC010-W5REC-R12 (operator-approved by the prompter under
+delegated authority) follows NATIVE10-C diagnostic 1 on H `b9caf7d9`,
+which published and then ended `measurement_guest_requests` (section 8.3,
+finding). The diagnostic's publication now gives its root-written
+publication members to the guest, as both primary flows do (section 5.2).
+Appendix K (K.7 to K.10) records the finding, R12's audit of every tree a
+diagnostic guest mounts and of P's PostgreSQL grants, its plan disposition
+and its re-pins. W5REC-R12 makes a new H, so O1 to O3 restart on it
+(section 9, restarts).
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -1683,6 +1693,22 @@ schema and the extra field. The operational binder, its child and
 `prepare_heldout_postgres_publication` are unchanged and still refuse the
 native-qualification and dry cohorts. Appendix K records what this does
 not check (readings K.R3 to K.R5).
+
+**The publication members belong to the guest (W5REC-R12; section 8.3
+finding).** The diagnostic entry runs as euid 0. The composition writes
+`sqlite-local` and `sqlite-attempts`, and the publisher child writes
+`postgres-attempts`, under the guest-owned `/publications` root as root,
+0700 and 0600. After the published-files check and before the publisher
+is retired, `bind_host.publish` calls
+`give_generated_publications_to_guest` on that root with the guest uid and
+gid, as `w5_heldout_role_provision.py:64` and
+`w5_generated_rehearsal_owner.py:79` do. That function validates the whole
+tree first (exactly the three members; directories, or single-link regular
+files; one device; each owned by euid or the guest). It then makes every
+member the guest's, 0700 or 0600. A refusal there is a `publication`
+failure, and `refusal.json` names its code. Nothing later writes under
+`/publications`, and P mounts it read-only. Appendix K.8 lists every other
+tree a diagnostic guest mounts.
 
 **Input.** A fresh custodian directory that holds only `evaluator.tar`,
 digest-checked against the commitment.
@@ -3376,6 +3402,36 @@ real diagnostic child and the real prepare entry, up to the first psql
 call. That run's record was written into its fresh generated ledgers. It
 stays a refused record and is not rewritten. Appendix K has the details.
 
+**Finding: NATIVE10-C incomplete at H `b9caf7d9` (2026-12-18;
+W5REC-R12).** Diagnostic 1 published, which confirms R11's fix, then ended
+incomplete with cause `measurement_guest_requests`. The chain:
+
+1. The diagnostic entry runs as euid 0. The composition writes
+   `publications/sqlite-local` and `publications/sqlite-attempts`
+   (`tools/w5_preflight_diagnostic_composition.py:187-190`), and the
+   publisher child writes `publications/postgres-attempts` (`:221`). All
+   three are root-owned, 0700 and 0600.
+2. `bind_host.publish` never gave them to the guest. Both primary flows
+   do, through `give_generated_publications_to_guest`.
+3. P-requests runs as uid 1000 with `--cap-drop ALL`. Its first SQLite
+   read, `sqlite_accepted`
+   (`tools/w5_retained_publication_runtime.py:49`,
+   `resolve(strict=True)`), raised `PermissionError` on
+   `/publications/sqlite-local/state`. P exited nonzero, and the
+   controller recorded `measurement_guest_requests`.
+
+A host reproduction with those trees owned by 1000:1000 got past the
+SQLite stage. The tests missed it for two reasons. Every diagnostic test
+faked the publisher child and the whole of `publish`, so no test wrote the
+members and then read them as the guest. And the unit suite does not run
+as euid 0, so a root-written member is readable by the test's own user.
+R12 makes the handoff in `publish` (section 5.2). It adds a behavioural
+unit test of `publish`'s step order, a structural one, and an integration
+test that runs as euid 0 in the sandbox and reads the members as uid 1000
+before and after the handoff. NATIVE10-C diagnostic 1's record stays in
+its fresh generated ledgers and is not rewritten. Appendix K (K.7 to K.10)
+has the details.
+
 ## 9. Implementation phases and operator sequence
 
 Each phase is one dispatch. Each uses generated data only and records
@@ -4042,6 +4098,22 @@ cap counts diagnostic records in the sealed cohort's recovery ledger
 (section 5.4). NATIVE10-C records only in fresh generated ledgers, and the
 rerun uses new fresh generated ledgers. The ledgers of the refused run are
 retained as evidence and not reused.
+
+**Restart after W5REC-R12.** R12 is a code change at O3, forced by the
+section 8.3 finding on H `b9caf7d9`, so O1 to O3 restart on W5REC-R12's
+new H:
+
+- **O1** is regenerated on the new H, with the same artifacts as after R11: the
+  carry-forward report and its `item_7_check_sha256`, the census and
+  role-map re-derive report, the diagnostic envelope, the NATIVE10-C
+  generated-cohort envelope (its `diagnostic_program` changes, Appendix
+  K.9) and the launcher revision that pins COMMIT and TREE.
+- **O2** reviews the new H.
+- **O3** runs its legs again in the order A, C, B on the new H.
+
+The incomplete NATIVE10-C run on `b9caf7d9` does not count toward the cap
+of four, for the reason given after R11. Its ledgers are retained as
+evidence and not reused.
 
 ## 10. Falsifiers
 
@@ -6223,3 +6295,220 @@ W5REC-R11).
   - Item 7's own digest, `fb8f1bd3…`, is identical on both trees. The
     whole report, and therefore `item_7_check_sha256`, still changes with
     H's commit and tree.
+
+### K.7 W5REC-R12: the guest handoff of the diagnostic's publications
+
+Phase CLOE-RC010-W5REC-R12 (implementation and testing, operator-approved
+by the CLOE v0.1.0 prompter under delegated authority) fixes the defect
+that NATIVE10-C diagnostic 1 found on H `b9caf7d9` (2026-12-18). Section
+8.3 records the finding, and section 5.2 the handoff.
+
+| Path | Change |
+|---|---|
+| `tools/run_w5_heldout_preflight_diagnostic.py` | `bind_host.publish` calls `give_generated_publications_to_guest(mounts['rank']['/publications'], **guest)` after `check_published_files` and before `retire_generated_publisher`; the import and the docstring |
+| `src/test/unit/python/tools/w5_preflight_diagnostic_prepare.unit.test.py` | Two behavioural tests of `publish` (below) |
+| `src/test/unit/python/tools/w5_preflight_diagnostic_publisher.unit.test.py` | One structural test of `publish`'s step order |
+| `src/test/int/python/tools/w5_preflight_diagnostic_orchestration.int.test.py` | One euid-0 test of the handoff and the guest's reads |
+
+No new file, no `src/main` change, no wheel input and no
+retention-inventory change. The generated-qualification runner path, its
+census and its closure are untouched.
+
+The handoff's preconditions hold where it is called:
+
+- The root is the one `guest_root` made: absolute, resolved, a directory,
+  0700, owned by the guest uid and gid, under the resolved run root.
+- Its only children are the three members: the composition's two writes
+  and the child's one. The diagnostic's study inputs write only
+  `/evaluator` and the work root, and the rank configuration goes to
+  `rank-config-unmounted`.
+- Each member is written by root on the run root's file system, by the
+  same functions the primary flows run before their own handoff. They are
+  therefore directories or single-link regular files owned by euid, on the
+  root's device.
+- Nothing later writes under `/publications`. The rest of `publish` writes
+  the database, `measurement-config` and `controls`. `run_stages` writes
+  only `*-source`, `measurement-*`, `mode-*` and `worker`. P mounts
+  `/publications` read-only.
+
+**Tests.** Each fails on `b9caf7d9`'s entry and passes on R12's (checked
+by running them against `git show b9caf7d9:<entry>` and then the fix):
+
+- `test_publish_hands_the_publications_to_the_guest_before_retiring_the_publisher`
+  runs the real `bind_host` and `publish` through `own_database`, with
+  fakes for the database owner, its supervision and the publisher child.
+  The real `guest_root`, guest member publisher and handoff run. The fake
+  child writes the three members 0755 and 0644. The test asserts the step
+  order (publisher, check, handoff, retire, grant, configuration), the
+  handoff's arguments, and that every member is the guest's, 0700 or
+  0600, when the publisher is retired. Under euid 0 the guest is 1000:1000,
+  so the owner really changes. Otherwise the guest is the test's own uid
+  and gid, so only the modes change.
+- `test_publish_refuses_a_stray_publication_member_before_retirement`: a
+  fourth member refuses with `w5_generated_publication_guest_root`, and
+  nothing is retired.
+- `test_the_entry_hands_the_publications_to_the_guest_between_the_check_and_retirement`
+  pins the call by structure: one call, with exactly those arguments,
+  after `bind_publisher` and `check_published_files`, and before
+  `retire_generated_publisher`, `grant_measurement_login`,
+  `prepare_measurement_configuration` and `bind_guest_member_publisher`.
+- `test_p_reads_the_publications_the_diagnostic_wrote_as_root_only_after_the_handoff`
+  (integration) runs only under euid 0 on Linux, which is the integration
+  sandbox. It writes the members as root with the composition's own
+  writers (`write_body_home`, `publish_body_fixture`,
+  `stage_generated_retained_publication`) plus one root-owned
+  PostgreSQL-attempts file. A forked child then enters the root with
+  `chroot`, drops to 1000:1000 (which clears every capability) and opens
+  every member. Before the handoff the child gets `PermissionError`.
+  After it, the child reads every member.
+
+**Plan disposition.** R12's plan was **amended**. Its approach stands:
+one call in `publish`, an audit, a static grant check, tests, docs and
+gates. It was amended for every plan-review finding:
+
+| Finding | Disposition |
+|---|---|
+| F1 (an integration test is possible) | Accepted. `--suite int` runs in the privileged sandbox, whose scratch is root-owned 0700. The integration test above runs there as euid 0. It is added to the existing orchestration file, so the inventory is unchanged. |
+| F2 (no test calls the real handoff as root) | Accepted. The plan's claim that the role-provision tests cover ownership changes is dropped: they replace the handoff with a no-op. The unit test uses 1000:1000 under euid 0, and the integration test exercises the real change of owner. |
+| F3 (harness gaps) | Accepted. The unit test picks its guest by euid, calls `publish` through `own_database` with a fake `run_owned_database`, and uses a hex `sqlite_route_sha256`. |
+| F4 (pin the order by structure) | Accepted, as the structural test above. |
+| F5 (tmpfs mounts) | Accepted. K.8 lists `/scratch` and `/dev/mqueue`. |
+| F6 (what "no gap" rests on) | Accepted. K.8 states it. |
+
+The stale comment on `CODED_CAUSES`
+(`tools/w5_preflight_diagnostic_refusal.py:29`, "whose failing stage P
+cannot influence", which reading K.R2 contradicts for
+`cleanup_unverified`) is in a file R12 does not touch. The task fixes it
+only in a touched file, so it is left and reported. The comment at the
+`refusals` declaration in the controller is accurate.
+
+### K.8 Audit: every tree a diagnostic guest mounts, and P's grants
+
+Guests: P (both stages) and V_x run as the guest uid and gid with every
+capability dropped; W_x runs the model role's profile; the init container
+runs as `0:0` with only `CHOWN`. Paths are relative to the run root.
+"Guest" means the envelope's guest uid and gid.
+
+| Tree → guest target | Written by | Owner, mode | Primary-flow analogue |
+|---|---|---|---|
+| `publication/publications` → P `/publications` (read-only) | `guest_root` | guest, 0700 | rank `/publications` root (`allocate_generated_role_roots`) |
+| its members `sqlite-local`, `sqlite-attempts`, `postgres-attempts`, recursively | composition and publisher child, as euid 0 | root, 0700 and 0600 at `b9caf7d9`; **guest, 0700 and 0600 after R12** | `give_generated_publications_to_guest` (`w5_heldout_role_provision.py:64`, `w5_generated_rehearsal_owner.py:79`) |
+| `publication/evaluator` → P `/evaluator` (read-only) | `guest_root`, then `bind_guest_member_publisher` | guest, 0700 and 0600 | rank `/evaluator`, same publisher |
+| `publication/measurement-config` → P `/postgres-config` (read-only) | `guest_root`, then `prepare_measurement_configuration` through the guest publisher | guest, 0700 and 0600 (`body.cloe.toml`, `pgpass.secret`) | rank `/postgres-config` (`prepare_generated_role_configurations`) |
+| `publication/controls` → P `/controls` (read-only) | `guest_root`, then the guest publisher | guest, 0700 and 0600 | rank `/controls` |
+| `publication/rank-config-unmounted` | `guest_root`, then the frozen body | guest, 0700 and 0600; never mounted | rank `/postgres-config` |
+| `measurement-source`, `verifier-source` → P and V_x `/source` (read-only) | `guest_root`, then `stage_capsule` through the guest publisher | guest, 0700 and 0600 | rank and grade `/source` capsules |
+| `measurement-*/input` → P `/input` (read-only) | `guest_root`, then `_publish` | guest, 0700 and 0600 | rank `/input` |
+| `measurement-*/output` → P `/output` (writable) | `guest_root` | guest, 0700 | rank `/output` |
+| `worker/{source,control,model}` → W_x (read-only) | `guest_root`, then `stage_generated_model` (guest publisher, `_own_file`, `_copy_artifact`) | guest, 0700 and 0600 | model role roots, same function |
+| `mode-*/{request,admission}` → W_x (read-only) | `guest_root`, then `_publish` | guest, 0700 and 0600 | model `/request`, `/admission` |
+| `mode-*/response-placeholder` | `guest_root` | guest, 0700; replaced in W_x's argv by the volume | model `/response` |
+| response volume → init, W_x (writable), V_x (read-only) | the init container's `INIT_PROGRAM` | guest, 0700 (verified in the container) | model `/response` |
+| `mode-*/verifier-request` → V_x `/request` (read-only); `mode-*/verifier-output` → V_x `/output` (writable) | `guest_root`, then `_publish` | guest, 0700 and 0600 | none (diagnostic only) |
+| P `/scratch` tmpfs | Docker | root, 1777 (`rw,nosuid,nodev,noexec,size=512m`); P's `TemporaryDirectory` makes its own 0700 child | the model role's `/scratch` tmpfs (`MODEL_SCRATCH`); the rank role has none |
+| P and V_x `/dev/mqueue` tmpfs | Docker | root, `ro,nosuid,nodev,noexec,size=4k` (`MESSAGE_QUEUE_MASK`); never written | every role's `/dev/mqueue` mask |
+| Host-only: the run root, `publication/`, `publisher-work/**`, `measurement-*/`, `mode-*/`, `worker/`, `record.json`, `refusal.json` | `mkdir(0o700)` and `publish_member` as euid 0 | root, 0700 and 0600; never mounted | `roles_root` |
+
+The publication members were the only gap. One difference is left as it
+is: the primary flows run `measure_guest_owners` after their handoff, and
+the diagnostic does not. That probe only measures ownership and grants
+nothing, and adding it would add an engine operation to the closed call
+set.
+
+**P's PostgreSQL reads against `GRANTS`.** P connects as
+`w5_diagnostic_measure` through `container:<database>` to
+`127.0.0.1:5439` with SCRAM, from `/postgres-config/body.cloe.toml`.
+`_render` sets its `password_file` to `/postgres-config/pgpass.secret`,
+which is that mount's guest-owned 0600 member. P reads:
+
+- `public`: `repositories`, `runs`, `graph_publication_authority`
+  (`read_postgres_matched_accepted_publication`, through
+  `context_postgres_identity`; `read_accepted_graph_publication`), and
+  `canonical_nodes`, `canonical_node_evidence`, `canonical_evidence`
+  (`postgres_text_query` in `measured_public_text`, and the lexical fence);
+- `cloe_lexical`: `authority`, `generations`, `documents`, `chunks`
+  (`_CAPTURE_SQL`, the lexical query) and `omissions` (the lexical fence);
+- `pg_catalog`: built-in functions and the `simple` text-search
+  configuration only.
+
+`bind_matched_postgres` runs with no study catalog and no observer role,
+so none of its `SET LOCAL ROLE` branches runs, and P's observer issues no
+`SET ROLE`. The study catalog is never read. `GRANTS` gives `USAGE` on
+`public` and `cloe_lexical` and `SELECT` on all their tables, so every
+relation above is covered. Result: **no gap**, and `GRANTS`,
+`grants_sha256` and the grants module are unchanged. That result rests on
+three facts:
+
+- The grant runs on the study route, whose login is the supervisor
+  `postgres` (`prepare_generated_postgres` returns `StudyDatabase(...,
+  BOOTSTRAP_ROUTE.supervisor, ...)`). A superuser's `GRANT` takes effect
+  on tables the retired publisher owns. A non-owner's would only warn.
+- No table is created after the grant. The grant follows the publisher
+  child, the lexical build and the publisher's retirement, and P writes
+  nothing. No relation in the repository enables row-level security.
+- `verify_measurement_login` proves only what P cannot do, plus
+  `CONNECT`. The positive proof that P can read is
+  `w5_preflight_diagnostic_orchestration.int.test.py`, which runs P's real
+  read path under the pinned grants.
+
+This differs from the primary flow, where the rank role reads the
+`canonical_*` tables by switching to the study owner, because those are
+granted only to the owner. P reads them directly through the schema-wide
+`SELECT`.
+
+### K.9 Re-pins
+
+Recomputed mechanically on `b9caf7d9` (from `git archive`, under that
+tree's own code) and on R12's working tree:
+
+| Pin | Before (`b9caf7d9`) | After (R12) |
+|---|---|---|
+| `diagnostic_program`: `run_w5_heldout_preflight_diagnostic.py` | `d1977ef0…` | `ea2312d2…` |
+| `diagnostic_program`: the other 21 members (22 in all) | unchanged | unchanged |
+| Capsule manifests (measurement, verifier) | `85bd2e0a…`, `4e1ddbcc…` | unchanged; the entry is in neither capsule |
+| `init_program_sha256`, `grants_sha256`, `engine_call_set_sha256` | `ca174238…`, `2388c200…`, `2c05123e…` | unchanged |
+| Publication program members (H's own reader) | 791 | 791; the entry is not a member |
+| Host import census file | `5c0e57b3…` | unchanged (`--check` passes) |
+| Role-source map, owner and role manifests, floor and native cohorts | as in K.4 | unchanged (no member changed) |
+| Retention inventory file | `c724bf1d…` | unchanged |
+
+**Superseded by W5REC-R12's new H**, as in K.4: every O1, O2 or O3 artifact bound to H
+`b9caf7d9`. That covers the O1 diagnostic envelopes, including
+NATIVE10-C's, whose `diagnostic_program` changes; the carry-forward report
+used as `item_7_check_sha256`; the census and map re-derive report; the
+launcher revision and the H builder pinning COMMIT and TREE; the O2
+review; and every NATIVE10 record on `b9caf7d9`. NATIVE10-C diagnostic 1's
+record stays in its own generated ledgers and is not rewritten (section 9,
+restart after W5REC-R12).
+
+### K.10 What is not verified without a native run, and verification scope
+
+Not verified here:
+
+- P-requests and P-measure on the native host with these members: the
+  SQLite and PostgreSQL reads, the requests, W_x, V_x and the measurement.
+  Only NATIVE10-C's rerun at O3 on the new H shows that the diagnostic completes,
+  with every condition false (section 8.3).
+- The handoff on the native host's file system under the real publisher
+  child. The integration test runs the composition's SQLite writers and
+  the real handoff as euid 0 in the sandbox, with a stand-in for the
+  child's PostgreSQL attempts.
+
+Verification:
+
+- **Unit:** the scoped unit gate of K.6 (every unit file under
+  `src/test/unit/python/tools/` and `tools/ci/` whose name contains `w5`,
+  `matched` or `retention`, plus `ci/betterleaks_config.unit.test.py`),
+  through `tools/run_tests.py --suite unit --no-coverage`: 150 files, 3985
+  passed, 1 skipped (R11's 3982 plus R12's three). The three new unit tests
+  were also run against `b9caf7d9`'s entry, where all three fail.
+- **Lint and type:** Ruff and `compileall` are clean on the four changed
+  Python files, and `git diff --check` is clean. Mypy is clean on three of
+  them. In `w5_preflight_diagnostic_prepare.unit.test.py` it reports one
+  error that predates R12 (`var-annotated` on `found` in the
+  stale-resources test, the same error on `b9caf7d9`). The largest changed
+  file has 387 lines.
+- **Integration:** through `tools/run_tests.py --suite int --no-coverage`,
+  in the Docker-backed sandbox, on the six W5 files K.6 names: 11 passed,
+  including R12's euid-0 test. That test ran as euid 0 and was not skipped.
+- **Re-pins:** recomputed as in K.9; the host census `--check` passes.

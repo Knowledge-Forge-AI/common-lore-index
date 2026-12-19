@@ -297,3 +297,24 @@ def test_the_entry_relays_the_childs_code_around_the_publisher_call_only() -> No
     handler, = handlers[0].handlers
     assert ast.unparse(handler) == ("except Exception as error:\n"
                                     "    raise relay_publisher_refusal(work_root, error) from None")
+
+
+def test_the_entry_hands_the_publications_to_the_guest_between_the_check_and_retirement() -> None:
+    """W5REC-R12: the step order of ``bind_host.publish``, pinned by structure beside the behavioural test.
+
+    The publisher child writes the three members as euid 0, so the handoff comes after the publisher and its
+    published-files check, and before the publisher is retired, P's login is granted and any later host write.
+    """
+    tree = ast.parse((_REPO / "tools/run_w5_heldout_preflight_diagnostic.py").read_text())
+    publish, = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef) and node.name == "publish"]
+    calls = sorted((((node.lineno, node.col_offset), ast.unparse(node.func), node) for node in ast.walk(publish)
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)), key=lambda call: call[:2])
+    order = [name for _position, name, _node in calls]
+    handoffs = [node for _position, name, node in calls if name == "give_generated_publications_to_guest"]
+    assert len(handoffs) == 1
+    assert ast.unparse(handoffs[0]) == "give_generated_publications_to_guest(mounts['rank']['/publications'], **guest)"
+    position = order.index("give_generated_publications_to_guest")
+    assert order.index("bind_publisher") < order.index("check_published_files") < position
+    assert position < min(order.index(name) for name in (
+        "retire_generated_publisher", "grant_measurement_login", "prepare_measurement_configuration",
+        "bind_guest_member_publisher"))

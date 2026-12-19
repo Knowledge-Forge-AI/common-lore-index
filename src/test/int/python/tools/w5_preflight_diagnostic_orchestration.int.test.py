@@ -12,11 +12,17 @@ The generated matched cohort is published to SQLite and to the disposable Postgr
   which issue no ``SET ROLE``; the requests it builds equal those built over the publisher's own login. The
   provenance readback adapter alone is the fixture's, because the guest's needs the real publisher's retained
   attempts (spec G.10 reading R7).
+
+W5REC-R12 adds the file half of P's reads under the diagnostic host's ownership model: as euid 0, the composition's
+own writers leave the publication members root-owned, and a child dropped to the guest uid reads them only after the
+handoff ``bind_host.publish`` now makes (spec 8.3 finding, Appendix K.7).
 """
 
 from dataclasses import replace
+import os
 from pathlib import Path
 import re
+import sys
 
 import psycopg
 import pytest
@@ -41,6 +47,9 @@ from retrieval_w5_matched_publications import (
     _PublicationSources, bind_matched_provisioning, full_policy_digest, read_native_capture,
 )
 from retrieval_w5_publication_readback import read_postgres_matched_accepted_publication
+from w5_generated_publication_ownership import give_generated_publications_to_guest
+from w5_generated_publication_staging import stage_generated_retained_publication
+from w5_preflight_diagnostic_controller import GuestOwner, guest_root
 from w5_preflight_diagnostic_inputs import MEASUREMENT_LOGIN
 from w5_preflight_diagnostic_requests import build_split_requests, measured_public_text
 from w5_retained_publication_runtime import RankPublicationObserver
@@ -49,6 +58,7 @@ PROFILE = "sha256:" + "2" * 64
 PLAN = "d" * 64
 MARKER = "SYNTHETIC_PRIVATE_MARKER"
 SECRET = "5" * 48
+GUEST = (1000, 1000)
 
 
 def _connect(database, *, user: str, password: str):
@@ -172,3 +182,82 @@ def test_p_reads_the_publications_under_its_own_login_and_nothing_more(
                                          plan_sha256=PLAN, artifact_profile_identity=PROFILE)
         assert (split.document, split.query) == (reference.document, reference.query)
         assert text.run_id == postgres.pin.run_id
+
+
+def _guest_reads(publications: Path) -> int:
+    """Read every member below ``publications`` as P does: the guest uid and gid, no capability, ``/`` the mount.
+
+    A forked child enters ``publications`` with ``chroot``, as P's bind mount makes it P's ``/publications``, drops
+    to the guest (``setuid`` from root clears every capability) and opens each file. Exit 0 is success, 13 is a
+    ``PermissionError`` (NATIVE10-C's failure on H3) and 1 is anything else.
+    """
+    pid = os.fork()
+    if pid == 0:  # pragma: no cover - the child's coverage is not collected
+        code = 1
+        try:
+            os.chroot(publications)
+            os.chdir("/")
+            os.setgroups([])
+            os.setgid(GUEST[1])
+            os.setuid(GUEST[0])
+            stack, files = ["/"], 0
+            while stack:
+                for item in os.scandir(stack.pop()):
+                    if item.is_dir(follow_symlinks=False):
+                        stack.append(item.path)
+                    else:
+                        with open(item.path, "rb") as stream:
+                            stream.read(1)
+                        files += 1
+            code = 0 if files else 1
+        except PermissionError:
+            code = 13
+        finally:
+            os._exit(code)
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux") or os.geteuid() != 0,
+                    reason="the diagnostic host's ownership model needs euid 0 on Linux (the integration sandbox)")
+def test_p_reads_the_publications_the_diagnostic_wrote_as_root_only_after_the_handoff(tmp_path: Path) -> None:
+    """W5REC-R12: the composition's own writers leave root-owned members; the guest reads them after the handoff.
+
+    The three members are written as euid 0 by the functions ``w5_preflight_diagnostic_composition`` calls
+    (``write_body_home``, ``publish_body_fixture``, ``stage_generated_retained_publication``); the PostgreSQL
+    attempts, which the publisher child writes, are one root-owned file here. Before the handoff the guest cannot
+    read them, as P-requests could not on H3. After ``give_generated_publications_to_guest``, the call
+    ``bind_host.publish`` now makes, every member is the guest's and readable.
+    """
+    base = tmp_path.resolve()
+    parent = base / "publication"
+    parent.mkdir(mode=0o700)
+    publications = guest_root(parent, "publications", GuestOwner(*GUEST))
+    custody = base / "custody"
+    commitment = make_synthetic_archives().write(custody, include_grade=False)
+    inputs = load_matched_input(custody, EVALUATOR, commitment)
+    policy, bindings = synthetic_policy()
+    identity = make_body_identity()
+    source = base / "captured"
+    published = {alias: bindings[alias] for alias in inputs.public_bindings}
+    published_policy = replace(policy, bindings={key: policy.bindings[key] for key in published.values()})
+    for alias in published:
+        (source / alias).mkdir(parents=True)
+    for row in inputs.files:
+        (source / row.binding / row.path).write_bytes(row.content)
+    sqlite_home = write_body_home(publications / "sqlite-local", source, identity=identity, bindings=published,
+                                  policy=published_policy)
+    stage_generated_retained_publication(publish_body_fixture(sqlite_home, identity=identity, policy=policy),
+                                         publications)
+    (publications / "postgres-attempts").mkdir(mode=0o700)
+    (publications / "postgres-attempts" / "portable-result.json").write_bytes(b"{}")
+    (publications / "postgres-attempts" / "portable-result.json").chmod(0o600)
+    members = [path.lstat() for path in publications.rglob("*")]
+    assert {path.name for path in publications.iterdir()} == {"sqlite-local", "sqlite-attempts", "postgres-attempts"}
+    assert members and {info.st_uid for info in members} == {0}
+
+    assert _guest_reads(publications) == 13
+    staged = give_generated_publications_to_guest(publications, guest_uid=GUEST[0], guest_gid=GUEST[1])
+    assert staged == len(members)
+    assert {(info.st_uid, info.st_gid) for info in (path.lstat() for path in publications.rglob("*"))} == {GUEST}
+    assert _guest_reads(publications) == 0

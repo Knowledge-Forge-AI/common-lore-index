@@ -2838,6 +2838,19 @@ digest). Generated data only.
   `refusal.json`, which names each failed stage's closed refusal code.
   Read it before deciding a rerun. Spec sections 5.2, 5.3 and 8.3 and
   Appendix K have the details.
+- **Diagnostic publication ownership (W5REC-R12).** At `b9caf7d9`
+  NATIVE10-C published and then ended `measurement_guest_requests`: the
+  publication members the root-run diagnostic wrote stayed root-owned, so
+  P (uid 1000, no capabilities) could not read them. `publish` now gives
+  them to the guest before the publisher is retired, as the primary flows
+  do. A stray or unsafe member there refuses the run as `publication`.
+  `refusal.json` then usually names `w5_generated_publication_guest_root` or
+  `w5_generated_publication_guest_member`; the list is not exhaustive. The
+  handoff can also refuse with `w5_generated_publication_guest_drift`,
+  `w5_generated_publication_guest_bound`, a `w5_host_evidence_*` code from
+  the root check, or a bare exception class name such as `PermissionError`.
+  O1 to O3 restart on the new H.
+  Spec section 8.3 and Appendix K.7 to K.10 have the details.
 - **Section 8.1 item 7.** The floor cohort module enters the publication
   program through the authority module (780 to 781 members). The members that
   differ from `43d6659c` because of R7 are
