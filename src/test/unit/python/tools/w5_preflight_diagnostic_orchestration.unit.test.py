@@ -7,6 +7,7 @@ W5REC-R9 for the 400-line limit). W5REC-R9 (O2 finding B1): every guest is creat
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,22 @@ def test_a_complete_run_relays_only_the_closed_inputs_and_cleans_up(tmp_path: Pa
     assert guests.seen["relayed"] == sorted([INPUT_MEMBER, *VERIFIER_MEMBERS.values()])
     assert guests.seen["requests"]["request_sha256"] is None
     assert guests.seen["requests"]["private_markers"] == ["generated-private-marker"]
+
+
+def test_both_p_stages_get_the_runs_one_fresh_privacy_scope_id(tmp_path: Path) -> None:
+    """W5REC-R13: the controller mints one scope id per run; both P stages get it, and the next run gets another."""
+    for name in ("first", "second"):
+        (tmp_path / name).mkdir()
+    _record, _engine, guests, root = _run(tmp_path / "first")
+    scope_id = guests.seen["requests"]["privacy_scope_id"]
+    assert re.fullmatch(r"ptscope1:[0-9a-f]{64}", scope_id)
+    assert guests.seen["measure"]["privacy_scope_id"] == scope_id
+    # It reaches only P's two stage inputs: never the record, nor anything else the run root keeps beside them.
+    assert scope_id.encode() not in (root / "record.json").read_bytes()
+    kept = [path for path in root.rglob("*") if path.is_file() and path.name != INPUT_MEMBER]
+    assert kept and not any(scope_id.encode() in path.read_bytes() for path in kept)
+    _record, _engine, again, _root = _run(tmp_path / "second")
+    assert again.seen["requests"]["privacy_scope_id"] != scope_id
 
 
 def test_every_guest_runs_from_the_guest_image_never_the_database_image(tmp_path: Path) -> None:

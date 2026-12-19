@@ -107,6 +107,17 @@ diagnostic guest mounts and of P's PostgreSQL grants, its plan disposition
 and its re-pins. W5REC-R12 makes a new H, so O1 to O3 restart on it
 (section 9, restarts).
 
+Fix phase CLOE-RC010-W5REC-R13 (operator-approved by the prompter under
+delegated authority) follows NATIVE10-C diagnostic 1 on H `11cb31e6`,
+which passed publication, P-requests, admission and both modes, and then
+ended `measurement_guest_measure` (section 8.3, finding). The controller
+now mints one privacy scope id per run and writes it into both of P's
+stage inputs, and P builds its private marker scope under it (section
+5.1, Appendix G.10 readings R1 and R10). Appendix K (K.11 to K.14) records
+the finding, the privacy reasoning, R13's audit of P's two-process path,
+its plan disposition and its re-pins. W5REC-R13 makes a new H, so O1 to O3
+restart on it (section 9, restarts).
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -1233,8 +1244,9 @@ document vectors together**.
     computes itself (R5b3, Appendix G.10): P's measurement input (the plan
     digest, the two attempt ids, the artifact-profile pin, the input
     commitment, P's configuration and publication-control digests, the
-    pinned private markers and, for the measure stage, the two request
-    digests it hashed; readings R1 and R10), the publication
+    pinned private markers, the run's one privacy scope id (W5REC-R13)
+    and, for the measure stage, the two request digests it hashed;
+    readings R1 and R10), the publication
     control files that the composition returned, P's PostgreSQL
     configuration, and each verifier's closed expectations;
   - it builds each worker's admission packet without parsing R_D or R_Q
@@ -3432,6 +3444,42 @@ before and after the handoff. NATIVE10-C diagnostic 1's record stays in
 its fresh generated ledgers and is not rewritten. Appendix K (K.7 to K.10)
 has the details.
 
+**Finding: NATIVE10-C incomplete at H `11cb31e6` (2026-12-19;
+W5REC-R13).** Diagnostic 1 passed publication, which confirms R12's fix,
+then P-requests, the identities file, admission, and W_x and V_x for both
+modes. P-measure then exited nonzero, and the controller recorded
+`measurement_guest_measure`. The chain:
+
+1. P runs its two stages in two one-use containers, and each built its
+   scope with `PrivateMarkerScope.create`
+   (`tools/w5_preflight_diagnostic_guest.py:98` at `11cb31e6`). `create`
+   mints `"ptscope1:" + secrets.token_hex(32)` on every call
+   (`tools/retrieval_public_text_contracts.py:166`), by design.
+2. The id enters each descriptor's `privacy_scope_id`
+   (`tools/retrieval_public_text_descriptors.py:258`), so it also enters
+   `descriptor.identity`, each document record id `document:<identity>`
+   (`tools/retrieval_w5_matched_worker_queries.py:100`) and the
+   preparation's `comparable_state`, whose digest is the representation
+   report identity (`tools/w5_preflight_diagnostic_requests.py:138`).
+3. P-measure's rebuilt R_D and R_Q, and both `input_identity` values,
+   therefore differed from the bytes P-requests wrote and the controller
+   hashed. P-measure refused with `w5_diagnostic_measurement_requests`
+   (`tools/w5_preflight_diagnostic_guest.py:141` at `11cb31e6`) before it
+   read a verifier output.
+
+A host reproduction against a real PostgreSQL, with the two stages in two
+processes and one scope id pinned across both, got through the rest of
+P-measure: `read_verifier_output`, `attest_matched_baselines`,
+`fit_from_outputs` and `measure`. The tests missed it because the
+integration tests built both stages in one process from one scope, and the
+orchestration tests fake P. R13 has the controller mint one id per run and
+write it into both stage inputs, and P builds its scope under it (reading
+R10). It adds a unit test that builds the scope twice from one stage input
+and gets the same request bytes, and an integration test that runs both
+stages of the guest's real entry as separate processes. NATIVE10-C
+diagnostic 1's record stays in its fresh generated ledgers and is not
+rewritten. Appendix K (K.11 to K.14) has the details.
+
 ## 9. Implementation phases and operator sequence
 
 Each phase is one dispatch. Each uses generated data only and records
@@ -4112,6 +4160,23 @@ new H:
 - **O3** runs its legs again in the order A, C, B on the new H.
 
 The incomplete NATIVE10-C run on `b9caf7d9` does not count toward the cap
+of four, for the reason given after R11. Its ledgers are retained as
+evidence and not reused.
+
+**Restart after W5REC-R13.** R13 is a code change at O3, forced by the
+section 8.3 finding on H `11cb31e6`, so O1 to O3 restart on W5REC-R13's
+new H:
+
+- **O1** is regenerated on the new H, with the same artifacts as after R12:
+  the carry-forward report and its `item_7_check_sha256`, the census and
+  role-map re-derive report, the diagnostic envelope, the NATIVE10-C
+  generated-cohort envelope (its `diagnostic_program` and both capsule
+  manifests change, Appendix K.13) and the launcher revision that pins
+  COMMIT and TREE.
+- **O2** reviews the new H.
+- **O3** runs its legs again in the order A, C, B on the new H.
+
+The incomplete NATIVE10-C run on `11cb31e6` does not count toward the cap
 of four, for the reason given after R11. Its ledgers are retained as
 evidence and not reused.
 
@@ -5096,9 +5161,9 @@ These are R5b3's interpretations. The O2 reviewer accepts or rejects each.
   closed (`w5_preflight_diagnostic_inputs`): the stage, the plan digest,
   the two attempt ids, the artifact-profile pin, the input commitment,
   P's configuration digest, the four publication-control digests, the
-  private markers (reading R10) and, for P-measure only, the two request
-  digests as bare hex. The controller computes or pins every value in
-  it, so it relays nothing new from P besides the two verifier outputs
+  private markers and the run's privacy scope id (reading R10) and, for
+  P-measure only, the two request digests as bare hex. The controller
+  computes or pins every value in it, so it relays nothing new from P besides the two verifier outputs
   that section 5.1 already names.
 - **R2. P's login is a fresh diagnostic login, not the rank login, and
   P does not use the catalog-observer mode.** The plan proposal read the
@@ -5171,7 +5236,12 @@ These are R5b3's interpretations. The O2 reviewer accepts or rejects each.
   the host configuration, the envelope pins their canonical list as
   `private_markers_sha256`, the controller recomputes that digest before
   any container, and writes the list into P's stage input. They are never
-  written anywhere else.
+  written anywhere else. W5REC-R13: the controller also mints the run's
+  privacy scope id, `ptscope1:` and 64 lowercase hex characters from
+  `secrets`, once per run, and writes it into both stage inputs. Both
+  stages build their scope from the markers under that id, so the
+  descriptor identities, and with them R_D and R_Q, are the same in both
+  containers (Appendix K.11).
 - **R11. A failed response stage removes its volume unread.** When the
   init container, W_x or V_x fails, the controller still removes that
   mode's volume without reading it, so the cause stays `worker_x` or
@@ -6512,3 +6582,271 @@ Verification:
   in the Docker-backed sandbox, on the six W5 files K.6 names: 11 passed,
   including R12's euid-0 test. That test ran as euid 0 and was not skipped.
 - **Re-pins:** recomputed as in K.9; the host census `--check` passes.
+
+### K.11 W5REC-R13: one privacy scope id per diagnostic run
+
+Phase CLOE-RC010-W5REC-R13 (implementation and testing, operator-approved
+by the CLOE v0.1.0 prompter under delegated authority) fixes the defect
+that NATIVE10-C diagnostic 1 found on H `11cb31e6` (2026-12-19). Section
+8.3 records the finding, and Appendix G.10 readings R1 and R10 the
+changed input.
+
+| Path | Change |
+|---|---|
+| `tools/w5_preflight_diagnostic_inputs.py` | The closed stage input gains `privacy_scope_id`, required in both stages and matching `\Aptscope1:[0-9a-f]{64}\Z` (the pattern of `retrieval_public_text_contracts._SCOPE_ID`). `encode_measurement_input` takes it. `INPUT_SCHEMA` becomes `...-measurement-input-v2`, because the closed shape changed |
+| `tools/w5_preflight_diagnostic_controller.py` | `_Run.__init__` mints `self.privacy_scope_id = "ptscope1:" + secrets.token_hex(32)` once per run. `measurement()` writes it into both stage inputs |
+| `tools/w5_preflight_diagnostic_guest.py` | New `measurement_scope(stage_input)`, which returns `dataclasses.replace(PrivateMarkerScope.create(markers), scope_id=stage_input["privacy_scope_id"])`. `run_stage` uses it in place of a bare `create` |
+| `src/test/unit/python/tools/w5_preflight_diagnostic_scope.unit.test.py` | New, three tests (below) |
+| `src/test/unit/python/tools/w5_preflight_diagnostic_inputs.unit.test.py` | The field in the fixture, a missing-field case of the closed-input test, and a test of the field's rule in both stages |
+| `src/test/unit/python/tools/w5_preflight_diagnostic_orchestration.unit.test.py` | Both fake P stages see the same valid id, it is in no other file of the run root, and a second run gets another id |
+| `src/test/int/python/tools/w5_preflight_diagnostic_two_process.int.test.py` | New, one test (below) |
+| `tools/ci/python_retention_inventory.json` | Additions only: the cohort `zzzzzzzzzzzz.cloe_rc010_w5rec_r13.test_owners` and one `files` entry for each new test file (reading K.R13-3) |
+
+Not changed: `tools/retrieval_public_text_contracts.py`, every module in
+the W5 host census, the role-source map, the W2 matched closure and the W4
+closure, `src/main`, any wheel input, the generated-qualification runner
+path, and `tools/w5_preflight_diagnostic_refusal.py`. That last file is
+untouched, so its stale `CODED_CAUSES` comment (`:29`, "whose failing
+stage P cannot influence", which reading K.R2 contradicts for
+`cleanup_unverified`) is left and reported again.
+
+**Why `replace` keeps the scope valid.** `PrivateMarkerScope` is a frozen
+dataclass with `eq=False`, and all four of its fields (`scope_id`,
+`_markers`, `_digest`, `_token`) are init fields. `replace` therefore calls
+`__init__` again, and with it `__post_init__`, which checks the token and
+the id pattern. The token, the sorted unique markers and their digest are
+copied unchanged, so `is_valid()` and `require_scope` hold. A bad id is
+refused with `public_text_private_marker_scope_invalid`. Nothing compares
+or hashes scopes by value. The only checks on a scope object are the
+`_scope is scope` identity checks (`w5_preflight_diagnostic_requests.py:123`,
+`retrieval_w5_matched_exact.py:123`,
+`retrieval_public_text_descriptors.py:393`,
+`retrieval_public_text_fusion.py:82`). Within each stage the guest passes
+the one replaced object to both `measured_public_text` and
+`build_split_requests`, so those checks still bind.
+
+**Privacy reasoning.** The rules are those of
+`docs/specs/cloe-public-text-foundation-v1.md` (lines 305 to 324) and the
+`PrivateMarkerScope` docstring ("only the random public scope ID is ever
+exposed"). By design the scope id is public: it appears in every
+descriptor. The property to preserve is therefore not secrecy from W_x or
+V_x. It is these four:
+
+1. **Fresh and random.** The foundation spec says the controller freezes a
+   fresh random 256-bit id from its trusted run envelope. R13 mints it in
+   the host controller, which holds that envelope and the markers, once
+   per `_Run`, so once per diagnostic run. It is never reused, and a rerun
+   mints a new one. On H4 the id was minted inside each guest stage
+   instead.
+2. **No marker data.** The id comes from `secrets` alone.
+3. **Markers and digest stay private.** Unchanged. The id reaches only
+   P's two `/input/measurement-input.json` members, which are
+   controller-written, guest-owned and 0600, under the host-only 0700 run
+   root. They already carry the markers. The id is never written to
+   `record.json`, the ledger, `refusal.json` or a log. It now persists on
+   the host in those retained members, where H4 kept it only in memory.
+   That is harmless, because the same members already hold the markers.
+   W_x and V_x see what they saw on H4: the descriptor identities inside
+   `document:<sha256>` record ids, and the representation report identity,
+   which is a digest. A fresh 256-bit id keeps those as unpredictable as
+   before.
+4. **Never authority.** The foundation spec requires a recomputation to
+   use "the same frozen scope ID and private marker digest", and not to
+   "recreate the scope or accept a serialized public ID as authority". The
+   bindings that count are the fresh-owner check and the scope object's
+   identity. P-measure is a recomputation in a second process, so it must
+   build a scope there. H4 already did that. R13 makes it use the same id.
+   The digest is recomputed from the same controller-written markers. The
+   id comes from the controller's closed input, the markers' own trust
+   source, and never from a request, worker output, verifier output or
+   record. It gates no capability. Within each process the scope is still
+   bound by object identity, and P does not use fusion. Across the two
+   processes, what binds is the controller's own request digests, as
+   before.
+
+No stated privacy invariant weakens, so the phase did not stop. Reading
+K.R13-1 records the one wording question.
+
+**Tests.** The new unit and orchestration tests fail on `11cb31e6`'s
+modules and pass on R13's. This was checked by running R13's three test
+files in a `git archive 11cb31e6` tree through that tree's runner: 8
+failed and 44 passed. On H4 the defect test fails because the input has no
+`privacy_scope_id` field, not on the bytes. The H4 mechanism itself is
+shown by the negative control, which passes on both trees.
+
+- `test_two_scopes_from_one_stage_input_give_the_same_request_bytes` reads
+  one encoded stage input twice and builds two scope objects with
+  `measurement_scope`. It checks that each passes `require_scope`, keeps
+  the markers and digest, and has the input's id. It prepares the public
+  text under each, with the descriptor unit fixture over a factory-issued
+  pin, and encodes R_D with the real `split_request_bytes`, the matched
+  document records and the `comparable_state` digest. The two byte strings
+  are equal, and neither carries the id or a marker. `split_request_bytes`
+  reads only `publications.inputs.commitment.evaluation_sha256`, so a
+  typed stub supplies it.
+- `test_two_fresh_scopes_give_different_request_bytes` is the negative
+  control: two plain `create` calls give different bytes.
+- `test_the_measurement_scope_refuses_an_id_that_is_not_a_scope_id`:
+  `replace` re-runs `__post_init__`, so a bad id or a foreign token is
+  refused.
+- `test_both_stages_carry_the_runs_privacy_scope_id` (inputs, both
+  stages): uppercase hex, another prefix, 63 or 65 hex, no prefix, a
+  trailing newline, `None` and an integer are refused. A missing field is
+  refused by the closed-input test.
+- `test_both_p_stages_get_the_runs_one_fresh_privacy_scope_id`
+  (orchestration): the controller writes the same valid id into both of
+  P's stage inputs. No other file in the run root, the record included,
+  contains it. A second run gets a different id.
+- `test_p_requests_and_measure_agree_across_two_processes` (integration).
+  It publishes the generated cohort into one `publications` root, with
+  SQLite and PostgreSQL publications, the lexical generation, the
+  publisher result, the publication controls and the guest-path route
+  digest. It grants P's login on a `temporary_postgres` database. The
+  login is unique to the test (`w5_diagnostic_measure_<hex>`), because a
+  role is cluster-wide and the orchestration integration test creates
+  `w5_diagnostic_measure` in the same session. Each stage is then the
+  guest's real `main([stage])` in its own subprocess, with its own
+  `PYTHONHASHSEED`, scratch, `TMPDIR`, input and output roots. The driver
+  rebinds only `guest.ROOTS` and `guest.MEASUREMENT_LOGIN`. The stage
+  inputs come from `encode_measurement_input` with one id. Two requests
+  processes (seeds 1 and 3) write byte-identical R_D, R_Q and identities,
+  and leave every file under `publications` unchanged. A measure process
+  (seed 2), given the verifier outputs of `synthetic_raw_component` and
+  `verify_split_response`, exits 0. It writes only `measurement.json`,
+  which passes `read_measurement`, with `commitment_sha256` equal to the
+  evaluation digest. A measure process under another fresh id exits
+  nonzero with `w5_diagnostic_measurement_requests` and writes nothing,
+  which is H4's failure through the real entry. The test is adapted from
+  the scratch reproduction harness without its debug patches.
+
+**Plan disposition.** R13's plan was **amended**. Its approach stands: the
+controller mints the id, the input carries it, the guest replaces the
+scope id, plus the audit, the tests, the docs and the gates. It was
+amended for every plan-review finding:
+
+| Finding | Disposition |
+|---|---|
+| F1 (the inventory entry is outside the task's path limit) | Accepted. The two new test files need additions-only entries in `tools/ci/python_retention_inventory.json`, which is outside "`tools/w5_preflight_diagnostic_*`, their tests and docs". Section 8.2 permits retention-inventory additions, and R11 set the precedent. The closeout reports it as a deviation from the task's path limit (reading K.R13-3). |
+| F2 (why the defect test fails on H4; where it lives) | Accepted. The defect test is in a new file, `w5_preflight_diagnostic_scope.unit.test.py`, so the stdlib-only inputs test file does not take on the descriptor fixture. The tests above state that on H4 it fails on the missing field, and that only the negative control shows the mechanism. The `MatchedPublications` argument is a typed stub with a `cast`, and mypy is clean. |
+| F3 (doc anchors) | Accepted. Reading R10 and the closed-input enumeration are in Appendix G.10 (reading R1), and both gain the id, as does the section 5.1 list. Section 5.2 is not touched. |
+| F4 (privacy framing) | Accepted. The privacy reasoning above names the four properties, says the id is public by design, and records that it now persists in the retained input members. |
+| F5 (audit completeness) | Accepted. K.12 adds `matched_repo`'s `ORDER BY repo.id DESC LIMIT 1`, the accepted run's `ORDER BY r.id DESC LIMIT 1`, the lexical capture's `LIMIT 25`, and the fact that the measurement is computed only in P-measure. |
+
+Readings adopted (questions for the prompter):
+
+- **K.R13-1.** The foundation spec's "do not recreate the scope or accept
+  a serialized public ID as authority" is read as forbidding a public or
+  serialized id as *authority*. P-measure already recreated the scope on
+  H4, and must, because P's two stages are separate containers
+  (reading R1). R13 supplies the same frozen id from the controller's
+  closed input, the markers' own trust source, and keeps the
+  object-identity binding inside each process. If the prompter reads the
+  clause literally, P's split design cannot satisfy it, and that is a
+  maintainer question.
+- **K.R13-2.** `INPUT_SCHEMA` is bumped to `-v2`, because the closed shape
+  changed. Its writer (the controller) and its reader (the guest) ship in
+  the same H, and no other module or record names the schema string.
+- **K.R13-3.** A new test file needs an additions-only retention-inventory
+  entry. The inventory is bookkeeping, not a closure module, and is
+  outside the task's stated path limit; R11 did the same. The fallback, if
+  this is rejected, is to fold both new tests into existing files: the
+  orchestration integration file would then be about 410 lines, which the
+  file-length profile warns on but does not fail.
+
+### K.12 Audit: per-process nondeterminism on P's two-process path
+
+Every value that P-requests and P-measure each compute and that is
+compared across the two stages, or relayed to W_x and V_x, was traced. The
+compared bytes are R_D, R_Q and `admission-identities.json`. The
+integration test of K.11 varies the hash seed, scratch root and `TMPDIR`,
+and gets identical bytes.
+
+| Source | Verdict | Evidence |
+|---|---|---|
+| Scope id (`secrets.token_hex`) per stage | **Fixed** | K.11 |
+| `TemporaryDirectory` under `/scratch`, the SQLite and PostgreSQL spools, the native view path | Stable | No path enters the request bytes. Descriptor fields are database and manifest values and content digests (`retrieval_public_text_descriptors.py:253-268`), and `source_relative_path` is relative. `VerifiedPublicationPin.to_dict` holds no path. The SQLite configuration path is the fixed `/controls` mount in both stages. The integration test varies the scratch roots |
+| Atomic write names (`retrieval_body_study_files.py:279`, `secrets.token_hex(12)`) | Stable | A temporary name only, renamed onto the fixed member name. It never enters member bytes |
+| Hash seed and set iteration | Stable | `to_dict` sorts `admitted_public_bindings` and `denied_bindings`. Representations are ordered by `sorted` (`retrieval_semantic_representation.py:159,210`). Admitted pairs and descriptor groups follow that order (dict insertion order). Exclusions are stably sorted by key and binding over a deterministic input order (`retrieval_public_text_descriptors.py:336`). Span selection is `min` over a total key (`retrieval_public_text_admission.py:140`). Queries follow the evaluator input's slot tuple. Every digest and JSON encoder uses `sort_keys`. The integration test varies `PYTHONHASHSEED` |
+| Time | Stable | No clock read on the request path. Neither the requests nor the measurement carry a timestamp. The preparation's `measurements` counters are in `to_dict` only, not in `comparable_state` or the requests |
+| PostgreSQL rank text (`w5_rank_public_text_readback.py:29-57`) | Stable: total `ORDER BY` | `matched_repo`: `ORDER BY repo.id DESC LIMIT 1` over the primary key. Accepted run: `ORDER BY r.id DESC LIMIT 1` over the primary key, with `r.id = max(id)` of the complete runs (`context_postgres_identity.py:66-111`). Nodes: `ORDER BY canonical_key COLLATE "C"`, unique under `UNIQUE(repository_id, graph_key_version, canonical_key)` with the repository and `graph_key_version = 1` fixed. Evidence: `ORDER BY canonical_key, evidence_key, link_kind` (all `"C"`), total because evidence is unique on `(run_id, graph_key_version, evidence_key)` with the run fixed, and the link's key is `(node, evidence, link_kind)` |
+| PostgreSQL lexical capture (`retrieval_w5_matched_postgres.py:39-54`) | Stable: total `ORDER BY` | `ORDER BY binding_id, source_relative_path` is total within the authority's one generation (authority key `repository_id`; documents key `(repository_id, generation, binding_id, path)`), so `LIMIT 25` keeps the same 25 rows. It uses the default collation, but both stages read the same database. It feeds checks and the sorted projection digest only, not the request bytes |
+| SQLite capture and retained publication | Stable | Not in the request bytes. In the measure stage they are used through sorted witnesses (`w5_preflight_diagnostic_disclosure.py:130-140`) |
+| `id(fit)` in the measurement | Stable | Compared only inside P-measure's process and never serialized (`w5_preflight_diagnostic_measurement.py:95,132`) |
+| The measurement and `measurement.json` | Not compared | Computed only in P-measure. The controller checks it against its own plan, never against P-requests |
+| Attempt ids, plan digest, artifact profile, commitment, markers, publication digests | Stable | Controller constants, identical in both stage inputs |
+| Admission identities, V_x outputs | Stable | Derived from the request bytes. P-measure checks them against its rebuilt partition (`w5_preflight_diagnostic_measurement.py:45-56`), which is now equal |
+
+### K.13 Re-pins
+
+Recomputed mechanically on `11cb31e6` (from `git archive`, under that
+tree's own code) and on R13's working tree:
+
+| Pin | Before (`11cb31e6`) | After (R13) |
+|---|---|---|
+| `diagnostic_program`: `w5_preflight_diagnostic_controller.py` | `b1e836c3…` | `e56eec08…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_guest.py` | `c2c6597a…` | `1858226f…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_inputs.py` | `453a2b55…` | `0d3dbfcf…` |
+| `diagnostic_program`: the other 19 members (22 in all) | unchanged | unchanged |
+| Capsule manifest, measurement (holds the guest and the inputs) | `85bd2e0a…` | `b8e984a4…` |
+| Capsule manifest, verifier (its child imports the inputs) | `4e1ddbcc…` | `e0ce00ed…` |
+| `init_program_sha256`, `grants_sha256`, `engine_call_set_sha256` | `ca174238…`, `2388c200…`, `2c05123e…` | unchanged |
+| Publication program members (H's own reader) | 791 | 791; no changed file is a member |
+| Host import census file | `5c0e57b3…` | unchanged (`--check` passes) |
+| Role-source map | `5cfa2d49…` | unchanged |
+| Retention inventory file | `c724bf1d…` | `b755eb9e…` (additions only, K.11) |
+
+**Superseded by W5REC-R13's new H**, as in K.4: every O1, O2 or O3
+artifact bound to H `11cb31e6`. That covers the O1 diagnostic envelopes,
+including NATIVE10-C's, whose `diagnostic_program` and both capsule pins
+change; the carry-forward report used as `item_7_check_sha256`; the census
+and map re-derive report; the launcher revision and the H builder pinning
+COMMIT and TREE; the O2 review; and every NATIVE10 record on `11cb31e6`.
+NATIVE10-C diagnostic 1's record stays in its own generated ledgers and is
+not rewritten (section 9, restart after W5REC-R13).
+
+Closure membership of each changed tools file (computed on the working
+tree): none of `w5_preflight_diagnostic_controller.py`,
+`w5_preflight_diagnostic_guest.py` and `w5_preflight_diagnostic_inputs.py`
+is in the host census, the role-source map, the W2 matched closure, or the
+W4 closure of section 8.1 item 4(a) over the 149 `W4_ENTRIES` of
+`43d6659c` (756 paths on this tree). All three are in
+`diagnostic_program`. The guest and the inputs are also in the measurement
+capsule, and the inputs in the verifier capsule.
+`w5_preflight_diagnostic_closure.unit.test.py`, in the scoped gate, checks
+the same.
+
+### K.14 What is not verified without a native run, and verification scope
+
+Not verified here:
+
+- P-measure on the native host, in its container, after real W_x and V_x
+  runs. The integration test runs the guest's real entry in host
+  processes against a temporary PostgreSQL, with synthetic verifier
+  outputs. Only NATIVE10-C's rerun at O3 on the new H shows that the
+  diagnostic completes, with every condition false (section 8.3).
+
+Verification:
+
+- **Unit:** the scoped unit gate of K.6, through
+  `tools/run_tests.py --suite unit --no-coverage`: 151 files (K.6's 150 plus the new
+  `w5_preflight_diagnostic_scope.unit.test.py`), 3991 passed, 1 skipped
+  (R12's 3985 plus R13's six). The tests must run from a virtual
+  environment outside the checkout: with one inside it,
+  `test_importing_the_entries_as_the_host_does_loads_only_census_members`
+  counts the environment's own site-packages as repository modules and
+  fails. That happened once in this phase, and the rerun from an outside
+  environment passed.
+- **Lint and type:** Ruff and `compileall` are clean on the seven changed
+  Python files, and `git diff --check` is clean. Mypy, run as the
+  repository runs it (`MYPYPATH` of `src/main/python`, `tools` and
+  `src/test/support/python`; `--explicit-package-bases`), is clean on the
+  three changed tools files and the two new test files. It reports errors
+  that predate R13 in two changed test files, the same on `11cb31e6`:
+  `var-annotated` on `change` in the inputs test's verifier-expectations
+  test, an `assignment` error in the orchestration test's `_guest` helper,
+  and two errors in its fixtures module. The largest changed file has 383 lines.
+- **Integration:** through `tools/run_tests.py --suite int --no-coverage`, in the
+  Docker-backed sandbox, on the six W5 files K.6 names plus
+  `w5_preflight_diagnostic_two_process.int.test.py`: 12 passed (R12's 11
+  plus R13's one).
+- **Re-pins:** recomputed as in K.13; the host census `--check` passes.

@@ -21081,6 +21081,17 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r13.test_owners",
+      "members": [
+        "src/test/int/python/tools/w5_preflight_diagnostic_two_process.int.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_scope.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R13 (NATIVE10-C two-process scope): the controller mints one privacy scope id per diagnostic run and writes it into both of P's closed stage inputs, and P builds its private marker scope under that id in both one-use containers, so P-measure rebuilds the same document and query request bytes P-requests wrote; the integration test runs the guest's real entry for both stages as separate processes with different hash seeds and scratch roots against a temporary PostgreSQL; all verified with generated data.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r2.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_w5_matched_launch_allowance.unit.test.py",
@@ -79613,6 +79624,24 @@
       "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
       "root": "test_owners",
       "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_scope.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R13 (NATIVE10-C two-process scope): the controller mints one privacy scope id per diagnostic run and writes it into both of P's closed stage inputs, and P builds its private marker scope under that id in both one-use containers, so P-measure rebuilds the same document and query request bytes P-requests wrote; the integration test runs the guest's real entry for both stages as separate processes with different hash seeds and scratch roots against a temporary PostgreSQL; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/int/python/tools/w5_preflight_diagnostic_two_process.int.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R13 (NATIVE10-C two-process scope): the controller mints one privacy scope id per diagnostic run and writes it into both of P's closed stage inputs, and P builds its private marker scope under that id in both one-use containers, so P-measure rebuilds the same document and query request bytes P-requests wrote; the integration test runs the guest's real entry for both stages as separate processes with different hash seeds and scratch roots against a temporary PostgreSQL; all verified with generated data.",
+      "root": "test_owners",
+      "status": "active_integration_test"
     }
   ],
   "historical_revise10_counts": {

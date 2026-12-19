@@ -211,10 +211,32 @@ relation P's login reads, and found no other gap. W5REC-R12 makes a new
 head, so O1 to O3 restart on it. Spec Appendix K (K.7 to K.10) records the
 finding, the audit, the re-pins and the verification.
 
+NATIVE10-C diagnostic 1 on H `11cb31e6` (2026-12-19) passed publication,
+which confirms R12's fix, then P-requests, admission, W_x and V_x for both
+modes. P-measure then exited nonzero. P runs its two stages in separate
+one-use containers, and each stage built its private marker scope with
+`PrivateMarkerScope.create`, which mints a fresh random scope id on every
+call. The id enters each descriptor, so also each document record id and
+the representation report identity. P-measure's rebuilt R_D and R_Q
+therefore differed from the bytes the controller hashed, and the stage
+refused with `w5_diagnostic_measurement_requests`. The integration tests
+built both stages in one process from one scope, so they never saw it. Fix
+phase CLOE-RC010-W5REC-R13 (operator-approved by the prompter under
+delegated authority) has the controller mint one privacy scope id per run
+and write it into both stage inputs. P builds its scope under that id, and
+`tools/retrieval_public_text_contracts.py` is unchanged. The id stays
+fresh, random and free of marker data, it is never used as authority, and
+it never reaches the record, the ledger, W_x or V_x. R13 audited P's other
+inputs to the two stages for per-process nondeterminism and found none. A
+new integration test runs both stages of the guest's real entry as
+separate processes. W5REC-R13 makes a new head, so O1 to O3 restart on it.
+Spec Appendix K (K.11 to K.14) records the finding, the privacy reasoning,
+the audit, the re-pins and the verification.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R9 of
 [the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md), and the
-fix phases R10, R11 and R12, each operator-approved by the prompter under
+fix phases R10 to R13, each operator-approved by the prompter under
 delegated authority (spec Appendices J and K). Those phases use generated
 data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own

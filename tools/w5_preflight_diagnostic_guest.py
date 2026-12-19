@@ -14,9 +14,15 @@ tracked ``RankPublicationObserver`` bound to its own login and configuration dig
 (spec 5.1, G.10 reading R2). It never parses a worker response, calls an executor or ``MatchedPostgres.query``.
 
 The closed stage input is ``w5_preflight_diagnostic_inputs``'s: every value in it is the controller's own.
+
+W5REC-R13: both stages build their private marker scope under the run's one ``privacy_scope_id`` from that input
+(``measurement_scope``), so the descriptor identities, document record ids and representation report identity, and
+with them R_D and R_Q, are the same bytes in both processes. Within each process the scope object is still the one
+``measured_public_text`` and ``build_split_requests`` bind by identity.
 """
 
 from collections.abc import Mapping, Sequence
+import dataclasses
 from hashlib import sha256
 from pathlib import Path
 import sys
@@ -82,6 +88,16 @@ def _route(controls: Path, publications: Path, publication: Mapping[str, str]) -
     return recipe, config
 
 
+def measurement_scope(stage_input: Mapping[str, Any]) -> PrivateMarkerScope:
+    """The stage's scope: the input's markers, under the run's privacy scope id the controller minted (W5REC-R13).
+
+    ``replace`` re-runs ``__post_init__`` (token and id pattern) and keeps the token, the sorted unique markers and
+    their private digest, so the scope still passes ``require_scope``.
+    """
+    return dataclasses.replace(PrivateMarkerScope.create(tuple(stage_input["private_markers"])),
+                               scope_id=stage_input["privacy_scope_id"])
+
+
 def run_stage(stage_input: Mapping[str, Any], roots: Mapping[str, Path]) -> dict[str, bytes]:
     """One stage of P on its mounts; returns ``{output member: bytes}``."""
     commitment = InputCommitment(**stage_input["input_commitment"])
@@ -95,7 +111,7 @@ def run_stage(stage_input: Mapping[str, Any], roots: Mapping[str, Path]) -> dict
                   "w5_diagnostic_measurement_authority")
     assert type(config) is OpsConfig
     observer = RankPublicationObserver(PostgresAuthority(stage_input["authority_sha256"], MEASUREMENT_LOGIN))
-    scope = PrivateMarkerScope.create(tuple(stage_input["private_markers"]))
+    scope = measurement_scope(stage_input)
     profile = "sha256:" + stage_input["artifact_profile_sha256"]
     with TemporaryDirectory(prefix="diagnostic-", dir=roots["scratch"]) as directory:
         work = Path(directory)

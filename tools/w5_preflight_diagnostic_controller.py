@@ -25,6 +25,13 @@ host-observed causes whose code P cannot choose, ``refusal.json`` is written bes
 stage's closed refusal code (``w5_preflight_diagnostic_refusal.refusal_code`` for publication, the constant
 ``CLEANUP_CODE`` for cleanup) in stage order, so a publication code survives a later cleanup failure, and binds the
 record's digest. The record and the ledger member are unchanged.
+
+W5REC-R13 (spec 8.3, Appendix K): P runs its two stages in two one-use containers, and each builds its private
+marker scope. The scope id enters every descriptor identity, document record id and the representation report
+identity, so a scope id minted per process made P-measure's rebuilt R_D and R_Q differ from P-requests' bytes. The
+controller now mints the run's id once per ``_Run`` (``"ptscope1:"`` and 256 random bits from ``secrets``, never
+reused and never derived from the markers) and writes it into both stage inputs only; it never reaches the record,
+the ledger, ``refusal.json``, W_x or V_x.
 """
 
 from collections.abc import Callable, Mapping
@@ -32,6 +39,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import os
 from pathlib import Path
+import secrets
 import stat
 from typing import Any
 
@@ -152,6 +160,8 @@ class _Run:
         self.runtime.validate()
         # The closed code of a host-side staging failure that ``run_stages`` reports as ``publication``.
         self.refusal: str | None = None
+        # W5REC-R13: the run's one privacy scope id, the same in both of P's stage inputs (spec 5.1, Appendix K).
+        self.privacy_scope_id = "ptscope1:" + secrets.token_hex(32)
 
     def container(self, kind: str, args: tuple[str, ...], check: Callable[[Mapping[str, Any], str], None],
                   cause: str) -> None:
@@ -184,7 +194,8 @@ class _Run:
                 artifact_profile_sha256=authority.artifact_profile_sha256,
                 input_commitment={name: getattr(authority.commitment, name) for name in COMMITMENT_FIELDS},
                 authority_sha256=publication.authority_sha256, publication=publication.publication_digests,
-                private_markers=self.host.private_markers, request_sha256=digests,
+                private_markers=self.host.private_markers, privacy_scope_id=self.privacy_scope_id,
+                request_sha256=digests,
             )
             _publish(mounts["/input"], runtime, {INPUT_MEMBER: stage_input, **relayed})
             command = capsule_command(authority.capsules["measurement"], stage)

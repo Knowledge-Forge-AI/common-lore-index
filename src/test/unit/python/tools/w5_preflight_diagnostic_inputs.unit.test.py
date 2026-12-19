@@ -26,6 +26,7 @@ from w5_preflight_diagnostic_inputs import (
 )
 
 _REPO = Path(__file__).resolve().parents[5]
+SCOPE_ID = "ptscope1:" + "e" * 64
 
 
 def _stage_input(**changes: Any) -> dict[str, Any]:
@@ -37,7 +38,7 @@ def _stage_input(**changes: Any) -> dict[str, Any]:
         authority_sha256="7" * 64,
         publication={"recipe_sha256": "8" * 64, "sqlite_config_sha256": "9" * 64, "policy_sha256": "a" * 64,
                      "sqlite_route_sha256": "b" * 64},
-        private_markers=["generated-marker"], request_sha256=None) | changes
+        private_markers=["generated-marker"], privacy_scope_id=SCOPE_ID, request_sha256=None) | changes
 
 
 def test_the_requests_stage_input_carries_no_request_digest() -> None:
@@ -59,9 +60,22 @@ def test_the_measure_stage_input_carries_the_controllers_two_digests() -> None:
 
 def test_the_stage_input_is_closed() -> None:
     value = json.loads(encode_measurement_input(**_stage_input()))
-    for changed in (value | {"extra": 1}, value | {"stage": "rank"}, value | {"private_markers": "x"}):
+    missing = {name: item for name, item in value.items() if name != "privacy_scope_id"}
+    for changed in (value | {"extra": 1}, value | {"stage": "rank"}, value | {"private_markers": "x"}, missing):
         with pytest.raises(ValueError):
             read_measurement_input(json.dumps(changed, sort_keys=True, separators=(",", ":")).encode())
+
+
+@pytest.mark.parametrize("stage", ["requests", "measure"])
+def test_both_stages_carry_the_runs_privacy_scope_id(stage: str) -> None:
+    """W5REC-R13: the controller's one per-run scope id is a required, closed field of both stage inputs."""
+    digests = None if stage == "requests" else {"document": "c" * 64, "query": "d" * 64}
+    raw = encode_measurement_input(**_stage_input(stage=stage, request_sha256=digests))
+    assert read_measurement_input(raw)["privacy_scope_id"] == SCOPE_ID
+    for wrong in ("ptscope1:" + "E" * 64, "ptscope2:" + "e" * 64, "ptscope1:" + "e" * 63, "ptscope1:" + "e" * 65,
+                  "e" * 64, "ptscope1:" + "e" * 63 + "\n", None, 1):
+        with pytest.raises(ValueError):
+            encode_measurement_input(**_stage_input(stage=stage, request_sha256=digests, privacy_scope_id=wrong))
 
 
 def _expectations(**changes: Any) -> dict[str, Any]:
