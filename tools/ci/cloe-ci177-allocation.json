@@ -1,10 +1,10 @@
 {
   "approval": {
-    "candidate_source_checkpoint": "3cd5f1d95fd668958b052f9ea492dc4354c97344",
+    "candidate_source_checkpoint": "f140be5423511f49edd2749e6727ed0054653c09",
     "event_action": "synchronize",
     "hosted_capacity": "AUTHORIZED",
     "operator_request": "operator-approved under the maintainer's delegation; hosted CI is authorized",
-    "phase": "CLOE-RC010-HOSTED-C177-BIND1",
+    "phase": "CLOE-RC010-HOSTED-C177-BIND2",
     "pull_request": 29,
     "schema": "cloe-ci177-approval-v1",
     "scope": "One staging fast-forward for the existing draft PR and one CI177 attempt."
@@ -35,13 +35,13 @@
   },
   "reservation": {
     "application_start": 81,
-    "approval_sha256": "e92f8fc5dd561f04ee119f249f23d71e7730bf2d5c204a9e8cc88fbfda09f765",
+    "approval_sha256": "81d05a06b58225d7188546f16dff4f290d62b4e53b4927e0e5d3aa0831559bb6",
     "base": "a6e771434564e86f1ff4f1a59ddfbd7148915003",
     "before": "4b752d840ad9acf7f6f5f53eba0cfee625468b4f",
     "component_runtime_cumulative": 50,
     "event_action": "synchronize",
     "ledger_before_sha256": "2948aaecc4a2ca3d829158796ed4fe086f48943f8742b1ae8119c39365b70d46",
-    "nonce": "8b67cb25faf942caa8eae72757a30c5c",
+    "nonce": "12952a2d1c0e848c68964b03c64c4e08",
     "pull_request": 29,
     "repository": "Knowledge-Forge-AI/common-lore-index",
     "rust_entry": 55,

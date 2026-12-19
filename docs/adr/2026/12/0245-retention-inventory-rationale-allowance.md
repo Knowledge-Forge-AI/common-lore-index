@@ -285,6 +285,14 @@ this commit.
       `HELPER_SHA256`, and therefore the checker report's format, is
       unchanged. That helper's pinned digest changes.
 
+    Retirement (prompter ruling, recorded on 2026-12-19 by approved phase
+    CLOE-RC010-HOSTED-C177-BIND2): the post-H5 descent rule covers the
+    v0.1.0 release candidate only, and it retires at the v0.1.0 tag. The
+    first post-release change that touches product code removes the HEAD
+    descent test,
+    `src/test/unit/python/tools/w5_recovery_carry_forward_post_h5.unit.test.py::test_this_clone_head_descends_from_h5_within_the_allow_list`,
+    in the same commit. The Status section above is unchanged.
+
 ## Consequences
 
 - The rationale rule still applies to every other change, in every context:
