@@ -194,20 +194,23 @@ Predecessor kinds:
 | `refused` | a `w5_*` refusal code | `null` | `null` | a prefix of the stage order |
 | `passed` | `null` | a run-root member, different from `terminal` | exactly `private/<predecessor phase>-INTENT.json`, present | all five stages |
 | `failure_qualified` | `null` | a run-root member, different from `terminal` (the FAILURE-QUALIFIED record) | exactly `private/<predecessor phase>-INTENT.json`, present | the stages before one failure point: publication, activation, rank (`before_observer`), or those and model (`after_observer`) |
+| `floor_qualified` | `null` | a run-root member, different from `terminal` (the FLOOR-QUALIFIED record) | exactly `private/<predecessor phase>-INTENT.json`, present | exactly publication, activation, rank and model |
 
 The `failure_qualified` kind and the phase suffix are additive: no executed v3
 binding named either, so the schema stays v3. The suffix lets one NATIVE`<n>`
 qualification chain separately approved attempts, each with its own phase and
 therefore its own INTENT and evidence names. `-ATTEMPT1`, `-ATTEMPT0`,
 `-ATTEMPT10`, a bare `-ATTEMPT` and lower case all refuse as `binding_phase`
-(or `binding_predecessor_phase`).
+(or `binding_predecessor_phase`). W5REC-R7 added the `floor_qualified` kind
+the same way, under the same v3 schema (see "`floor_qualified` predecessor"
+under "Generated qualification support").
 
 Any other kind refuses as `binding_predecessor_kind`. A field that doesn't fit
 its kind refuses as `binding_predecessor_refusal`,
 `binding_predecessor_terminal_receipt`, `binding_predecessor_intent` or
 `binding_predecessor_stages`.
 
-`published_commit` is allowed for either kind. Absent, the binding behaves
+`published_commit` is allowed for any kind. Absent, the binding behaves
 exactly as before. Present, it must be a full 40-hex object id that differs
 from `source[0]`. Otherwise, including an explicit `null`, it refuses as
 `binding_predecessor_published`. Any other extra predecessor key still
@@ -627,6 +630,8 @@ The review fields are all derived:
 - `qualification_failure_point` (FAILPOINT-TERMINAL1), the projected
   `bundle.json` value, `null` when absent. The projection evidence must carry
   the same value (`prepare_failure_point`).
+- `qualification_expected_floor` and `expected_measurement_sha256`
+  (W5REC-R7), emitted only when present (see "Expected fields").
 
 The runner requires the review to carry `qualification_failure_point` equal to
 the projection evidence's (`review_failure_point`, right after
@@ -666,6 +671,8 @@ exactly these keys:
 | `outputs` | exactly `guest`, `owner`, `publisher`, `projection`, `evidence` |
 | `qualification_failure_point` | optional; `before_observer` or `after_observer` (see "Qualification owner") |
 | `prior_successor_sha256` | optional; the reviewed digest of `prior/prior-successor.json` (see "Prior successor") |
+| `qualification_expected_floor` | optional; `true` selects the floor cohort, which requires it; excludes a failure point and an expected measurement (W5REC-R7, see "Expected fields") |
+| `expected_measurement_sha256` | optional; bare hex, carried into the rank plan; excludes a failure point and an expected floor (W5REC-R7, see "Expected fields") |
 
 The NATIVE7 generators it replaces (scratch `tools/`, sha256 prefix):
 

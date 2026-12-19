@@ -2,8 +2,13 @@
 
 ## Status
 
-Proposed on 2026-11-26. Selection requires the release operator's
-decision on the exact qualified source and promotion target.
+Accepted on 2026-12-19, selected by the CLOE v0.1.0 release prompter
+under the maintainer's delegated authority. The concrete promotion
+object, either the tested merge object that the Decision prefers or an
+eligible direct fast-forward to the qualified head, is verified against
+the Decision's checks and recorded at promotion. Acceptance does not itself authorize promotion; see Scope.
+
+Proposed on 2026-11-26.
 
 ## Context
 
@@ -17,7 +22,7 @@ preserved the website tree and exercised the maintained Rust guard.
 The guard accepted fast-forward and exact-tree merge objects and
 refused the same-tree squash with `source_checkpoint_invalid`.
 
-## Proposed decision
+## Decision
 
 For v0.1.0, retain the exact qualified source ancestry. Prefer the
 actual tested merge object when its first parent is the current public
@@ -35,7 +40,7 @@ the separately authorized advancement succeeds.
 
 ## Scope
 
-This proposed exception covers v0.1.0. Later releases follow the
+This exception covers v0.1.0. Later releases follow the
 changelog convention unless separately selected. Existing historical
 release objects retain their topology. Publication to main, tag
 creation, GitHub release creation and artifact uploads require the
