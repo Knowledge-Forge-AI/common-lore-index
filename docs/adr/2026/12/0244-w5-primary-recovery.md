@@ -178,10 +178,28 @@ records the findings, R9's readings, the open points for the prompter and
 the re-pins. Phase CLOE-RC010-W5REC-R9B ran R9's gates and recorded the
 prompter's rulings on those readings and open points in Appendix J.6.
 
+The native NATIVE10-C run on H `7a2beb95` (2026-12-18) refused at
+publication and could never have completed. The frozen held-out publisher
+child always calls the held-out publication entry, and that entry refuses
+the generated native-qualification cohort the diagnostic runs on by
+design. The R5b tests faked the publisher, so they never reached that
+guard. Fix phase CLOE-RC010-W5REC-R11 (operator-approved by the prompter
+under delegated authority) gave the diagnostic its own scoped publication
+entry and child in new diagnostic modules. Kind `native10c` accepts only
+that cohort, kind `operational` keeps the frozen guard, and a closed plan
+schema selects the kind. The frozen publication program and the
+operational path are byte-identical. R11 also names a host-observed stage
+failure's closed refusal code in a sibling of the diagnostic record, and
+leaves the record and ledger unchanged. R11 makes a new head, so O1 to O3
+restart on it. Spec Appendix K records the finding, R11's readings, its
+plan disposition and its re-pins.
+
 The ADR authorizes implementation phases R1, R2, R3a, R3b, R4a, R4b, R4c,
 R5a, R5b and R6 to R9 of
-[the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md). Those
-phases use generated data only. The ADR does not authorize any run on the
+[the recovery spec](../../../specs/cloe-w5-primary-recovery-v1.md), and the
+fix phases R10 and R11, each operator-approved by the prompter under
+delegated authority (spec Appendices J and K). Those phases use generated
+data only. The ADR does not authorize any run on the
 sealed cohort. Each custodian or operator step O0 to O9 needs its own
 operator approval. That includes the custodian records, each
 requalification, each diagnostic and any successor attempt. O0 runs after

@@ -7,7 +7,8 @@ The host configuration is a closed canonical-JSON record of absolute paths and t
 secret and no case material. ``prepare_run`` is step 1 of the controller sequence: everything that refuses before a
 container exists, including the pre-spend image and worker-source checks of
 ``w5_preflight_diagnostic_prespend`` (W5REC-R9). ``bind_host`` binds the frozen database, publication and model-staging functions into the
-``DiagnosticHost`` that ``run_diagnostic`` drives. ``main`` writes the record through ``record_diagnostic``.
+``DiagnosticHost`` that ``run_diagnostic`` drives; a failed publisher child's own refusal code is relayed from the
+work root (``relay_publisher_refusal``, W5REC-R11). ``main`` writes the record through ``record_diagnostic``.
 
 The frozen ``run_owned_database`` reads ``engine["census"]`` as the container-id census of ``run_owned_role``; the
 database owner is therefore handed the closed engine with that key bound to the ``ids`` operation. No operation is
@@ -56,6 +57,7 @@ from w5_preflight_diagnostic_plan import (
     read_custody_directory, verify_computed,
 )
 from w5_preflight_diagnostic_prespend import check_database_image, check_worker_sources
+from w5_preflight_diagnostic_publisher import relay_publisher_refusal
 from w5_preflight_diagnostic_render import init_program_sha256
 from w5_preflight_diagnostic_state import diagnostic_preconditions, record_diagnostic
 from w5_publication_policy_loader import POLICY_MEMBER
@@ -283,9 +285,13 @@ def bind_host(
         provisioning = DiagnosticProvisioning(
             work_root, inputs.paths["custody"], prepared.custody_identity, authority.commitment,
             authority.catalog_identity, inputs.paths["psql"], inputs.paths["nsenter"])
-        catalog = bind_publisher(provisioning=provisioning, inspect=engine["inspect"])(
-            prepared=None, database=attachment, route=route, mounts=mounts, credentials=credentials,
-            catalog_identity=authority.catalog_identity, **guest)
+        try:
+            catalog = bind_publisher(provisioning=provisioning, inspect=engine["inspect"])(
+                prepared=None, database=attachment, route=route, mounts=mounts, credentials=credentials,
+                catalog_identity=authority.catalog_identity, **guest)
+        except Exception as error:
+            # W5REC-R11: the child's stderr is discarded, so its closed refusal code is relayed from its member.
+            raise relay_publisher_refusal(work_root, error) from None
         check_published_files(catalog.files, publication_inputs_record(authority.commitment,
                                                                       read_publication_program(repo)))
         secret = token_hex(24)

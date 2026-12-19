@@ -1,7 +1,9 @@
 """W5 recovery R5b3: the diagnostic-only publication composition (R5b2 ruling S1; spec 5.2, G.10 readings R3, R8).
 
 The AST bound: each composition function, unparsed without its docstring, equals the frozen function's unparse after
-exactly the listed substitutions and line removals, and nothing else. The behavioural tests run the composition for
+exactly the listed substitutions and line removals, and nothing else. W5REC-R11 adds the plan's schema and ``kind``
+substitution and the diagnostic child command (``_PLAN``), and bounds ``diagnostic_publisher_command`` against the
+frozen ``publisher_command``. The behavioural tests run the composition for
 real on generated archives (SQLite publication included) with the nsenter PostgreSQL child replaced by the same fake
 the frozen publisher's own unit test uses (spec G.10 reading R7: the real child needs the Linux host).
 """
@@ -9,6 +11,7 @@ the frozen publisher's own unit test uses (spec G.10 reading R7: the real child 
 import ast
 import copy
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -19,7 +22,8 @@ import w5_heldout_catalog_publisher as frozen_publisher
 import w5_preflight_diagnostic_composition as composition
 from w5_generated_postgres_bootstrap import GRADE_LOGIN, GeneratedCredentials
 from w5_generated_postgres_publication import GeneratedPostgresPublication, publish_generated_postgres_result
-from w5_heldout_publisher_child import REPORT_DIR
+from w5_heldout_publisher_child import PLAN_NAME, REPORT_DIR
+from w5_preflight_diagnostic_publisher import DIAGNOSTIC_BOOTSTRAP, DIAGNOSTIC_SCHEMA
 from w5_preflight_diagnostic_controller import GuestOwner, guest_root
 import w5_heldout_study_inputs as study
 from w5_synthetic_matched_archives import PUBLIC, _make_generated_archives
@@ -28,17 +32,24 @@ _REPO = Path(__file__).resolve().parents[5]
 _FROZEN = {
     "publish_catalog": "tools/w5_heldout_catalog_publisher.py",
     "bind_operational_catalog_publisher": "tools/w5_heldout_catalog_publisher.py",
+    "publisher_command": "tools/w5_heldout_catalog_publisher.py",
     "stage_heldout_study_inputs": "tools/w5_heldout_study_inputs.py",
     "prepare_generated_role_configurations": "tools/w5_generated_role_config.py",
 }
+# W5REC-R11: the sealed plan names the diagnostic schema and its publication kind, and the child is the diagnostic one.
+_PLAN = (("'schema': SCHEMA, ",
+          "'schema': DIAGNOSTIC_SCHEMA, 'kind': diagnostic_publication_kind(bodies.commitment), "),
+         ("publisher_command(", "diagnostic_publisher_command("))
 _CALLS = (("stage_heldout_study_inputs(", "stage_diagnostic_study_inputs("),
           ("prepare_generated_role_configurations(", "prepare_rank_role_configuration("),
-          (", grade_root=mounts['grade']['/postgres-config']", ""))
+          (", grade_root=mounts['grade']['/postgres-config']", ""), *_PLAN)
 # (frozen function, composition function, substitutions, removed frozen lines): the whole permitted difference.
 _BOUNDS = (
     ("publish_catalog", "publish_catalog", _CALLS, ()),
     ("bind_operational_catalog_publisher", "bind_diagnostic_catalog_publisher",
      (*_CALLS, ("OperationalProvisioning", "DiagnosticProvisioning")), ()),
+    # W5REC-R11: the child command differs only in the bootstrap it starts.
+    ("publisher_command", "diagnostic_publisher_command", (("BOOTSTRAP,", "DIAGNOSTIC_BOOTSTRAP,"),), ()),
     ("stage_heldout_study_inputs", "stage_diagnostic_study_inputs", (
         ("evaluator, grader = (mounts['rank']['/evaluator'], mounts['grade']['/grader'])",
          "evaluator = mounts['rank']['/evaluator']"),
@@ -125,9 +136,12 @@ class Run:
                                 ("/evaluator", "/publications", "/postgres-config")}}
         self.credentials = GeneratedCredentials(publisher="a" * 48, rank="b" * 48, grade="e" * 48)
         self.reads: list[str] = []
+        self.plans: list[dict[str, Any]] = []
         self.base = base
 
     def run_publisher(self, **kwargs: Any) -> None:
+        self.plans.append(json.loads((kwargs["work_root"] / PLAN_NAME).read_bytes()))
+        assert kwargs["command"][4] == DIAGNOSTIC_BOOTSTRAP
         publish_generated_postgres_result(
             GeneratedPostgresPublication(study.HELDOUT_GRAPH, "f" * 64, b'{"fixture":"catalog"}'),
             kwargs["work_root"] / REPORT_DIR)
@@ -167,6 +181,9 @@ def test_the_composition_publishes_with_no_grade_custody_and_writes_no_grade_fil
     catalog = run.publish(monkeypatch)
     assert catalog.commitment == run.commitment and set(catalog.database_roles) == {"rank"}
     assert run.reads == [study.EVALUATOR_SOURCE]
+    # W5REC-R11: the sealed plan is the diagnostic schema; a held-out (here fabricated) cohort is kind operational.
+    plan, = run.plans
+    assert plan["schema"] == DIAGNOSTIC_SCHEMA and plan["kind"] == "operational"
     assert sorted(path.name for path in run.mounts["rank"]["/postgres-config"].iterdir()) == [
         "body.cloe.toml", "pgpass.secret"]
     assert (run.mounts["rank"]["/postgres-config"] / "pgpass.secret").read_bytes() == b"b" * 48

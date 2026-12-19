@@ -19,6 +19,12 @@ Sequence (spec 5.4 and G.4 causes in brackets); a failure before the database re
 5. P-measure [measurement_guest_measure], then the closed measurement [measurement_refused];
 6. after the database is removed, the census must be empty [cleanup_unverified];
 7. the record is built, checked against the plan and envelope, and written through ``record_diagnostic``.
+
+W5REC-R11 (spec 5.3, Appendix K): when the record's cause is ``publication`` or ``cleanup_unverified``, the two
+host-observed causes whose code P cannot choose, ``refusal.json`` is written beside ``record.json``. It names each such failed
+stage's closed refusal code (``w5_preflight_diagnostic_refusal.refusal_code`` for publication, the constant
+``CLEANUP_CODE`` for cleanup) in stage order, so a publication code survives a later cleanup failure, and binds the
+record's digest. The record and the ledger member are unchanged.
 """
 
 from collections.abc import Callable, Mapping
@@ -48,12 +54,16 @@ from w5_preflight_diagnostic_output import canonical, diagnostic_record, read_me
 from w5_preflight_diagnostic_plan import (
     ADMISSION_PHASE, ADMISSION_SCOPE, DiagnosticAuthority, record_matches_plan,
 )
+from w5_preflight_diagnostic_refusal import CODED_CAUSES, REFUSAL_MEMBER, refusal_code, refusal_record
 from w5_preflight_diagnostic_render import (
     check_diagnostic_guest, check_diagnostic_worker, init_arguments, measurement_arguments, verifier_arguments,
     worker_arguments,
 )
 
 MEMBER_LIMIT = 4 * 1024 * 1024
+# The one code of every cleanup_unverified stage: a removal or census failure can follow P's stages, so its own
+# exception never reaches refusal.json and P gains no channel beyond the cause itself (spec Appendix K, K.R2).
+CLEANUP_CODE = "matched_input:w5_diagnostic_cleanup"
 WORKER_MOUNTS = ("/source", "/control", "/model", "/request", "/admission")
 
 
@@ -140,6 +150,8 @@ class _Run:
         # O2 finding B1: every guest (P, W_x, V_x, init) runs from the guest image; only the database uses its own.
         self.runtime = HostRuntime(settings.guest_image, settings.phase, settings.guest_uid, settings.guest_gid, database)
         self.runtime.validate()
+        # The closed code of a host-side staging failure that ``run_stages`` reports as ``publication``.
+        self.refusal: str | None = None
 
     def container(self, kind: str, args: tuple[str, ...], check: Callable[[Mapping[str, Any], str], None],
                   cause: str) -> None:
@@ -261,7 +273,8 @@ def run_stages(run: _Run, publication: Publication) -> tuple[str | None, object]
         sources = {kind: guest_root(run.root, f"{kind}-source", run.runtime) for kind in ("measurement", "verifier")}
         for kind, root in sources.items():
             host.stage_capsule(root, kind)
-    except Exception:
+    except Exception as error:
+        run.refusal = refusal_code(error)
         return "publication", None
     try:
         output = run.measurement("requests", publication, sources["measurement"], {}, None)
@@ -309,28 +322,37 @@ def run_diagnostic(authority: DiagnosticAuthority, *, engine: Mapping[str, Calla
                    root: Path) -> dict[str, Any]:
     """Steps 2 to 7 once the run root exists; returns the checked record, not yet written."""
     outcome: dict[str, Any] = {}
+    # Closed refusal codes of the host-observed stages (CODED_CAUSES) that failed, first code per stage.
+    refusals: dict[str, str] = {}
 
     def body(database: str) -> bytes:
         run = _Run(authority, engine=engine, host=host, root=root, database=database)
         try:
             publication = host.publish(database, root)
-        except Exception:
+        except Exception as error:
+            refusals["publication"] = refusal_code(error)
             outcome["result"] = ("publication", None)
             return b"incomplete"
         outcome["result"] = run_stages(run, publication)
+        if run.refusal is not None:
+            refusals["publication"] = run.refusal
         return b"complete" if outcome["result"][0] is None else b"incomplete"
 
     try:
         host.own_database(body)
-    except Exception:
+    except Exception as error:
         # The database could not be owned, published into or removed; a finished run whose removal failed is
         # cleanup_unverified, anything earlier is the publication stage.
-        outcome["result"] = ("cleanup_unverified", None) if "result" in outcome else ("publication", None)
+        stage = "cleanup_unverified" if "result" in outcome else "publication"
+        # A removal failure may follow P's stages, so its code is the constant CLEANUP_CODE (spec K.R2).
+        refusals.setdefault(stage, refusal_code(error) if stage == "publication" else CLEANUP_CODE)
+        outcome["result"] = (stage, None)
     cause, measurement = outcome["result"]
     try:
         containers, volumes = engine["census"]()
         require_match(not containers and not volumes, "w5_diagnostic_cleanup")
     except Exception:
+        refusals.setdefault("cleanup_unverified", CLEANUP_CODE)
         cause, measurement = "cleanup_unverified", None
     record = diagnostic_record(
         measurement, index=authority.index, cohort_sha256=authority.cohort_sha256,
@@ -339,5 +361,12 @@ def run_diagnostic(authority: DiagnosticAuthority, *, engine: Mapping[str, Calla
         query_attempt_id=authority.query_attempt_id, publication_inputs=authority.publication_inputs,
         incomplete_cause=cause)
     record_matches_plan(record, authority)
-    publish_member(root, "record.json", canonical(record))
+    raw = canonical(record)
+    publish_member(root, "record.json", raw)
+    if cause in CODED_CAUSES:
+        stages = [(stage, refusals[stage]) for stage in CODED_CAUSES if stage in refusals]
+        try:
+            publish_member(root, REFUSAL_MEMBER, refusal_record(sha256(raw).hexdigest(), cause, stages))
+        except Exception:
+            pass  # Best effort: the record must still reach the ledger, so a missing sibling never blocks it.
     return record

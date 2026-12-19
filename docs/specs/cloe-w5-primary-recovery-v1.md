@@ -88,6 +88,15 @@ H, so O1 and O2 restart on it (section 9, restarts). R9B ran R9's gates and
 records the prompter's rulings on R9's readings and open points in
 Appendix J.6.
 
+Fix phase CLOE-RC010-W5REC-R11 (operator-approved by the prompter under
+delegated authority) follows the native NATIVE10-C run on H `7a2beb95`,
+whose publication refused (section 8.3, finding). It gives the diagnostic
+its own scoped PostgreSQL publication entry and child (section 5.2), and
+names a host-observed stage failure's closed refusal code in a sibling of
+the record (section 5.3). Appendix K records the finding, R11's readings,
+its plan disposition and its re-pins. R11 makes a new H, so O1 to O3
+restart on it (section 9, restarts).
+
 ## 0. Terms
 
 - **Attempt 1** is the spent reservation `primary-<P>.json` on frozen
@@ -1626,6 +1635,55 @@ roles that the frozen bootstrap creates, including the `NOLOGIN` grade
 role with a random secret, are not a written grade credential (G.10
 reading R8).
 
+**The diagnostic's publication entry (W5REC-R11; section 8.3 finding).**
+At H `7a2beb95` the composition sealed the operational plan and started
+the frozen child `w5_heldout_publisher_child`, which always calls
+`prepare_heldout_postgres_publication`. That entry refuses the generated
+native-qualification cohort by design
+(`w5_generated_postgres_publication.py:82-84`), so NATIVE10-C could never
+publish. The frozen child and `w5_generated_postgres_publication.py` are
+`PUBLICATION_PROGRAM` files and stay byte-identical, so the fix is in two
+new diagnostic modules, `w5_preflight_diagnostic_publisher.py` and
+`w5_preflight_diagnostic_refusal.py`. The envelope's `diagnostic_program`
+pins both, and neither is in a frozen closure, the census or the role map.
+The composition gains these substitutions, each in its AST bound:
+
+- in `publish_catalog` and the binder, the sealed plan's
+  `'schema': SCHEMA` becomes
+  `'schema': DIAGNOSTIC_SCHEMA, 'kind': diagnostic_publication_kind(bodies.commitment)`,
+  and `publisher_command(` becomes `diagnostic_publisher_command(`;
+- `diagnostic_publisher_command` is bounded against `publisher_command`:
+  it differs only in starting `DIAGNOSTIC_BOOTSTRAP`.
+
+The child, `w5_preflight_diagnostic_publisher`, has its own text bounds:
+
+- `run_diagnostic_publisher_child` equals `run_heldout_publisher_child`
+  except for three things: the field tuple (`DIAGNOSTIC_PLAN_FIELDS`, the
+  frozen fields plus `kind`), the schema
+  (`cloe-w5-preflight-diagnostic-postgres-publisher-v1`), and the prepare
+  call, which is `prepare_diagnostic_postgres_publication(..., kind=plan['kind'], ...)`;
+- its `main` equals the frozen `main` except for the run call;
+- `DIAGNOSTIC_BOOTSTRAP` equals the frozen `BOOTSTRAP` except for the
+  module and entry it starts (`relay_main`).
+
+`prepare_diagnostic_postgres_publication` takes a closed `kind`:
+
+- `native10c` accepts only a commitment whose digest equals
+  `NATIVE_QUALIFICATION_COHORT`, then runs the shared
+  `_prepare_generated_publication` recipe that every wrapper uses;
+- `operational` returns the frozen `prepare_heldout_postgres_publication`
+  unchanged, guard included;
+- any other value refuses with `w5_diagnostic_pg_publication_kind`.
+
+The composition derives the kind from the commitment, and the child
+re-checks it against the commitment, so a plan cannot name a wider
+scope. Each child refuses the other's plan. The operational plan has no
+`kind` and the v1 schema, and the frozen child refuses the diagnostic
+schema and the extra field. The operational binder, its child and
+`prepare_heldout_postgres_publication` are unchanged and still refuse the
+native-qualification and dry cohorts. Appendix K records what this does
+not check (readings K.R3 to K.R5).
+
 **Input.** A fresh custodian directory that holds only `evaluator.tar`,
 digest-checked against the commitment.
 
@@ -1790,6 +1848,45 @@ the ledger keeps permanently. The P-computed publication digests
 not recomputed by the host. Like `measurement_sha256`, these channels are
 **disclosed, not prevented**; prevention rests on the O2 review of P's
 code, and section 5.6 records them.
+
+**The refusal sibling (W5REC-R11).** NATIVE10-C's record at H `7a2beb95`
+said only `publication`: the publisher child's stderr is discarded, so its
+refusal code was lost. The record and its ledger member keep the R5b2
+field set (Appendix K, reading K.R1). Instead, the controller writes
+`refusal.json` beside `record.json` in the run root, with schema
+`cloe-w5-heldout-preflight-diagnostic-refusal-v1`. It is closed, and
+holds exactly four keys:
+
+- `schema`;
+- `record_sha256`: the SHA-256 of the record's canonical bytes;
+- `incomplete_cause`;
+- `refusals`: the failed stages, in order, each as `{stage, code}`.
+
+Its rules:
+
+- **When it is written.** Only when the cause is `publication` or
+  `cleanup_unverified`, the two host-observed causes whose code P cannot
+  choose (reading K.R2).
+- **Stages.** Each stage is one of those two, at most once, and in that
+  order. The last stage is the record's cause. A publication failure
+  followed by a failed database removal keeps both codes.
+- **Codes.** A publication code is the `matched_input:` refusal
+  (lowercase, at most 128 characters after the prefix), else the
+  exception class name, else `Exception`. A `cleanup_unverified` stage
+  always has the one constant code `matched_input:w5_diagnostic_cleanup`,
+  whatever the removal or census raised, because a removal can follow
+  P's stages (reading K.R2). A code is never a message, a path or a
+  traceback.
+- **The relayed child code.** The publisher child writes its own code to
+  `diagnostic-publisher-refusal.json` in its verified work root,
+  exclusively and without following links, before it exits nonzero. The
+  entry point relays that code unchanged into the publication stage. An
+  unreadable or malformed member becomes
+  `matched_input:w5_diagnostic_publisher_refusal`.
+- **Best effort.** A sibling that cannot be written never blocks the
+  record or the ledger write.
+
+The sibling is not a ledger member, so no ledger validator reads it.
 
 The diagnostic reports measurements, not a verdict. The reviewer applies
 section 4.
@@ -3250,6 +3347,35 @@ R4a covers the partial-generation floor path end to end with the fake
 engine. The earlier generated over-limit response covered it on the
 native path before H.
 
+**Finding: NATIVE10-C refused at H `7a2beb95` (2026-12-18; W5REC-R11).**
+The native NATIVE10-C run could not complete at that H, and never could
+have. The chain:
+
+1. The generated diagnostic runs on the native-qualification cohort,
+   whose commitment digest is `NATIVE_QUALIFICATION_COHORT`
+   (`tools/w5_heldout_cohort_markers.py:9`).
+2. `bind_diagnostic_catalog_publisher` sealed the operational plan and
+   started the frozen held-out child
+   (`tools/w5_heldout_publisher_child.py:70`).
+3. That child always calls `prepare_heldout_postgres_publication`, which
+   refuses this cohort on purpose
+   (`tools/w5_generated_postgres_publication.py:82-84`,
+   `matched_input:w5_heldout_pg_publication_scope`).
+4. The child exited nonzero, and its stderr is discarded
+   (`w5_generated_postgres_launch.py:42-43`).
+   `run_generated_postgres_publisher` raised
+   `w5_generated_pg_publisher_failed`, and the controller recorded the
+   cause `publication` with no code.
+
+The R5b tests did not catch it because every diagnostic test replaced the
+whole publisher child with a fake, so the held-out guard was never reached
+on the NATIVE10-C cohort. R11 gives the diagnostic its own scoped entry
+(section 5.2) and a closed refusal code (section 5.3). It adds a unit test
+that runs NATIVE10-C's own commitment through the real composition, the
+real diagnostic child and the real prepare entry, up to the first psql
+call. That run's record was written into its fresh generated ledgers. It
+stays a refused record and is not rewritten. Appendix K has the details.
+
 ## 9. Implementation phases and operator sequence
 
 Each phase is one dispatch. Each uses generated data only and records
@@ -3896,6 +4022,26 @@ such restart leaves none: the result is then branch (e) at the cap, and
 the maintainer decides. Once the decision is written, nothing restarts
 (section 7.6). A code change needed at O7 or later goes to the
 maintainer, and so does an O0 error found at O7 or later (section 6).
+
+**Restart after W5REC-R11.** R11 is a code change forced at O3, by the
+section 8.3 NATIVE10-C finding, so O1 to O3 restart on R11's new H:
+
+- **O1** is regenerated, with these artifacts:
+  - the carry-forward report and its `item_7_check_sha256`;
+  - the census and role-map re-derive report;
+  - the diagnostic envelope;
+  - the NATIVE10-C generated-cohort envelope, whose `diagnostic_program`
+    changes (Appendix K);
+  - the launcher revision that pins COMMIT and TREE.
+- **O2** reviews the new H.
+- **O3** runs its legs again in the order A, C, B on the new H, because
+  every NATIVE10 record must be on H.
+
+The refused NATIVE10-C run does not count toward the cap of four. That
+cap counts diagnostic records in the sealed cohort's recovery ledger
+(section 5.4). NATIVE10-C records only in fresh generated ledgers, and the
+rerun uses new fresh generated ledgers. The ledgers of the refused run are
+retained as evidence and not reused.
 
 ## 10. Falsifiers
 
@@ -5883,3 +6029,197 @@ is not rewritten.
 None of these rulings changes the witness schema name, a frozen record
 shape (section 6), the F8 rule, the native cohort or the attempt 1
 record.
+
+## Appendix K. R11: NATIVE10-C publication scope fix
+
+Phase CLOE-RC010-W5REC-R11 (implementation and testing, operator-approved
+by the CLOE v0.1.0 prompter under delegated authority) fixes the defect
+that the native NATIVE10-C run found on H `7a2beb95` (2026-12-18). Section
+8.3 records the finding. Section 5.2 describes the diagnostic's new
+publication entry, and section 5.3 the refusal sibling.
+
+### K.1 What R11 changed
+
+| Path | Change |
+|---|---|
+| `tools/w5_preflight_diagnostic_publisher.py` (new) | `prepare_diagnostic_postgres_publication(kind=...)`, the diagnostic plan schema and `kind`, `run_diagnostic_publisher_child`, `main`, `DIAGNOSTIC_BOOTSTRAP`, `relay_main`, and the parent's `relay_publisher_refusal` |
+| `tools/w5_preflight_diagnostic_refusal.py` (new) | `refusal_code`, `RelayedRefusal`, the child refusal member, and the closed `refusal.json` record and validator |
+| `tools/w5_preflight_diagnostic_composition.py` | The plan schema and `kind` substitution, `diagnostic_publisher_command`, and the docstring |
+| `tools/w5_preflight_diagnostic_controller.py` | Captures the closed code of each `publication` and `cleanup_unverified` failure, and writes `refusal.json` |
+| `tools/run_w5_heldout_preflight_diagnostic.py` | `bind_host.publish` relays the child's code when the publisher run fails |
+| `tools/ci/python_retention_inventory.json` | Four `files` entries and two cohort records (`zzzzzzzzzzzz.cloe_rc010_w5rec_r11.{test_owners,tools}`); additions only |
+| Tests | Two new files (`w5_preflight_diagnostic_publisher.unit.test.py`, `w5_preflight_diagnostic_refusal.unit.test.py`). The composition test's bounds gain `_PLAN` and the `publisher_command` bound |
+
+No `PUBLICATION_PROGRAM` file, census member, role-map member, operational
+module, ledger schema or record shape changed.
+
+### K.2 Plan disposition and plan-review findings
+
+R11's plan was **amended**. The plan's approach stands: a scoped entry and
+child in new diagnostic modules, a sibling member for the code, and the
+listed tests, re-pins and docs. It was amended for every review finding
+and in three smaller places.
+
+| Finding | Disposition |
+|---|---|
+| F1 (the relay garbles the code) | Accepted. The parent re-raises the child's stored code unchanged as a `RelayedRefusal`, and `refusal_code` reads that first, so no code is wrapped twice. Tests keep `matched_input:w5_heldout_pg_publication_scope` and `OSError` through the relay. |
+| F2 (a publication code can be lost) | Accepted. `refusal.json` keeps an ordered list of failed coded stages, so a publication code survives a later teardown failure. The last stage is the record's cause. A test covers publish failure followed by removal failure. |
+| F3 (the held-out diagnostic no longer runs the frozen child) | Accepted as reading K.R5. The text bounds also cover the child's `main` and `DIAGNOSTIC_BOOTSTRAP`. |
+| F4 (the restart note ignores the cap) | Accepted. Section 9 states that the refused NATIVE10-C run does not count toward the cap of four. |
+| F5 (the child's refusal write needs guards) | Accepted. The child writes only after `verify_work_root`, through `publish_member` (exclusive, no symbolic link). The parent reads at most 1 KiB, requires canonical JSON with exactly `schema` and `code`, and relays only on `w5_generated_pg_publisher_failed`. |
+| F6 (the new entry skips the factory check) | Accepted as a disclosure in readings K.R3 and K.R4. |
+| F7 (name the integration tests) | Accepted. K.6 names each integration file R9B ran. None ran in R11. |
+
+The three other amendments:
+
+- `relay_main` wraps `main`, so that `main` stays text-bound to the frozen
+  one.
+- `diagnostic_publisher_command` lives in the composition, the parent
+  side, so the child imports nothing from the catalog publisher.
+- Plan item "commit, then run the carry-forward check on HEAD" is
+  deferred. This stage's dispatcher owns Git publication, so R11 makes no
+  commit. K.6 states what was run in its place.
+
+### K.3 Readings R11 adopted (questions for the prompter)
+
+- **K.R1: a sibling member, not a record field.** The record is the
+  ledger member that `w5_recovery_records` and `w5_recovery_review`
+  validate. The successor closure puts those modules in item 7's member
+  map. A new record field would therefore change the ledger schema, add an
+  item 7 differing member and move the `publication_inputs` `head_sha256`
+  pin. `refusal.json` sits in the run root instead, and no ledger reader
+  sees it. The task allowed this "closed sibling member" form.
+- **K.R2: codes for host-observed causes only.** `refusal.json` is
+  written only for `publication` and `cleanup_unverified`. P chooses
+  whether and how its own stages fail. Naming the controller check that
+  refused a P-influenced stage would widen the section 5.3 residual
+  channel that P controls. The task's minimum ("at least publication") is
+  met. Publication fails before P runs, so its code varies freely. A
+  `cleanup_unverified` failure can follow P's stages: P shares the
+  database's network namespace through its login, so it could make the
+  frozen database owner's removal fail in different ways. Its code is
+  therefore always the constant `matched_input:w5_diagnostic_cleanup`, and
+  P gains no channel beyond the cause itself, which predates R11. This
+  constant was the closeout's response to work-review finding 2.
+- **K.R3: the kind is derived from the commitment, then re-checked.** The
+  composition sets `kind` from the commitment digest. The child's
+  `native10c` branch requires that digest to equal
+  `NATIVE_QUALIFICATION_COHORT` exactly. That is narrower than
+  `require_native_qualification_commitment`, which also accepts the floor
+  cohort. The branch does not apply the factory-issued input check of
+  `prepare_native_qualification_postgres_publication`
+  (`fixture.inputs.is_factory_issued()`), because the child's fixture
+  carries no inputs object. The frozen child has the same shape. The
+  commitment is bound instead by three things: the plan digest the parent
+  approves in argv, the composition's custody digest checks, and
+  `read_heldout_bodies`.
+- **K.R4: new modules, because the 11 files are frozen.**
+  `w5_heldout_publisher_child.py` and `w5_generated_postgres_publication.py`
+  are `PUBLICATION_PROGRAM` files that must stay byte-identical. The new
+  module imports the private `_prepare_generated_publication` from
+  `w5_generated_postgres_publication.py`; it reads that file and never
+  changes it.
+- **K.R5: every diagnostic now runs the diagnostic child.** This includes
+  O4 on the sealed cohort. For a held-out commitment the kind is
+  `operational`, so the prepare call is the frozen
+  `prepare_heldout_postgres_publication`, guard included. But the process
+  that calls it is `run_diagnostic_publisher_child` under
+  `DIAGNOSTIC_BOOTSTRAP`, not the frozen child under `BOOTSTRAP`. That
+  extends R5b2 ruling S1's bounded composition to the child. The child is
+  the frozen child modulo the listed text bounds, not the frozen child
+  itself.
+- **K.R6: what the relay trusts.** The child's refusal member is written
+  by host code that runs as the controller's own user in the
+  controller's private work root, not by a guest. The parent reads it only
+  after the child failed, and only as one closed code.
+
+### K.4 Re-pins
+
+Every value below was recomputed mechanically at `7a2beb95` (from `git
+archive`, under that tree's own code) and on R11's working tree. The
+census was checked with `--check`, and the role map's owner rows were
+re-derived from `closure_members(repo, OWNER_ENTRIES)`.
+
+| Pin | Before (`7a2beb95`) | After (R11) |
+|---|---|---|
+| `diagnostic_program`: `run_w5_heldout_preflight_diagnostic.py` | `c86d7202…` | `d1977ef0…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_composition.py` | `aa469eef…` | `8167de26…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_controller.py` | `e57045b1…` | `b1e836c3…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_publisher.py` | absent | `5cf99a61…` |
+| `diagnostic_program`: `w5_preflight_diagnostic_refusal.py` | absent | `6c997b6e…` |
+| `diagnostic_program`: the other 17 members (20 at `7a2beb95`, 22 after R11) | unchanged | unchanged |
+| Capsule manifests (measurement, verifier) | `85bd2e0a…`, `4e1ddbcc…` | unchanged |
+| `init_program_sha256`, `grants_sha256`, `engine_call_set_sha256` | `ca174238…`, `2388c200…`, `2c05123e…` | unchanged |
+| Publication program members (H's own reader) | 791 | 791 |
+| `publication_inputs_sha256` (native commitment) | `f7fa0e9d…` | unchanged |
+| Host import census file | `5c0e57b3…` | unchanged (`--check` passes) |
+| Role-source map file; owner rows (239 owner-closure members) | `5cfa2d49…` | unchanged; every owner row equals its recomputed digest |
+| Owner manifest; rank, grade, model manifests | `6a1f71fc…`; `66461233…`, `7e939051…`, `98c44973…` | unchanged (the map is byte-identical) |
+| Floor cohort (`FLOOR_QUALIFICATION_COHORT_SHA256`); native commitment | `b61c5f59…`; `c595795d…` | unchanged |
+| Retention inventory file | `1a46bfc9…` | `c724bf1d…` |
+| Retention inventory `files`, `cohorts` | 4686, 1969 | 4690, 1971 |
+
+The diagnostic envelope pins `diagnostic_program`. The custodian
+recomputes it from the new H, including NATIVE10-C's generated-cohort
+envelope. The builder's other inputs (`generated_attempt_1_envelope`, the
+attempt-1 pins and the generated ledgers) are unchanged.
+
+**Superseded by R11's new H**, as in J.5 and J.7: any O1, O2 or O3
+artifact bound to H `7a2beb95`. That covers:
+
+- the O1 diagnostic envelopes, including NATIVE10-C's, whose
+  `diagnostic_program` changes;
+- the carry-forward report used as `item_7_check_sha256`;
+- the census and map re-derive report;
+- the launcher revision and the H builder pinning COMMIT and TREE;
+- the O2 review;
+- every NATIVE10 record on `7a2beb95`.
+
+NATIVE10-C's record on `7a2beb95` stays a refused record in its own
+generated ledgers and is not rewritten (section 9, restart after
+W5REC-R11).
+
+### K.5 What is not verified without a native run
+
+- The diagnostic child beyond the first psql call: the identity query,
+  the PostgreSQL publication, the lexical generation, the candidate schema
+  and the study relations, run natively on NATIVE10-C's cohort.
+- The child's refusal member under `nsenter` on the Linux host: its
+  write in the child's working directory and the parent's relay after a
+  real nonzero exit.
+- That NATIVE10-C then completes with every condition false (section
+  8.3); only its rerun at O3 shows that.
+
+### K.6 Verification scope
+
+- **Unit:** the scoped unit gate runs through `tools/run_tests.py` with
+  `--no-coverage`. It covers every unit file under
+  `src/test/unit/python/tools/` and `tools/ci/` whose name contains
+  `w5`, `matched` or `retention`, the two new files included, plus
+  `ci/betterleaks_config.unit.test.py`.
+- **Integration: not run.** The phase forbids Docker, and
+  `tools/run_tests.py --suite int` always runs in the Docker-backed
+  sandbox. R9B's closeout names counts, not files: 2 W5 diagnostic files
+  and 4 matched-ranking files. These are the six W5 integration files in
+  this checkout that match those counts, and none of them ran here:
+  - `src/test/int/python/tools/w5_preflight_diagnostic_fit.int.test.py`;
+  - `src/test/int/python/tools/w5_preflight_diagnostic_orchestration.int.test.py`;
+  - `src/test/int/python/tools/retrieval_w5_matched_adapter.int.test.py`;
+  - `src/test/int/python/tools/retrieval_w5_matched_authority.int.test.py`;
+  - `src/test/int/python/tools/retrieval_w5_matched_dry.int.test.py`;
+  - `src/test/int/python/tools/retrieval_w5_matched_grading.int.test.py`.
+- **Carry-forward.** The checker takes a commit, and R11 makes none, so
+  it was run in two ways. The real checker ran on `7a2beb95` as the
+  baseline. Then its item functions (`evaluate`) were evaluated with the
+  head side replaced by an extraction of R11's working tree. That second
+  run is a development result. The custodian's run on the committed H at
+  O1 is the authority.
+  - On `7a2beb95`, all 11 items pass. The run exits 3 because the
+    checkout is not clean.
+  - On the working tree, all 11 items pass. Items 1 and 2 still read H2
+    through `git`, so item 2 was also checked directly:
+    `git diff --name-only 43d6659c` over its pathspec, plus untracked
+    files there, lists nothing.
+  - Item 7's own digest, `fb8f1bd3…`, is identical on both trees. The
+    whole report, and therefore `item_7_check_sha256`, still changes with
+    H's commit and tree.

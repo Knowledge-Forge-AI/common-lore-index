@@ -2830,6 +2830,14 @@ digest). Generated data only.
   review, plan (including `item_7_check_sha256`) and approval stay custodian
   and operator records. The module's name is outside
   `w5_preflight_diagnostic_*`, so it is not in the diagnostic program.
+- **Diagnostic publication (W5REC-R11).** At `7a2beb95` NATIVE10-C refused
+  at publication: the frozen held-out child refuses this cohort. The
+  diagnostic now runs its own child, `w5_preflight_diagnostic_publisher`,
+  with kind `native10c` for this cohort. When a diagnostic's cause is
+  `publication` or `cleanup_unverified`, the run root also holds
+  `refusal.json`, which names each failed stage's closed refusal code.
+  Read it before deciding a rerun. Spec sections 5.2, 5.3 and 8.3 and
+  Appendix K have the details.
 - **Section 8.1 item 7.** The floor cohort module enters the publication
   program through the authority module (780 to 781 members). The members that
   differ from `43d6659c` because of R7 are

@@ -17,7 +17,18 @@ and line removals:
   root-isolation conjuncts that name no grade mount and requiring the mount map to hold only ``rank`` (spec G.10,
   reading R3);
 - ``prepare_rank_role_configuration`` equals ``prepare_generated_role_configurations`` without the grade root and
-  the grade configuration and credential write.
+  the grade configuration and credential write;
+- (W5REC-R11) in both ``publish_catalog`` and the binder, the sealed plan's ``'schema': SCHEMA`` becomes
+  ``'schema': DIAGNOSTIC_SCHEMA, 'kind': diagnostic_publication_kind(bodies.commitment)``, and the child command
+  ``publisher_command(`` becomes ``diagnostic_publisher_command(``;
+- (W5REC-R11) ``diagnostic_publisher_command`` equals ``publisher_command`` with ``BOOTSTRAP`` replaced by
+  ``DIAGNOSTIC_BOOTSTRAP``, so the child is ``w5_preflight_diagnostic_publisher`` (its own text bounds are in that
+  module's unit test).
+
+The diagnostic child publishes through ``prepare_diagnostic_postgres_publication``: kind ``native10c`` (derived from
+the commitment, and re-checked by the child) accepts only the generated native-qualification cohort that NATIVE10-C
+runs on, and kind ``operational`` is the frozen held-out entry with its guard. At H2 the frozen child refused the
+NATIVE10-C cohort (``w5_heldout_pg_publication_scope``), so NATIVE10-C could never publish (spec 8.3 finding).
 
 The rank configuration the body still writes goes to a scratch root that no container mounts. Host-side only; it
 decodes no case row (``read_heldout_bodies`` hashes ``cases.json`` and never decodes it).
@@ -45,14 +56,15 @@ from w5_generated_publication_controls import bind_generated_publication_control
 from w5_generated_publication_staging import stage_generated_retained_publication
 from w5_generated_role_config import CONFIG_LIMIT, CONFIG_MEMBER, CREDENTIAL_MEMBER, PORT, RoleConfiguration, _render
 from w5_guest_member_publisher import bind_guest_member_publisher
-from w5_heldout_catalog_publisher import PostgresEndpoint, _write_passfile, publisher_command
+from w5_heldout_catalog_publisher import PACKAGE_ROOT, TOOLS, PostgresEndpoint, _write_passfile
 from w5_heldout_operational_provisioner import OperationalCatalog
-from w5_heldout_publisher_child import PASS_NAME, PLAN_NAME, REPORT_DIR, SCHEMA, verify_work_root
+from w5_heldout_publisher_child import PASS_NAME, PLAN_NAME, REPORT_DIR, verify_work_root
 from w5_heldout_study_inputs import (
     _ARCHIVE_LIMIT, EVALUATOR_SOURCE, HELDOUT_BODY_IDENTITY, HeldOutStudyInputs, heldout_projection_policy,
     read_heldout_bodies,
 )
 from w5_docker_role_launcher import DatabaseAttachment
+from w5_preflight_diagnostic_publisher import DIAGNOSTIC_BOOTSTRAP, DIAGNOSTIC_SCHEMA, diagnostic_publication_kind
 from w5_study_publication_producer import publish_body_fixture, write_body_home
 
 
@@ -135,6 +147,14 @@ def prepare_rank_role_configuration(
     return {"rank": rank}
 
 
+def diagnostic_publisher_command(plan_sha256: str, *, python: Path, tools: Path = TOOLS,
+                                 package_root: Path = PACKAGE_ROOT) -> tuple[str, ...]:
+    """The diagnostic child's argv: the frozen ``publisher_command`` with ``DIAGNOSTIC_BOOTSTRAP``."""
+    require_match(python.is_absolute() and tools.is_absolute() and package_root.is_absolute(),
+                  "w5_heldout_publisher_command")
+    return (str(python), "-I", "-B", "-c", DIAGNOSTIC_BOOTSTRAP, str(tools), str(package_root), plan_sha256)
+
+
 def bind_diagnostic_catalog_publisher(
     *, provisioning: DiagnosticProvisioning, inspect: Callable[[str], Mapping[str, Any]], timeout: int = 240,
     run_publisher=run_generated_postgres_publisher, python: Path = Path(sys.executable),
@@ -188,7 +208,8 @@ def bind_diagnostic_catalog_publisher(
                 credentials=credentials, **guest,
             )
             raw = canonical_bytes({
-                "schema": SCHEMA, "psql": str(provisioning.psql), "catalog_identity": catalog_identity,
+                "schema": DIAGNOSTIC_SCHEMA, "kind": diagnostic_publication_kind(bodies.commitment),
+                "psql": str(provisioning.psql), "catalog_identity": catalog_identity,
                 "input_commitment": asdict(bodies.commitment), "public": list(bodies.public),
                 "denied": list(bodies.denied), "postgres_home": str(postgres_home), "publications": str(publications),
             })
@@ -196,7 +217,7 @@ def bind_diagnostic_catalog_publisher(
             (root / REPORT_DIR).mkdir(mode=0o700)
             _write_passfile(passfile, f"127.0.0.1:{PORT}:{STUDY_DATABASE}:{PUBLISHER_LOGIN}:"
                                       f"{credentials.publisher}\n".encode("ascii"))
-            command = publisher_command(sha256(raw).hexdigest(), python=python)
+            command = diagnostic_publisher_command(sha256(raw).hexdigest(), python=python)
             run_publisher(database=database, inspect=inspect, nsenter=provisioning.nsenter, command=command,
                           command_sha256=sha256(canonical_bytes(command)).hexdigest(), work_root=root,
                           passfile=passfile, timeout=timeout)

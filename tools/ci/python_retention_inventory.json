@@ -21059,6 +21059,28 @@
     {
       "admission": "admitted",
       "governing_profile": "clean_test_owners",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r11.test_owners",
+      "members": [
+        "src/test/unit/python/tools/w5_preflight_diagnostic_publisher.unit.test.py",
+        "src/test/unit/python/tools/w5_preflight_diagnostic_refusal.unit.test.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
+      "root": "test_owners"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_tooling",
+      "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r11.tools",
+      "members": [
+        "tools/w5_preflight_diagnostic_publisher.py",
+        "tools/w5_preflight_diagnostic_refusal.py"
+      ],
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
+      "root": "tools"
+    },
+    {
+      "admission": "admitted",
+      "governing_profile": "clean_test_owners",
       "id": "zzzzzzzzzzzz.cloe_rc010_w5rec_r2.test_owners",
       "members": [
         "src/test/unit/python/tools/retrieval_w5_matched_launch_allowance.unit.test.py",
@@ -79553,6 +79575,42 @@
       "maintained_executable": true,
       "path": "src/test/unit/python/tools/w5_preflight_diagnostic_prepare.unit.test.py",
       "rationale": "ADR 0244 W5 primary recovery R9 (O2 review fixes): the preflight diagnostic envelope v2 splits the runtime image into a PostgreSQL database image and a Python guest image with the declared engine image store (findings B1 and m18); prepare_run checks the database image and arguments and the on-disk worker closure and model root against the envelope pins before the run root or any spend (finding M6); a returned non-witness or oversize witness outside the grade path gets exactly one rank-terminal observation (finding M2); all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_publisher.py",
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_tooling",
+      "maintained_executable": true,
+      "path": "tools/w5_preflight_diagnostic_refusal.py",
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
+      "root": "tools",
+      "status": "active_tool"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_publisher.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
+      "root": "test_owners",
+      "status": "active_unit_test"
+    },
+    {
+      "confidence": 0.95,
+      "governing_profile": "clean_test_owners",
+      "maintained_executable": true,
+      "path": "src/test/unit/python/tools/w5_preflight_diagnostic_refusal.unit.test.py",
+      "rationale": "ADR 0244 W5 primary recovery R11 (NATIVE10-C publication scope): the preflight diagnostic publishes through its own scoped PostgreSQL publication entry and child, whose native10c kind accepts only the generated native-qualification cohort and whose operational kind keeps the frozen held-out guard, selected by a closed diagnostic plan schema the child verifies; a host-observed publication or cleanup failure names its closed refusal code in a sibling refusal member; all verified with generated data and fake engines.",
       "root": "test_owners",
       "status": "active_unit_test"
     }
