@@ -1035,11 +1035,11 @@
       },
       {
         "path": "tools/ci/d12_system_grant.py",
-        "sha256": "1e406a53e85e3ff143007793110ad81a3bbbebf1934da6ffca660c8bcdbd3953"
+        "sha256": "cbb1bd9a3dae1605cc4d27fcb6c0986a703eb2f6942b92d747036ad1825fa2a7"
       },
       {
         "path": "tools/ci/d12_system_grant_history.py",
-        "sha256": "1550fc54eb280d44b4c0035de6dece9c0f86ba5c9246a50538fbe5d2d8ed82ff"
+        "sha256": "20dad62cde4d8823ee02b9844463039c56ef88998cc0f56366d3213e5c107fe3"
       },
       {
         "path": "tools/ci/d12_system_grant_io.py",
