@@ -263,22 +263,31 @@ def validate_path_history(
     lineages = basis.audited_lineages
     if not lineages and audited_commits:
         lineages = (tuple(audited_commits),)
-    for lineage in lineages:
-        for older_commit, newer_commit in zip(lineage, lineage[1:]):
-            older = documents_by_commit[older_commit]
-            newer = documents_by_commit[newer_commit]
-            _, _, older_transitions, older_decompositions = _parse_history(older)
-            _, _, newer_transitions, newer_decompositions = _parse_history(newer)
-            if not _subsequence(older_transitions, newer_transitions) or not _subsequence(
-                older_decompositions, newer_decompositions
-            ):
-                raise HistoryValidationError(
-                    "inventory lineage history is not append-only"
-                )
-            validate_cohort_transition(older, newer, older_support=projections_by_commit[older_commit],
-                                       newer_support=projections_by_commit[newer_commit],
-                                       rationale_permit=lineage_permit(newer_commit),
-                                       move_permit=lineage_move_permit(newer_commit))
+    # Real ancestry edges (ADR 0245): a hand-built basis without recorded
+    # edges keeps neighbouring pairs, which equal the edges of a linear lineage.
+    edges = basis.audited_edges or tuple(
+        pair for lineage in lineages for pair in zip(lineage, lineage[1:])
+    )
+    newer_sides = {newer for _, newer in edges}
+    if any(commit not in newer_sides for lineage in lineages for commit in lineage[1:]) or any(
+        commit not in documents_by_commit for edge in edges for commit in edge
+    ):
+        raise HistoryValidationError("unsupported history: audited inventory edges are incomplete")
+    for older_commit, newer_commit in edges:
+        older = documents_by_commit[older_commit]
+        newer = documents_by_commit[newer_commit]
+        _, _, older_transitions, older_decompositions = _parse_history(older)
+        _, _, newer_transitions, newer_decompositions = _parse_history(newer)
+        if not _subsequence(older_transitions, newer_transitions) or not _subsequence(
+            older_decompositions, newer_decompositions
+        ):
+            raise HistoryValidationError(
+                "inventory lineage history is not append-only"
+            )
+        validate_cohort_transition(older, newer, older_support=projections_by_commit[older_commit],
+                                   newer_support=projections_by_commit[newer_commit],
+                                   rationale_permit=lineage_permit(newer_commit),
+                                   move_permit=lineage_move_permit(newer_commit))
     for commit, document in zip(predecessor_commits, previous_documents, strict=True):
         _, _, old_transitions, old_decompositions = _parse_history(document)
         if not _subsequence(old_transitions, transitions) or not _subsequence(

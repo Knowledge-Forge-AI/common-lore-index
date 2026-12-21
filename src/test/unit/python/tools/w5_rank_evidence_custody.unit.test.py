@@ -97,6 +97,18 @@ def _replace(path: Path, raw: bytes) -> None:
     write_private(path, raw)
 
 
+def _displace(path: Path) -> None:
+    """Replace a directory with a new one whose identity really differs.
+
+    Deleting and recreating lets Linux reuse the freed inode, so the "replacement" keeps the pinned (st_dev,
+    st_ino). Renaming the original aside keeps its inode allocated while the replacement is created.
+    """
+    before = identity(path)
+    path.rename(path.with_name(path.name + "-displaced"))
+    private(path)
+    assert identity(path) != before
+
+
 def _fault(world, fault: str) -> None:
     terminal = world.authority / f"terminal-{PLAN}.json"
     events = world.attempt / "ranking/events"
@@ -121,11 +133,9 @@ def _fault(world, fault: str) -> None:
     elif fault == "attempt-teardown":
         shutil.rmtree(world.attempt)
     elif fault == "authority-replaced":
-        shutil.rmtree(world.authority)
-        private(world.authority)
+        _displace(world.authority)
     elif fault == "evidence-replaced":
-        world.evidence.rmdir()
-        private(world.evidence)
+        _displace(world.evidence)
 
 
 @pytest.mark.parametrize(("fault", "code"), (
@@ -146,6 +156,8 @@ def test_the_copy_refuses_before_writing_anything(tmp_path: Path, fault: str, co
     world = rank_world(tmp_path / "w")
     identities = identity(world.attempt), identity(world.authority), identity(world.evidence)
     _fault(world, fault)
+    if fault.endswith("-replaced"):
+        assert (identity(world.authority), identity(world.evidence)) != identities[1:]
     with pytest.raises(ValueError, match=code):
         custody.copy_rank_evidence(
             evidence_root=world.evidence, evidence_identity=identities[2], attempt=world.attempt,

@@ -15,6 +15,13 @@ Amended on 2026-12-15 by approved phase CLOE-RC010-W5REC-INV4, on the same
 authority, to record how the open residual of INV3 was cleared. This is a
 documentation-only amendment; no decision above changes.
 
+Amended on 2026-12-21 by approved phase CLOE-RC010-CI178-FIXES1, on the same
+authority, to record that the lineage walk now checks real ancestry edges
+instead of neighbours in `git log`'s date order (Context item 1). Hosted CI177
+showed the old walk refusing a pull-request merge with a disappearance that
+happened on no real edge. This is a documentation-only amendment; no decision
+above changes, and no transition rule is weaker.
+
 ## Context
 
 The retained-Python inventory check
@@ -24,10 +31,22 @@ The retained-Python inventory check
 `cohort rationale cannot change: <id>`. `validate_path_history` in
 `tools/ci/python_retention_history.py` applies that rule in two places:
 
-1. **Lineage walk.** It checks every consecutive pair of inventory-changing
-   commits in each audited lineage. The lineages are first-parent locally
-   and on push, ancestry-path from the merge base in the target-merge-base
-   context, and one per merge parent in the pull-request-merge context.
+1. **Lineage walk.** It checks every real ancestry edge of each audited
+   lineage. The lineages are first-parent locally and on push,
+   ancestry-path from the merge base in the target-merge-base context, and
+   one per merge parent in the pull-request-merge context. Each audited
+   inventory-changing commit is checked against the inventory at each of its
+   Git parents that is the lineage base or lies on the ancestry path. A
+   parent that did not change the inventory carries the inventory of its
+   nearest audited ancestor, and that commit is the older side of the edge;
+   `ancestry_edges` in `tools/ci/python_retention_history_git_lineage.py`
+   checks that the blobs are equal and fails closed otherwise. On a
+   first-parent lineage the edges are the consecutive pairs, as before, and
+   so are they on any linear history. Until CI178-FIXES1 the ancestry-path
+   lineages paired consecutive entries of `git log --reverse` output, which
+   is a date-ordered flattening of the graph; after a side branch was merged
+   back, that compared commits that were not parent and child. The edges are
+   recorded in the history basis as `comparison_basis.audited_edges`.
 2. **Candidate comparison.** It checks every audited commit against the
    candidate inventory, which is the committed candidate or the dirty
    worktree.
@@ -393,10 +412,18 @@ this commit.
   some step whose newer commit is not `22e85fae`.
 - A lineage context reaches `22e85fae` only through a step whose newer commit
   is not `22e85fae`. That could happen if a merge put a side-branch commit
-  that still holds the old text after it in ancestry-path order. HEAD's
-  history has no merge commit after `739bbb64`, which is an ancestor of
-  `231e7fa3`, so this does not occur now. A future merge could make it
-  occur.
+  that still holds the old text after it in ancestry-path order. When this
+  decision was accepted, HEAD's history had no merge commit after
+  `739bbb64`, an ancestor of `231e7fa3`. Merges have since been added, from
+  `fed83483` and the W5REC-INV2..INV4 merge `dce0577a` onwards, and the
+  date-ordered walk could then pair commits from different branches, as
+  hosted CI177 showed. Since CI178-FIXES1 the walk pairs real edges, so a
+  step's newer commit is always a real child of its older side. The hazard
+  remains for a
+  merge with a parent that forked before `22e85fae`: that merge's edge from
+  the parent shows the recorded changes with the merge as newer commit and
+  is refused. On the CI177 candidate's audited path, both parents of every
+  merge contain `22e85fae`.
 - The sealed W2 and W4 bindings do not actually depend on `22e85fae`, in
   which case rewriting history would have been possible and preferable.
 - A lineage context reaches a moved member through a step whose newer commit
