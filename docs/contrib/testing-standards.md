@@ -607,10 +607,16 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    in REPOMAP-CI2A-R4D); Go retains its separate 85% statement gate. The lane
     uses the same staging PR event types and code-affecting filters as static
    analysis, plus `src/main/go/**`, and has no integration, smoke, sandbox,
-    Docker, or Postgres access. Its 60-minute job timeout is a conservative
-    hosted qualification envelope, not an expected runtime. The first
+    Docker, or Postgres access. Its 120-minute job timeout is a hosted
+    qualification envelope, not an expected runtime. The first
     15-minute hosted qualification was invalid: pytest alone consumed 821.10
-    seconds and the job expired during coverage/report settlement.
+    seconds and the job expired during coverage/report settlement. The
+    60-minute envelope was then outgrown: in hosted campaign CI177 the unit
+    step ran 53 minutes 11 seconds, and in CI178 the job was cancelled at its
+    60-minute timeout with the suite at 99% and no failures, before coverage
+    settlement. CLOE-RC010-CI179-FIXES1 raised the envelope to 120 minutes,
+    about twice the observed need; parallelism, selection, and coverage
+    thresholds are unchanged.
 
 3. `repomap-staging-gate` (`.github/workflows/repomap-staging-gate.yml`, formerly
    `repomap-dev-gate`):
@@ -653,7 +659,7 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    variance. The ordinary local system default remains 1,500 seconds.
 
 All four hosted envelopes are ceilings rather than expected runtimes: static
-analysis retains 25 minutes, PR Fast unit has 60 minutes, Staging Gate has 180
+analysis retains 25 minutes, PR Fast unit has 120 minutes, Staging Gate has 180
 minutes, and Main System Gate has 90 minutes. Hosted runners are materially
 slower and more variable than the operator laptop. Record actual durations so
 the outer envelopes can be tightened from evidence. Do not expand product,

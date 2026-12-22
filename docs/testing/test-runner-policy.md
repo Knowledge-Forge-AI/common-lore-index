@@ -66,7 +66,7 @@ laptop command remains supported only for explicit operator diagnostics and
 rare reproduction work; it is not promotion evidence:
 
 Hosted workflow timeouts are conservative outer qualification envelopes, not
-expected runtimes: static analysis retains 25 minutes, PR Fast unit has 60
+expected runtimes: static analysis retains 25 minutes, PR Fast unit has 120
 minutes, Staging Gate has 180 minutes, and Main System Gate has 90 minutes.
 GitHub-hosted runners are materially slower and more variable than the operator
 laptop. The hosted Main System Gate therefore uses an inner semantic deadline
