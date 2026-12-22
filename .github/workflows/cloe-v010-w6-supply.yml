@@ -21,8 +21,8 @@ jobs:
       - name: Verify the two independently pinned inputs
         shell: bash
         env:
-          KIT_SHA256: 659c89a9630911ec32c3361813d1c94d09709bdd0eaf9d4b3dd72c1bc44ed525
-          PAYLOAD_SHA256: 369cc491b2c5cea8d9e9a61fe474f43596b49a7d91f44525d73c31e6b5679f36
+          KIT_SHA256: aafe12c0ecac6f6029049ade62ec94f8ae73568d78d4bba2c140844a71bb49fe
+          PAYLOAD_SHA256: 6b3fa0e73d8af62a8219c5b846142a1e37eab58601b7fa6edaea111bd0e5d982
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
