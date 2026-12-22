@@ -112,7 +112,7 @@ def _coherent_candidate_record(grant: dict[str, Any]) -> tuple[dict[str, Any], b
     return validate_expected_candidate_record(cand_doc), raw, hashlib.sha256(raw).hexdigest()
 
 
-def test_load_tracked_system_build_grant_matches_ci178_and_refuses_drifted_candidate() -> None:
+def test_load_tracked_system_build_grant_matches_ci179_and_refuses_drifted_candidate() -> None:
     cand_path = REPO_ROOT / DEFAULT_CANDIDATE_RELPATH
     grant_path = REPO_ROOT / DEFAULT_GRANT_RELPATH
     raw_grant, _ = load_and_validate_system_build_grant(grant_path)
@@ -171,9 +171,9 @@ def test_load_tracked_system_build_grant_matches_ci178_and_refuses_drifted_candi
     assert grant["schema"] == SYSTEM_BUILD_GRANT_SCHEMA
     assert grant["platform"] == "linux/amd64"
     assert grant["owner"] == "main-system-gate"
-    assert grant["workflow_ordinal"] == 178
+    assert grant["workflow_ordinal"] == 179
     assert grant["workflow_attempt"] == 1
-    assert (grant["maximum_total"], grant["maximum_per_platform"]) == (82, 82)
+    assert (grant["maximum_total"], grant["maximum_per_platform"]) == (83, 83)
     assert grant["before"] == EXPECTED_BEFORE_SHA
     assert grant["base"] == EXPECTED_BASE_SHA
     assert grant["approval_sha256"] == EXPECTED_APPROVAL_SHA256
@@ -216,7 +216,7 @@ def test_validate_system_build_grant_rejects_boolean_or_tampered_fields() -> Non
         ("approval_sha256", "afb7670b0a5353d112a5ee161b2c2518a829147940f889ab923560b0c31a015f"), ("approval_sha256", "94d71498c0cccaea469394b9ab7b76677659daba16dd99eff5300acf90e4e831"),
         ("approval_sha256", "fb8c1490d7d8f630b667a508022fcb56716741ee4e0b53fcb667f107445f3795"), ("approval_sha256", "e88b10a33b75584d6bf06bb5ba13e11280a8f779443c41da03a5ad3b01cd34f7"),
         ("approval_sha256", "5073476b8c17f77f56cc127ea701a5bd37c9c2d3605547a27e721939e59c9183"), ("approval_sha256", "86c2230c40de636d2333c1282e170b5951be374a3721b163dd968bd29a2edbb1"),
-        ("approval_sha256", "335e5452cd2ba9e5c19ddbdac3d9256404a23501ba975c73e5ace6145ef75bc1"), ("approval_sha256", "8d984243d7d56599b1e96005b03f5953d93246cf467986a3590b291a7ff9f44e"), ("approval_sha256", "e92f8fc5dd561f04ee119f249f23d71e7730bf2d5c204a9e8cc88fbfda09f765"), ("approval_sha256", "81d05a06b58225d7188546f16dff4f290d62b4e53b4927e0e5d3aa0831559bb6"), ("ledger_before_sha256", "2948aaecc4a2ca3d829158796ed4fe086f48943f8742b1ae8119c39365b70d46"), ("approval_sha256", "3" * 64), ("ledger_before_sha256", "1cc8dea0eed060628e427f052df5968118e91d015b8fc3c8792516314b84f6d5"),
+        ("approval_sha256", "335e5452cd2ba9e5c19ddbdac3d9256404a23501ba975c73e5ace6145ef75bc1"), ("approval_sha256", "8d984243d7d56599b1e96005b03f5953d93246cf467986a3590b291a7ff9f44e"), ("approval_sha256", "e92f8fc5dd561f04ee119f249f23d71e7730bf2d5c204a9e8cc88fbfda09f765"), ("approval_sha256", "81d05a06b58225d7188546f16dff4f290d62b4e53b4927e0e5d3aa0831559bb6"), ("ledger_before_sha256", "2948aaecc4a2ca3d829158796ed4fe086f48943f8742b1ae8119c39365b70d46"), ("approval_sha256", "8156463f3040a0410ab41ac133a2686d892fbf316d41dae3685a03fc3fa2f561"), ("ledger_before_sha256", "3b6212835f792476dae7d9ce2a5fb731a11ac20f8b12c6c7ef4d767f85ce1154"), ("approval_sha256", "3" * 64), ("ledger_before_sha256", "1cc8dea0eed060628e427f052df5968118e91d015b8fc3c8792516314b84f6d5"),
         ("ledger_before_sha256", "cc8f1d659c10d4d3ed36bd38daf8cc95ddb21cf2781026a89d30061e85af8ed6"),
         ("ledger_before_sha256", "54787ff8a0f8692bff0a2d47221bc20ac12be67610f8e937b770ef8671c24fc7"), ("ledger_before_sha256", "2129c892344ea4e276c0fcc01059fae7871493a36e27c1ae2bfdb51f35edc383"),
         ("ledger_before_sha256", "dea9cb989fbf576ca127158ee1940c223abe8293dcbfecba0c3a24e11578665e"), ("ledger_before_sha256", "624951d3066611d824430d8eeccb3f1870aae1202f69c61a6f7c25025dc295eb"),

@@ -658,9 +658,11 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    for checkout, installation, image/build setup, cleanup, evidence, and hosted
    variance. The ordinary local system default remains 1,500 seconds.
 
-All four hosted envelopes are ceilings rather than expected runtimes: static
-analysis retains 25 minutes, PR Fast unit has 120 minutes, Staging Gate has 180
-minutes, and Main System Gate has 90 minutes. Hosted runners are materially
+The hosted job envelopes in `repomap-release-qualification.yml` are ceilings
+rather than expected runtimes: `pre-review-static` has 40 minutes, `unit-tests`
+has 120 minutes, `staging-smoke` has 30 minutes, each `staging-integration`
+part has 240 minutes, `staging-integration-gate` has 20 minutes, and
+`main-system-gate` has 90 minutes. Hosted runners are materially
 slower and more variable than the operator laptop. Record actual durations so
 the outer envelopes can be tightened from evidence. Do not expand product,
 worker, heartbeat, deadlock, cancellation, subprocess, database, or

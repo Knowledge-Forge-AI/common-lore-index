@@ -66,8 +66,10 @@ laptop command remains supported only for explicit operator diagnostics and
 rare reproduction work; it is not promotion evidence:
 
 Hosted workflow timeouts are conservative outer qualification envelopes, not
-expected runtimes: static analysis retains 25 minutes, PR Fast unit has 120
-minutes, Staging Gate has 180 minutes, and Main System Gate has 90 minutes.
+expected runtimes. In `repomap-release-qualification.yml`, `pre-review-static`
+has 40 minutes, `unit-tests` has 120 minutes, `staging-smoke` has 30 minutes,
+each `staging-integration` part has 240 minutes, `staging-integration-gate` has
+20 minutes, and `main-system-gate` has 90 minutes.
 GitHub-hosted runners are materially slower and more variable than the operator
 laptop. The hosted Main System Gate therefore uses an inner semantic deadline
 of `--system-timeout 3600`, leaving 30 minutes in its outer envelope for
