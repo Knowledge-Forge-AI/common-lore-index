@@ -110,7 +110,7 @@ def _check_mypy(paths: Sequence[str], repo_root: Path) -> tuple[str, list[dict[s
                    if batch is system_paths else [str(repo_root / path) for path in batch])
         proc = subprocess.run(
             [*base_cmd, *targets],
-            cwd=repo_root, env=env, capture_output=True, text=True, check=False, timeout=120,
+            cwd=repo_root, env=env, capture_output=True, text=True, check=False, timeout=300,
         )
         if proc.returncode not in (0, 1):
             raise QualityProfileError(f"mypy tool failure on {rel_path}: exit={proc.returncode}")

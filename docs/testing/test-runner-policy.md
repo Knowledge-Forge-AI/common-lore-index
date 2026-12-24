@@ -425,3 +425,39 @@ for omitted collections, plus explicit admitted regressions. Incomplete results
 use a separate failure variant and cannot establish success. Unknown paths and
 dependency findings remain failures. The existing 5 MiB aggregate evidence cap
 still applies and fails closed when exceeded.
+
+Each pre-review check carries its own subprocess limit, `Check.timeout_seconds`
+in `tools/ci/pre_review_records.py`, with a 300-second default. Only
+`python-retention-inventory` has a longer limit: 900 seconds (designed in
+CLOE-RC010-CI180-FIXES1, committed in CLOE-RC010-CI180-FIXES2). Every other
+check keeps 300 seconds. The shared 300-second limit no longer left enough
+margin for this check. Hosted elapsed times were 192.3 s (CI170), 233.1 s
+(CI171), 242.6 s (CI173), 150.7 s (CI176, census 4414), and 288.5 s (CI178,
+census 4697). In CI179 (run 51205612500) it reached the limit at 300.12 s with
+`tool/bootstrap failure: TimeoutExpired` and no policy finding. The time varies
+with the runner and grows with the census. 900 seconds is about three times the
+slowest passing run. It stays well inside the 40-minute `pre-review-static`
+job; in CI179 the whole aggregate step took about 6.5 minutes. An outer timeout
+fails as a tool failure and writes the incomplete evidence document with
+`failure_stage` `TimeoutExpired`. There are no retries, skips, caching, or
+reduced scope, and the check verifies exactly what it did before. A
+non-positive or non-integer limit is rejected when the check inventory is
+built, before any check runs.
+
+Inside the check, `tools/ci/python_retention_inventory.py` keeps its two inner
+300-second subprocess limits for the product ratchet and type-ownership
+commands. They were not reached in the runs above. If one is reached, the check
+reports `status: failed`, and the incomplete evidence records `failure_stage`
+`parse-or-validation-error` rather than `TimeoutExpired`. The other retention
+roots run the clean quality profiles in process. Each mypy batch that
+`_check_mypy` in `tools/ci/python_quality_mypy.py` starts has a 300-second
+limit, raised from 120 seconds in CLOE-RC010-CI180-FIXES2; the two Ruff calls
+in `tools/ci/python_quality_profiles.py` keep 120 seconds. On the patched tree
+the test-owner mypy batch took 77.3 s on native ARM64 Linux, and CI178 hosted
+spent 66.6 s on the whole `test_owners` root. In one run in an emulated amd64
+container the `test_owners` root ended as a tool failure; its inner error was
+not captured, so that run does not show which limit, if any, was reached. A
+mypy timeout makes its root a tool failure with `tool_failure`
+`TimeoutExpired`, so the retention check fails; it can never pass. The
+300-second limit applies per batch and stays inside the 900-second outer limit,
+which still bounds the whole check.

@@ -105,7 +105,7 @@ def execute_all(
                 check=False,
                 capture_output=True,
                 text=True,
-                timeout=300,
+                timeout=check.timeout_seconds,
             )
             status, detail, classification = evaluate(
                 check,

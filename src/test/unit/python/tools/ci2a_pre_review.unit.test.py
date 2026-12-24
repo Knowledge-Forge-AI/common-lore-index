@@ -380,3 +380,19 @@ def test_retention_inventory_executes_profiles_in_owned_aggregate(tmp_path: Path
     forged = json.dumps({"status": "passed", "enforcement_complete": True, "cohort_regressions": ["c1"]})
     status, _, classification = evaluate(check, 0, forged)
     assert status == "failed" and classification == "ratchet-regression"
+
+
+def test_only_retention_inventory_gets_the_longer_timeout(tmp_path: Path) -> None:
+    tool_root = tmp_path / "tool-root"
+    selected = checks(tmp_path, tool_root)
+    observed: list[object] = []
+
+    def runner(command, **kwargs):
+        observed.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    execute_all(selected, tmp_path / "evidence", runner=runner, scratch_dir=tmp_path / "s", tool_root=tool_root)
+    expected = [900 if c.name == "python-retention-inventory" else 300 for c in selected]
+    assert observed == expected
+    assert [c.timeout_seconds for c in selected] == expected
+    assert expected.count(900) == 1

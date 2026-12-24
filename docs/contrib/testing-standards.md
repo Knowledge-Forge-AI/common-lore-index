@@ -336,11 +336,13 @@ does not weaken or lower any threshold. Do not use `--threshold` to make a
 partial population pass.
 
 Agents must not routinely run complete unit, complete integration, smoke, staging,
-system, or the retired combined `--suite all`. The hosted PR Fast pipeline owns the
-routine complete unit population in `repomap-unit-tests`; the logically approved
-smoke-then-complete-integration population in `repomap-staging-gate`, and the
-logically approved assembled-product scenario in
-`repomap-main-system-gate`. A scope-complete local checkpoint does not become
+system, or the retired combined `--suite all`. The hosted
+`cloe-release-qualification` workflow
+(`.github/workflows/repomap-release-qualification.yml`) owns the routine
+complete unit population in its `unit-tests` job; the
+smoke-then-complete-integration population in its `staging-smoke`,
+`staging-integration-parts`, and `staging-integration-gate` jobs; and the
+assembled-product scenario in its `main-system-gate` job. A scope-complete local checkpoint does not become
 whole-population qualification, and pending hosted gates remain pending.
 Hosted `EXHAUSTED` or `UNKNOWN` state does not authorize a complete laptop
 substitute.
@@ -443,8 +445,8 @@ cancellation, or promotion, consult the
 [agent hosted-CI stewardship policy](ci-agent-policy.md). Hosted-CI availability
 (`AVAILABLE`, `CONSERVE`, `EXHAUSTED`, or `UNKNOWN`) is separate from
 Agent-Central execution mode and never grants a remote action. Develop and
-verify proportionally locally, batch publication, never duplicate automatic PR
-Fast work, and preserve the policy's exact execution classification and pending
+verify proportionally locally, batch publication, never duplicate automatic
+hosted `pre-review-static` or `unit-tests` work, and preserve the policy's exact execution classification and pending
 hosted gates in the phase closeout. No-step admission evidence supports neither
 a hosted pass nor a hosted failure, and local evidence does not replace a
 required hosted qualification claim.
@@ -461,9 +463,7 @@ review-approval feature.
 ```text
 feature/fix PR -> staging
         |
-        +--> PR Fast              two independent checks on every code-affecting PR update
-        |    |-- repomap-static-analysis
-        |    +-- repomap-unit-tests
+        +--> no hosted workflow   pre-review-static and unit-tests run only on staging -> main
         |
         +--> logical approval of exact base/head
              |
@@ -479,6 +479,8 @@ feature/fix PR -> staging
 staging PR -> main
         |
         +--> main source policy   only same-repo staging is valid
+        |
+        +--> pre-review-static, unit-tests (cloe-release-qualification jobs)
         |
         +--> logical milestone approval
              |
@@ -499,8 +501,8 @@ temporary broker and decides what to merge from the gate's evidence.
 
 Common Lore Index operates five hosted CI lanes across the three cost tiers:
 
-1. `repomap-static-analysis` (`.github/workflows/repomap-static-analysis.yml`) —
-   the PR Fast lane.
+1. Static analysis, formerly `repomap-static-analysis`; now the
+   `pre-review-static` job of `.github/workflows/repomap-release-qualification.yml`.
    One sequential pre-review aggregate: Ruff, Pyflakes, mypy,
    retained-Python ratchets, file-length,
    compileall, actionlint, zizmor, pip-audit, govulncheck, Semgrep,
@@ -581,8 +583,8 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    proving nothing extra. Static feedback remains independently visible and
    cancellable from the unit population.
 
-2. `repomap-unit-tests` (`.github/workflows/repomap-unit-tests.yml`) —
-   the behavioral PR Fast lane. TEST-ISO1 proved that `--suite unit` is unit-only
+2. Unit tests, formerly `repomap-unit-tests`; now the `unit-tests` job of
+   `.github/workflows/repomap-release-qualification.yml`. TEST-ISO1 proved that `--suite unit` is unit-only
    direct-host execution without Docker-backed integration resources, so this
    lane runs the complete canonical population exactly once through
    `python3 tools/run_tests.py --suite unit`. It first runs
@@ -598,8 +600,8 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    `src/test/unit/python/tools/ci/python_quality_identity.unit.test.py`, including
    checker configuration, diagnostic and source-attestation controls. Its capture
    wrappers delegate to the original `subprocess.run`; they are not tool doubles.
-   Unit installation consumes the project extra without the hash-locked PR Fast
-   bootstrap; it does not change runtime dependencies or the static lane lock. Package
+   Unit installation consumes the project extra without the pinned `pre-review-static`
+   toolchain bootstrap; it does not change runtime dependencies or the static lane lock. Package
    availability grants no live-resource authority: unit purity guards still
    fail closed on Docker or Postgres contact. The canonical runner validates and
    builds the existing Go helper, so the workflow pins the Go toolchain `src/main/go/go.mod` and bootstraps verified `golangci-lint` v2.6.2. Python
@@ -640,9 +642,10 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    request's exact merge candidate — `refs/pull/<N>/merge`, the head merged into
    the approved base — rather than a stale feature head, and it emits a
    machine-readable `repomap-ci-gate-result-v1` artifact binding that candidate.
-   Its 180-minute outer job timeout reserves hosted-runner variance around the
-   semantic smoke-then-integration gate; it does not change any product or
-   per-test timeout.
+   Its outer job timeouts are the `staging-smoke`, `staging-integration` part,
+   and `staging-integration-gate` envelopes listed below. They reserve
+   hosted-runner variance around the semantic smoke-then-integration gate; they
+   do not change any product or per-test timeout.
 
 4. `repomap-main-system-gate` (`.github/workflows/repomap-main-system-gate.yml`):
    The canonical assembled-product main promotion qualification gate (REPOMAP-SYS0-FIX1).
@@ -789,7 +792,7 @@ implemented system gate.
 Cost tiers, for deciding where a future check belongs:
 
 ```text
-PR Fast
+Static and unit (pre-review-static, unit-tests)
   Ruff, current mypy, CI/policy contracts
   proven-pure canonical unit qualification at 85/85 coverage
   cheap source/policy checks

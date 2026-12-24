@@ -91,6 +91,8 @@ def checks(scratch_dir: Path, tool_root: Path | None = None) -> tuple[Check, ...
             "python-retention-inventory",
             (python, "tools/ci/python_retention_inventory.py", "--check", "--json"),
             python_owned=True,
+            # Only this check exceeds the default; see test-runner-policy.md.
+            timeout_seconds=900,
         ),
         Check("ci-topology", (python, "tools/ci/ci_topology.py"), python_owned=True),
         Check(
