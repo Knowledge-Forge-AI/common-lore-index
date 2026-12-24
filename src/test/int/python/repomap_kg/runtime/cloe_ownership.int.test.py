@@ -3,9 +3,11 @@ import json
 from pathlib import Path
 import shutil
 
+from installed_experience_pins import CANDIDATE_VERSION
+
 from common_lore_index.coordinator import _control_schema as control
 from common_lore_index.storage import _schema_migrations as graph
-from repomap_test_support.cli_integration import run_cli_module
+from common_lore_index_test_support.cli_integration import run_cli_module
 
 ROOT = Path(__file__).resolve().parents[6]
 
@@ -17,7 +19,7 @@ def test_real_cli_keeps_identity_shape_and_reports_the_repository_license() -> N
                                         "package": "common_lore_index", "cli": "cloe",
                                         "license": "AGPL-3.0-or-later", "database": "Postgres"}
     version = run_cli_module("--version")
-    assert version.returncode == 0 and version.stdout.strip() == "cloe 0.0.4"
+    assert version.returncode == 0 and version.stdout.strip() == f"cloe {CANDIDATE_VERSION}"
 
 
 def test_real_catalog_readback_in_simulated_installed_layout_preserves_frozen_prefix(tmp_path: Path, monkeypatch) -> None:

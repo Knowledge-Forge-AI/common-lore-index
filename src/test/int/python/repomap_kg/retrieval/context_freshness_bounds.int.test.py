@@ -15,8 +15,8 @@ from common_lore_index.retrieval import source_selection
 from common_lore_index.retrieval.context_assembly import build_compact_context
 from common_lore_index.retrieval.context_budget import serialize_compact_json
 from common_lore_index.retrieval.context_contracts import ContextRequest, FreshnessCheckConfig
-from repomap_test_support.context_assertions import assert_valid_context_packet
-from repomap_test_support.context_fixture import (
+from common_lore_index_test_support.context_assertions import assert_valid_context_packet
+from common_lore_index_test_support.context_fixture import (
     BINDING_CORE, CTX_GRAPH_ID, SNAP_CORE, build_sqlite_context_fixture,
 )
 
@@ -343,7 +343,7 @@ def test_context_pack_refuses_an_unstable_selection_file(
     home.mkdir()
     build_sqlite_context_fixture(home)
     path = tmp_path / "selected.json"
-    cli_scope = ["--repo-map-home", str(home), "--graph", CTX_GRAPH_ID]
+    cli_scope = ["--cloe-home", str(home), "--graph", CTX_GRAPH_ID]
     assert main(["ops", "context-select", *cli_scope, "--binding", BINDING_CORE, "--output", str(path)]) == 0
     capsysbinary.readouterr()
 

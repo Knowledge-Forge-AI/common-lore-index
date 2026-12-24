@@ -24,6 +24,26 @@ from common_lore_index.coordinator._protocol_core import ProtocolError, Syntheti
 from common_lore_index.coordinator._protocol_execution import _worker_exit
 from common_lore_index.coordinator._worker_environment import build_portable_worker_environment
 from common_lore_index.coordinator._worker_launch import WorkerLaunchSpec, run_worker_spec
+from common_lore_index.extractors.languages.go_helper import (
+    HELPER_ENV,
+    GoHelperUnavailableError,
+    resolve_go_helper_command,
+)
+
+
+def _go_helper_override() -> str | None:
+    configured = os.environ.get(HELPER_ENV)
+    if not configured:
+        return None
+    # Keep existing packaged refreshes on their own helper. A wheel without
+    # the binary can use the operator's path under the same worker checks.
+    try:
+        resolve_go_helper_command(
+            environment={}, package_root=Path(__file__).resolve().parents[1],
+        )
+    except GoHelperUnavailableError:
+        return configured
+    return None
 
 
 def run_portable_worker(
@@ -86,6 +106,7 @@ def _run_portable_worker_command(
         python_path = (repo_root / "src/main/python") if repo_root else None
         environment = build_portable_worker_environment(
             workspace_root=process_cwd,
+            go_helper=_go_helper_override(),
             python_path=python_path if python_path is not None and python_path.is_dir() else None,
         )
         if python_paths:

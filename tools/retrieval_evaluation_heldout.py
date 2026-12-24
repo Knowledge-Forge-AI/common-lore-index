@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 import hashlib
 import json
@@ -37,11 +37,7 @@ _CALIBRATION_ARTIFACTS = frozenset(
 
 def _canonical_sha256(payload: Mapping[str, Any]) -> str:
     raw = json.dumps(
-        payload,
-        allow_nan=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=True,
+        payload, allow_nan=False, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
     ).encode("utf-8")
     return "sha256:" + hashlib.sha256(raw).hexdigest()
 
@@ -280,8 +276,11 @@ def validate_held_out_admission(
     live_candidate_digests: Mapping[str, str],
     calibration_directory: Path | None = None,
     allow_held_out_in_current_milestone: bool = False,
+    calibration_read_file: Callable[[str, int], bytes] | None = None,
 ) -> None:
     """Enforce a parent receipt and retained calibration evidence before held-out work."""
+    if not isinstance(catalog, TaskCatalog):
+        raise ValueError("held-out admission requires the full custodian catalog")
     catalog.validate()
     freeze.validate()
     if not allow_held_out_in_current_milestone:
@@ -346,6 +345,7 @@ def validate_held_out_admission(
     evidence = verify_completed_attempt(
         calibration_directory,
         expected_terminal_sha256=prerequisite.calibration_artifact_digests["terminal.json"],
+        read_file=calibration_read_file,
     )
     actual_artifacts = evidence.get("sha256")
     if actual_artifacts != dict(prerequisite.calibration_artifact_digests):

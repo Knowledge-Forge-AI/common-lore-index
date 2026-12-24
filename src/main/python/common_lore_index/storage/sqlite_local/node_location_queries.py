@@ -17,6 +17,7 @@ from common_lore_index.retrieval.context_identity import (
 )
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.node_locations import NodeLocationsQuery, unavailable
+from common_lore_index.storage.sqlite_local.investigation_queries import sqlite_publication_matches
 from common_lore_index.storage.sqlite_local.schema import (
     LocalGraphBinding,
     SqliteReadConnection,
@@ -56,6 +57,10 @@ def node_locations(
 ) -> dict[str, Any]:
     query.validate()
     accepted = accepted_identity(connection)
+    if query.expected_publication is not None and (
+        accepted is None or not sqlite_publication_matches(connection, query.expected_publication)
+    ):
+        return unavailable("stale_expected_publication")
     if accepted is None:
         return unavailable("publication_absent")
     node_sql = (

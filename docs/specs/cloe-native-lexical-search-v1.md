@@ -191,7 +191,7 @@ ops dispatch conventions. Check declared backend up front for clean SQLite
 unavailable; do not invent an existing _POSTGRES_ONLY_OPS_COMMANDS constant.
 No MCP visibility requirement and no lexical method in InvestigationReadStore.
 
-Common maintained --repo-map-home/--config and --graph resolution applies.
+Common maintained --cloe-home/--config and --graph resolution applies.
 `lexical-build` requires --authorize-body, repeatable nonempty --binding and
 --portable-store-root. Maintenance_activity_for_home takes its actual existing
 one-argument form when used. `lexical-query` requires --query and body/selection

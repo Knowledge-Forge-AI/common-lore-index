@@ -14,8 +14,8 @@ navigation (`cloe-intent-rank-v1`, `cloe-intent-tiebreak-v1`,
 1. **Preserved Retrieval and MCP Contracts**: The six `QueryMode` values and
    five `MatchSurface` values in `cloe-retrieval-query-v1` ([ADR 0127](../adr/2026/10/0127-cloe-retrieval-contracts-and-evaluation.md)),
    the read-only MCP tool catalog and schemas, `InvestigationReadStore`, and the
-   default `_EVIDENCE_ROLE_SQL` payload behavior for `repomap_navigation_search`
-   and `repomap_node_locations` remain unchanged.
+   default `_EVIDENCE_ROLE_SQL` payload behavior for `cloe_navigation_search`
+   and `cloe_node_locations` remain unchanged.
 2. **Metadata-Only Storage Access and Credential Isolation**: Context assembly
    reads accepted canonical metadata (`canonical_nodes`, `canonical_edges`,
    `canonical_node_evidence`, `canonical_evidence`, `runs`, and publication
@@ -25,9 +25,9 @@ navigation (`cloe-intent-rank-v1`, `cloe-intent-tiebreak-v1`,
 3. **Isolated Context Direct-Evidence Role (`CONTEXT_DIRECT_EVIDENCE_ROLE_V1`)**:
    Context read adapters pass `role_sql=CONTEXT_DIRECT_EVIDENCE_ROLE_V1` as an
    internal trusted parameter to existing SQLite and PostgreSQL navigation/locator
-   query owners. Its derived `DIRECT_LOCATABLE_CANONICAL_KINDS_V1` set covers 34
-   canonical node kinds across Python (`python.{module,class,function,method}`),
-   documentation (`doc.{page,section,adr,skill}`), messages
+   query owners. Its derived `DIRECT_LOCATABLE_CANONICAL_KINDS_V1` set includes
+   Python (`python.{module,class,function,method}`), observed Go functions
+   (`go.source_function`), documentation (`doc.{page,section,adr,skill}`), messages
    (`email.{mailbox,message,part,attachment_stub,thread_hint,address}`,
    `feed.{document,channel,item,author,category}`), and non-Python tests/checks
    (`js.{test_suite,test_case}`, `ruby.{test_case,test_method}`,
@@ -40,7 +40,7 @@ navigation (`cloe-intent-rank-v1`, `cloe-intent-tiebreak-v1`,
 ### Create a Reusable Source Selection (`cloe ops context-select`)
 
 ```bash
-cloe ops context-select --config /path/to/repomap.rpl.toml \
+cloe ops context-select --config /path/to/repomap.local.cloe.toml \
   --graph <graph-id> \
   --binding <binding-id> \
   --path-prefix <binding-id>=src/pkg \
@@ -68,7 +68,7 @@ cloe ops context-select --config /path/to/repomap.rpl.toml \
 ### Assemble a Bounded Compact Context Packet (`cloe ops context-pack`)
 
 ```bash
-cloe ops context-pack --config /path/to/repomap.rpl.toml \
+cloe ops context-pack --config /path/to/repomap.local.cloe.toml \
   --graph <graph-id> \
   --mode ranked_discovery \
   --query "InvoiceService" \
@@ -87,11 +87,18 @@ or `--query`:
 
 - `exact_identity`: requires `--canonical-key`; rejects `--query`, `--intent`,
   and `--expand-depth 1` (unless explicitly testing backend expansion policy in
-  library calls).
+  library calls). An unpinned lookup can still find a retained identity after
+  its source is deleted. Use each location's `publication_relation` to tell
+  accepted-run evidence from historical evidence.
 - `current_literal_enumeration`: requires `--query` (`1..200` stripped Unicode
   characters, `<= 800` UTF-8 bytes); preserves ascending `canonical_key` scan
   order (`canonical-key-asc-v1`); rejects `--canonical-key`, `--intent`, and
-  `--expand-depth 1`.
+  `--expand-depth 1`. Results require a verified direct location from the
+  accepted run in the requested bindings and paths, or anywhere in the
+  graph for an unscoped request. A request without `--kind` reports partial
+  scope and discloses the excluded wildcard. An explicit unsupported kind
+  returns `unavailable/unlocatable_kind_in_scoped_selection`, including in an
+  unscoped literal request. Use exact identity for eligible historical evidence.
 - `ranked_discovery`: requires `--query`; accepts `--intent`
   (`definition`, `implementation`, `tests`, `docs`, `messages`, `general`,
   default `general`) and `--expand-depth {0,1}` (default `0`). Ranks complete
@@ -102,9 +109,11 @@ or `--query`:
 - `graph_investigation`: requires `--canonical-key`; defaults to
   `--expand-depth 1`. On SQLite Local, locates the center seed and expands
   depth-1 incident edges filtered by the intent's `CANONICAL_EDGE_KINDS` subset
-  before `LIMIT`. On PostgreSQL, returns `status: "unavailable"`,
-  `reason: "backend_unsupported"` unless `--fallback-to exact_identity` or
-  `--fallback-to ranked_discovery` (with `--query`) is explicitly supplied.
+  before `LIMIT`. The supported PostgreSQL Server path also provides bounded
+  depth-1 expansion against the accepted graph publication. For a query port
+  without depth-1 support, the result is `unavailable/backend_unsupported`
+  unless the caller explicitly supplies `--fallback-to exact_identity` or
+  `--fallback-to ranked_discovery` (with `--query`).
 - `literal_captured_text` and `semantic_discovery`: return
   `status: "unavailable"`, `reason: "capability_not_admitted"` with zero
   database reads.
@@ -124,10 +133,35 @@ or `--query`:
   `omission_counts.unlocatable_kind_pattern_excluded`, setting
   `scope.scope_complete: false` and `status: "partial"`.
 
+An observed `go.function` may provide a direct source location for
+`go.source_function` when the binding, publication and selected path match.
+The remaining Go kinds keep the wildcard scope omission.
+
+#### Retrieve One Known Kind Within a Small Budget
+
+If a ranked packet reports `output_budget` and you know the desired
+canonical kind, select the relevant binding and use an explicit kind
+filter. For example, with `selection` set to a pinned Python binding
+selection and `graph` set to the configured graph ID:
+
+```bash
+cloe ops context-pack --cloe-home "$cloe_home" --graph "$graph" \
+  --selection "$selection" --mode ranked_discovery --intent definition \
+  --query "InvoiceService" --kind python.class --max-items 1 \
+  --locations-per-item 1 --budget-bytes 4096
+```
+
+Completeness describes this filtered scope. If you already have the
+canonical key, use `--mode exact_identity --canonical-key "$key"` and
+omit `--query` and `--intent`. For broad discovery or longer provenance
+fields, increase the budget when the response reports `output_budget`.
+The 4,096-byte minimum is a legal request size. The bytes needed for a
+cited item vary with the request and publication.
+
 #### Opt-In Advisory Source Freshness (`--freshness check`)
 
 ```bash
-cloe ops context-pack --config /path/to/repomap.rpl.toml \
+cloe ops context-pack --config /path/to/repomap.local.cloe.toml \
   --graph <graph-id> \
   --mode exact_identity \
   --canonical-key "py:pkg.billing.InvoiceService" \

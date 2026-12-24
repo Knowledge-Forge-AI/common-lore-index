@@ -207,13 +207,6 @@ def parse_postgres_context_expansion_payload(
             "edge_limit_hit": 0, "node_limit_hit": 0,
             "neighbor_locations_incomplete": False, "_evidence_rows_scanned": 0,
         }
-    if payload["transport_overflow"]:
-        return {
-            "status": "partial", "reason": "work_budget_exhausted",
-            "seeds_expanded": 0, "neighbor_units": [], "seed_to_seed_edges": [],
-            "edge_limit_hit": 0, "node_limit_hit": 0,
-            "neighbor_locations_incomplete": False, "_evidence_rows_scanned": 0,
-        }
     accepted_raw = payload["accepted"]
     if not isinstance(accepted_raw, Mapping):
         raise _schema_error("accepted identity is not an object")
@@ -234,6 +227,13 @@ def parse_postgres_context_expansion_payload(
     if not matched:
         return {
             "status": "stale", "reason": "publication_advanced_during_assembly",
+            "seeds_expanded": 0, "neighbor_units": [], "seed_to_seed_edges": [],
+            "edge_limit_hit": 0, "node_limit_hit": 0,
+            "neighbor_locations_incomplete": False, "_evidence_rows_scanned": 0,
+        }
+    if payload["transport_overflow"]:
+        return {
+            "status": "partial", "reason": "work_budget_exhausted",
             "seeds_expanded": 0, "neighbor_units": [], "seed_to_seed_edges": [],
             "edge_limit_hit": 0, "node_limit_hit": 0,
             "neighbor_locations_incomplete": False, "_evidence_rows_scanned": 0,

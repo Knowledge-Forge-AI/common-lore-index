@@ -1,0 +1,42 @@
+{
+  "command_peak_rss_limit_bytes": 268435456,
+  "cpu": "Observed user and system seconds, without an acceptance limit",
+  "expected_operations": [
+    "first-build",
+    "first-context",
+    "first-pin",
+    "first-refresh",
+    "fresh-context",
+    "literal",
+    "old-pin",
+    "phrase",
+    "planned-refusal",
+    "post-revoke",
+    "ranked",
+    "retained-pin",
+    "revoke",
+    "second-build",
+    "second-pin",
+    "second-refresh-with-reads",
+    "staged-context",
+    "staged-lexical"
+  ],
+  "interactive_limit_seconds": 2,
+  "lexical_build_limit_seconds": 6,
+  "memory_scope": "Linux wait4 ru_maxrss per awaited CLI command, not combined live processes or PostgreSQL",
+  "purpose": "Prospective bounds for this disposable representative Server rehearsal",
+  "refresh_limit_seconds": 15,
+  "sample_interval_seconds": 0.05,
+  "sampled_temp_limit_bytes": 67108864,
+  "temp_scope": "Sampled regular-file logical bytes under the workload's dedicated TMPDIR only",
+  "workload_inventory": [
+    [
+      39,
+      409505
+    ],
+    [
+      39,
+      409520
+    ]
+  ]
+}

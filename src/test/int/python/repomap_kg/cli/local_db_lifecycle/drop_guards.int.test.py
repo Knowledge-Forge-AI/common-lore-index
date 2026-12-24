@@ -5,10 +5,10 @@ from contextlib import nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
-from repomap_test_support.cli_integration import (
+from common_lore_index_test_support.cli_integration import (
     CliIntegrationTestCase,
 )
-from repomap_test_support.local_db_backup import (
+from common_lore_index_test_support.local_db_backup import (
     maybe_provenance_runner_result,
     unit_maintenance_window_patch,
 )
@@ -21,16 +21,16 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             home = Path(tmpdir) / "repo-map-home"
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
-                "local", "setup", "--repo-map-home", str(home), "--json",
+                "local", "setup", "--cloe-home", str(home), "--json",
             )
             self.assertEqual(setup_exit, 0, setup_stderr)
             identity = LocalRuntimeIdentity.from_home(home)
 
             missing_backup_exit, missing_backup_stdout, missing_backup_stderr = self.run_module_entrypoint(
-                "local", "db", "drop", "--repo-map-home", str(home), "--database", "repomap", "--dry-run", "--json",
+                "local", "db", "drop", "--cloe-home", str(home), "--database", "repomap", "--dry-run", "--json",
             )
             missing_yes_exit, missing_yes_stdout, missing_yes_stderr = self.run_module_entrypoint(
-                "local", "db", "drop", "--repo-map-home", str(home), "--database", "repomap", "--backup-first", "--json",
+                "local", "db", "drop", "--cloe-home", str(home), "--database", "repomap", "--backup-first", "--json",
             )
 
             def fake_runner(command, **kwargs):
@@ -60,7 +60,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                 side_effect=fake_runner,
             ):
                 dry_exit, dry_stdout, dry_stderr = self.run_repo_map_in_process(
-                    "local", "db", "drop", "--repo-map-home", str(home), "--database", "repomap", "--backup-first", "--dry-run", "--json",
+                    "local", "db", "drop", "--cloe-home", str(home), "--database", "repomap", "--backup-first", "--dry-run", "--json",
                 )
 
         self.assertEqual(missing_backup_exit, 1)
@@ -85,7 +85,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
                 "local",
                 "setup",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -140,7 +140,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--database",
                     "repomap",
@@ -172,7 +172,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
             setup_exit, _setup_stdout, setup_stderr = self.run_module_entrypoint(
                 "local",
                 "setup",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -183,7 +183,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                 "local",
                 "db",
                 "drop",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--database",
                 "postgres",
@@ -232,7 +232,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--database",
                     "repomap",
@@ -268,7 +268,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--database",
                     "repomap",
@@ -323,7 +323,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
                     "local",
                     "db",
                     "drop",
-                    "--repo-map-home",
+                    "--cloe-home",
                     str(home),
                     "--database",
                     "repomap",
@@ -352,7 +352,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
             for flag in ("--no-backup", "--force-no-backup", "--wipe", "--reset", "--truncate", "--clear"):
                 exit_code, stdout, stderr = self.run_module_entrypoint(
-                    "local", "db", "drop", "--repo-map-home", str(home),
+                    "local", "db", "drop", "--cloe-home", str(home),
                     "--database", "repomap", "--backup-first", "--dry-run", flag,
                 )
 
@@ -364,7 +364,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
             home = Path(tmpdir) / "repo-map-home"
             for command in ("restore", "drop-all", "wipe", "reset", "truncate", "clear"):
                 exit_code, stdout, stderr = self.run_module_entrypoint(
-                    "local", "db", command, "--repo-map-home", str(home),
+                    "local", "db", command, "--cloe-home", str(home),
                 )
 
                 self.assertEqual(exit_code, 2)
@@ -373,7 +373,7 @@ class CliLocalDbDropGuardIntegrationTests(CliIntegrationTestCase):
 
             for flag in ("--replace", "--force", "--drop-existing", "--overwrite", "--reset"):
                 exit_code, stdout, stderr = self.run_module_entrypoint(
-                    "local", "db", "init", "--repo-map-home", str(home),
+                    "local", "db", "init", "--cloe-home", str(home),
                     "--database", "repomap", "--from-source", flag,
                 )
 

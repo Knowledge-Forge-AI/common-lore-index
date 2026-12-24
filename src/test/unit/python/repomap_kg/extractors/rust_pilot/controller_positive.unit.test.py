@@ -12,12 +12,12 @@ from common_lore_index.extractors.rust_pilot.controller import RustPilotControll
 from common_lore_index.extractors.rust_pilot.docker_boundary import DockerBoundary, ResidueSnapshot
 from common_lore_index.extractors.contracts.vocabulary import ContractError
 from common_lore_index.graph.discovery_records import FileInfo
-from repomap_test_support.rust_pilot_fake_docker import FakeDockerBridge, IMAGE
-from repomap_test_support.rust_pilot_semantic_fixtures import prepare_synthetic_profile
+from common_lore_index_test_support.rust_pilot_fake_docker import FakeDockerBridge, IMAGE
+from common_lore_index_test_support.rust_pilot_semantic_fixtures import prepare_synthetic_profile
 
 import pytest
 
-from repomap_test_support.rust_pilot_semantic_fixtures import live_pilot
+from common_lore_index_test_support.rust_pilot_semantic_fixtures import live_pilot
 
 
 def test_controller_processes_probe_and_file_through_real_guest_io(
@@ -56,7 +56,8 @@ def _direct_controller(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple
 def test_runtime_probe_refusal_is_inadmissible_without_inventing_a_crash(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root, info, run = _direct_controller(tmp_path, monkeypatch)
-    def refuse(*_args: object) -> NoReturn:
+    def refuse(*_args: object, python_version: str) -> NoReturn:
+        assert python_version == "3.13.12"
         raise ContractError("runtime_mismatch")
     monkeypatch.setattr(construction, "run_runtime_probe", refuse)
     with run:

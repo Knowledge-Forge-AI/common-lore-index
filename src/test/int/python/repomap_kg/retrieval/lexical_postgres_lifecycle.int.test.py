@@ -40,15 +40,15 @@ from common_lore_index.storage.lexical_driver import (
     lexical_connection_scope,
 )
 from common_lore_index.storage.lexical_probe import probe_lexical_runtime
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
     write_mixed_v1_postgres_home,
 )
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus,
 )
 
@@ -209,7 +209,7 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
         assert ref_empty_tsq.refusal_code == "empty_lexical_tsquery"
 
         # 8. Live on-disk config reload + policy reclassification check inside single-statement fence
-        cfg_file = pg_home / "repomap.rpl.toml"
+        cfg_file = pg_home / "repomap.local.cloe.toml"
         orig_cfg_text = cfg_file.read_text(encoding="utf-8")
         try:
             cfg_file.write_text(
@@ -288,17 +288,17 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
         assert stale_env.capability_state == CapabilityState.STALE
 
         # 11. CLI lexical-build, lexical-query, lexical-revoke end-to-end (including opt-in flag enforcement)
-        rc_no_auth = cli_main(["ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID])
+        rc_no_auth = cli_main(["ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID])
         assert rc_no_auth == 1 and "body-authorization-required" in capsys.readouterr().err
 
         rc_no_bind = cli_main(
-            ["ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID, "--authorize-body"]
+            ["ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID, "--authorize-body"]
         )
         assert rc_no_bind == 1 and "binding-selection-required" in capsys.readouterr().err
 
         rc_build = cli_main(
             [
-                "ops", "lexical-build", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-build", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--authorize-body", "--binding", core_id, "--binding", comp_id, "--json",
             ]
         )
@@ -308,7 +308,7 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
 
         rc_query = cli_main(
             [
-                "ops", "lexical-query", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-query", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--authorize-body", "--query", "RetrievalExecutionPipeline", "--query-style", "ranked_terms",
                 "--binding-id", core_id, "--json",
             ]
@@ -350,13 +350,13 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
             config, MIXED_V1_GRAPH_ID, selected_binding_ids=(core_id, comp_id), authorize_body=True
         )
         rc_rev_unconfirmed = cli_main(
-            ["ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID]
+            ["ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID]
         )
         assert rc_rev_unconfirmed == 1 and "revoke-confirmation-required" in capsys.readouterr().err
 
         rc_rev_dry = cli_main(
             [
-                "ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--dry-run", "--json",
             ]
         )
@@ -366,7 +366,7 @@ def test_postgres_lexical_build_query_styles_fence_reclassification_revoke_and_r
 
         rc_rev = cli_main(
             [
-                "ops", "lexical-revoke", "--repo-map-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
+                "ops", "lexical-revoke", "--cloe-home", str(pg_home), "--graph", MIXED_V1_GRAPH_ID,
                 "--yes", "--reason", "manual_test_revoke", "--json",
             ]
         )

@@ -5,18 +5,22 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
+from common_lore_index.storage.errors import StaleExpectedPublication
 from common_lore_index.retrieval.query_contracts import (
     MatchSurface, OmissionRecord, QueryMode, QueryScope,
 )
-from repomap_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT, binding_id_for_alias
+from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT, binding_id_for_alias
 from common_lore_index.storage.navigation_search import NavigationSearchQuery
 from common_lore_index.storage.node_locations import NodeLocationsQuery
 from common_lore_index.server.investigation_read_store import ConfiguredNeighborhoodQuery
 from retrieval_evaluation_accounting import ByteLayerAccounting
+import retrieval_evaluation_graph as graph
 from retrieval_evaluation_graph import (
     _execute_direct_handoff, _execute_navigation_or_locations_mode,
 )
@@ -24,6 +28,7 @@ import retrieval_evaluation_correspondence_graph_scope as graph_scope
 from retrieval_evaluation_correspondence_observation_records import FencedObservationResult
 from retrieval_evaluation_graph_records import _build_available_envelope
 from retrieval_evaluation_graph_pages import GraphPageEvidence
+from retrieval_evaluation_observation_contracts import CurrentObservationReadError
 from retrieval_evaluation_graph_traversal import _traverse_graph_neighborhood
 from retrieval_evaluation_grading import ExecutionState
 from retrieval_evaluation_schema import load_task_catalog
@@ -214,3 +219,88 @@ def test_graph_traversal_discloses_rows_dropped_inside_final_page(
     assert len(hits) == 10
     assert not evidence.scope_complete
     assert [item.reason_code for item in evidence.omissions] == ["graph_result_limit"]
+
+
+
+@pytest.mark.parametrize("direct", (False, True))
+def test_point_read_passes_pin_and_maps_stale_without_hits(direct: bool) -> None:
+    pin = ExpectedPublicationPin(7, "bundle", "manifest", 2, "job", 1, "receipt")
+    reads = []
+
+    def stale(graph_id, query):
+        assert graph_id == "synthetic"
+        reads.append(query.expected_publication)
+        return {"status": "unavailable", "reason": "stale_expected_publication"}
+
+    scope = QueryScope(graph_id="synthetic", backend="postgresql")
+    task = SimpleNamespace(
+        graph_id="synthetic", selected_bindings=("core",), source_path_prefix=None,
+        permitted_query_plan={"query": "synthetic", "canonical_key": "node:synthetic"},
+    )
+    if direct:
+        state, result, _, _ = _execute_direct_handoff(
+            SimpleNamespace(node_locations=stale), task, scope, QueryMode.EXACT_IDENTITY, (), pin,
+        )
+    else:
+        state, result, _, _ = _execute_navigation_or_locations_mode(
+            SimpleNamespace(navigation_search=stale), task, scope, QueryMode.RANKED_DISCOVERY, pin,
+        )
+    assert reads == [pin]
+    assert state == ExecutionState.UNAVAILABLE
+    assert result.capability_state == "stale" and not result.hits
+
+
+@pytest.mark.parametrize("stale_hop", (1, 2))
+def test_stale_traversal_discards_partial_results(monkeypatch: pytest.MonkeyPatch, stale_hop: int) -> None:
+    task = _task("cal-09", selected_bindings=("core",), permitted_query_plan={
+        "query": "synthetic", "seed_node": "file:core/a.py", "limit": 10,
+    })
+    pin = SimpleNamespace(
+        graph_id=task.graph_id, repository_identity="synthetic", backend="postgresql",
+        run_id=7, generation=2, publication_bundle_id="bundle", snapshot_manifest_id="manifest",
+        extraction_receipt_id="receipt", receipt=SimpleNamespace(attempt=SimpleNamespace(job_id="job", attempt=1)),
+    )
+    queries: list[ConfiguredNeighborhoodQuery] = []
+    store = _TraversalStore()
+
+    def neighborhood(query: ConfiguredNeighborhoodQuery):
+        queries.append(query)
+        if len(queries) == stale_hop:
+            raise StaleExpectedPublication("stale_expected_publication")
+        return store.configured_neighborhood(query)
+
+    def unexpected_observation(*_args, **_kwargs):
+        pytest.fail("stale traversal reached observation reads")
+
+    monkeypatch.setattr(graph, "load_graph_registry_config_home", lambda _: object())
+    monkeypatch.setattr(graph, "select_graph", lambda *_: SimpleNamespace(repository_identity="synthetic"))
+    monkeypatch.setattr(graph, "_evaluate_graph_body_safety_refusal", lambda *_: None)
+    monkeypatch.setattr(graph, "investigation_stores", lambda _: SimpleNamespace(
+        investigation_store=lambda: SimpleNamespace(configured_neighborhood=neighborhood),
+    ))
+    monkeypatch.setattr(graph_scope, "query_fenced_current_observations", unexpected_observation)
+    state, result, _, _ = graph.execute_graph_baseline_task(task, Path("."), expected_pin=pin)
+    assert [query.node for query in queries] == ["file:core/a.py", "file:core/b.py"][:stale_hop]
+    expected = ExpectedPublicationPin(7, "bundle", "manifest", 2, "job", 1, "receipt")
+    assert all(query.expected_publication == expected for query in queries)
+    assert state == ExecutionState.UNAVAILABLE
+    assert result.capability_state == "stale" and not result.hits
+
+
+@pytest.mark.parametrize(("mode", "plan"), (
+    (QueryMode.RANKED_DISCOVERY, {"query": "synthetic"}),
+    (QueryMode.EXACT_IDENTITY, {"workflow": "direct_handoff", "canonical_key": "node:synthetic"}),
+    (QueryMode.GRAPH_INVESTIGATION, {"query": "synthetic"}),
+))
+def test_wrong_publication_scope_refuses_before_store_creation(monkeypatch, mode, plan) -> None:
+    task = SimpleNamespace(
+        graph_id="synthetic", requested_mode=mode, selected_bindings=(), source_path_prefix=None,
+        permitted_query_plan=plan, intended_match_surface=None,
+    )
+    pin = SimpleNamespace(graph_id="synthetic", backend="postgresql", repository_identity="different")
+    monkeypatch.setattr(graph, "load_graph_registry_config_home", lambda _: object())
+    monkeypatch.setattr(graph, "select_graph", lambda *_: SimpleNamespace(repository_identity="synthetic"))
+    monkeypatch.setattr(graph, "_evaluate_graph_body_safety_refusal", lambda *_: None)
+    monkeypatch.setattr(graph, "investigation_stores", lambda _: pytest.fail("wrong pin reached the read store"))
+    with pytest.raises(CurrentObservationReadError, match="graph_publication_scope_mismatch"):
+        graph.execute_graph_baseline_task(task, Path("."), expected_pin=pin)

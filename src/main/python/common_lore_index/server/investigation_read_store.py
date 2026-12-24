@@ -31,7 +31,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from common_lore_index.ops.config import OpsConfig, OpsGraphConfig
 from common_lore_index.ops.report_records import OpsRefreshGraphStatus
@@ -58,6 +58,9 @@ from common_lore_index.server._postgres_investigation_queries import (
 from common_lore_index.storage.semantic_seed_readback import query_similar_nodes
 from common_lore_index.storage.semantic_candidates import EmbeddingProfilesQuery, EmbeddingProfilesResult, profiles_unavailable
 from common_lore_index.storage.semantic_candidate_readback import query_embedding_profiles
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 __all__ = (
     "ConfiguredInvestigationGraph",
@@ -126,6 +129,7 @@ class ConfiguredNeighborhoodQuery:
     graph_key_version: int
     node_limit: int | None = None
     edge_limit: int | None = None
+    expected_publication: ExpectedPublicationPin | None = None
 
 
 @dataclass(frozen=True)
@@ -325,6 +329,7 @@ class PostgresInvestigationReadStore:
             direction=query.direction,
             depth=query.depth,
             graph_key_version=query.graph_key_version,
+            **({"expected_publication": query.expected_publication} if query.expected_publication is not None else {}),
         )
 
     def language_summary(self, query: LanguageSummaryQuery) -> Any:

@@ -27,14 +27,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from repomap_test_support.host_read_store_config import setup_owned_config
-from repomap_test_support.sqlite_local_fixtures import (
+from common_lore_index_test_support.host_read_store_config import setup_owned_config
+from common_lore_index_test_support.sqlite_local_fixtures import (
     graph_toml,
     multi_graph_toml,
     write_shell_source,
     write_sqlite_home,
 )
-from repomap_test_support.sqlite_local_harness import (
+from common_lore_index_test_support.sqlite_local_harness import (
     LocalHarness,
     initialize,
     refusal,
@@ -94,7 +94,7 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str) -> dict[str, Any]:
-    payload = json.loads(_ok(harness.run(*args, "--repo-map-home", str(home), "--json")).stdout)
+    payload = json.loads(_ok(harness.run(*args, "--cloe-home", str(home), "--json")).stdout)
     assert isinstance(payload, dict)
     return payload
 
@@ -162,7 +162,7 @@ def test_sqlite_local_operator_workflow_without_postgres(tmp_path: Path) -> None
     before = _tree(home)
     for key in ((), ("--idempotency-key", "local6-key")):
         refused = harness.run(
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", "zulu", "--mode", "coordinator", *key
         )
         assert refused.returncode == 1, refused.stderr
         assert "sqlite-local-refresh-rejects-coordinator-mode" in refused.stderr, refused.stderr
@@ -176,9 +176,9 @@ def test_sqlite_local_operator_workflow_without_postgres(tmp_path: Path) -> None
         home,
         [
             initialize(),
-            tool(2, "repomap_graph_status", {"graph_id": "zulu"}),
-            tool(3, "repomap_canonical_nodes", {"project": "zulu", "limit": 2}),
-            tool(4, "repomap_graph_status", {"graph_id": "alpha"}),
+            tool(2, "cloe_graph_status", {"graph_id": "zulu"}),
+            tool(3, "cloe_canonical_nodes", {"project": "zulu", "limit": 2}),
+            tool(4, "cloe_graph_status", {"graph_id": "alpha"}),
         ],
     )
     assert structured(responses, 3)["items"], responses[3]
@@ -189,7 +189,7 @@ def test_sqlite_local_operator_workflow_without_postgres(tmp_path: Path) -> None
 
     # 12: a real source-root refusal yields partial without harming the success.
     shutil.rmtree(sources / "right")
-    mixed = harness.run("ops", "refresh-enabled", "--repo-map-home", str(home), "--json")
+    mixed = harness.run("ops", "refresh-enabled", "--cloe-home", str(home), "--json")
     assert mixed.returncode == 1, mixed.stderr
     payload = json.loads(mixed.stdout)
     assert payload["result"] == "partial", payload
@@ -218,8 +218,8 @@ def test_blocker_engages_on_the_real_postgres_path(tmp_path: Path) -> None:
     harness = LocalHarness(tmp_path / "scratch", block_psycopg=True)
     home = tmp_path / "pg"
     home.mkdir()
-    (home / "repomap.rpl.toml").write_text(setup_owned_config(), encoding="utf-8")
-    completed = harness.run("ops", "graphs", "--repo-map-home", str(home))
+    (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
+    completed = harness.run("ops", "graphs", "--cloe-home", str(home))
     assert completed.returncode == 1, completed.stderr
     assert "postgresql-driver-unavailable" in completed.stderr, completed.stderr
     assert any(event["kind"] == "import-blocked" for event in harness.guard_events())

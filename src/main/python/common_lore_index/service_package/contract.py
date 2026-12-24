@@ -77,7 +77,7 @@ def build_service_package_spec(repo_map_home: str | Path) -> ServicePackageSpec:
             _IMPORT_PACKAGE,
             "ops",
             "coordinator-serve",
-            "--repo-map-home",
+            "--cloe-home",
             str(normalized_home),
             "--service-package-environment",
             "--service-package-psql",
@@ -102,10 +102,12 @@ def build_service_inspection_spec(repo_map_home: str | Path) -> ServicePackageSp
     )
 
 
-def _foreground_module_class(value: str) -> str:
-    if value == _IMPORT_PACKAGE:
+def _foreground_entrypoint_class(module: str, home_option: str) -> str:
+    if module == _IMPORT_PACKAGE and home_option == "--cloe-home":
         return "current"
-    return "legacy" if value == "repomap_kg" else "unrecognized"
+    if module in (_IMPORT_PACKAGE, "repomap_kg") and home_option == "--repo-map-home":
+        return "legacy"
+    return "unrecognized"
 
 
 def _normalize_home(repo_map_home: str | Path) -> Path:

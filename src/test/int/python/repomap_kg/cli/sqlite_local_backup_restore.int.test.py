@@ -33,8 +33,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
-from repomap_test_support.sqlite_local_harness import (
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
+from common_lore_index_test_support.sqlite_local_harness import (
     LocalHarness,
     await_ready,
     initialize,
@@ -86,13 +86,13 @@ def _ok(completed: subprocess.CompletedProcess[str]) -> subprocess.CompletedProc
 
 
 def _json(harness: LocalHarness, home: Path, *args: str) -> dict[str, Any]:
-    payload = json.loads(_ok(harness.run(*args, "--repo-map-home", str(home), "--json")).stdout)
+    payload = json.loads(_ok(harness.run(*args, "--cloe-home", str(home), "--json")).stdout)
     assert isinstance(payload, dict)
     return payload
 
 
 def _refused(harness: LocalHarness, home: Path, *args: str) -> str:
-    completed = harness.run(*args, "--repo-map-home", str(home))
+    completed = harness.run(*args, "--cloe-home", str(home))
     assert completed.returncode == 1, completed.stdout
     assert "[redacted-path]" not in completed.stderr, completed.stderr
     return completed.stderr.strip()
@@ -116,8 +116,8 @@ def _mcp_state(harness: LocalHarness, home: Path) -> tuple[dict[str, Any], list[
         home,
         [
             initialize(),
-            tool(2, "repomap_graph_status", {"graph_id": GRAPH}),
-            tool(3, "repomap_canonical_nodes", {"project": GRAPH, "limit": 50}),
+            tool(2, "cloe_graph_status", {"graph_id": GRAPH}),
+            tool(3, "cloe_canonical_nodes", {"project": GRAPH, "limit": 50}),
         ],
     )
     nodes = sorted(str(item["canonical_key"]) for item in structured(responses, 3)["items"])
@@ -135,7 +135,7 @@ def test_backup_restore_round_trip_preserves_the_exact_accepted_publication(tmp_
     home, source, harness = _setup(tmp_path)
     backups = tmp_path / "backups"
     backups.mkdir()
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
 
     # 1-2: generation 1, then backup A bound to it.
     first = _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)
@@ -202,7 +202,7 @@ def _variant(original: Path, name: str) -> Path:
 
 def test_tampered_incompatible_and_existing_targets_are_refused(tmp_path: Path) -> None:
     home, _, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)
     good = tmp_path / "good"
     _backup(harness, home, good)
@@ -266,7 +266,7 @@ def test_tampered_incompatible_and_existing_targets_are_refused(tmp_path: Path) 
     # A restore killed before its link leaves the target absent; a rerun succeeds.
     barrier = tmp_path / "restore-barrier"
     killed = harness.start(
-        "ops", "sqlite-restore", "--repo-map-home", str(home), "--graph", GRAPH, "--backup", str(good),
+        "ops", "sqlite-restore", "--cloe-home", str(home), "--graph", GRAPH, "--backup", str(good),
         extra_env=harness.paused_env("restore:before-install", barrier, abrupt=True),
     )
     try:
@@ -284,7 +284,7 @@ def test_tampered_incompatible_and_existing_targets_are_refused(tmp_path: Path) 
 
 def test_interrupted_or_contending_backup_never_claims_success(tmp_path: Path) -> None:
     home, _, harness = _setup(tmp_path)
-    _ok(harness.run("ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH))
+    _ok(harness.run("ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH))
     _json(harness, home, "ops", "refresh-graph", "--graph", GRAPH)
     live = _database(home)
     accepted = _sha(live)
@@ -293,7 +293,7 @@ def test_interrupted_or_contending_backup_never_claims_success(tmp_path: Path) -
     barrier = tmp_path / "backup-barrier"
     output = tmp_path / "killed"
     killed = harness.start(
-        "ops", "sqlite-backup", "--repo-map-home", str(home), "--graph", GRAPH, "--output", str(output),
+        "ops", "sqlite-backup", "--cloe-home", str(home), "--graph", GRAPH, "--output", str(output),
         extra_env=harness.paused_env("backup:before-manifest-link", barrier, abrupt=True),
     )
     try:
@@ -314,7 +314,7 @@ def test_interrupted_or_contending_backup_never_claims_success(tmp_path: Path) -
     # A backup contending with a paused writer is refused immediately.
     holder_barrier = tmp_path / "writer-barrier"
     holder = harness.start(
-        "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH,
+        "ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH,
         extra_env=harness.paused_env("before_commit", holder_barrier),
     )
     try:

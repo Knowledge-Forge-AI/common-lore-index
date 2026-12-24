@@ -22,14 +22,14 @@ from common_lore_index.ops.lexical_service import (
 )
 from common_lore_index.retrieval.lexical_envelopes import LexicalQueryRequest
 from common_lore_index.storage.lexical_driver import LexicalStorageError
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
     write_mixed_v1_postgres_home,
 )
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus,
 )
 
@@ -101,7 +101,7 @@ def test_real_public_lexical_output_budget_and_cli_transport_boundary(
             [
                 "ops",
                 "lexical-build",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 MIXED_V1_GRAPH_ID,
@@ -144,7 +144,7 @@ def test_real_public_lexical_output_budget_and_cli_transport_boundary(
             [
                 "ops",
                 "lexical-query",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 MIXED_V1_GRAPH_ID,

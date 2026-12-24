@@ -16,7 +16,7 @@ def test_job_status_cli_emits_bounded_json():
     with patch("common_lore_index.cli.coordinator_job_status", return_value=payload) as status:
         with redirect_stdout(stdout):
             code = main([
-                "ops", "coordinator-job-status", "--repo-map-home", "/placeholder/home",
+                "ops", "coordinator-job-status", "--cloe-home", "/placeholder/home",
                 "--job-id", "job-1", "--json",
             ])
     assert code == 0
@@ -32,7 +32,7 @@ def test_job_wait_cli_returns_nonzero_for_terminal_failure():
     }
     with patch("common_lore_index.cli.wait_for_coordinator_job", return_value=payload) as wait:
         code = main([
-            "ops", "coordinator-job-wait", "--repo-map-home", "/placeholder/home",
+            "ops", "coordinator-job-wait", "--cloe-home", "/placeholder/home",
             "--job-id", "job-1", "--wait-timeout-seconds", "30", "--json",
         ])
     assert code == 1
@@ -49,7 +49,7 @@ def test_job_cancel_cli_uses_explicit_job_id():
     }
     with patch("common_lore_index.cli.cancel_coordinator_job", return_value=payload) as cancel:
         code = main([
-            "ops", "coordinator-job-cancel", "--repo-map-home", "/placeholder/home",
+            "ops", "coordinator-job-cancel", "--cloe-home", "/placeholder/home",
             "--job-id", "job-1", "--json",
         ])
     assert code == 0
@@ -65,7 +65,7 @@ def test_job_listing_cli_passes_only_bounded_filters():
     }
     with patch("common_lore_index.cli.list_coordinator_jobs", return_value=payload) as listing:
         code = main([
-            "ops", "coordinator-jobs", "--repo-map-home", "/placeholder/home",
+            "ops", "coordinator-jobs", "--cloe-home", "/placeholder/home",
             "--limit", "12", "--graph-id", "repo-map", "--cursor", "opaque", "--json",
         ])
     assert code == 0
@@ -95,7 +95,7 @@ def test_coordinator_health_cli_is_read_only_and_neutral():
     with patch("common_lore_index.cli.coordinator_health", return_value=payload) as health:
         with redirect_stdout(stdout):
             code = main([
-                "ops", "coordinator-health", "--repo-map-home", "/placeholder/home",
+                "ops", "coordinator-health", "--cloe-home", "/placeholder/home",
                 "--json",
             ])
     assert code == 0

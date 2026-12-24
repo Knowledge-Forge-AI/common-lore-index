@@ -45,9 +45,9 @@ from common_lore_index.storage.sqlite_local.connection import publisher_lock, re
 from common_lore_index.storage.sqlite_local.publisher import LocalPublication, publish_generation
 from common_lore_index.storage.sqlite_local.durability import DURABILITY_FAILED
 from common_lore_index.storage.sqlite_local.schema import LocalStoreError
-from repomap_test_support.cli_in_process import run_repo_map_in_process
-from repomap_test_support.host_read_store_config import fail_if_reached
-from repomap_test_support.sqlite_local_fixtures import (
+from common_lore_index_test_support.cli_in_process import run_repo_map_in_process
+from common_lore_index_test_support.host_read_store_config import fail_if_reached
+from common_lore_index_test_support.sqlite_local_fixtures import (
     generation_bundle,
     graph_toml,
     publication_for,
@@ -157,7 +157,7 @@ def test_cli_replay_keeps_the_stdout_shape_and_notes_the_reconciliation(tmp_path
     shutil.rmtree(tmp_path / "src")
     with patch.object(local_refresh, "capture_portable_candidate", fail_if_reached):
         code, stdout, stderr = run_repo_map_in_process(
-            "ops", "refresh-graph", "--repo-map-home", str(config.config_home), "--graph", GRAPH, "--json"
+            "ops", "refresh-graph", "--cloe-home", str(config.config_home), "--graph", GRAPH, "--json"
         )
     assert code == 0, stderr
     payload = json.loads(stdout)

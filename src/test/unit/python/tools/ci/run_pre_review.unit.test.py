@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from typing import Any
 import pytest
 
 from ci.run_pre_review import (
     Check,
+    checks,
     evaluate,
     execute_all,
 )
@@ -19,7 +21,7 @@ from ci.pre_review_evidence import (
 
 
 def make_oversized_payload(file_count: int = 2500) -> dict:
-    from repomap_test_support.retention_evidence_fixture import evidence_source
+    from common_lore_index_test_support.retention_evidence_fixture import evidence_source
     return evidence_source(status="failed", file_count=file_count, cohort_count=0, root="product")
 
 
@@ -342,6 +344,34 @@ def test_incomplete_variant_on_execution_exception(tmp_path: Path) -> None:
     assert doc["status"] == "failed"
     finalize_evidence(evidence_dir, selected, results)
     verify_evidence(evidence_dir, selected)
+
+
+def test_retention_timeout_fails_closed_with_incomplete_evidence(tmp_path: Path) -> None:
+    evidence_dir = tmp_path / "evidence"
+    selected = tuple(c for c in checks(tmp_path) if c.name == "python-retention-inventory")
+    received: list[object] = []
+
+    def runner(command, **kwargs):
+        received.append(kwargs["timeout"])
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    results = execute_all(selected, evidence_dir, runner=runner, scratch_dir=tmp_path / "scratch")
+    assert received == [900]
+    assert [(r.status, r.classification, r.returncode, r.detail) for r in results] == [
+        ("failed", "tool-failure", None, "tool/bootstrap failure: TimeoutExpired")
+    ]
+    doc = json.loads((evidence_dir / "python-retention-inventory.result.json").read_text(encoding="utf-8"))
+    assert doc["schema"] == "repomap-python-retention-evidence-incomplete-v1"
+    assert (doc["status"], doc["complete"], doc["enforcement_complete"]) == ("failed", False, False)
+    assert doc["failure_stage"] == "TimeoutExpired"
+    finalize_evidence(evidence_dir, selected, results)
+    verify_evidence(evidence_dir, selected)
+
+
+@pytest.mark.parametrize("value", [0, -1, True, None, 1.5])
+def test_check_timeout_must_be_a_positive_integer(value: Any) -> None:
+    with pytest.raises(ValueError, match="timeout_seconds"):
+        Check("synthetic", ("synthetic",), timeout_seconds=value)
 
 
 def test_sanitization_mapping_key_collision_rejected(tmp_path: Path) -> None:

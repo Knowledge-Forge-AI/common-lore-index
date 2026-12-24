@@ -196,6 +196,13 @@ Canonical keys are optional gold metadata, not a native-tool output requirement.
 Document partial/ambiguous/no-answer rules. Schema validation of held-out tasks is
 allowed; executing their real retrieval queries or tuning against them is not W2.
 
+The projected mixed-v1 request preserves the catalog's intended match
+surface, including `canonical_graph` for graph targets and
+`extracted_metadata` for metadata targets. Other admitted labels use the
+observed `MatchSurface` vocabulary except `none`, which is reserved for
+an observation with no surface. Adapters determine their observed
+surface from the execution result and report it in the query envelope.
+
 ## Adapters and comparability
 
 1. native_tools_baseline uses an actual already available search executable,

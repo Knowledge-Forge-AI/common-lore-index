@@ -363,7 +363,7 @@ def build_compact_context(
     )
     excluded_patterns: tuple[str, ...] = ()
     scope_complete = True
-    if is_scoped:
+    if is_scoped or effective_mode == "current_literal_enumeration":
         if any(k not in DIRECT_LOCATABLE_CANONICAL_KINDS_V1 for k in request.kinds):
             return _early_packet(
                 "unavailable", "unlocatable_kind_in_scoped_selection", pub=pub_summary,

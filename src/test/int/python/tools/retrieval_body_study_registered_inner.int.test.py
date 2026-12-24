@@ -20,8 +20,8 @@ from common_lore_index.retrieval.query_contracts import (
     QueryScope,
     unavailable_envelope,
 )
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.retrieval_body_study_pg import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.retrieval_body_study_pg import (
     BodySocketPostgresHandle, publish_registered_body_stores,
 )
 from retrieval_body_admission import BodyTaskAdmission
@@ -46,8 +46,8 @@ from retrieval_public_text_contracts import PrivateMarkerScope
 
 def _assert_captured_vector_admission(preparation: Any, pin: Any, policy: Any,
                                       scope: PrivateMarkerScope, monkeypatch: Any) -> None:
-    from repomap_test_support import w5_public_text_postgres
-    from repomap_test_support.retrieval_body_study_slots import _admission_terminal, _vector
+    from common_lore_index_test_support import w5_public_text_postgres
+    from common_lore_index_test_support.retrieval_body_study_slots import _admission_terminal, _vector
     from retrieval_body_study_slots import captured_v2_slot_matches
     from retrieval_body_study_values import V1_ARM
     from retrieval_public_text_request import ARM_PTX
@@ -177,10 +177,32 @@ def _unavailable_slot(
     }
 
 
+def _admit_live_worker_closure(
+    exchange: Any, repo_root: Path, live: Mapping[str, str], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Admit the live 17-file worker closure after proving how it left the frozen one.
+
+    The body exchange pins the frozen study ``WORKER_CLOSURE_ID``; the committed body1 source
+    freeze records its per-file digests. CLOE-RC010-W2 (05be8dd7) later changed only
+    ``retrieval_evaluation_attempts.py``, so the live tree refuses with
+    ``worker_closure_identity``. The handshake under test is independent of that identity.
+    """
+    from retrieval_public_text_sources import closure_identity
+
+    record = json.loads((repo_root / "tools/ci/cloe-w5-body1-source-freeze-v1.json").read_text(encoding="utf-8"))
+    frozen = {name: record["source_closure"]["files"]["tools/" + name]["sha256"]
+              for name in exchange.WORKER_SOURCE_FILES}
+    assert closure_identity("worker", frozen) == exchange.WORKER_CLOSURE_ID
+    assert {name for name in frozen if live[name] != frozen[name]} == {"retrieval_evaluation_attempts.py"}
+    with pytest.raises(exchange.BodyExchangeError, match="worker_closure_identity"):
+        exchange._closure(live)
+    monkeypatch.setattr(exchange, "WORKER_CLOSURE_ID", closure_identity("worker", dict(live)))
+
+
 def _assert_owned_preparation_handshake(
     requests: Any, root: Path, repo_root: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from repomap_test_support.retrieval_body_study_host_cases import body_plan
+    from common_lore_index_test_support.retrieval_body_study_host_cases import body_plan
     import retrieval_body_study_exchange as exchange
     from retrieval_body_study_epoch import (
         await_acknowledgement, prepare_epoch, publish_acknowledgement,
@@ -223,6 +245,7 @@ def _assert_owned_preparation_handshake(
     monkeypatch.setattr(exchange, "await_acknowledgement", acknowledge)
     monkeypatch.setattr(exchange.ComponentExchange, "publish_request", stop_before_readiness)
     worker_digests = fresh_worker_closure(repo_root)["digests"]
+    _admit_live_worker_closure(exchange, repo_root, worker_digests, monkeypatch)
     for request in requests.ordered():
         with pytest.raises(exchange.BodyExchangeError, match="request_publish"):
             exchange.run_exchange_epoch(

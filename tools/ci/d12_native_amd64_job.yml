@@ -4,6 +4,9 @@ jobs:
     needs: [source-and-export-policy]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Checkout merge candidate
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -25,6 +28,44 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: "3.13"
+
+      - name: Verify Rust installed-input artifact metadata
+        if: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION != '' }}
+        id: w6-supply
+        env:
+          CLOE_W6_SUPPLY_CONFIGURATION: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B tools/rc010_w6_hosted_supply_workflow.py prepare
+
+      - name: Download exact Rust installed-input archive
+        if: ${{ steps.w6-supply.outputs.artifact-id != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ steps.w6-supply.outputs.artifact-id }}
+          path: ${{ steps.w6-supply.outputs.root }}/download
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.w6-supply.outputs.run-id }}
+          skip-decompress: true
+          digest-mismatch: error
+
+      - name: Verify and stage Rust installed inputs
+        if: ${{ steps.w6-supply.outputs.artifact-id != '' }}
+        env:
+          CLOE_W6_SUPPLY_CONFIGURATION: ${{ vars.CLOE_W6_SUPPLY_CONFIGURATION }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_w6_hosted_supply_workflow.py stage "${W6_SUPPLY_ROOT}"
+
+      - name: Prepare pinned native release images
+        id: native-preparation
+        if: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT != '' || vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256 != '' || vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '' }}
+        env:
+          CLOE_NATIVE_IMAGE_PREPARATION_GRANT: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT }}
+          CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256: ${{ vars.CLOE_NATIVE_IMAGE_PREPARATION_GRANT_SHA256 }}
+          CLOE_W6_INSTALLED_GRANT: ${{ vars.CLOE_W6_INSTALLED_GRANT }}
+          CLOE_W6_INSTALLED_GRANT_SHA256: ${{ vars.CLOE_W6_INSTALLED_GRANT_SHA256 }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_native_image_preparation.py
 
       - name: Prepare native D12 qualification
         run: |
@@ -74,12 +115,14 @@ jobs:
 
       - name: Run Rust parser component qualification
         if: always()
+        env:
+          CLOE_W6_INSTALLED_PROFILE_EXPORT: ${{ (vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '') && format('{0}/cloe-rust-installed-profile', runner.temp) || '' }}
         run: |
           python3 tools/ci/rust_pilot_qualification.py amd64 \
             --repo-root "${GITHUB_WORKSPACE}" \
             --d12-state-dir "${RUNNER_TEMP}/d12-native-amd64-evidence" \
             --d12-sealed-json "${RUNNER_TEMP}/d12-native-amd64-evidence/d12-native-amd64-sealed-evidence.json" \
-            --manifest "${GITHUB_WORKSPACE}/tools/ci/rust_pilot_qualification_manifest.json" \
+            --manifest "${GITHUB_WORKSPACE}/tools/ci/rust_pilot_qualification_manifest_cloe_namespace_v1.json" \
             --work-dir "${RUNNER_TEMP}/rust-pilot-amd64-work" \
             --report-dir "${RUNNER_TEMP}/rust-pilot-amd64-report"
 
@@ -89,5 +132,32 @@ jobs:
         with:
           name: repomap-rust-pilot-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
           path: ${{ runner.temp }}/rust-pilot-amd64-report
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Run installed Rust AMD64 qualification
+        id: w6-installed
+        if: ${{ success() && (vars.CLOE_W6_INSTALLED_GRANT != '' || vars.CLOE_W6_INSTALLED_GRANT_SHA256 != '') }}
+        env:
+          CLOE_W6_INSTALLED_GRANT: ${{ vars.CLOE_W6_INSTALLED_GRANT }}
+          CLOE_W6_INSTALLED_GRANT_SHA256: ${{ vars.CLOE_W6_INSTALLED_GRANT_SHA256 }}
+          W6_SUPPLY_ROOT: ${{ steps.w6-supply.outputs.root }}
+        run: python3 -B tools/rc010_w6_hosted_activation.py
+
+      - name: Upload installed Rust AMD64 evidence
+        if: ${{ steps.w6-installed.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-rust-installed-amd64-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/cloe-rust-installed-amd64-report/rust-installed-guest-receipt.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload native image preparation evidence
+        if: ${{ always() && steps.native-preparation.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: cloe-native-image-preparation-${{ github.run_id }}-a${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/cloe-native-image-preparation/*.json
           if-no-files-found: error
           retention-days: 14

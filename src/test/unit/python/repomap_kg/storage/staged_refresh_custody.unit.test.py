@@ -81,8 +81,8 @@ def _configure_staged_entry(
     )
     monkeypatch.setattr(
         staged_ingestion,
-        "_psycopg_connection_params_from_psql_args",
-        lambda _args: {},
+        "staged_connection_params",
+        lambda _args, *, password: {},
     )
     monkeypatch.setattr(
         staged_ingestion,
@@ -305,4 +305,6 @@ def test_cleanup_only_fault_is_observable_after_reconciled_commit_return(
     assert failed_marks == []
     assert restored  # The final empty-handler restore is an intentional no-op.
     assert prepared.closed == 1
-    assert witness.phase is PublicationPhase.RECONCILING
+    # A successful commit-unknown reconciliation advances the witness to COMMITTED
+    # (as rust_prepared_publication proves); the cleanup fault still surfaces.
+    assert witness.phase is PublicationPhase.COMMITTED

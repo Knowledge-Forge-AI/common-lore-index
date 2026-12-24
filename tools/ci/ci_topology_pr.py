@@ -105,8 +105,8 @@ def _check_unit_tests(
         return violations
     if job.get("runs-on") != "ubuntu-latest":
         violations.append(f"{workflow.path.name}: unit lane must use ubuntu-latest")
-    if job.get("timeout-minutes") != 60:
-        violations.append(f"{workflow.path.name}: unit lane timeout must be 60 minutes")
+    if job.get("timeout-minutes") != 120:
+        violations.append(f"{workflow.path.name}: unit lane timeout must be 120 minutes")
     needs = job.get("needs")
     if needs != ["source-and-export-policy"] and needs != "source-and-export-policy":
         violations.append(f"{workflow.path.name}: unit lane must depend on source-and-export-policy")

@@ -12,6 +12,7 @@ from common_lore_index.retrieval.context_budget import (
     compact_json_byte_length,
     converge_actual_bytes_from_zero_length,
 )
+from common_lore_index.retrieval.context_contracts import context_absence_basis
 
 _FRESHNESS_REASON = "structural_span_only_no_lexical_anchor"
 _FRESHNESS_LIMITS = ["structural_span_only", "no_lexical_anchor", "no_body_text"]
@@ -166,10 +167,7 @@ def _project_reserved_packet(
             int(scope.get("selected_binding_count") or 0) > 0
             or int(scope.get("path_prefix_count") or 0) > 0
         )
-        projected["absence_basis"] = (
-            "stored_direct_locatable_metadata_fields_in_selected_scope"
-            if scoped else "stored_metadata_fields_in_selected_scope"
-        )
+        projected["absence_basis"] = context_absence_basis(projected.get("effective_mode"), scoped=scoped)
 
     if fresh_count > 0:
         freshness = projected.get("freshness")

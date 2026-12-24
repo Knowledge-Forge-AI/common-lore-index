@@ -139,6 +139,20 @@ def project_public_text_candidates(
     """Each row joins exactly one sealed descriptor by key, binding, snapshot, digest and evidence first."""
     descriptors = _descriptor_map(preparation, seal, pin, scope)
     selected = _task_bindings(task, pin)
+    projection = _project_bound_rows(
+        rows, preparation=preparation, descriptors=descriptors, seal=seal, pin=pin, scope=scope,
+        task_id=task.task_id, task_sha256=retained_task_sha256(task), selected=selected,
+    )
+    _ISSUED_PROJECTIONS[id(projection)] = projection
+    return projection
+
+
+def _project_bound_rows(
+    rows: Sequence[Mapping[str, Any]], *, preparation: PublicTextPreparation,
+    descriptors: Mapping[tuple[str, str], PublicTextDocument],
+    seal: ArmSeal, pin: VerifiedPublicationPin, scope: PrivateMarkerScope,
+    task_id: str, task_sha256: str, selected: tuple[str, ...],
+) -> PublicTextProjection:
     snapshots = pin.snapshot_by_binding()
     projected: list[tuple[FileIdentityTuple, int, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -169,12 +183,10 @@ def project_public_text_candidates(
         except RepresentationValidationError:
             raise PublicTextFusionRefusal("public_text_file_identity") from None
         projected.append((identity, rank, key[0]))
-    projection = PublicTextProjection(
-        tuple(projected), task.task_id, retained_task_sha256(task), selected, _seal_digest(seal),
+    return PublicTextProjection(
+        tuple(projected), task_id, task_sha256, selected, _seal_digest(seal),
         str(digest_json(preparation.to_dict())), str(digest_json(pin.to_dict())), scope.scope_id, seal.capability,
         _PROJECTION_TOKEN)
-    _ISSUED_PROJECTIONS[id(projection)] = projection
-    return projection
 
 
 def public_text_vector_arm(kind: str, projection: PublicTextProjection, *, seal: ArmSeal,
@@ -191,6 +203,11 @@ def public_text_vector_arm(kind: str, projection: PublicTextProjection, *, seal:
     _require(projection.task_id == getattr(task, "task_id", None)
              and projection.selected_binding_ids == _task_bindings(task, pin)
              and projection.task_sha256 == retained_task_sha256(task), "public_text_projection")
+    return _verified_vector_arm(kind, projection, pin=pin, seal=seal)
+
+
+def _verified_vector_arm(kind: str, projection: PublicTextProjection, *, pin: VerifiedPublicationPin,
+                         seal: ArmSeal) -> AdmittedArmObservation:
     partial = seal.capability == "token_partial"
     return AdmittedArmObservation(
         study_arm_id(kind, ARM_PTX), "vector", verified_pin=pin, raw_file_hits=projection.hits,

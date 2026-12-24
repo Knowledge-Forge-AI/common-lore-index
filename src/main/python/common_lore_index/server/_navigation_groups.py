@@ -59,7 +59,10 @@ def _public_navigation_location(row: dict[str, Any], markers: tuple[str, ...]) -
 def location_in_scope(row: dict[str, Any], query: NavigationSearchQuery,
                       markers: tuple[str, ...]) -> bool:
     """Same definitive public admission for SQL predicates and presentation."""
-    return _in_scope([_public_navigation_location(row, markers)], query, markers)
+    public = _public_navigation_location(row, markers)
+    if query.current_direct_only and _destination(public, markers) is None:
+        return False
+    return _in_scope([public], query, markers)
 
 
 def source_scope_admission(query: NavigationSearchQuery, markers: tuple[str, ...]) -> Callable[[dict[str, Any]], bool]:

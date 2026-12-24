@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ci.python_retention_dynamic_history import active_boundaries
+from ci.python_retention_support_projection import verify_support_namespace
+from ci.retained_python_contract import RatchetContractError
 from ci.python_retention_dynamic_coverage import coverage_fixture
 from ci.python_retention_dynamic_false_identity import generated_false_code_identity
 from ci.python_retention_dynamic_loaders import file_loader_spec
@@ -18,6 +20,7 @@ from ci.python_retention_dynamic_recipes import (
 from ci.python_retention_dynamic_native_guest import external_native_guest_import
 from ci.python_retention_dynamic_supplement_guest import supplement_native_guest_import
 from ci.python_retention_dynamic_substitution import optional_import_substitution
+from ci.python_retention_dynamic_verified_guest import RECIPE as VERIFIED_GUEST, verified_guest_execution
 from ci.python_retention_owner_contract import validate_owner_context
 
 
@@ -116,6 +119,13 @@ def validate_boundary(root: Path, candidates: set[str], graph: Mapping[str, Any]
             nodes[0], tree, record["parameters"], root, modules,
             record=record, active_records=active_records,
         )
+    elif record["recipe"] == VERIFIED_GUEST:
+        if not isinstance(nodes[0], ast.Call):
+            raise ValueError("verified guest recipe requires a call")
+        required = verified_guest_execution(
+            nodes[0], tree, record["parameters"], root, modules,
+            record=record, active_records=active_records,
+        )
     else:
         raise ValueError("unsupported dynamic recipe")
     found: set[tuple[str, str]] = set()
@@ -165,8 +175,8 @@ def apply_dynamic_boundaries(root: Path, candidate_paths: Sequence[str],
         return graph
     try:
         document = json.loads(inventory.read_bytes())
-        records = active_boundaries(document)
-    except (OSError, ValueError, TypeError) as error:
+        records = active_boundaries(document, support=verify_support_namespace(root))
+    except (OSError, ValueError, TypeError, RatchetContractError) as error:
         for path in candidate_paths:
             graph["errors"][path] = f"dynamic authority invalid: {type(error).__name__}"
         return graph

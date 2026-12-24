@@ -175,7 +175,7 @@ def test_v3_cli_refuses_out_of_scope_modes_before_report_admission(
     monkeypatch.setattr(ResourceReportSession, "admit", unexpected_admission)
     path = tmp_path / "report.json"
     argv = [
-        "ops", "refresh-graph", "--repo-map-home", str(tmp_path / "uninitialized-home"), "--graph", "fixture",
+        "ops", "refresh-graph", "--cloe-home", str(tmp_path / "uninitialized-home"), "--graph", "fixture",
         "--resource-report", str(path), "--resource-report-schema", "3", *options,
     ]
     if expected_code == 2:

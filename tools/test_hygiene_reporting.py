@@ -15,21 +15,21 @@ for candidate in (TOOLS_ROOT, SUPPORT_ROOT):
     if str(candidate) not in sys.path:
         sys.path.insert(0, str(candidate))
 
-from repomap_test_support.resource_deletion_gc import (
+from common_lore_index_test_support.resource_deletion_gc import (
     DeletionResult,
     public_deletion_projection,
 )
-from repomap_test_support.resource_index_maintenance import (
+from common_lore_index_test_support.resource_index_maintenance import (
     CompactionResult,
     InventoryResult,
 )
-from repomap_test_support.resource_index_mode_migration import IndexParentHardeningResult
-from repomap_test_support.resource_index_recovery import RecoveryResult
-from repomap_test_support.resource_operator_reclamation import (
+from common_lore_index_test_support.resource_index_mode_migration import IndexParentHardeningResult
+from common_lore_index_test_support.resource_index_recovery import RecoveryResult
+from common_lore_index_test_support.resource_operator_reclamation import (
     OperatorReclamationResult,
     public_operator_projection,
 )
-from repomap_test_support.resource_quarantine_gc import (
+from common_lore_index_test_support.resource_quarantine_gc import (
     QuarantineResult,
     public_projection,
 )
@@ -70,13 +70,19 @@ def report_operator_reclamation_result(
 def report_index_recovery_refused(
     category: str,
     *,
+    reason: str | None = None,
     action: str | None = None,
     count: int | None = None,
 ) -> None:
-    """Print refusal payload for index recovery."""
+    """Print refusal payload for index recovery.
+
+    ``reason`` is a stable counts-only code (a fixed literal, never a path or
+    identifier) that tells refusals sharing one category apart.
+    """
     payload: dict[str, object] = {
         "outcome": "index_recovery_refused",
         "category": category,
+        "reason": reason or category,
     }
     if action is not None:
         payload["index_parent_mode_action"] = action
@@ -105,6 +111,9 @@ def report_index_recovery_success(
                 "records_remaining": result.records_remaining,
                 "terminal_pairs_reconciled": (
                     result.redundant_terminal_pairs_reconciled
+                ),
+                "vanished_terminal_pairs_retired": (
+                    result.vanished_terminal_pairs_retired
                 ),
             },
             sort_keys=True,

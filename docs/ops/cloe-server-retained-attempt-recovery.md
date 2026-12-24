@@ -15,7 +15,7 @@ is unavailable, retain the unsettled state for operator investigation.
 Inspect first, using the same configured Server home that owns the attempt:
 
 ```sh
-cloe ops retained-attempt inspect --repo-map-home "$CLOE_HOME" \
+cloe ops retained-attempt inspect --cloe-home "$CLOE_HOME" \
   --graph demo --operation-id "$operation_id" --attempt 1 --json
 ```
 
@@ -36,7 +36,7 @@ the command does not guess or repair it.
 After a positive inspection, settle that same selection explicitly:
 
 ```sh
-cloe ops retained-attempt settle --repo-map-home "$CLOE_HOME" \
+cloe ops retained-attempt settle --cloe-home "$CLOE_HOME" \
   --graph demo --operation-id "$operation_id" --attempt 1 --json
 ```
 

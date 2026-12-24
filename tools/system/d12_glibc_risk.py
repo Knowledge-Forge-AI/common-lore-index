@@ -26,7 +26,12 @@ SOURCE_VERSION = "2.41-12+deb13u4"
 OWNER = "Samuel Leighton Lair"
 POSTGRES_INDEX = "sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97"
 PYTHON_INDEX = "sha256:962f801b08c870ac2a51b72bf02dae38c9a4162319e5e882ec244e198188d54e"
-BASE_REFERENCES = (f"postgres:16.15-trixie@{POSTGRES_INDEX}", f"python:3.12-slim-trixie@{PYTHON_INDEX}")
+# ADR 0101 amendment 2026-12-12 (CLOE-RC010-D12-GLIBC-BASE-INDEX1): the CI107 PostgreSQL index carries the same
+# glibc 2.41-12+deb13u4 identity. Literal on purpose: a later release-pin move needs its own glibc disposition.
+CI107_POSTGRES_INDEX = "sha256:5db6dac2ef5dcff512f4f00a009c3c332b9f2f28f24277175bf3e4a3d02ef83a"
+APPROVED_INDEXES = (POSTGRES_INDEX, PYTHON_INDEX, CI107_POSTGRES_INDEX)
+BASE_REFERENCES = (f"postgres:16.15-trixie@{POSTGRES_INDEX}", f"python:3.12-slim-trixie@{PYTHON_INDEX}",
+                   f"postgres:16.15-trixie@{CI107_POSTGRES_INDEX}")
 # platform -> (dpkg architecture, uname -m, Debian multiarch triplet)
 PLATFORMS = {
     "linux/amd64": ("amd64", "x86_64", "x86_64-linux-gnu"),
@@ -196,7 +201,7 @@ def assess_libc_inventory(
     _need(base_reference in BASE_REFERENCES, f"{label}: base {_short(base_reference)} is not an approved index")
     _need(isinstance(image_id, str) and _IMAGE_ID.fullmatch(image_id),
           f"{label}: image identity {_short(image_id)} is not an observed sha256 image ID")
-    _need(image_id not in (POSTGRES_INDEX, PYTHON_INDEX), f"{label}: an index digest is not an image identity")
+    _need(image_id not in APPROVED_INDEXES, f"{label}: an index digest is not an image identity")
     _need(isinstance(platform, str) and platform in PLATFORMS,
           f"{label}: platform {_short(platform)} is not an approved native platform")
     _need(execution == "native", f"{label}: {platform} execution {_short(execution)} is not native")

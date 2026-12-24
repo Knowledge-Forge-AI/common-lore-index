@@ -1,0 +1,53 @@
+{
+  "approval": {
+    "candidate_source_checkpoint": "79205a947f9a201d9b9978e44dbdef59b0963c22",
+    "event_action": "synchronize",
+    "hosted_capacity": "AUTHORIZED",
+    "operator_request": "operator-approved under the maintainer's delegation; hosted CI is authorized",
+    "phase": "CLOE-RC010-HOSTED-C179-BIND1",
+    "pull_request": 29,
+    "schema": "cloe-ci179-approval-v1",
+    "scope": "One staging fast-forward for the existing draft PR and one CI179 attempt."
+  },
+  "ledger_before": {
+    "application_starts": 82,
+    "artifact_sha256s": {
+      "abrupt": "29d7fc9e7d4172b7dd1ab7e6084b3784c5f3bfccc3ff268ae377fe1be2c12c19",
+      "admission": "37756a61b0404ab53aac9baa6657c7550f8e68f526eb8f4a11e2cb8b82896390",
+      "application_intent": "a3a874bc2026de75378b9829bf03ee5ba79fbf015d52b29e1c564482e132d2e0",
+      "native": "683bc4ce255a08c8062364f57e05103b50f93f18d1b2c5431c8e35c552a1688f",
+      "rust": "e72985359e155ca9100c6feb41db346d1f17f795f53468796a271e204fd29c61",
+      "rust_intent": "8445b5aeaff66a796a7e628804adfd9890284403cc0a2461ef489188bde2cf32",
+      "smoke": "0ecdb4f77a6726062d5609328fb397eecf8b83a87cd9686ec390cb91365b8c3f",
+      "system": "e97cda89179003bcbd4a9047080a3a9a5f6a92bff2389da9a7f91c8db195cf4b"
+    },
+    "attempt": 1,
+    "component_runtime_executions": 50,
+    "conclusion": "cancelled",
+    "head": "9ec87fbbdde87fe3b1d183713c5eadf1a49c66b1",
+    "preceding_campaign": 178,
+    "run_id": 50862749184,
+    "rust_qualifier_entries": 56,
+    "schema": "cloe-ci179-ledger-before-v1",
+    "verification_sha256": "91fead1624329c91622d5c064633459f3f206b3e7c35adf8798fd1262095a398",
+    "wheel_transfers": 102,
+    "whole_campaign_terminal": false
+  },
+  "reservation": {
+    "application_start": 83,
+    "approval_sha256": "2f819e943053065208f9579e550f2b770c2f57561b7b7370c3cfc3793a8a07df",
+    "base": "a6e771434564e86f1ff4f1a59ddfbd7148915003",
+    "before": "9ec87fbbdde87fe3b1d183713c5eadf1a49c66b1",
+    "component_runtime_cumulative": 51,
+    "event_action": "synchronize",
+    "ledger_before_sha256": "0a370782bbbdf96d9847f29a93438426888f0eb8739e532fd5275cc4c9285e20",
+    "nonce": "9b892ba373bf39c5a64287bf653f7aa7",
+    "pull_request": 29,
+    "repository": "Knowledge-Forge-AI/common-lore-index",
+    "rust_entry": 57,
+    "schema": "cloe-ci179-reservation-v1",
+    "wheel_transfers_cumulative": 104,
+    "workflow_attempt": 1,
+    "workflow_ordinal": 179
+  }
+}

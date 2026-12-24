@@ -25,14 +25,14 @@ from common_lore_index.ops.local_refresh import refresh_local_graph
 from common_lore_index.storage import apply_migrations, default_rdbms_root
 from common_lore_index.storage.sqlite_local import investigation_queries
 from common_lore_index.storage.sqlite_local.connection import read_transaction
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.resource_report_cli_files import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.resource_report_cli_files import (
     TEMP_PREFIX, private_directory, report_leftovers, report_payload,
 )
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID, materialize_mixed_v1_working_copy, write_mixed_v1_postgres_home,
 )
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
 
 GRAPH = "report-fault"
 
@@ -40,7 +40,7 @@ GRAPH = "report-fault"
 def _local(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> tuple[Path, Path, LocalSqliteConfig]:
     source = write_shell_source(tmp_path / "source")
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source))
-    assert main(["ops", "sqlite-init", "--repo-map-home", str(home), "--graph", GRAPH]) == 0
+    assert main(["ops", "sqlite-init", "--cloe-home", str(home), "--graph", GRAPH]) == 0
     capsys.readouterr()
     config = load_graph_registry_config_home(home)
     assert isinstance(config, LocalSqliteConfig)
@@ -55,7 +55,7 @@ def _latest_run(config: LocalSqliteConfig) -> int:
 
 
 def _refresh(home: Path, target: Path) -> list[str]:
-    return ["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", GRAPH, "--json",
+    return ["ops", "refresh-graph", "--cloe-home", str(home), "--graph", GRAPH, "--json",
             "--resource-report", str(target)]
 
 
@@ -144,7 +144,7 @@ def test_server_install_failure_after_commit_keeps_the_committed_publication(
         assert initialize_coordinator_control(home)["result"] == "ready"
         _fail_report_link(monkeypatch)
         code = main([
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--psql-command", postgres.psql_command, "--json", "--resource-report", str(reports / "r.json"),
         ])
         captured = capsys.readouterr()
@@ -153,7 +153,7 @@ def test_server_install_failure_after_commit_keeps_the_committed_publication(
         assert os.listdir(reports) == []
         monkeypatch.undo()
         assert main([
-            "ops", "graph-summary", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+            "ops", "graph-summary", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
             "--psql-command", postgres.psql_command, "--json",
         ]) == 0, "the accepted Server publication remains readable (exit 0 only on success)"
         assert isinstance(json.loads(capsys.readouterr().out), dict)

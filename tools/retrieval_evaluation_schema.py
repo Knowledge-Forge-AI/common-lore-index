@@ -7,7 +7,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, Self
 
 from common_lore_index.retrieval.query_contracts import EvaluationLocator
 
@@ -185,6 +185,14 @@ class EvaluationTask:
             expected_refusal_code=data.get("expected_refusal_code"),
             grading_rule=data["grading_rule"],
         ).validate()
+
+
+class CalibrationCatalog(Protocol):
+    """The catalog information available to a calibration-only runtime."""
+
+    def validate(self) -> Self: ...
+    def calibration_tasks(self) -> tuple[EvaluationTask, ...]: ...
+    def catalog_digest(self) -> str: ...
 
 
 @dataclass(frozen=True)

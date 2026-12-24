@@ -15,6 +15,69 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+<!-- PENDING:PROMOTION -->
+Pending: at promotion this section becomes `[0.1.0]` with its release date,
+tag, and exact commit and tree.
+
+Candidate for 0.1.0. See the [v0.1.0 release notes draft](docs/releases/v0.1.0.md)
+for upgrade steps, qualification status and the study outcomes.
+
+### Added
+- Direct Go function citations in compact context.
+  [ADR 0224](docs/adr/2026/11/0224-go-function-direct-context-evidence.md)
+- Opt-in Rust refresh for PostgreSQL Server with scoped readback, not advertised
+  until qualified. [ADR 0232](docs/adr/2026/11/0232-opt-in-rust-server-publication-readback.md)
+
+### Changed
+- Complete the canonical-only CLI, Python and MCP cutover under [ADR 0222](docs/adr/2026/11/0222-v010-canonical-only-cutover.md).
+  Use `cloe`, `common_lore_index`, the `CLOE_` selectors and `cloe_*` MCP tools.
+  Explicit predecessor homes remain available for the tested migration and recovery paths.
+- Select an explicit home with `--cloe-home`; automatic selection uses `~/.cloe`.
+  [ADR 0230](docs/adr/2026/11/0230-canonical-explicit-home-option.md)
+- Scope current literal graph enumeration to the accepted publication.
+  Exact-identity lookup can still retrieve historical evidence.
+  [ADR 0234](docs/adr/2026/11/0234-current-literal-publication-scope.md)
+- GitHub REST ingestion sends the default User-Agent `common-lore-index/<version>`.
+- PostgreSQL Server applies one forward-only schema migration for the Rust authority table.
+
+### Removed
+- The legacy package and launchers, legacy MCP tool names and selectors, the
+  `--repo-map-home` option, and implicit `~/.repo-map` discovery.
+
+### Evaluation
+- W2 retrieval evaluation: attempt `rc010-w2-heldout-3` on frozen candidate `43d6659c`
+  was accepted, passing 15 of 15 quality targets, 7 of 7 cost limits and 5 of 5
+  invariants. [ADR 0240](docs/adr/2026/12/0240-w2-successor-build-custody-and-binding.md),
+  [ADR 0241](docs/adr/2026/12/0241-w2-rerun-cell-feasibility-and-reachability.md),
+  [ADR 0242](docs/adr/2026/12/0242-w2-supplement-authoring-and-attempt-3.md),
+  [ADR 0243](docs/adr/2026/12/0243-w2-allocation-v2-slot-1-4-family-swap.md)
+- W4 compact context evaluation: attempt `rc010-w4-heldout-1` on `43d6659c` was accepted.
+  Intent navigation and compact context beat current graph navigation on both backends.
+  Citation retention is inconclusive because no case was eligible.
+  [ADR 0224](docs/adr/2026/11/0224-go-function-direct-context-evidence.md),
+  [ADR 0227](docs/adr/2026/11/0227-w4-projected-attempt-admission.md) to
+  [ADR 0229](docs/adr/2026/11/0229-w4-context-retention-evidence.md)
+- W5 optional semantic search comparison: the reviewed outcome is `inconclusive_floor`
+  (attempt 2 on the recovery head `8b780635`, floor condition `F8_record_tokens`). It is
+  neither a positive nor a negative result, and optional pgvector semantic search stays
+  outside the advertised matrix.
+  [ADR 0218](docs/adr/2026/11/0218-w5-prospective-matched-heldout-design.md),
+  [ADR 0244](docs/adr/2026/12/0244-w5-primary-recovery.md)
+
+### Distribution
+- 0.1.0 is distributed as a GitHub release only. Package-manager publication is
+  handed to RS9 onboarding after the GitHub release.
+
+## [0.0.5] — Public source preview
+
+- Improved static extraction for configurations and documents, including
+  handling of invalid references and ignored paths.
+- Improved source lookup, lexical search, and staged PostgreSQL validation,
+  with additional readback and cleanup checks.
+- Published the exact CI171-qualified source tree as the v0.0.5 preview.
+  The package metadata and CLI still reported 0.0.4.
+  [GitHub release](https://github.com/Knowledge-Forge-AI/common-lore-index/releases/tag/v0.0.5)
+
 ## [0.0.4] — First Common Lore Index source preview
 
 - Complete current repository, package, contributor and operator branding as

@@ -9,13 +9,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from common_lore_index import __version__
+from common_lore_index import DISTRIBUTION_NAME, __version__
 
 
 EXTRACTOR = "github-api-fixture-ingestion"
 EXTRACTOR_VERSION = "0.1.0"
 DEFAULT_GITHUB_API_BASE_URL = "https://api.github.com"
-DEFAULT_GITHUB_USER_AGENT = f"repomap-kg/{__version__}"
+DEFAULT_GITHUB_USER_AGENT = f"{DISTRIBUTION_NAME}/{__version__}"
 ALLOWED_SOURCE_TYPES = frozenset({"api.rest"})
 ALLOWED_GITHUB_API_SOURCE_CLASSES = frozenset({"api.github.repository"})
 ALLOWED_POLICY_STATUSES = frozenset({"allowed", "allowed_with_limits"})

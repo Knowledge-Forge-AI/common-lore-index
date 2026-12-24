@@ -217,7 +217,10 @@ re-execution. A receipt never selects a helper, image, command or profile.
 
 ### D5 — A small, syntactic Rust graph vocabulary
 
-There is no SQL schema change or migration. Graph key version 1 stays, and
+The isolated parser pilot itself needs no SQL schema change or migration.
+[ADR 0232](0232-opt-in-rust-server-publication-readback.md) adds a separate
+PostgreSQL authority record for the opt-in Server workflow.
+Graph key version 1 stays, and
 the new namespaces are additive entries in `_SEGMENT_COUNTS`.
 
 Three raw kinds (schema 1):

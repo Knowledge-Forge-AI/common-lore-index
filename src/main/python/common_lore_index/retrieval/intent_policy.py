@@ -71,6 +71,12 @@ DIRECT_EVIDENCE_RULE_SPECS_V1: tuple[DirectEvidenceRuleSpec, ...] = (
         raw_kinds=None,
     ),
     DirectEvidenceRuleSpec(
+        family="go_source_function",
+        link_kinds=("observed",),
+        subject_kinds=("go.source_function",),
+        raw_kinds=("go.function",),
+    ),
+    DirectEvidenceRuleSpec(
         family="doc_page", link_kinds=("observed",),
         subject_kinds=("doc.page",), raw_kinds=("markdown.document",),
     ),

@@ -71,21 +71,23 @@ class TestPublicExportPolicy(unittest.TestCase):
             self.assertTrue(len(violations) >= 1)
             self.assertTrue(any("0.1.0" in v for v in violations))
 
-    def test_default_target_is_the_coherent_preview_version(self) -> None:
-        self.assertEqual(DEFAULT_TARGET_VERSION, "0.0.4")
+    def test_default_target_is_the_coherent_candidate_version(self) -> None:
+        from installed_experience_pins import CANDIDATE_VERSION
+
+        self.assertEqual(DEFAULT_TARGET_VERSION, CANDIDATE_VERSION)
         self.assertEqual(check_version_consistency(Path(__file__).resolve().parents[6]), [])
         with tempfile.TemporaryDirectory() as temp_dir:
             repo_root = Path(temp_dir)
             pkg_dir = repo_root / "src/main/python/common_lore_index"
             pkg_dir.mkdir(parents=True)
-            for version in ("0.0.4", "0.0.2"):
+            for version in (CANDIDATE_VERSION, "0.0.2"):
                 (repo_root / "pyproject.toml").write_text(f'[project]\nversion = "{version}"\n')
                 (pkg_dir / "__init__.py").write_text(f'__version__ = "{version}"\n')
                 violations = check_version_consistency(repo_root)
                 self.assertEqual(bool(violations), version != DEFAULT_TARGET_VERSION)
         with self.assertRaises(SystemExit), redirect_stdout(io.StringIO()) as output:
             main(["--help"])
-        self.assertIn("(default: 0.0.4)", " ".join(output.getvalue().split()))
+        self.assertIn(f"(default: {CANDIDATE_VERSION})", " ".join(output.getvalue().split()))
 
     def test_version_consistency_missing_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -16,12 +16,12 @@ from common_lore_index.coordinator.local_lifecycle import initialize_coordinator
 from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.config_records import OpsConfig
 from common_lore_index.storage import apply_migrations, default_rdbms_root
-from repomap_test_support.postgres_harness import temporary_postgres
-from repomap_test_support.resource_report_cli_files import (
+from common_lore_index_test_support.postgres_harness import temporary_postgres
+from common_lore_index_test_support.resource_report_cli_files import (
     limit, metric, private_directory, report_leftovers, report_payload, run_cloe,
 )
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
@@ -62,7 +62,7 @@ def test_server_cli_children_attach_reports_across_the_lexical_lifecycle(tmp_pat
     with temporary_postgres() as postgres:
         home, working_copy = _home(tmp_path, postgres)
         forbidden = (home, working_copy, postgres.password, MIXED_V1_GRAPH_ID, core, companion, QUERY)
-        base = ("--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID)
+        base = ("--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID)
 
         def child(command: str, name: str, *extra: str, codes: frozenset[int] = frozenset({0})) -> Any:
             completed = run_cloe(
@@ -133,7 +133,7 @@ def test_server_refusals_precede_admission_and_coordinator_is_refused(tmp_path: 
     existing.write_text("keep", encoding="utf-8")
     with temporary_postgres() as postgres:
         home, working_copy = _home(tmp_path, postgres)
-        base = ("--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID)
+        base = ("--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID)
         unauthorized = run_cloe("ops", "lexical-query", *base, "--query", QUERY,
                                 "--resource-report", str(existing), cwd=tmp_path)
         assert unauthorized.returncode == 1 and "body-authorization-required" in unauthorized.stderr

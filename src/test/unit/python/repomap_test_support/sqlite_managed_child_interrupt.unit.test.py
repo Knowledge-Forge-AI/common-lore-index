@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from repomap_test_support.sqlite_local_harness import interrupt_paused_child
-from repomap_test_support.sqlite_managed_child import ManagedChild
+from common_lore_index_test_support.sqlite_local_harness import interrupt_paused_child
+from common_lore_index_test_support.sqlite_managed_child import ManagedChild
 
 
 def test_managed_child_interrupt_orderly_signal_and_group() -> None:
@@ -89,9 +89,9 @@ def test_interrupt_paused_child_helper(tmp_path: Path) -> None:
 def test_observed_guard_sigint_settles_authentic_receipt_and_owned_group(tmp_path: Path) -> None:
     import coverage
     from runner_coverage import ChildCoverageSession
-    from repomap_test_support import sqlite_local_guard
-    from repomap_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
-    from repomap_test_support.sqlite_local_harness import LocalHarness, await_ready, release
+    from common_lore_index_test_support import sqlite_local_guard
+    from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
+    from common_lore_index_test_support.sqlite_local_harness import LocalHarness, await_ready, release
 
     source = write_shell_source(tmp_path / "source")
     home = write_sqlite_home(tmp_path / "home", graph_toml("interrupt-proof", source))
@@ -100,11 +100,11 @@ def test_observed_guard_sigint_settles_authentic_receipt_and_owned_group(tmp_pat
         coverage_module=coverage, scratch_dir=tmp_path / "coverage",
         source_root=Path(sqlite_local_guard.__file__).parent,
     ) as session:
-        assert harness.cli_json("ops", "sqlite-init", "--repo-map-home", str(home),
+        assert harness.cli_json("ops", "sqlite-init", "--cloe-home", str(home),
                                 "--graph", "interrupt-proof")["result"] == "initialized"
         barrier = tmp_path / "barrier"
         child = harness.start(
-            "ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "interrupt-proof",
+            "ops", "refresh-graph", "--cloe-home", str(home), "--graph", "interrupt-proof",
             extra_env=harness.paused_env("after_commit", barrier),
         )
         try:

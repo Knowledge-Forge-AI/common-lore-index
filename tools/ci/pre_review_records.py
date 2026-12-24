@@ -42,6 +42,7 @@ FINDING_RETURN_CODES = {
 SECRET_TEXT = re.compile(
     r"(?i)(token|password|secret|api[_-]?key)(\s*[:=]\s*)(\S+)"
 )
+DEFAULT_CHECK_TIMEOUT_SECONDS = 300
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,12 @@ class Check:
     policy: str = "exit-zero"
     python_owned: bool = False
     python_entry: str = "interpreter"
+    timeout_seconds: int = DEFAULT_CHECK_TIMEOUT_SECONDS
+
+    def __post_init__(self) -> None:
+        # A missing or non-positive limit would remove the fail-closed timeout.
+        if type(self.timeout_seconds) is not int or self.timeout_seconds <= 0:
+            raise ValueError("check timeout_seconds must be a positive integer")
 
 
 @dataclass(frozen=True)

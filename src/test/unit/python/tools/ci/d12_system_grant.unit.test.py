@@ -44,7 +44,7 @@ REPO_ROOT = Path(__file__).resolve().parents[6]
 
 def _event_payload(grant: dict[str, Any], *, draft: object = True) -> dict[str, Any]:
     pr: dict[str, Any] = {
-        "number": 28,
+        "number": 29,
         "base": {
             "ref": "main",
             "sha": grant["base"],
@@ -61,7 +61,7 @@ def _event_payload(grant: dict[str, Any], *, draft: object = True) -> dict[str, 
     return {
         "action": grant["event_action"],
         **({"before": grant["before"], "after": "d" * 40} if grant["event_action"] == "synchronize" else {}),
-        "number": 28,
+        "number": 29,
         "pull_request": pr,
     }
 
@@ -112,7 +112,7 @@ def _coherent_candidate_record(grant: dict[str, Any]) -> tuple[dict[str, Any], b
     return validate_expected_candidate_record(cand_doc), raw, hashlib.sha256(raw).hexdigest()
 
 
-def test_load_tracked_system_build_grant_matches_ci171_and_refuses_drifted_candidate() -> None:
+def test_load_tracked_system_build_grant_matches_ci180_and_refuses_drifted_candidate() -> None:
     cand_path = REPO_ROOT / DEFAULT_CANDIDATE_RELPATH
     grant_path = REPO_ROOT / DEFAULT_GRANT_RELPATH
     raw_grant, _ = load_and_validate_system_build_grant(grant_path)
@@ -133,7 +133,7 @@ def test_load_tracked_system_build_grant_matches_ci171_and_refuses_drifted_candi
             expected_candidate=live_cand,
             frozen_identity=dict(live_cand["d12_context"]),
         )
-    assert (EXPECTED_PHASE_ID, SPENT_CI113_NONCE, SPENT_CI113_RESERVATION_SHA256) == ('CLOE-CI170REPAIR1', "e64f3c00f5e534736056558e3048ad5a", "c8944eaa5913f57cd94cb6f72ddb4eda0380925c54193e1f0e65163d4766b565"); assert (SPENT_CI114_NONCE, SPENT_CI114_RESERVATION_SHA256) == ("1e26115a9014b0d1426080a7caa57138", "2b66689167899aafb2f537ae4db3d50ddceb8e464128f71979693c9eb0dc2fe6"); assert (SPENT_CI115_NONCE, SPENT_CI115_RESERVATION_SHA256) == ("c7ce7c0b96549e046af7a5ec4e9b95e4", "e9d68de8dbf1a127bd9c1786606aa5e5015b2e6961ba18bca3c9c4422db50b4f"); assert (SPENT_CI138_NONCE, SPENT_CI138_RESERVATION_SHA256) == ("f13a639a93f6ab95f45011f905c5facc", "8ba4cdc59438053ad0732089d4f4dc85b2f028ee2d0c3d718d57a7e8b797e63d"); assert (SPENT_CI139_NONCE, SPENT_CI139_RESERVATION_SHA256) == ("468126a1a148587df20a8dda75d0d4e3", "0b3ab9190d3a3d1deae5733450ac099a24957166ce7c4c858f5e050aef38eb67"); assert (SPENT_CI140_NONCE, SPENT_CI140_RESERVATION_SHA256) == ("23c864a8d997e5ccdc37018c9c2adea9", "a881ed5aad3954f97a216b4e28184ed53128f1cd1427f46fe22a1389d2fcc372"); assert (SPENT_CI141_NONCE, SPENT_CI141_RESERVATION_SHA256) == ("9f5b0c5424a42090fcb8e9b6e953db4b", "f0a8ef46f980f12dc9cc49cb38d3cbf658273790ab804c85df563c0318a83877"); assert (SPENT_CI142_NONCE, SPENT_CI142_RESERVATION_SHA256) == ("6bfa13134cb078233771246e74850978", "20279ba9c466da67867747ab2dfe20c22116cd41367abdc56cb708a4475b974c"); assert (SPENT_CI143_NONCE, SPENT_CI143_RESERVATION_SHA256) == ("a6f6a8c08742985e01590e95cffd85ad", "ed4a26b7079a94abf2c3b1daebcddb07a655ba84141078dc70a074f4addb5dfd"); assert (SPENT_CI144_NONCE, SPENT_CI144_RESERVATION_SHA256) == ("dcbf41dfa43442600d7eb9a3f9c074db", "bb9930be0172ea711c540f4d0d0d1ce2373ec4db73540f367437193bb60de591"); assert (SPENT_CI145_NONCE, SPENT_CI145_RESERVATION_SHA256) == ("f3d84d991ae06b04f7237d38fc54ca72", "5b203f117b3f618fb373ba4d0a92b2aba6d673061c5396dc3320232f39a932a9")
+    assert (EXPECTED_PHASE_ID, SPENT_CI113_NONCE, SPENT_CI113_RESERVATION_SHA256) == ('CLOE-RC010-CHECKPOINT-A', "e64f3c00f5e534736056558e3048ad5a", "c8944eaa5913f57cd94cb6f72ddb4eda0380925c54193e1f0e65163d4766b565"); assert (SPENT_CI114_NONCE, SPENT_CI114_RESERVATION_SHA256) == ("1e26115a9014b0d1426080a7caa57138", "2b66689167899aafb2f537ae4db3d50ddceb8e464128f71979693c9eb0dc2fe6"); assert (SPENT_CI115_NONCE, SPENT_CI115_RESERVATION_SHA256) == ("c7ce7c0b96549e046af7a5ec4e9b95e4", "e9d68de8dbf1a127bd9c1786606aa5e5015b2e6961ba18bca3c9c4422db50b4f"); assert (SPENT_CI138_NONCE, SPENT_CI138_RESERVATION_SHA256) == ("f13a639a93f6ab95f45011f905c5facc", "8ba4cdc59438053ad0732089d4f4dc85b2f028ee2d0c3d718d57a7e8b797e63d"); assert (SPENT_CI139_NONCE, SPENT_CI139_RESERVATION_SHA256) == ("468126a1a148587df20a8dda75d0d4e3", "0b3ab9190d3a3d1deae5733450ac099a24957166ce7c4c858f5e050aef38eb67"); assert (SPENT_CI140_NONCE, SPENT_CI140_RESERVATION_SHA256) == ("23c864a8d997e5ccdc37018c9c2adea9", "a881ed5aad3954f97a216b4e28184ed53128f1cd1427f46fe22a1389d2fcc372"); assert (SPENT_CI141_NONCE, SPENT_CI141_RESERVATION_SHA256) == ("9f5b0c5424a42090fcb8e9b6e953db4b", "f0a8ef46f980f12dc9cc49cb38d3cbf658273790ab804c85df563c0318a83877"); assert (SPENT_CI142_NONCE, SPENT_CI142_RESERVATION_SHA256) == ("6bfa13134cb078233771246e74850978", "20279ba9c466da67867747ab2dfe20c22116cd41367abdc56cb708a4475b974c"); assert (SPENT_CI143_NONCE, SPENT_CI143_RESERVATION_SHA256) == ("a6f6a8c08742985e01590e95cffd85ad", "ed4a26b7079a94abf2c3b1daebcddb07a655ba84141078dc70a074f4addb5dfd"); assert (SPENT_CI144_NONCE, SPENT_CI144_RESERVATION_SHA256) == ("dcbf41dfa43442600d7eb9a3f9c074db", "bb9930be0172ea711c540f4d0d0d1ce2373ec4db73540f367437193bb60de591"); assert (SPENT_CI145_NONCE, SPENT_CI145_RESERVATION_SHA256) == ("f3d84d991ae06b04f7237d38fc54ca72", "5b203f117b3f618fb373ba4d0a92b2aba6d673061c5396dc3320232f39a932a9")
     assert SPENT_CI70_NONCE == "2ca8d5a3ad7645798437728db064e8d4"
     assert SPENT_CI70_RESERVATION_SHA256 == "aba49e31a10db6bb6326e48f0fd681ede763e3be0fa86f37ddda1bae0df76a91"
     assert SPENT_CI71_NONCE == "549ee11fd8a44b4f8723030412032fa3"
@@ -171,14 +171,14 @@ def test_load_tracked_system_build_grant_matches_ci171_and_refuses_drifted_candi
     assert grant["schema"] == SYSTEM_BUILD_GRANT_SCHEMA
     assert grant["platform"] == "linux/amd64"
     assert grant["owner"] == "main-system-gate"
-    assert grant["workflow_ordinal"] == 171
+    assert grant["workflow_ordinal"] == 180
     assert grant["workflow_attempt"] == 1
-    assert (grant["maximum_total"], grant["maximum_per_platform"]) == (76, 76)
+    assert (grant["maximum_total"], grant["maximum_per_platform"]) == (84, 84)
     assert grant["before"] == EXPECTED_BEFORE_SHA
     assert grant["base"] == EXPECTED_BASE_SHA
     assert grant["approval_sha256"] == EXPECTED_APPROVAL_SHA256
     assert grant["ledger_before_sha256"] == EXPECTED_LEDGER_BEFORE_SHA256
-    assert grant["pull_request"] == 28 and grant["repository"] == "Knowledge-Forge-AI/common-lore-index"
+    assert grant["pull_request"] == 29 and grant["repository"] == "Knowledge-Forge-AI/common-lore-index"
     assert len(grant_sha) == 64
 
 
@@ -216,7 +216,7 @@ def test_validate_system_build_grant_rejects_boolean_or_tampered_fields() -> Non
         ("approval_sha256", "afb7670b0a5353d112a5ee161b2c2518a829147940f889ab923560b0c31a015f"), ("approval_sha256", "94d71498c0cccaea469394b9ab7b76677659daba16dd99eff5300acf90e4e831"),
         ("approval_sha256", "fb8c1490d7d8f630b667a508022fcb56716741ee4e0b53fcb667f107445f3795"), ("approval_sha256", "e88b10a33b75584d6bf06bb5ba13e11280a8f779443c41da03a5ad3b01cd34f7"),
         ("approval_sha256", "5073476b8c17f77f56cc127ea701a5bd37c9c2d3605547a27e721939e59c9183"), ("approval_sha256", "86c2230c40de636d2333c1282e170b5951be374a3721b163dd968bd29a2edbb1"),
-        ("approval_sha256", "335e5452cd2ba9e5c19ddbdac3d9256404a23501ba975c73e5ace6145ef75bc1"), ("approval_sha256", "8d984243d7d56599b1e96005b03f5953d93246cf467986a3590b291a7ff9f44e"), ("approval_sha256", "3" * 64), ("ledger_before_sha256", "1cc8dea0eed060628e427f052df5968118e91d015b8fc3c8792516314b84f6d5"),
+        ("approval_sha256", "335e5452cd2ba9e5c19ddbdac3d9256404a23501ba975c73e5ace6145ef75bc1"), ("approval_sha256", "8d984243d7d56599b1e96005b03f5953d93246cf467986a3590b291a7ff9f44e"), ("approval_sha256", "e92f8fc5dd561f04ee119f249f23d71e7730bf2d5c204a9e8cc88fbfda09f765"), ("approval_sha256", "81d05a06b58225d7188546f16dff4f290d62b4e53b4927e0e5d3aa0831559bb6"), ("ledger_before_sha256", "2948aaecc4a2ca3d829158796ed4fe086f48943f8742b1ae8119c39365b70d46"), ("approval_sha256", "2f819e943053065208f9579e550f2b770c2f57561b7b7370c3cfc3793a8a07df"), ("ledger_before_sha256", "0a370782bbbdf96d9847f29a93438426888f0eb8739e532fd5275cc4c9285e20"), ("approval_sha256", "8156463f3040a0410ab41ac133a2686d892fbf316d41dae3685a03fc3fa2f561"), ("ledger_before_sha256", "3b6212835f792476dae7d9ce2a5fb731a11ac20f8b12c6c7ef4d767f85ce1154"), ("approval_sha256", "3" * 64), ("ledger_before_sha256", "1cc8dea0eed060628e427f052df5968118e91d015b8fc3c8792516314b84f6d5"),
         ("ledger_before_sha256", "cc8f1d659c10d4d3ed36bd38daf8cc95ddb21cf2781026a89d30061e85af8ed6"),
         ("ledger_before_sha256", "54787ff8a0f8692bff0a2d47221bc20ac12be67610f8e937b770ef8671c24fc7"), ("ledger_before_sha256", "2129c892344ea4e276c0fcc01059fae7871493a36e27c1ae2bfdb51f35edc383"),
         ("ledger_before_sha256", "dea9cb989fbf576ca127158ee1940c223abe8293dcbfecba0c3a24e11578665e"), ("ledger_before_sha256", "624951d3066611d824430d8eeccb3f1870aae1202f69c61a6f7c25025dc295eb"),
@@ -304,7 +304,7 @@ def test_write_and_load_system_admission_proof_enforces_0600_and_no_overwrite(
         require_parent_mode_0700=True,
     )
     assert loaded_sha == written_sha
-    assert loaded["approval_id"] == "pr-28"
+    assert loaded["approval_id"] == "pr-29"
 
     os.chmod(proof_file, 0o644)
     with pytest.raises(D12SystemGrantError, match="mode 0600"):
@@ -340,7 +340,7 @@ def test_verify_host_system_proof_for_dispatch_validates_live_bindings(tmp_path:
         "GITHUB_REPOSITORY": str(grant["repository"]),
         "GITHUB_BASE_REF": "main",
         "GITHUB_HEAD_REF": "staging",
-        "GITHUB_WORKFLOW_REF": f"{grant['repository']}/{grant['workflow_path']}@refs/pull/28/merge",
+        "GITHUB_WORKFLOW_REF": f"{grant['repository']}/{grant['workflow_path']}@refs/pull/29/merge",
         "GITHUB_RUN_NUMBER": str(grant["workflow_ordinal"]),
         "GITHUB_RUN_ID": "12345678",
         "GITHUB_RUN_ATTEMPT": "1",
@@ -368,8 +368,8 @@ def test_verify_host_system_proof_for_dispatch_validates_live_bindings(tmp_path:
         candidate_tree="b" * 40,
         candidate_base_parent=str(grant["base"]),
         candidate_head_parent="d" * 40,
-        approval_id="pr-28",
-        pr_number="28",
+        approval_id="pr-29",
+        pr_number="29",
         repository=str(grant["repository"]),
     )
     verified = verify_host_system_proof_for_dispatch(

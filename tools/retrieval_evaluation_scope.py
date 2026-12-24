@@ -8,6 +8,16 @@ from typing import Any, Protocol
 from common_lore_index.retrieval.lexical_policy import normalize_lexical_path_prefix
 
 
+W3_DEFAULT_ARMS: tuple[str, ...] = (
+    "native_tools_baseline",
+    "current_graph_baseline:sqlite",
+    "current_graph_baseline:postgresql",
+    "captured_projection_reference:sqlite",
+    "captured_projection_reference:postgresql",
+    "postgres_native_fts:postgresql",
+)
+
+
 @dataclass(frozen=True, slots=True)
 class EvaluationPathPrefix:
     raw: str
@@ -37,15 +47,11 @@ def source_path_matches_prefix(relative_path: str, prefix: str | None) -> bool:
     return scope is None or scope.matches(relative_path)
 
 
-class NativeEvaluationRequest(Protocol):
-    """Query-only input. The native adapter never reads grading information."""
+class EvaluationQueryRequest(Protocol):
+    """Query-only execution shape shared by the mixed-v1 observation adapters."""
 
     @property
     def graph_id(self) -> str: ...
-    @property
-    def task_id(self) -> str: ...
-    @property
-    def question(self) -> str: ...
     @property
     def selected_bindings(self) -> tuple[str, ...]: ...
     @property
@@ -56,3 +62,12 @@ class NativeEvaluationRequest(Protocol):
     def intended_match_surface(self) -> str: ...
     @property
     def permitted_query_plan(self) -> Mapping[str, Any]: ...
+
+
+class NativeEvaluationRequest(EvaluationQueryRequest, Protocol):
+    """Native baseline adds input text and an opaque task identity."""
+
+    @property
+    def task_id(self) -> str: ...
+    @property
+    def question(self) -> str: ...

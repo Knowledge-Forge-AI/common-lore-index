@@ -4,15 +4,29 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from common_lore_index.retrieval.context_identity import (
-    ContextIdentityError,
-    normalize_accepted_publication,
-    parse_snapshot_vector as parse_strict_snapshot_vector,
-)
 from common_lore_index.storage.errors import StorageSchemaError
 from common_lore_index.storage.sql_core import sql_literal
+
+
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
+
+
+def postgres_expected_publication_sql(pin: ExpectedPublicationPin | None) -> str:
+    """Match the already-selected current run without choosing an older matching run."""
+    if pin is None:
+        return "TRUE"
+    pin.validate()
+    return (
+        f"acc.run_id = {pin.accepted_run_id} AND acc.generation = {pin.generation}"
+        f" AND acc.publication_bundle_id = {sql_literal(pin.publication_bundle_id)}"
+        f" AND acc.snapshot_manifest_id = {sql_literal(pin.snapshot_manifest_id)}"
+        f" AND acc.extraction_receipt_id = {sql_literal(pin.extraction_receipt_id)}"
+        f" AND acc.publication_job_id::text = {sql_literal(pin.job_id)}"
+        f" AND acc.publication_attempt = {pin.attempt}"
+    )
 
 
 def postgres_repo_predicate_sql(
@@ -120,6 +134,12 @@ def postgres_accepted_json_sql(*, context_identity: bool = False) -> str:
 
 def parse_snapshot_vector(raw_vector: Any) -> list[list[Any]]:
     """Normalize snapshot_vector_json into [[binding_id, revision, snapshot_id], ...]."""
+    # SQL builders also load this module during storage package initialization.
+    from common_lore_index.retrieval.context_identity import (
+        ContextIdentityError,
+        parse_snapshot_vector as parse_strict_snapshot_vector,
+    )
+
     if isinstance(raw_vector, str):
         try:
             parsed = json.loads(raw_vector)
@@ -146,6 +166,8 @@ def format_postgres_accepted_publication(
             "run_id": int(accepted["run_id"]),
             "publication_bundle_id": str(accepted["publication_bundle_id"]),
         }
+    from common_lore_index.retrieval.context_identity import ContextIdentityError, normalize_accepted_publication
+
     try:
         identity_input = dict(accepted)
         if "snapshot_vector_json" in identity_input:

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -221,6 +222,8 @@ def test_systemd_keeps_exact_legacy_description_without_accepting_other_drift(
     adapter = SystemdUserAdapter(user_home=tmp_path / "user", uid=1000)
     with patch.object(contract, "_IMPORT_PACKAGE", module):
         spec = build_service_package_spec(tmp_path / "home")
+    if module == "repomap_kg":
+        spec = replace(spec, foreground_argv=(*spec.foreground_argv[:5], "--repo-map-home", *spec.foreground_argv[6:]))
     current = adapter.render(spec)
     description = b"\nDescription=Common Lore Index foreground coordinator\n"
     legacy_description = b"\nDescription=RepoMap foreground coordinator\n"

@@ -6,7 +6,18 @@ import math
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
+
+
+class ExecutionState(StrEnum):
+    """Five-value execution state separate from retrieval grading."""
+
+    COMPLETED = "completed"
+    FAILED = "failed"
+    UNAVAILABLE = "unavailable"
+    REFUSED = "refused"
+    NOT_RUN = "not_run"
 
 
 @dataclass(frozen=True)
@@ -272,6 +283,7 @@ __all__ = [
     "ByteLayerAccounting",
     "EVALUATOR_BYTE_BREAKDOWN_SCHEMA_V1",
     "EvaluatorByteBreakdownV1",
+    "ExecutionState",
     "ExternalAgentCostSummary",
     "TimingSummary",
     "compute_external_agent_cost",

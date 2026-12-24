@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Callable, Mapping
+
+if TYPE_CHECKING:
+    from ci.python_retention_support_projection import SupportNamespaceProjection
 
 from ci.python_retention_history_git import HistoryValidationError
 from ci.python_retention_dynamic_history import active_boundaries, validate_dynamic_transition
@@ -59,12 +62,14 @@ def _validate_member_path(path: object) -> str:
     return path
 
 
-def validate_cohorts(data: Mapping[str, Any]) -> list[dict[str, Any]]:
+def validate_cohorts(
+    data: Mapping[str, Any], *, support: SupportNamespaceProjection | None = None,
+) -> list[dict[str, Any]]:
     """Validate the stable cohort extension within an inventory document."""
     if not isinstance(data, Mapping):
         raise HistoryValidationError("inventory data must be a mapping")
     try:
-        active_boundaries(data)
+        active_boundaries(data, support=support)
     except ValueError as error:
         raise HistoryValidationError(str(error)) from error
 
@@ -216,6 +221,7 @@ def validate_cohorts(data: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 def _validate_admitted_replacement(
     source: str, cohort: Mapping[str, Any], data: Mapping[str, Any],
+    support: SupportNamespaceProjection | None = None,
 ) -> None:
     """Carry each removed obligation to live members of its original cohort."""
     # Reuse the inventory history parser; the import is deferred because that
@@ -225,7 +231,6 @@ def _validate_admitted_replacement(
     _, targets, _, _ = _parse_history(data)
     current = {entry["path"] for entry in data["files"]}
     members = set(cohort["members"])
-
     def walk(path: str, visiting: set[str]) -> None:
         if path in visiting:
             raise HistoryValidationError(f"cyclic admitted replacement: {source}")
@@ -235,7 +240,8 @@ def _validate_admitted_replacement(
                     f"admitted successor must remain in original cohort: {path}"
                 )
             return
-        successors = targets.get(path)
+        mapped = support.paths.get(path) if support is not None else None
+        successors = (mapped,) if mapped is not None else targets.get(path)
         if not successors:
             raise HistoryValidationError(
                 f"admitted cohort member cannot be removed without live successors: {path}"
@@ -247,11 +253,21 @@ def _validate_admitted_replacement(
 
 
 def validate_cohort_transition(
-    older_data: Mapping[str, Any], newer_data: Mapping[str, Any]
+    older_data: Mapping[str, Any], newer_data: Mapping[str, Any],
+    *,
+    older_support: SupportNamespaceProjection | None = None,
+    newer_support: SupportNamespaceProjection | None = None,
+    rationale_permit: Callable[[Mapping[str, tuple[str, str]]], bool] | None = None,
+    move_permit: Callable[[Mapping[str, tuple[str, str]]], bool] | None = None,
 ) -> None:
-    """Enforce cohort immutability and monotonic admission across a lineage edge."""
+    """Enforce cohort immutability and monotonic admission across a lineage edge.
+
+    ``rationale_permit`` receives every changed rationale on this edge, keyed by
+    cohort id as ``(old, new)``; ``move_permit`` receives every reassigned member,
+    keyed by path as ``(old id, new id)``. Only committed ADR allowances may accept.
+    """
     try:
-        validate_dynamic_transition(older_data, newer_data)
+        validate_dynamic_transition(older_data, newer_data, older_support=older_support, newer_support=newer_support)
     except ValueError as error:
         raise HistoryValidationError(str(error)) from error
     older_has = ("cohort_schema" in older_data) or ("cohorts" in older_data)
@@ -262,11 +278,11 @@ def validate_cohort_transition(
     if older_has and not newer_has:
         raise HistoryValidationError("cohort schema extension cannot disappear once introduced")
     if not older_has and newer_has:
-        validate_cohorts(newer_data)
+        validate_cohorts(newer_data, support=newer_support)
         return
 
-    older_cohorts = validate_cohorts(older_data)
-    newer_cohorts = validate_cohorts(newer_data)
+    older_cohorts = validate_cohorts(older_data, support=older_support)
+    newer_cohorts = validate_cohorts(newer_data, support=newer_support)
 
     older_by_id = {c["id"]: c for c in older_cohorts}
     newer_by_id = {c["id"]: c for c in newer_cohorts}
@@ -279,14 +295,31 @@ def validate_cohort_transition(
         if old_id not in newer_by_id:
             raise HistoryValidationError(f"cohort cannot disappear: {old_id}")
 
+    rationale_changes = {
+        cid: (c["rationale"], newer_by_id[cid]["rationale"])
+        for cid, c in older_by_id.items() if newer_by_id[cid]["rationale"] != c["rationale"]
+    }
+    rationale_allowed: bool | None = None
+    moves = {m: (cid, newer_by_member[m]["id"]) for cid, c in older_by_id.items()
+             for m in c["members"] if m in newer_by_member and newer_by_member[m]["id"] != cid}
+    move_allowed: list[bool] = []
+
+    def moved_ok(member: str) -> bool:
+        if member in moves and not move_allowed:
+            move_allowed.append(move_permit is not None and move_permit(moves))
+        return member in moves and move_allowed[0]
+
     for old_id, old_c in older_by_id.items():
         new_c = newer_by_id[old_id]
         if new_c["root"] != old_c["root"]:
             raise HistoryValidationError(f"cohort root cannot change: {old_id}")
         if new_c["governing_profile"] != old_c["governing_profile"]:
             raise HistoryValidationError(f"cohort governing_profile cannot change: {old_id}")
-        if new_c["rationale"] != old_c["rationale"]:
-            raise HistoryValidationError(f"cohort rationale cannot change: {old_id}")
+        if old_id in rationale_changes:
+            if rationale_allowed is None:
+                rationale_allowed = rationale_permit is not None and rationale_permit(rationale_changes)
+            if not rationale_allowed:
+                raise HistoryValidationError(f"cohort rationale cannot change: {old_id}")
 
         if old_c["admission"] == "admitted" and new_c["admission"] != "admitted":
             raise HistoryValidationError(
@@ -299,7 +332,8 @@ def validate_cohort_transition(
 
         if old_c["admission"] == "admitted":
             for member in sorted(removed):
-                _validate_admitted_replacement(member, new_c, newer_data)
+                if not moved_ok(member):
+                    _validate_admitted_replacement(member, new_c, newer_data, newer_support)
         else:
             if removed:
                 newer_transitions = {
@@ -311,13 +345,16 @@ def validate_cohort_transition(
                     if isinstance(d, Mapping) and isinstance(d.get("from"), str)
                 } if isinstance(newer_data.get("decompositions"), list) else set()
                 for m in removed:
+                    if newer_support is not None and m in newer_support.paths:
+                        _validate_admitted_replacement(m, new_c, newer_data, newer_support)
+                        continue
                     if m not in newer_transitions and m not in newer_decomps:
                         raise HistoryValidationError(
                             f"cohort member cannot silently change: {m} from {old_id}"
                         )
 
         for m in old_members:
-            if m in newer_by_member and newer_by_member[m]["id"] != old_id:
+            if m in newer_by_member and newer_by_member[m]["id"] != old_id and not moved_ok(m):
                 raise HistoryValidationError(
                     f"cohort member cannot be reassigned: {m} from {old_id} to {newer_by_member[m]['id']}"
                 )

@@ -13,6 +13,7 @@ from common_lore_index.retrieval.context_contracts import (
     COMPACT_CONTEXT_SCHEMA_VERSION,
     MAX_BUDGET_BYTES,
     MIN_BUDGET_BYTES,
+    context_absence_basis,
 )
 
 DISPLAY_NAME_CAP_BYTES = 512
@@ -201,10 +202,7 @@ def maximally_compacted_skeleton_bytes(packet: dict[str, Any]) -> int:
                 int(packet["scope"].get("selected_binding_count") or 0) > 0
                 or int(packet["scope"].get("path_prefix_count") or 0) > 0
             )
-            packet["absence_basis"] = (
-                "stored_direct_locatable_metadata_fields_in_selected_scope"
-                if is_scoped else "stored_metadata_fields_in_selected_scope"
-            )
+            packet["absence_basis"] = context_absence_basis(packet.get("effective_mode"), scoped=is_scoped)
         packet["work_ledger"] = {**saved_work, "actual_bytes": 0}
         _withhold_target_echo(packet)
         _withhold_scope_echo(packet)

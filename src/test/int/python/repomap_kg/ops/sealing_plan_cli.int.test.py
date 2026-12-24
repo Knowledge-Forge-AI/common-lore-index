@@ -13,14 +13,14 @@ import os
 from pathlib import Path
 
 from common_lore_index.ops.config_local import load_graph_registry_config_home
-from repomap_test_support.resource_report_cli_files import run_cloe
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.resource_report_cli_files import run_cloe
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     materialize_mixed_v1_working_copy,
     write_mixed_v1_postgres_home,
 )
-from repomap_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
-from repomap_test_support.sqlite_local_harness import LocalHarness
+from common_lore_index_test_support.sqlite_local_fixtures import graph_toml, write_shell_source, write_sqlite_home
+from common_lore_index_test_support.sqlite_local_harness import LocalHarness
 
 GRAPH = "plan-local"
 POSTGRES_IMPLEMENTATION = {"common_lore_index.ops.refresh", "common_lore_index.storage.staged_ingestion", "psycopg"}
@@ -52,7 +52,7 @@ def test_local_plan_is_driver_free_metadata_only_and_matches_the_tree(tmp_path: 
     home = write_sqlite_home(tmp_path / "home", graph_toml(GRAPH, source))
     harness = LocalHarness(tmp_path / "harness", block_psycopg=True)
     before = _snapshot([source, home])
-    completed = harness.run("ops", "sealing-plan", "--repo-map-home", str(home), "--graph", GRAPH, "--json")
+    completed = harness.run("ops", "sealing-plan", "--cloe-home", str(home), "--graph", GRAPH, "--json")
     assert completed.returncode == 0, completed.stderr
     assert harness.forbidden_events() == []
     assert not harness.imported_modules() & POSTGRES_IMPLEMENTATION
@@ -67,10 +67,10 @@ def test_local_plan_is_driver_free_metadata_only_and_matches_the_tree(tmp_path: 
     for forbidden in (str(source), str(home), GRAPH, "lib.sh"):
         assert forbidden not in completed.stdout
 
-    refused = harness.run("ops", "sealing-plan", "--repo-map-home", str(home), "--graph", GRAPH,
+    refused = harness.run("ops", "sealing-plan", "--cloe-home", str(home), "--graph", GRAPH,
                           "--sealing-max-entries", "2")
     assert refused.returncode == 1 and "refusal: directory_entries" in refused.stdout
-    unknown = harness.run("ops", "sealing-plan", "--repo-map-home", str(home), "--graph", "absent")
+    unknown = harness.run("ops", "sealing-plan", "--cloe-home", str(home), "--graph", "absent")
     assert unknown.returncode == 1 and unknown.stderr.strip() == "ERROR: sealing-plan-unknown-graph"
 
 
@@ -83,7 +83,7 @@ def test_server_home_plan_never_connects_to_its_database(tmp_path: Path) -> None
     config = load_graph_registry_config_home(home)
     graph = next(item for item in config.graphs if item.id == MIXED_V1_GRAPH_ID)
     roots = [Path(binding.root_path_expanded) for binding in graph.effective_source_bindings]
-    completed = run_cloe("ops", "sealing-plan", "--repo-map-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
+    completed = run_cloe("ops", "sealing-plan", "--cloe-home", str(home), "--graph", MIXED_V1_GRAPH_ID,
                          "--json", cwd=tmp_path)
     assert completed.returncode == 0, completed.stderr
     plan = json.loads(completed.stdout)

@@ -30,9 +30,9 @@ from common_lore_index.storage.sqlite_local import connection, restore
 from common_lore_index.storage.sqlite_local.connection import publisher_lock
 from common_lore_index.storage.sqlite_local.publisher import publish_generation
 from common_lore_index.storage.sqlite_local.schema import LocalStoreError
-from repomap_test_support.cli_in_process import run_repo_map_in_process
-from repomap_test_support.host_read_store_config import fail_if_reached, setup_owned_config
-from repomap_test_support.sqlite_local_fixtures import (
+from common_lore_index_test_support.cli_in_process import run_repo_map_in_process
+from common_lore_index_test_support.host_read_store_config import fail_if_reached, setup_owned_config
+from common_lore_index_test_support.sqlite_local_fixtures import (
     generation_bundle,
     graph_toml,
     publication_for,
@@ -93,7 +93,7 @@ def _published(tmp_path: Path, generations: int = 1, graph: str = "zulu") -> Pat
 
 
 def _run(home: Path, command: str, *args: str) -> tuple[int, str, str]:
-    return run_repo_map_in_process("ops", command, "--repo-map-home", str(home), *args)
+    return run_repo_map_in_process("ops", command, "--cloe-home", str(home), *args)
 
 
 def _refused(tmp_path: Path, home: Path, command: str, *args: str) -> str:
@@ -137,7 +137,7 @@ def test_text_summaries(tmp_path: Path) -> None:
 def test_postgres_home_refuses_both_commands_without_side_effects(tmp_path: Path) -> None:
     home = tmp_path / "pg"
     home.mkdir()
-    (home / "repomap.rpl.toml").write_text(setup_owned_config(), encoding="utf-8")
+    (home / "repomap.local.cloe.toml").write_text(setup_owned_config(), encoding="utf-8")
     (tmp_path / "bk").mkdir()
     before = sorted(path.name for path in home.rglob("*"))
     for command, option in (("sqlite-backup", "--output"), ("sqlite-restore", "--backup")):

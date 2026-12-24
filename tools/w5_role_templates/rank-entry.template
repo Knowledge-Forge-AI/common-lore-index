@@ -1,0 +1,199 @@
+from hashlib import sha256
+import re
+import sys
+from w5_rank_guest_command import run_rank_guest
+
+_KNOWN_FAILURES = frozenset((
+    'w5_catalog_child',
+    'w5_catalog_duplicate_oid',
+    'w5_catalog_inventory',
+    'w5_catalog_oid',
+    'w5_catalog_relation',
+    'w5_catalog_wire',
+    'w5_entry_alternate_credentials',
+    'w5_entry_argv',
+    'w5_entry_argv_flags',
+    'w5_entry_bootstrap',
+    'w5_entry_command',
+    'w5_entry_configuration_members',
+    'w5_entry_credential_binding',
+    'w5_entry_credential_path',
+    'w5_entry_credentials',
+    'w5_entry_cross_role_visibility',
+    'w5_entry_environment',
+    'w5_entry_mode',
+    'w5_entry_policy',
+    'w5_entry_policy_digest',
+    'w5_entry_source_pin',
+    'w5_guest_kernel_mask',
+    'w5_guest_mount_census',
+    'w5_guest_mount_ipc',
+    'w5_guest_mount_rights',
+    'w5_guest_native_command',
+    'w5_guest_nested_mount',
+    'w5_guest_runtime_digest',
+    'w5_guest_runtime_role',
+    'w5_guest_unexpected_writable_mount',
+    'w5_model_cleanup_attempt',
+    'w5_model_cleanup_binding',
+    'w5_model_cleanup_digest',
+    'w5_model_cleanup_response',
+    'w5_model_cleanup_response_drift',
+    'w5_native_configuration_census',
+    'w5_native_configuration_digest',
+    'w5_native_configuration_effective_credential',
+    'w5_native_configuration_grant',
+    'w5_native_configuration_member',
+    'w5_native_configuration_member_drift',
+    'w5_native_credential_file',
+    'w5_native_guest_evidence_owners',
+    'w5_native_rank_approved_plan',
+    'w5_native_rank_command',
+    'w5_native_rank_guest_owners',
+    'w5_native_worker_complete_plan',
+    'w5_native_worker_launch',
+    'w5_native_worker_partial_fit',
+    'w5_native_worker_partial_vector',
+    'w5_native_worker_publication_binding',
+    'w5_native_worker_publish_commitment',
+    'w5_native_worker_publish_source',
+    'w5_native_worker_ranking_readback',
+    'w5_native_worker_request_bytes',
+    'w5_native_worker_runtime_binding',
+    'w5_postgres_publication_drift',
+    'w5_publication_artifact_size',
+    'w5_publication_attempt_path',
+    'w5_publication_control_sqlite_graph',
+    'w5_publication_control_sqlite_scope',
+    'w5_publication_control_sqlite_type',
+    'w5_publication_controls_catalog',
+    'w5_publication_controls_digest',
+    'w5_publication_controls_policy',
+    'w5_publication_controls_scope',
+    'w5_publication_controls_shape',
+    'w5_publication_controls_sqlite_route',
+    'w5_publication_manifest',
+    'w5_publication_object_store',
+    'w5_publication_policy_file_limit',
+    'w5_publication_policy_pin',
+    'w5_publication_policy_wire',
+    'w5_publication_recipe',
+    'w5_publication_route_config_wire',
+    'w5_publication_route_graph_shape',
+    'w5_publication_route_recipe_pin',
+    'w5_publication_route_role',
+    'w5_publication_route_sqlite_pin',
+    'w5_publication_spool',
+    'w5_rank_auxiliary_attempt',
+    'w5_rank_auxiliary_markers',
+    'w5_rank_auxiliary_wire',
+    'w5_rank_auxiliary_worker_source',
+    'w5_rank_command_controls',
+    'w5_rank_command_owner_drift',
+    'w5_rank_command_release_artifact',
+    'w5_rank_command_runtime',
+    'w5_rank_command_runtime_mounts',
+    'w5_rank_command_sqlite_route_drift',
+    'w5_rank_command_template_pin',
+    'w5_rank_custody_envelope',
+    'w5_rank_custody_envelope_binding',
+    'w5_rank_custody_envelope_config',
+    'w5_rank_custody_envelope_owner',
+    'w5_rank_custody_envelope_shape',
+    'w5_rank_entry_command_owner',
+    'w5_rank_entry_custody_drift',
+    'w5_rank_entry_mount_drift',
+    'w5_rank_publication_config',
+    'w5_rank_publication_login',
+    'w5_rank_publication_readback',
+    'w5_rank_runtime_catalog',
+    'w5_rank_runtime_plan',
+    'w5_rank_runtime_policy',
+    'w5_rank_runtime_recipe',
+    'w5_rank_runtime_worker_source',
+    'w5_rank_text_evidence',
+    'w5_rank_text_nodes',
+    'w5_rank_text_payload',
+    'w5_rank_text_pin',
+    'w5_rank_text_publication',
+    'w5_rank_text_repository',
+    'w5_role_backing_drift',
+    'w5_role_command',
+    'w5_role_command_arguments',
+    'w5_role_command_bootstrap',
+    'w5_role_command_credential',
+    'w5_role_command_scope',
+    'w5_role_command_source',
+    'w5_role_command_template',
+    'w5_role_cross_role_backing',
+    'w5_role_database_binding',
+    'w5_role_environment',
+    'w5_role_host_source',
+    'w5_role_identity_shape',
+    'w5_role_intra_role_backing',
+    'w5_role_mount_binding',
+    'w5_role_mount_census',
+    'w5_role_network',
+    'w5_role_owner_and_state',
+    'w5_role_process_containment',
+    'w5_role_recursive_mount_policy',
+    'w5_role_shared_evidence_backing',
+    'w5_sqlite_accepted_publication',
+    'w5_sqlite_portable_receipt',
+    'w5_sqlite_publication_database',
+    'w5_sqlite_publication_drift',
+))
+
+
+
+def _closed_error(error):
+    kinds = {
+        FileNotFoundError: "missing", PermissionError: "permission", TimeoutError: "timeout",
+        OSError: "os", RuntimeError: "runtime", ValueError: "value",
+    }
+    kind = kinds.get(type(error), "other")
+    lexical = type(error).__module__ == "common_lore_index.storage.lexical_driver"
+    if lexical:
+        categories = {
+            "lexical_permission_denied": "permission", "lexical_database_missing": "database",
+            "lexical_authentication_failed": "authentication", "lexical_connection_failed": "connection",
+            "lexical_statement_timeout": "timeout", "lexical_lock_not_available": "lock",
+            "lexical_read_only_violation": "read_only", "lexical_serialization_conflict": "conflict",
+            "lexical_query_failed": "query", "lexical_role_denied": "role_denied",
+        }
+        error_kind = getattr(error, "code", None)
+        sqlstate = getattr(error, "sqlstate", None)
+        category = categories.get(error_kind, "other") if type(error_kind) is str else "other"
+        state = sqlstate.lower() if type(sqlstate) is str and re.fullmatch("[A-Z0-9]{5}", sqlstate) else "none"
+        label = f"w5_sql_{category}_{state}"
+    else:
+        label = "w5_diag_" + kind
+    code = label
+    traceback = error.__traceback__
+    seen = 0
+    pattern = r"/source/(?:entry|installed|tools)/[a-zA-Z0-9_./-]+\.py"
+    while traceback is not None and seen < 64:
+        filename = traceback.tb_frame.f_code.co_filename
+        line = traceback.tb_lineno
+        driver_frame = filename.endswith("/common_lore_index/storage/lexical_driver.py")
+        if 1 <= line < 1_000_000 and re.fullmatch(pattern, filename) and not (lexical and driver_frame):
+            pin = sha256(filename.encode("ascii")).hexdigest()[:12]
+            code = f"{label}_site_{pin}_line_{line}"
+        traceback = traceback.tb_next
+        seen += 1
+    return code
+
+
+try:
+    run_rank_guest(sys.argv[1:], bootstrap_sha256='@BOOTSTRAP_SHA256@', runtime_receipt_sha256='@RUNTIME_RECEIPT_SHA256@', rank_auxiliary_sha256='@RANK_AUXILIARY_SHA256@')
+except (OSError, RuntimeError, ValueError) as error:
+    args = sys.argv[1:]
+    if len(args) == 8 and @MODE_CONDITION@:
+        tag = str(error).removeprefix('matched_input:')
+        if tag in _KNOWN_FAILURES:
+            sys.stderr.write('w5_rank_guest_failed:' + tag + '\n')
+        else:
+            sys.stderr.write('w5_rank_guest_failed:' + _closed_error(error) + '\n')
+    else:
+        sys.stderr.write('w5_rank_guest_failed\n')
+    raise SystemExit(2) from None

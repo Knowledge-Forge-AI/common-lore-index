@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
-from common_lore_index.retrieval.context_assembly import ContextReadPort, build_compact_context
-from common_lore_index.retrieval.context_budget import serialize_compact_json
-from common_lore_index.retrieval.context_contracts import ContextRequest
+from common_lore_index.retrieval.context_assembly import ContextReadPort
 from common_lore_index.server.context_read_sqlite import SqliteContextReadAdapter
+from retrieval_evaluation_context_arm_request import context_graph_arm_request
 from retrieval_evaluation_context_catalog import ContextEvaluationTask
 from retrieval_evaluation_context_grading import grade_graph_packet, grade_native_envelope
+from retrieval_evaluation_context_graph_execution import observe_context_graph
 from retrieval_evaluation_context_native import (
     ContextNativeView,
     execute_context_native_task,
@@ -71,39 +70,13 @@ def _run_arm_observation(
             "elapsed_ms": max(0, int(elapsed_ns / 1_000_000)),
         }
 
-    t0 = time.monotonic()
-    if arm in ("current_graph_navigation_sqlite", "current_graph_navigation_postgres"):
-        is_pg = arm.endswith("_postgres")
-        adapter: ContextReadPort | None = postgres_adapter if is_pg else sqlite_adapter
-        if adapter is None:
-            return {"status": "unavailable", "unavailable_reason": "postgres_adapter_required", "gold_locator_rank": None}
-        pkt = build_compact_context(
-            ContextRequest(
-                graph_id=adapter.graph_id, mode="current_literal_enumeration", query=task.query,
-                canonical_key=task.canonical_key, intent=None, budget_bytes=65536,
-                max_items=16, expand_depth=0,
-            ),
-            adapter,
-        )
-    else:
-        is_pg = arm.endswith("_postgres")
-        adapter = postgres_adapter if is_pg else sqlite_adapter
-        if adapter is None:
-            return {"status": "unavailable", "unavailable_reason": "postgres_adapter_required", "gold_locator_rank": None}
-        exp = task.expand_depth if arm.startswith("compact_context_") else 0
-        b_bytes = task.budget_bytes if arm.startswith("compact_context_") else 65536
-        pkt = build_compact_context(
-            ContextRequest(
-                graph_id=adapter.graph_id, mode=task.mode, query=task.query,
-                canonical_key=task.canonical_key, intent=task.intent,
-                kinds=(task.kind,) if task.kind else (), budget_bytes=b_bytes,
-                max_items=16, expand_depth=exp,
-            ),
-            adapter,
-        )
+    adapter: ContextReadPort | None = postgres_adapter if arm.endswith("_postgres") else sqlite_adapter
+    if adapter is None:
+        return {"status": "unavailable", "unavailable_reason": "postgres_adapter_required", "gold_locator_rank": None}
+    request = context_graph_arm_request(arm, task, graph_id=adapter.graph_id)
 
-    raw = serialize_compact_json(pkt)
-    elapsed_ms = max(0, int((time.monotonic() - t0) * 1000))
+    observation = observe_context_graph(request, adapter)
+    pkt = observation.packet
     items = pkt.get("items") or []
     neighbors = pkt.get("neighbors") or []
     returned_keys = [str(it["canonical_key"]) for it in (*items, *neighbors)]
@@ -121,13 +94,13 @@ def _run_arm_observation(
     actual_bytes = wl.get("actual_bytes")
     return {
         "status": pkt["status"], "unavailable_reason": pkt.get("unavailable_reason"),
-        "gold_locator_rank": grade_graph_packet(task, pkt),
+        "gold_locator_rank": grade_graph_packet(task, pkt) if pkt["status"] in {"complete", "partial"} else None,
         "returned_keys": returned_keys, "canonical_identity_claimed": True,
         "ambiguity_preserved": amb_preserved,
         "duplicate_path_identity_preserved": dup_preserved,
         "actual_bytes": int(actual_bytes) if isinstance(actual_bytes, int) else None,
         "budget_bytes": req_budget,
-        "budget_compliant": len(raw) == int(actual_bytes) <= req_budget if isinstance(actual_bytes, int) else None,
+        "budget_compliant": observation.serialized_bytes == int(actual_bytes) <= req_budget if isinstance(actual_bytes, int) else None,
         "admitted_item_count": len(items), "admitted_neighbor_count": len(neighbors),
         "omission_counts": dict(pkt.get("omission_counts") or {}),
         "sql_statements_executed": wl.get("sql_statements_executed"),
@@ -135,7 +108,7 @@ def _run_arm_observation(
         "sqlite_progress_callbacks": wl.get("sqlite_progress_callbacks"),
         "sqlite_vm_steps_estimate": wl.get("sqlite_vm_steps_estimate"),
         "source_files_opened": int((pkt.get("freshness") or {}).get("files_checked", 0)),
-        "native_source_bytes": None, "elapsed_ms": elapsed_ms,
+        "native_source_bytes": None, "elapsed_ms": observation.elapsed_ms,
     }
 
 

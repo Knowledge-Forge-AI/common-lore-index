@@ -18,8 +18,8 @@ import pytest
 import common_lore_index.artifacts._source_sealing_io as sealing_io
 from common_lore_index.artifacts._source_sealing_io import open_source_body
 from common_lore_index.cli.main import main
-from repomap_test_support.resource_report_cli_files import private_directory, report_payload
-from repomap_test_support.sqlite_local_fixtures import SHELL_LIB, graph_toml, write_sqlite_home
+from common_lore_index_test_support.resource_report_cli_files import private_directory, report_payload
+from common_lore_index_test_support.sqlite_local_fixtures import SHELL_LIB, graph_toml, write_sqlite_home
 
 DEPTH = ("alpha", "beta", "gamma", "delta")
 
@@ -93,9 +93,9 @@ def test_local_refresh_of_a_nested_tree_still_publishes_with_a_report(
     source = _nested_source(tmp_path / "source")
     home = write_sqlite_home(tmp_path / "home", graph_toml("nested", source))
     reports = private_directory(tmp_path / "reports")
-    assert main(["ops", "sqlite-init", "--repo-map-home", str(home), "--graph", "nested"]) == 0
+    assert main(["ops", "sqlite-init", "--cloe-home", str(home), "--graph", "nested"]) == 0
     capsys.readouterr()
-    assert main(["ops", "refresh-graph", "--repo-map-home", str(home), "--graph", "nested", "--json",
+    assert main(["ops", "refresh-graph", "--cloe-home", str(home), "--graph", "nested", "--json",
                  "--resource-report", str(reports / "nested.json")]) == 0
     assert json.loads(capsys.readouterr().out)["accepted_generation"] == 1
     payload = report_payload(reports / "nested.json", operation="local_refresh", backend="sqlite",

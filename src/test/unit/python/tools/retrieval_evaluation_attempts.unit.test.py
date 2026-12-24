@@ -9,7 +9,7 @@ import zipfile
 
 import pytest
 
-from retrieval_evaluation_attempts import admit_attempt
+from retrieval_evaluation_attempts import JournalSizeLimits, admit_attempt
 
 
 def _digest(data: bytes) -> str:
@@ -145,3 +145,34 @@ def test_archive_manifest_and_declaration_hashes_are_consistent(tmp_path: Path) 
         }
         assert archive.read("sources/src/example.py") == source["src/example.py"]
         assert archive.read("inputs/fixture/input.json") == inputs["fixture/input.json"]
+
+
+def test_projected_journal_enforces_record_and_cumulative_bounds_before_write(tmp_path: Path) -> None:
+    files = {"src/example.py": b"print('fixture')\n"}
+    journal = admit_attempt(tmp_path, _declaration(source_files=files), files, size_limits=JournalSizeLimits(32, 43))
+    path = journal.directory / "observations.jsonl"
+    with pytest.raises(ValueError, match="write limits"):
+        journal.append({"event": "x" * 40})
+    assert not path.exists()
+    for event in ("first", "second"):
+        journal.append({"event": event})
+    prefix = path.read_bytes()
+    with pytest.raises(ValueError, match="write limits"):
+        journal.append({"event": "third"})
+    assert path.read_bytes() == prefix and journal.record_count == 2
+    journal.finish("failed", {"attempt_id": journal.directory.name, "status": "failed"})
+
+
+def test_projected_journal_refuses_changed_bytes_before_sealing_a_completed_report(tmp_path: Path) -> None:
+    files = {"src/example.py": b"print('fixture')\n"}
+    journal = admit_attempt(tmp_path, _declaration(source_files=files), files, size_limits=JournalSizeLimits(32, 64))
+    journal.append({"event": "first"})
+    path = journal.directory / "observations.jsonl"
+    expected = _digest(path.read_bytes())
+    path.write_bytes(b'{"event":"other"}\n')
+    with pytest.raises(ValueError, match="digest changed before terminal"):
+        journal.finish(
+            "completed", {"attempt_id": journal.directory.name, "status": "completed"}, expected_journal_sha256=expected,
+        )
+    assert not (journal.directory / "terminal.json").exists()
+    assert not (journal.directory / "report.json").exists()

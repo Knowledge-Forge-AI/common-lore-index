@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 
 @dataclass(frozen=True)
 class NodeLocationsQuery:
     canonical_key: str
     limit: int = 10
     evidence_role: str = "all"
+    expected_publication: ExpectedPublicationPin | None = None
 
     def validate(self) -> NodeLocationsQuery:
         if (not isinstance(self.canonical_key, str)
@@ -23,6 +26,8 @@ class NodeLocationsQuery:
             "all", "direct", "reference", "unknown",
         }:
             raise ValueError("evidence_role must be all, direct, reference, or unknown")
+        if self.expected_publication is not None:
+            self.expected_publication.validate()
         return self
 
 

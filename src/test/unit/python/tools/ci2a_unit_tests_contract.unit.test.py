@@ -37,7 +37,7 @@ def test_repomap_unit_workflow_contracts() -> None:
         job = workflow.jobs["unit-tests"]
         assert job["name"] == "unit-tests"
         assert job["runs-on"] == "ubuntu-latest"
-        assert job["timeout-minutes"] == 60
+        assert job["timeout-minutes"] == 120
         assert job["needs"] == ["source-and-export-policy"]
 
         steps = [s for s in job.get("steps", []) if isinstance(s, dict)]

@@ -2,25 +2,27 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from common_lore_index.retrieval.query_contracts import EvaluationLocator, QueryEnvelope
-from retrieval_evaluation_context_catalog import ContextEvaluationTask
+from retrieval_evaluation_context_catalog import ContextEvaluationTask, ContextGoldTarget
 
 
-def _gold_keys(task: ContextEvaluationTask) -> set[tuple[str, str, str]]:
-    primary_grade = max(g.relevance_grade for g in task.gold_targets)
-    return {
-        (g.canonical_key, g.source_binding_id, g.source_relative_path)
-        for g in task.gold_targets
-        if g.relevance_grade == primary_grade
-    }
+def _primary_targets(targets: Sequence[ContextGoldTarget]) -> tuple[ContextGoldTarget, ...]:
+    primary_grade = max(target.relevance_grade for target in targets)
+    return tuple(target for target in targets if target.relevance_grade == primary_grade)
 
 
 def grade_graph_packet(task: ContextEvaluationTask, packet: Mapping[str, Any]) -> int | None:
     """Return first rank credited by canonical key plus exact binding/path identity."""
-    gold = _gold_keys(task)
+    return grade_graph_targets(task.gold_targets, packet)
+
+
+def grade_graph_targets(targets: Sequence[ContextGoldTarget], packet: Mapping[str, Any]) -> int | None:
+    """Credit graph rank by exact primary key, binding and path."""
+    gold = {(target.canonical_key, target.source_binding_id, target.source_relative_path)
+            for target in _primary_targets(targets)}
     rank = 0
     for item in (*packet.get("items", ()), *packet.get("neighbors", ())):
         rank += 1
@@ -37,11 +39,12 @@ def grade_graph_packet(task: ContextEvaluationTask, packet: Mapping[str, Any]) -
 
 def grade_native_envelope(task: ContextEvaluationTask, envelope: QueryEnvelope) -> int | None:
     """Grade native output by primary binding/path only; spans and canonical keys are unclaimed."""
-    primary_grade = max(g.relevance_grade for g in task.gold_targets)
-    gold_paths = {
-        (g.source_binding_id, g.source_relative_path) for g in task.gold_targets
-        if g.relevance_grade == primary_grade
-    }
+    return grade_native_targets(task.gold_targets, envelope)
+
+
+def grade_native_targets(targets: Sequence[ContextGoldTarget], envelope: QueryEnvelope) -> int | None:
+    """Credit native rank by exact primary binding and path."""
+    gold_paths = {(target.source_binding_id, target.source_relative_path) for target in _primary_targets(targets)}
     for rank, hit in enumerate(envelope.hits, start=1):
         locator = hit.locator
         if (locator.binding_id, locator.source_relative_path) in gold_paths:
@@ -74,6 +77,8 @@ def returned_graph_locators(packet: Mapping[str, Any]) -> tuple[EvaluationLocato
 __all__ = [
     "NATIVE_GRADING_SCOPE",
     "grade_graph_packet",
+    "grade_graph_targets",
     "grade_native_envelope",
+    "grade_native_targets",
     "returned_graph_locators",
 ]

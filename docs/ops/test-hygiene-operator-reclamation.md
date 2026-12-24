@@ -20,6 +20,12 @@ identities. It never expands automated-GC authority.
 
 There is no rollback promise.
 
+On a shared scratch root, such as `/Users/Shared/agent-scratch`, where `r`
+also holds other projects' and agents' work, this scope includes all of that
+work. The ADR 0048 2026-12-09 amendment scopes the advisory index to
+harness-owned runs but deliberately leaves `operator-reclaim` unchanged. Do
+not use it on a shared root until a separate phase re-scopes it.
+
 ## Required authorization
 
 The scratch root must already exist, be explicitly selected through
@@ -177,3 +183,128 @@ Private intent and completion/interruption evidence live beneath the existing
 maintenance root. The command does not reclaim runs, reconstruct the index, or
 acquire the dead maintenance lease first. Normal test startup never invokes it.
 A refused or interrupted attempt is not authorization to retry or broaden scope.
+
+## Advisory-index accounting scope and `recover-index`
+
+Since the ADR 0048 2026-12-09 amendment (CLOE-RC010-TEST-ADMISSION-SCOPE1),
+the host-admission watermarks count only harness-owned runs. An immediate
+entry of `r` is harness-owned when it is a real, uid-owned directory on the
+`r` device with a safe run-ID name, and at least one of these holds:
+
+- an index admission or close record names it;
+- it carries an exact Common Lore Index test manifest (no ledger required);
+- it was a member of the previous owned-only inventory with the same
+  device/inode identity.
+
+Every other entry is tallied, but it is never measured, opened beyond its
+manifest, adopted, or mutated. The free-disk reserve remains the guard
+against whole-filesystem pressure from foreign work.
+
+`tools/test_hygiene_maintenance.py inventory` and `recover-index` write
+owned-only inventories (`repomap-test-hygiene-index-inventory-v4` and
+`repomap-test-hygiene-index-recovery-inventory-v5`). Their counts-only
+output keeps its keys with these meanings:
+
+- `run_roots` is the whole immediate population;
+- `valid_runs` is the harness-owned runs;
+- `ambiguous_runs` is the uncounted entries;
+- `allocated_bytes` and `inode_count` are owned usage only.
+
+An index whose summary still rests on a pre-amendment, foreign-inclusive
+inventory is refused. This covers inventory v1–v3 and recovery-inventory
+v2–v4. Every managed run and every maintenance subcommand except
+`recover-index` fails with:
+
+```text
+host_admission_refused: index inventory counts foreign scratch entries; re-establish owned-only authority with: REPOMAP_TEST_SCRATCH_ROOT=<scratch-root> python3 tools/test_hygiene_maintenance.py recover-index; maintenance_required
+```
+
+To re-establish authority, run this from a checkout that contains the fix:
+
+```sh
+REPOMAP_TEST_SCRATCH_ROOT=/Users/Shared/agent-scratch \
+  python3 tools/test_hygiene_maintenance.py recover-index
+```
+
+What the command does:
+
+- It takes global maintenance and the admission barrier.
+- It writes a private recovery intent.
+- It measures only harness-owned entries.
+- It installs `inventory.json` and `summary.json`, preserving the old
+  generation plus one.
+- It removes only redundant terminal admission/close record pairs whose run
+  directory was measured.
+- It retires a terminal (closed) admission/close pair whose run directory is
+  verifiably absent: exact `lstat` finds no `r/<run_id>` and no
+  `.quarantine/repo-map_dev/<run_id>` on the scratch device (a missing `r/` or
+  `.quarantine` counts as absent). Such a run holds no bytes or inodes, so its
+  pair is removed with the same exact-unlink/fsync cleanup and adds nothing to
+  the bound. The count appears as `vanished_terminal_pairs_retired` (also
+  included in `terminal_pairs_reconciled`). Absence is re-proved just before
+  the new authority is installed and again just before each unlink.
+- It keeps, never retires, a terminal pair whose run directory is an exact,
+  safe directory under `.quarantine/repo-map_dev/`; that pair stays in
+  `records_remaining` and its close size stays in the bound.
+- It keeps, never retires, every active (unclosed) admission, including one
+  whose run directory is absent. The admission stays at its full profile
+  quota in the bound until it is closed or otherwise reconciled.
+- It never walks, deletes, or mutates foreign entries.
+
+Run it while no harness run is starting. A new owned run that appears
+mid-scan refuses with `shared_state_changed`; retry once that run has
+started. Refusals use these closed categories:
+
+- `recovery_refused` (for example, a closed pair whose admission and close
+  disagree on phase or record version, or a closed run directory that is
+  present but unmeasured, aliased, or unobservable);
+- `shared_state_changed`;
+- `physical_entry_unsafe` (a record-claimed entry that is not a safe
+  directory);
+- `physical_entry_unmeasurable`;
+- `recovery_intent_exists`;
+- `record_cap_unresolved`;
+- index-parent and maintenance-lock refusals.
+
+Every refusal payload also carries a `reason`: a stable, counts-only code
+(a fixed literal, never a path or run identifier) that tells refusals sharing
+one category apart. When no finer code exists, `reason` equals `category`.
+Codes added by CLOE-RC010-TEST-ADMISSION-SCOPE1-FIX1:
+
+- record planning: `record_invalid`, `record_identity_ambiguous`,
+  `record_identity_duplicate`, `close_without_admission`,
+  `legacy_active_admission`, `terminal_pair_mismatch` (phase or record
+  version differs), `terminal_run_unmeasured` (no absence proof was
+  available);
+- vanished-run proof: `terminal_run_present_unmeasured`, `terminal_run_alias`
+  (a casefolded or scan-observed name), `terminal_run_unobservable` (unsafe
+  or other-device `r/` or `.quarantine`, or an unexpected `lstat` error),
+  `terminal_run_quarantine_unsafe`, `terminal_run_reappeared`;
+- cleanup: `record_cleanup_failed`;
+- population: `records_unreadable`, `run_population_unsafe`,
+  `run_population_unavailable`, `run_population_ambiguous`,
+  `run_population_unreadable`;
+- admission barrier: `admission_barrier_held`, `admission_barrier_invalid`,
+  `admission_barrier_unavailable`, `admission_barrier_changed`,
+  `admission_barrier_tombstone_exists`, `admission_barrier_release_failed`;
+- index binding: `maintenance_binding_invalid`, `scratch_binding_invalid`,
+  `index_filesystem_binding_changed`, `index_binding_unavailable`,
+  `index_binding_unsafe`, `index_directory_unreadable`,
+  `index_directory_unknown_entries`, `record_count_unavailable`,
+  `old_authority_unsafe`, `summary_readback_failed`.
+
+Refusals raised by record planning, the vanished-run proofs, or the capacity
+check, all of which run before the inventory is written, release the
+admission barrier and leave records, inventory, and summary unchanged. The
+recovery intent file is written before that point and is retained in every
+case. An I/O failure while writing the inventory or summary is not covered by
+that release and keeps the admission barrier. `record_cleanup_failed` (for
+example, a retired run directory reappeared after installation) happens after
+the owned-only summary is installed: the affected pairs stay in place, so the
+bound overcounts rather than undercounts, and the admission barrier and
+recovery intent are retained. Clear that barrier with the existing stale
+admission-lock recovery once its lease has expired and its owner is provably
+dead; do not delete it by hand.
+
+A refusal is diagnostic. It is not authorization to delete or edit scratch
+entries.

@@ -7,10 +7,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from common_lore_index.retrieval.query_contracts import MatchSurface, OmissionRecord, QueryMode, QueryScope
+from common_lore_index.retrieval.context_contracts import ExpectedPublicationPin
 from retrieval_evaluation_correspondence_observation_records import (
     CurrentObservationQuery, FencedObservationResult, _page_rows,
 )
 from retrieval_evaluation_graph_pages import GraphPageEvidence
+from retrieval_evaluation_current_observations import _postgres_readback_candidates
 from retrieval_evaluation_graph_records import _build_available_envelope
 from retrieval_evaluation_observation_contracts import CurrentObservationReadError
 
@@ -42,6 +44,15 @@ def test_matching_malformed_unicode_row_still_refuses_after_the_page() -> None:
             (_row(0, "w5match_Ärger"), _row(1, "w5match_ÄRGER", invalid=True)),
             {"core": (1, "snap")}, has_more=False,
         )
+
+
+def test_postgres_observation_readback_rejects_same_run_with_different_job() -> None:
+    pin = ExpectedPublicationPin(7, "bundle", "manifest", 2, "job", 1, "receipt")
+    before = pin.to_dict() | {"run_id": pin.accepted_run_id}
+    actual = before | {"job_id": "other-job"}
+    value = {"accepted": actual, "rows": [None], "invalid_rows": [None]}
+    with pytest.raises(CurrentObservationReadError, match="fenced_observation_pin_mismatch"):
+        _postgres_readback_candidates(value, before, CurrentObservationQuery("synthetic"), pin)
 
 
 def _page(*, omissions: tuple[OmissionRecord, ...] = (), complete: bool = True, more: bool = False) -> FencedObservationResult:
@@ -79,7 +90,7 @@ def test_graph_cannot_credit_a_reader_that_widens_directory_scope(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative_path: str,
 ) -> None:
     import retrieval_evaluation_graph as graph
-    from repomap_test_support.retrieval_evaluation_fixture import binding_id_for_alias
+    from common_lore_index_test_support.retrieval_evaluation_fixture import binding_id_for_alias
     from retrieval_evaluation_schema import load_task_catalog
 
     root = Path(__file__).resolve().parents[5]

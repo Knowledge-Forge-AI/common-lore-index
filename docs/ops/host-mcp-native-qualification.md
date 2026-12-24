@@ -2,7 +2,7 @@
 
 This runbook is also the `README.md` of the operator kit. It prepares and
 runs the Product step 3 proof: the pinned macOS checkout's own
-`.venv/bin/cloe mcp serve --repo-map-home <fresh-home>` serving real
+`.venv/bin/cloe mcp serve --cloe-home <fresh-home>` serving real
 stdio JSON-RPC reads from a disposable PostgreSQL fixture.
 
 A completed run means **evidence is ready for manager review**. It is not
@@ -56,7 +56,7 @@ of the same runner, is never native acceptance.
      `[multi-source]`, root `graph:host-multi`, identity `repo1:host-multi`.
      `host-feed` is one offline RSS acquisition with a fake fetcher. It also
      declares a hidden graph. The setup-owned home comes from
-     `repomap-kg`'s local setup and uses the maintained read/status role
+     `cloe local setup` and uses the maintained read/status role
      projection;
    - deletes only the fixture source roots, leaving the configuration and the
      credential file;
@@ -76,7 +76,7 @@ of the same runner, is never native acceptance.
    | `LANG` | |
    | `TMPDIR` | |
    | `PYTHONDONTWRITEBYTECODE` | |
-   | `REPOMAP_STORAGE_READBACK_DRIVER` | `psycopg` |
+   | `CLOE_STORAGE_READBACK_DRIVER` | `psycopg` |
 
    The child gets no PostgreSQL, Docker, Python import-path, MCP/ops
    configuration, agent or provider variable. Its read/status secret is read
@@ -233,7 +233,7 @@ generated `OPERATOR-COMMAND.zsh`, which already contains them:
 ```
 
 `--check` exits nonzero on NOT RUN, and `set -e` then stops before
-`--execute`. The runner generates the `--repo-map-home` itself; never supply
+`--execute`. The runner generates the `--cloe-home` itself; never supply
 one.
 
 Return both outbox run folders (`check-…` and `native1-…`) for manager review.
@@ -247,7 +247,7 @@ first.
 ## Limits
 
 - The Linux integration exercise differs from the native run in three ways.
-  It uses the runner-provisioned `repomap-kg` wrapper. Its outage is
+  It uses the runner-provisioned `cloe` wrapper. Its outage is
   `ALLOW_CONNECTIONS false` on the fixture databases, so the error comes at
   login, whereas the native outage stops the container and the error is a TCP
   refusal. And it uses harness-owned PostgreSQL. It proves fixture and

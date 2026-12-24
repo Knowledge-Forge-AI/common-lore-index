@@ -2,7 +2,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from repomap_test_support.cli_integration import (
+from common_lore_index_test_support.cli_integration import (
     CliIntegrationTestCase,
     OPS_CONFIG_TEMPLATE,
     OPS_POLICY_FIXTURES,
@@ -70,7 +70,7 @@ class CliOpsServerMemoryPolicyIntegrationTests(CliIntegrationTestCase):
             home.mkdir()
             memory_path = SERVER_MEMORY_FIXTURES / "basic" / "memory.jsonl"
             self.write_fixture(
-                home / "00-project.rp.toml",
+                home / "00-project.cloe.toml",
                 OPS_CONFIG_TEMPLATE.replace(
                     "enabled = false\npath = \"./server-memory\"",
                     f"enabled = true\npath = \"{memory_path}\"",
@@ -80,7 +80,7 @@ class CliOpsServerMemoryPolicyIntegrationTests(CliIntegrationTestCase):
             exit_code, stdout, stderr = self.run_module_entrypoint(
                 "ops",
                 "server-memory-summary",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--json",
             )
@@ -223,7 +223,7 @@ class CliOpsServerMemoryPolicyIntegrationTests(CliIntegrationTestCase):
                 encoding="utf-8",
             )
             self.write_fixture(
-                home / "00-project.rp.toml",
+                home / "00-project.cloe.toml",
                 f"""\
 schema_version = 1
 
@@ -266,7 +266,7 @@ mode = "read_only"
             json_exit, json_stdout, json_stderr = self.run_module_entrypoint(
                 "ops",
                 "policy-dogfood",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 "codex-vc",
@@ -275,7 +275,7 @@ mode = "read_only"
             table_exit, table_stdout, table_stderr = self.run_module_entrypoint(
                 "ops",
                 "policy-dogfood",
-                "--repo-map-home",
+                "--cloe-home",
                 str(home),
                 "--graph",
                 "codex-vc",
@@ -310,7 +310,7 @@ mode = "read_only"
         exit_code, stdout, stderr = self.run_module_entrypoint(
             "ops",
             "policy-dogfood",
-            "--repo-map-home",
+            "--cloe-home",
             str(OPS_POLICY_FIXTURES / "repo_map_home"),
             "--graph",
             "codex-vc",
@@ -360,7 +360,7 @@ mode = "read_only"
                 ).replace(
                     'enabled = false\npath = "./server-memory"', f'enabled = true\npath = "{memory}"'
                 ),
-                name="hidden.rp.toml",
+                name="hidden.cloe.toml",
             )
 
             hidden_exit, hidden_stdout, hidden_stderr = self.run_module_entrypoint(

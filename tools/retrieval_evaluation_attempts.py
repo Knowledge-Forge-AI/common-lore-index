@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import stat
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 import zipfile
@@ -150,14 +151,25 @@ def _path_exists(path: Path) -> bool:
     return True
 
 
-def _read_bytes(path: Path) -> bytes:
-    descriptor = os.open(str(path), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+def _read_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    if max_bytes is not None:
+        flags |= os.O_NONBLOCK
+    descriptor = os.open(str(path), flags)
     try:
+        if max_bytes is not None:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode) or info.st_size > max_bytes:
+                raise ValueError("attempt journal is outside its byte and file bounds")
         chunks: list[bytes] = []
+        total = 0
         while True:
             chunk = os.read(descriptor, 1024 * 1024)
             if not chunk:
                 return b"".join(chunks)
+            total += len(chunk)
+            if max_bytes is not None and total > max_bytes:
+                raise ValueError("attempt journal exceeds the read limit")
             chunks.append(chunk)
     finally:
         os.close(descriptor)
@@ -178,12 +190,27 @@ def _build_sources_archive(
     return stream.getvalue()
 
 
+@dataclass(frozen=True, slots=True)
+class JournalSizeLimits:
+    """Optional per-record and total limits for projected observation journals."""
+
+    record_bytes: int
+    journal_bytes: int
+
+    def __post_init__(self) -> None:
+        if (type(self.record_bytes) is not int or type(self.journal_bytes) is not int
+                or not 0 < self.record_bytes <= self.journal_bytes):
+            raise ValueError("attempt journal limits must be positive and ordered")
+
+
 @dataclass(slots=True)
 class AttemptJournal:
     """Single-owner append-only journal for one admitted attempt."""
 
     directory: Path
     declaration_sha256: str
+    size_limits: JournalSizeLimits | None = None
+    _observation_bytes: int = field(default=0, init=False)
     _observation_count: int = field(default=0, init=False)
     _finished: bool = field(default=False, init=False)
 
@@ -202,17 +229,29 @@ class AttemptJournal:
         if not isinstance(record, Mapping):
             raise ValueError("journal record must be a mapping")
         data = _canonical_json(record)
+        limit = self.size_limits
+        if limit is not None and (len(data) > limit.record_bytes
+                                  or self._observation_bytes + len(data) > limit.journal_bytes):
+            raise ValueError("attempt journal would exceed its write limits")
         path = self.directory / "observations.jsonl"
-        descriptor = os.open(str(path), _APPEND_FLAGS, 0o600)
+        flags = _APPEND_FLAGS if limit is None else _APPEND_FLAGS | os.O_NONBLOCK
+        descriptor = os.open(str(path), flags, 0o600)
         try:
+            if limit is not None:
+                info = os.fstat(descriptor)
+                if not stat.S_ISREG(info.st_mode) or info.st_size != self._observation_bytes:
+                    raise ValueError("attempt journal file changed")
             _write_all(descriptor, data)
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
         _fsync_directory(self.directory)
+        self._observation_bytes += len(data)
         self._observation_count += 1
 
-    def finish(self, status: str, report: Mapping[str, Any] | None = None) -> None:
+    def finish(
+        self, status: str, report: Mapping[str, Any] | None = None, *, expected_journal_sha256: str | None = None,
+    ) -> None:
         """Exclusively persist an optional report and terminal hash metadata."""
         if status not in {"completed", "failed"}:
             raise ValueError("attempt status must be completed or failed")
@@ -223,15 +262,19 @@ class AttemptJournal:
             if not isinstance(report, Mapping):
                 raise ValueError("report must be a mapping")
             report_bytes = _canonical_json(report)
+        observations_path = self.directory / "observations.jsonl"
+        maximum = self.size_limits.journal_bytes if self.size_limits is not None else None
+        observations = _read_bytes(observations_path, max_bytes=maximum) if _path_exists(observations_path) else b""
+        journal_sha256 = _sha256(observations)
+        if expected_journal_sha256 is not None and journal_sha256 != expected_journal_sha256:
+            raise ValueError("attempt journal digest changed before terminal seal")
         if report_bytes is not None:
             _write_exclusive(self.directory / "report.json", report_bytes)
             _fsync_directory(self.directory)
 
-        observations_path = self.directory / "observations.jsonl"
-        observations = _read_bytes(observations_path) if _path_exists(observations_path) else b""
         terminal = {
             "declaration_sha256": self.declaration_sha256,
-            "journal_sha256": _sha256(observations),
+            "journal_sha256": journal_sha256,
             "observation_count": self._observation_count,
             "report_sha256": _sha256(report_bytes) if report_bytes is not None else None,
             "source_manifest_sha256": _sha256(_read_bytes(self.directory / "source-manifest.json")),
@@ -249,6 +292,7 @@ def admit_attempt(
     source_files: Mapping[str, bytes],
     *,
     input_files: Mapping[str, bytes] | None = None,
+    size_limits: JournalSizeLimits | None = None,
 ) -> AttemptJournal:
     """Admit one immutable source closure and return its durable journal."""
     if not isinstance(declaration, Mapping):
@@ -294,7 +338,7 @@ def admit_attempt(
     _write_exclusive(attempt_directory / "sources.zip", archive_bytes)
     _write_exclusive(attempt_directory / "source-manifest.json", manifest_bytes)
     _fsync_directory(attempt_directory)
-    return AttemptJournal(attempt_directory, _sha256(declaration_bytes))
+    return AttemptJournal(attempt_directory, _sha256(declaration_bytes), size_limits)
 
 
-__all__ = ["AttemptJournal", "admit_attempt"]
+__all__ = ["AttemptJournal", "JournalSizeLimits", "admit_attempt"]

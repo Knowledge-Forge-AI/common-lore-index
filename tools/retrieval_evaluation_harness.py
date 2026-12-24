@@ -13,13 +13,13 @@ from common_lore_index.ops.config_local import load_graph_registry_config_home
 from common_lore_index.ops.lexical_service import build_graph_lexical_generation
 from common_lore_index.retrieval.projection_build import build_captured_text_projection
 from common_lore_index.retrieval.projection_text import REPRESENTATION_VERSION
-from repomap_test_support.retrieval_evaluation_canaries import assert_canary_free
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_canaries import assert_canary_free
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_FIXTURE_ROOT, MIXED_V1_GRAPH_ID, binding_id_for_alias, build_mixed_v1_projection_policy,
     compute_working_copy_digests, materialize_mixed_v1_working_copy,
     write_mixed_v1_postgres_home, write_mixed_v1_sqlite_home,
 )
-from repomap_test_support.retrieval_evaluation_publication import (
+from common_lore_index_test_support.retrieval_evaluation_publication import (
     publish_and_load_postgres_corpus, publish_and_load_sqlite_corpus,
 )
 from retrieval_evaluation_admission import (
@@ -34,7 +34,7 @@ from retrieval_evaluation_comparability import describe_comparability
 from retrieval_evaluation_execution import ArmContext, failed_outcome, measure_task_repetitions
 from retrieval_evaluation_grading import ExecutionState, GradedSlotRecord, aggregate_arm_summary
 from retrieval_evaluation_schema import (
-    ATTEMPT_DECLARATION_SCHEMA_VERSION, FREEZE_MANIFEST_SCHEMA_VERSION,
+    ATTEMPT_DECLARATION_SCHEMA_VERSION, CalibrationCatalog, FREEZE_MANIFEST_SCHEMA_VERSION,
     AttemptDeclaration, FreezeManifest, TaskCatalog,
 )
 from retrieval_evaluation_summary_v2 import (
@@ -98,7 +98,7 @@ def build_freeze_manifest(
 
 
 def verify_fixture_freeze_guard(
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     *,
     work_dir: Path,
@@ -138,7 +138,7 @@ def _compute_candidate_closure_digests(repo_root: Path) -> dict[str, str]:
 
 
 def declare_calibration_attempt(
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     *,
     attempt_id: str = "calibration-attempt-1",
@@ -175,7 +175,7 @@ def declare_calibration_attempt(
 
 
 def execute_calibration_baseline(
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     declaration: AttemptDeclaration,
     *,
@@ -218,7 +218,7 @@ def execute_calibration_baseline(
 
 
 def _execute_admitted(
-    catalog: TaskCatalog,
+    catalog: CalibrationCatalog,
     freeze: FreezeManifest,
     declaration: AttemptDeclaration,
     *,

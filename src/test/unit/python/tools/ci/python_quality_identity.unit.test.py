@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 from pathlib import Path
 import subprocess
 import tomllib
@@ -239,3 +240,38 @@ def test_real_mypy_splits_same_canonical_identity_and_attests_all_paths(
         and (finding["code"] == "assignment" or "Incompatible" in finding["message"])
         for finding in findings
     )
+
+
+def test_mypy_batch_limit_is_300_seconds_and_timeout_fails_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "owner.py").write_text("value: int = 1\n", encoding="utf-8")
+    monkeypatch.setattr(importlib.metadata, "version", {"mypy": "2.1.0", "ruff": "0.16.2"}.__getitem__)
+    mypy_timeouts: list[object] = []
+    ruff_timeouts: list[object] = []
+
+    def runner(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1:3] == ["-m", "mypy"]:
+            mypy_timeouts.append(kwargs["timeout"])
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+        ruff_timeouts.append(kwargs["timeout"])
+        stdout = "owner.py\n" if "--show-files" in command else "[]"
+        return subprocess.CompletedProcess(command, 0, stdout, "")
+
+    monkeypatch.setattr(subprocess, "run", runner)
+    with pytest.raises(subprocess.TimeoutExpired):
+        _check_mypy(("owner.py",), tmp_path)
+    assert mypy_timeouts == [300]
+
+    result = check_paths(("owner.py",), tmp_path, raise_on_error=False)
+    assert (result["status"], result["classification"]) == ("failed", "tool-failure")
+    assert (result["tool_failure"], result["failure_category"]) == ("TimeoutExpired", "execution")
+    assert result["analyzed_paths"] == []
+    assert result["checks"]["mypy"]["completed"] is False
+    assert result["completed_checks"] == ["ruff", "file_length"]
+    assert mypy_timeouts == [300, 300]
+    assert ruff_timeouts == [120, 120]
+
+    with pytest.raises(subprocess.TimeoutExpired):
+        check_paths(("owner.py",), tmp_path)
+    assert mypy_timeouts == [300, 300, 300]

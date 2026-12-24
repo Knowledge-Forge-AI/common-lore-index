@@ -42,7 +42,7 @@ from common_lore_index.storage.lexical_lifecycle import PublishedLexicalGenerati
 from common_lore_index.storage.lexical_probe import LexicalRuntimeProbe
 from common_lore_index.storage.lexical_query_sql import RawLexicalQueryRow
 from common_lore_index.storage.lexical_revoke import LexicalRevocationOutcome
-from repomap_test_support.retrieval_evaluation_fixture import (
+from common_lore_index_test_support.retrieval_evaluation_fixture import (
     MIXED_V1_GRAPH_ID,
     binding_id_for_alias,
     materialize_mixed_v1_working_copy,
@@ -368,9 +368,9 @@ def test_sqlite_cli_refuses_lexical_commands_with_postgres_home_required(
     sq_home = write_mixed_v1_sqlite_home(tmp_path / "sq_home", wc)
 
     for sub_args in (
-        ["ops", "lexical-build", "--repo-map-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID],
-        ["ops", "lexical-query", "--repo-map-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID, "--query", "x"],
-        ["ops", "lexical-revoke", "--repo-map-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID],
+        ["ops", "lexical-build", "--cloe-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID],
+        ["ops", "lexical-query", "--cloe-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID, "--query", "x"],
+        ["ops", "lexical-revoke", "--cloe-home", str(sq_home), "--graph", MIXED_V1_GRAPH_ID],
     ):
         rc = cli_main(sub_args)
         captured = capsys.readouterr()

@@ -5,24 +5,36 @@ from __future__ import annotations
 from dataclasses import replace
 import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from common_lore_index.retrieval.query_contracts import QueryMode, QueryScope, unavailable_envelope
-from repomap_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT
+from common_lore_index_test_support.retrieval_evaluation_fixture import MIXED_V1_FIXTURE_ROOT
 from retrieval_evaluation_accounting import ByteLayerAccounting
 from retrieval_evaluation_admission import admit_evaluation
 from retrieval_evaluation_attempts import admit_attempt
 from retrieval_evaluation_execution import measure_task_repetitions
 from retrieval_evaluation_grading import ExecutionState
 from retrieval_evaluation_harness import DEFAULT_ARMS, declare_calibration_attempt
-from retrieval_evaluation_schema import load_freeze_manifest, load_task_catalog
+from retrieval_evaluation_schema import EvaluationTask, load_freeze_manifest, load_task_catalog
+
+
+def _synthetic_task() -> EvaluationTask:
+    return EvaluationTask(
+        task_id="synthetic-absent", family="absent_ambiguous_changed_deleted_stale",
+        split="calibration", question="a synthetic query", permitted_query_plan={"query": "synthetic"},
+        graph_id="synthetic", generation=1, selected_bindings=("core",),
+        source_path_prefix=None, requested_mode="literal_captured_text", intended_match_surface="captured_text",
+        comparability_stratum="body", comparator_exposure={}, gold_targets=(),
+        expected_capability_state="available", expected_refusal_code=None, grading_rule="absent_answer",
+    ).validate()
 
 
 def test_divergence_retains_all_repetitions_and_failed_spend(tmp_path: Path) -> None:
-    catalog = load_task_catalog(MIXED_V1_FIXTURE_ROOT / "tasks/catalog-v1.json")
-    task = catalog.calibration_tasks()[0]
+    task = _synthetic_task()
     journal = admit_attempt(tmp_path, {"attempt_id": "divergent", "candidate_closure_digests": {}}, {})
     calls = 0
 
@@ -59,7 +71,7 @@ def test_divergence_retains_all_repetitions_and_failed_spend(tmp_path: Path) -> 
 
 
 def test_adapter_exception_retains_failed_observation_with_unknown_bytes(tmp_path: Path) -> None:
-    task = load_task_catalog(MIXED_V1_FIXTURE_ROOT / "tasks/catalog-v1.json").calibration_tasks()[0]
+    task = _synthetic_task()
     journal = admit_attempt(tmp_path, {"attempt_id": "failed", "candidate_closure_digests": {}}, {})
 
     def execute():
@@ -89,3 +101,50 @@ def test_runtime_source_task_or_arm_drift_refuses_before_attempt_admission(tmp_p
     with pytest.raises(ValueError):
         admit_evaluation(declaration, catalog, freeze, attempt_root=tmp_path / "attempts", pg_port=55433, supported_arms=DEFAULT_ARMS)
     assert not (tmp_path / "attempts").exists()
+
+
+
+def test_w2_repetitions_capture_without_scoring_or_fixture_imports(tmp_path: Path) -> None:
+    child = """
+import importlib.abc
+from pathlib import Path
+from types import SimpleNamespace
+import json
+import sys
+
+class DenyGrading(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.startswith('common_lore_index_test_support') or fullname in {
+            'retrieval_evaluation_schema', 'retrieval_evaluation_grading', 'retrieval_evaluation_execution',
+        }:
+            raise AssertionError(fullname)
+
+sys.path[:0] = sys.argv[1:3]
+sys.meta_path.insert(0, DenyGrading())
+from common_lore_index.retrieval.query_contracts import QueryMode, QueryScope, unavailable_envelope
+from retrieval_evaluation_accounting import ByteLayerAccounting, ExecutionState
+from retrieval_evaluation_attempts import admit_attempt
+from retrieval_evaluation_repetitions import capture_task_repetitions
+
+task = SimpleNamespace(task_id='synthetic', graph_id='synthetic', requested_mode='literal_captured_text')
+journal = admit_attempt(Path(sys.argv[3]), {'attempt_id': 'repetitions', 'candidate_closure_digests': {}}, {})
+envelope = unavailable_envelope(
+    requested_mode=QueryMode.LITERAL_CAPTURED_TEXT, scope=QueryScope(graph_id='synthetic', backend='sqlite'),
+)
+validated = []
+result = capture_task_repetitions(task, 'fixture:sqlite', 3,
+                                  lambda: (ExecutionState.UNAVAILABLE, envelope, 8, ByteLayerAccounting(0)),
+                                  journal, validate_envelope=validated.append)
+assert not result.divergent and result.state == ExecutionState.UNAVAILABLE
+assert len(validated) == 3 and result.timing.raw_samples_ns == (8, 8, 8)
+assert result.byte_accounting.observed_output_payload_bytes == 0
+rows = [json.loads(line) for line in (journal.directory / 'observations.jsonl').read_text().splitlines()]
+assert [row['event'] for row in rows] == ['query_started', 'query_observed'] * 3
+assert {row['repetition'] for row in rows} == {1, 2, 3}
+"""
+    root = Path(__file__).resolve().parents[5]
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", child, str(root / "tools"), str(root / "src/main/python"), str(tmp_path)],
+        capture_output=True, text=True, check=False, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr

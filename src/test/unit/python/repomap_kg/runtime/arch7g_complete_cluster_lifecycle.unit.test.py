@@ -18,7 +18,7 @@ from common_lore_index.runtime.release_cluster import (
     initialize_release_cluster,
     release_cluster_status,
 )
-from repomap_test_support.local_db_backup import (
+from common_lore_index_test_support.local_db_backup import (
     baseline_observation_json_bytes,
     baseline_toc_bytes,
 )
@@ -356,7 +356,7 @@ def test_release_cluster_cli_wires_init_and_status() -> None:
     ):
         stdout = io.StringIO()
         with patch(f"common_lore_index.cli.{target}", return_value=ready) as operation, redirect_stdout(stdout):
-            exit_code = main(["ops", command, "--repo-map-home", "/placeholder/home", "--json"])
+            exit_code = main(["ops", command, "--cloe-home", "/placeholder/home", "--json"])
         assert exit_code == 0
         assert json.loads(stdout.getvalue()) == ready
         operation.assert_called_once_with("/placeholder/home")
@@ -368,7 +368,7 @@ def test_release_cluster_cli_failure_is_bounded() -> None:
         patch("common_lore_index.cli.initialize_release_cluster", side_effect=ReleaseClusterError("release_cluster_init_failed")),
         redirect_stderr(stderr),
     ):
-        exit_code = main(["ops", "release-cluster-init", "--repo-map-home", "/placeholder/home"])
+        exit_code = main(["ops", "release-cluster-init", "--cloe-home", "/placeholder/home"])
     assert exit_code == 1
     assert stderr.getvalue() == "ERROR: release_cluster_init_failed\n"
 
@@ -377,7 +377,7 @@ def test_release_cluster_cli_table_reports_not_ready() -> None:
     stdout = io.StringIO()
     payload = {"result": "not_ready", "graph_database_count": 2}
     with patch("common_lore_index.cli.release_cluster_status", return_value=payload) as status, redirect_stdout(stdout):
-        exit_code = main(["ops", "release-cluster-status", "--repo-map-home", "/placeholder/home"])
+        exit_code = main(["ops", "release-cluster-status", "--cloe-home", "/placeholder/home"])
     assert exit_code == 1
     assert stdout.getvalue() == "Common Lore Index release cluster: result=not_ready graphs=2\n"
     status.assert_called_once_with("/placeholder/home")

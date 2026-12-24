@@ -12,11 +12,15 @@ from retrieval_body_study_files import publish_member, read_member
 from retrieval_body_study_journal_io import JournalRefusal, root_identity
 from retrieval_semantic_fusion import FileIdentityTuple
 from retrieval_semantic_representation import RepresentationValidationError
-from retrieval_supplement_primitives import canonical_bytes, digest_json
+from retrieval_supplement_primitives import canonical_bytes
 from retrieval_w5_matched_design import Arm, ObservationState, Postflight, Preflight, Slot
-from retrieval_w5_matched_inputs import TaskInput, require_match
+from retrieval_w5_matched_floor import boolean_preflight
+from retrieval_w5_matched_inputs import digest_value, TaskInput, require_match
 from retrieval_w5_matched_journal import MatchedJournal, revalidate_event_seal
-from retrieval_w5_matched_publications import MatchedPublications, MissingObservedIdentity, ObservedPublication, refusal_for
+from retrieval_w5_matched_publications import (
+    GradeConfigurationBinding, MatchedPublications, MissingObservedIdentity, ObservedPublication,
+    grade_publication_pair_sha256, publication_pair_sha256 as publication_pair_sha256, refusal_for,
+)
 
 _JOURNAL_MEMBER = "matched-ranking.json"
 _JOURNAL_BYTES = 1024 * 1024
@@ -29,7 +33,7 @@ class RankCoverage(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class FitObservation:
-    """Already-observed token counts, supplied by the future authorized worker."""
+    """Observed token counts and baseline readiness for one publication pair."""
 
     evaluation_sha256: str
     publication_pair_sha256: str
@@ -37,50 +41,12 @@ class FitObservation:
     query_tokens: Mapping[int, int]
     model_text_bytes: int
     reachable_baselines: Mapping[Slot, bool | None]
-
-
-def publication_pair_sha256(publications: MatchedPublications) -> str:
-    return digest_json({
-        "sqlite": publications.sqlite.to_dict(), "postgres": publications.postgres.to_dict(),
-        "full_policy_sha256": publications.policy_sha256,
-        "captures": [asdict(publications.sqlite_capture), asdict(publications.postgres_capture)],
-    }).removeprefix("sha256:")
+    _shortfall_binding: tuple[int, str] | None = field(default=None, init=False, repr=False, compare=False)
 
 
 def classify_preflight(publications: MatchedPublications, fit: FitObservation | None) -> Preflight:
     """Require an exhaustive document and scoped fusion-query census before ranking."""
-    if fit is None:
-        return Preflight.TECHNICAL_FAILURE
-    require_match(type(fit) is FitObservation
-                  and fit.evaluation_sha256 == publications.inputs.commitment.evaluation_sha256
-                  and fit.publication_pair_sha256 == publication_pair_sha256(publications), "fit_binding")
-    documents = {(file.binding, file.path) for file in publications.inputs.files}
-    queries = {task.case.ordinal for task in publications.inputs.tasks if refusal_for(task, Arm.FUSION) is None}
-    baselines = {
-        slot for slot in publications.inputs.slots
-        if slot.arm is not Arm.FUSION
-        and refusal_for(publications.inputs.tasks[slot.ordinal - 1], slot.arm) is None
-    }
-    if (fit.document_tokens.keys() != documents or fit.query_tokens.keys() != queries
-            or fit.reachable_baselines.keys() != baselines
-            or any(value is None for value in fit.reachable_baselines.values())):
-        return Preflight.TECHNICAL_FAILURE
-    require_match(all(type(value) is bool for value in fit.reachable_baselines.values()), "fit_baseline_shape")
-    counts = tuple(fit.document_tokens.values())
-    require_match(all(type(values) is tuple for values in counts), "fit_document_shape")
-    require_match(all(type(key) is int for key in fit.query_tokens), "fit_query_identity")
-    document_tokens = tuple(value for values in counts for value in values)
-    all_tokens = document_tokens + tuple(fit.query_tokens.values())
-    require_match(all(type(value) is int and value >= 0 for value in all_tokens)
-                  and type(fit.model_text_bytes) is int and fit.model_text_bytes > 0, "fit_measurement")
-    eligible = {key for key, counts in fit.document_tokens.items() if counts}
-    if (len(eligible) < 22 or {alias for alias, _ in eligible} != set(publications.inputs.public_bindings)
-            or not all(fit.reachable_baselines.values())
-            or any(row.lexical_entries != 1 for row in publications.postgres_capture.files)
-            or len(document_tokens) > 80 or len(queries) > 24
-            or len(all_tokens) > 500 or min(all_tokens) == 0 or max(all_tokens) > 512 or fit.model_text_bytes > 8 * 1024 * 1024):
-        return Preflight.BELOW_FLOOR
-    return Preflight.READY
+    return boolean_preflight(publications, fit, FitObservation)
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,14 +115,15 @@ class ClosedRanking:
             "postflight": self.postflight.value, "slots": [event.to_dict() for event in self.events],
         })
 
-    def revalidate(self, publications: MatchedPublications) -> None:
+    def revalidate(self, publications: MatchedPublications, *,
+                   grade_binding: GradeConfigurationBinding | None = None) -> None:
         require_match(self._issued_identity == id(self) and publications.is_factory_issued(), "unclosed_journal")
         require_match(root_identity(self.root) == self.owner_identity, "journal_parent_replaced")
         commitment = publications.inputs.commitment
         require_match(
             (self.evaluation_sha256, self.cases_sha256, self.grading_sha256, self.pair_sha256)
             == (commitment.evaluation_sha256, commitment.cases_sha256, commitment.grading_sha256,
-                publication_pair_sha256(publications)), "journal_binding",
+                grade_publication_pair_sha256(publications, grade_binding)), "journal_binding",
         )
         raw = read_member(self.root, _JOURNAL_MEMBER, max_bytes=_JOURNAL_BYTES,
                           expected_sha256="sha256:" + self.journal_sha256)
@@ -165,25 +132,50 @@ class ClosedRanking:
         require_match(root_identity(self.root) == self.owner_identity, "journal_parent_replaced")
 
 
+def _prepared_event(
+    publications: MatchedPublications, preflight: Preflight, *, launch_plan_sha256: str | None = None,
+    grade_binding: GradeConfigurationBinding | None = None,
+) -> dict[str, object]:
+    event: dict[str, object] = {
+        "evaluation_sha256": publications.inputs.commitment.evaluation_sha256,
+        "publication_pair_sha256": grade_publication_pair_sha256(publications, grade_binding),
+        "sqlite_preflight": publications.sqlite.to_dict(),
+        "postgres_preflight": publications.postgres.to_dict(),
+        "preflight": preflight.value,
+        "planned_slots": len(publications.inputs.slots),
+    }
+    if launch_plan_sha256 is not None:
+        event["launch_plan_sha256"] = digest_value(launch_plan_sha256)
+    return event
+
+
+def _closed_event(
+    publications: MatchedPublications, postflight: Postflight, observed_slots: int, pending_slot: bool,
+) -> dict[str, object]:
+    return {
+        "postflight": postflight.value, "observed_slots": observed_slots, "pending_slot": pending_slot,
+        "sqlite_postflight": publications.sqlite.to_dict() if postflight is Postflight.VERIFIED else None,
+        "postgres_postflight": publications.postgres.to_dict() if postflight is Postflight.VERIFIED else None,
+    }
+
+
 class MatchedAttempt:
-    """Single-threaded source adapter for an authorized runner's owned attempt.
+    """Issue bound plans and retain observations for one owned ranking attempt."""
 
-    The adapter hands back bound plans and validates supplied observations. It
-    contains no query, filesystem search or model invocation.
-    """
-
-    def __init__(self, publications: MatchedPublications, fit: FitObservation | None, *, journal_root: Path) -> None:
+    def __init__(
+        self, publications: MatchedPublications, fit: FitObservation | None, *,
+        journal_root: Path, launch_plan_sha256: str | None = None,
+    ) -> None:
+        shortfall = type(fit) is FitObservation and fit._shortfall_binding == (id(fit), launch_plan_sha256)
+        if not shortfall:
+            publications.require_ranking_ready()
         self._publications = publications
         publications.revalidate()
         self._preflight = classify_preflight(publications, fit)
-        self._journal = MatchedJournal(journal_root, {
-            "evaluation_sha256": publications.inputs.commitment.evaluation_sha256,
-            "publication_pair_sha256": publication_pair_sha256(publications),
-            "sqlite_preflight": publications.sqlite.to_dict(),
-            "postgres_preflight": publications.postgres.to_dict(),
-            "preflight": self._preflight.value,
-            "planned_slots": len(publications.inputs.slots),
-        })
+        require_match(not shortfall or self._preflight is not Preflight.READY, "fit_shortfall")
+        self._journal = MatchedJournal(
+            journal_root, _prepared_event(publications, self._preflight, launch_plan_sha256=launch_plan_sha256),
+        )
         self._pending: Slot | None = None
         self._executing = False
         self._events: list[RankingEvent] = []
@@ -360,11 +352,7 @@ class MatchedAttempt:
         tail = tuple(RankingEvent(slot, ObservationState.UNSTARTED) for slot in inputs.slots[len(self._events):])
         events = tuple(self._events) + tail
         require_match(self._pending is None or postflight is not Postflight.VERIFIED, "journal_pending_work")
-        self._journal.append("closed", {
-            "postflight": postflight.value, "observed_slots": len(self._events), "pending_slot": self._pending is not None,
-            "sqlite_postflight": pair.sqlite.to_dict() if postflight is Postflight.VERIFIED else None,
-            "postgres_postflight": pair.postgres.to_dict() if postflight is Postflight.VERIFIED else None,
-        })
+        self._journal.append("closed", _closed_event(pair, postflight, len(self._events), self._pending is not None))
         self._closed = True
         event_seal = self._journal.seal()
         root = self._journal.root

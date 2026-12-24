@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "common-lore-index"
-version = "0.0.4"
+version = "0.1.0"
 description = "Deterministic knowledge graph builder for polyglot repositories."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -38,7 +38,6 @@ postgres = [
 [project.scripts]
 cloe = "common_lore_index.entrypoints:cloe_main"
 common-lore-index = "common_lore_index.entrypoints:long_main"
-repomap-kg = "common_lore_index.entrypoints:legacy_main"
 
 [tool.pytest.ini_options]
 testpaths = [
@@ -66,7 +65,7 @@ package-dir = { "" = "src/main/python" }
 
 [tool.setuptools.packages.find]
 where = ["src/main/python"]
-include = ["common_lore_index", "common_lore_index.*", "repomap_kg", "repomap_kg.ops", "repomap_kg.server"]
+include = ["common_lore_index", "common_lore_index.*"]
 
 # ADR 0089 D7: third-party license and source records ship inside the wheel.
 [tool.setuptools.package-data]
@@ -87,6 +86,9 @@ common_lore_index = ["third_party_licenses/*.json", "third_party_licenses/*.txt"
 ]
 "share/common-lore-index/rdbms/2026/10" = [
   "src/main/resources/rdbms/2026/10/*.sql",
+]
+"share/common-lore-index/rdbms/2026/11" = [
+  "src/main/resources/rdbms/2026/11/*.sql",
 ]
 "share/common-lore-index/coordinator-rdbms" = [
   "src/main/resources/coordinator-rdbms/changelog.yaml",

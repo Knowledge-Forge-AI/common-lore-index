@@ -3,25 +3,26 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 
 import pytest
 
-from repomap_test_support import resource_index_recovery as recovery
-from repomap_test_support.resource_hygiene_policy import GIB, HygieneProfile
-from repomap_test_support.resource_index import (
+from common_lore_index_test_support import resource_index_recovery as recovery
+from common_lore_index_test_support.resource_hygiene_policy import GIB, HygieneProfile
+from common_lore_index_test_support.resource_index import (
     AdvisoryIndex,
     HostAdmissionRefused,
 )
-from repomap_test_support.resource_index_bootstrap import canonical_json
-from repomap_test_support.resource_index_maintenance import compact_index
-from repomap_test_support.resource_ledger_io import (
+from common_lore_index_test_support.resource_index_bootstrap import canonical_json
+from common_lore_index_test_support.resource_index_maintenance import compact_index
+from common_lore_index_test_support.resource_ledger_io import (
     read_private_json,
     write_private_json,
     write_private_json_exclusive,
 )
-from repomap_test_support.resource_lifecycle_claim import ClaimRegistry
+from common_lore_index_test_support.resource_lifecycle_claim import ClaimRegistry
 
 
 OWNER = "b" * 32
@@ -71,6 +72,9 @@ def _physical(root: Path, run_id: str) -> Path:
     run = root / "r" / run_id
     run.mkdir(mode=0o700, parents=True)
     (run / "payload").write_bytes(b"physical")
+    (run / "manifest.json").write_text(json.dumps({  # SCOPE1: owned member
+        "schema": "repomap-test-scratch-manifest-v1", "project": "repo-map_dev",
+        "run_kind": "test", "run_id": run_id, "physical_run_root": str(run)}))
     return run
 
 
@@ -254,32 +258,27 @@ def test_f8a_replaced_member_symlink_cannot_earn_no_fold(tmp_path: Path) -> None
     assert _occupancy(index.reconcile()) == _occupancy(before)
 
 
-def test_f8b_legacy_inventory_without_membership_folds_all(tmp_path: Path) -> None:
+def test_f8b_legacy_inventory_is_refused_naming_recover_index(tmp_path: Path) -> None:
+    # SCOPE1 supersedes fold-all: a foreign-inclusive legacy inventory is refused.
     index, registry = _legacy_recovery_root(tmp_path, "legacy-member")
     raw = read_private_json(index.inventory_path)
     summary = read_private_json(index.summary_path)
-    seed = {
-        key: value
-        for key, value in raw.items()
-        if key not in {
-            "schema",
-            "measured_run_entries",
-            "measured_physical_entries",
-            "provenance_record_id",
-        }
-    }
+    seed = {key: value for key, value in raw.items() if key not in {
+        "schema", "accounting_scope", "measured_owned_entries", "owned_run_count",
+        "uncounted_entry_count", "provenance_record_id",
+    }}
     seed["schema"] = "repomap-test-hygiene-index-recovery-inventory-v2"
+    seed["valid_run_count"] = raw["owned_run_count"]
+    seed["ambiguous_run_count"] = raw["uncounted_entry_count"]
     provenance = hashlib.sha256(canonical_json(seed)).hexdigest()
     write_private_json(index.inventory_path, {**seed, "provenance_record_id": provenance})
     summary["provenance_record_id"] = provenance
     write_private_json(index.summary_path, summary)
-    _pair(index, "legacy-member", admitted_at=10, closed_at=19)
-    before = index.reconcile()
 
-    result = _compact(index, registry)
-
-    assert result.accounting_folded_runs == 1
-    assert _occupancy(index.reconcile()) == _occupancy(before)
+    with pytest.raises(HostAdmissionRefused, match="recover-index"):
+        index.reconcile()
+    with pytest.raises(HostAdmissionRefused, match="maintenance_required"):
+        _compact(index, registry)
 
 
 def test_f9_active_quota_and_limit_are_in_headroom_projection(tmp_path: Path) -> None:

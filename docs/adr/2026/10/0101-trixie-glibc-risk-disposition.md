@@ -79,3 +79,115 @@ should become a separately reviewed exact-input remediation. A future operator
 can withdraw the acceptance by changing the reviewed finite record and its
 assessor; do not rewrite this historical decision. No production admission or
 post-staging promotion follows from this ADR.
+
+## Amendment 2026-12-12: CI107 PostgreSQL index (CLOE-RC010-D12-GLIBC-BASE-INDEX1)
+
+Status: accepted under the operator-approved phase
+CLOE-RC010-D12-GLIBC-BASE-INDEX1. It adds one approved PostgreSQL base index
+to the assessor. It does not change the glibc version, the record or any
+finding. The decision above stays as written.
+
+### Why
+
+Hosted CI175 and CI176 retained the D12 glibc disposition as `refused`.
+Reason: base
+`postgres:16.15-trixie@sha256:5db6dac2ef5dcff512f4f00a009c3c332b9f2f28f24277175bf3e4a3d02ef83a`
+was not an approved index. The assessor still named only the indexes approved
+above. Under ADR 0105 the glibc result is informational, so the D12 gate
+passed. The retained disposition still said `refused` when the observed glibc
+identity matched this record.
+
+### Index lineage
+
+| Step | PostgreSQL 16.15 Trixie index | Change |
+| --- | --- | --- |
+| This ADR (CI73TRIXIE1) | `9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97` | approved; amd64 config `066167ff…` (ADR 0091/0092) |
+| CI84REPAIR1, commit `bec5bff3`, ADRs 0104/0105 | `1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c` | stable-slim refresh; amd64 config became `74d436cb…` |
+| CI107REPAIR1, commit `4eae9e49`, ADR 0139 | `5db6dac2ef5dcff512f4f00a009c3c332b9f2f28f24277175bf3e4a3d02ef83a` | index-only; ADR 0139 records identical children |
+
+Compared with the index approved above, more than the index changed. The base
+image content changed at CI84REPAIR1, as its new config shows. What is
+unchanged is the glibc identity this record covers. Neither CI84REPAIR1 nor
+CI107REPAIR1 assessed glibc or updated this assessor. ADR 0104 kept the
+record and said no identity was added; the assessor then kept refusing each
+new base.
+
+On review: commit `4eae9e49` has no review trailers.
+`tools/ci/cloe-ci107-repair-exit.md` states that the change had independent
+`dynamic_default` resulting-state review, recorded in its exact-commit report.
+That report is not in this repository. So the only evidence of the CI107
+review is that statement in the exit record.
+
+### Evidence (amd64, CI176, native)
+
+The retained candidate and server post-build inventories for this base show:
+
+- `libc6` and `libc-bin` are each one row, `2.41-12+deb13u4` amd64.
+- The `glibc` source is `2.41-12+deb13u4`.
+- The OS is Debian 13 (trixie) on x86_64.
+- `/usr/lib/x86_64-linux-gnu/libc.so.6` has SHA-256
+  `9792e3cbb541c8f44c7acf5f14f4022ea62998ecc787d326bed4d8b6547dfd92`, is
+  owned by libc6, and its dpkg md5 matches.
+- The libc6 copyright notice is
+  `f5788886720a2605a946e81d571e6c8162b09f58d2e2ceb8d36e5768fccd850d`.
+- The server image ID is the pinned amd64 config `74d436cb…`.
+
+The libc bytes match the evidence retained at the time of this ADR
+(`docs/specs/postgresql-d12-p3-artifact-evidence-v1.json`). The notice
+matches ADR 0091.
+
+Finding-set identity is inferred, not re-derived. The inference rests on
+three facts:
+
+- The glibc source version and the libc bytes are unchanged.
+- The finite record is the only glibc enumeration in the repository or
+  retained evidence.
+- CI176 claims no catalogue (ADR 0105). Its only CVE IDs are PostgreSQL and
+  libpq advisories.
+
+No added or removed glibc finding was found. Any advisory not in the retained
+catalogue `b7be2642…` stays unaccepted.
+
+### Decision
+
+- Add `CI107_POSTGRES_INDEX` (`5db6dac2…`) to `BASE_REFERENCES` in
+  `tools/system/d12_glibc_risk.py`.
+- Index digests, including the new one, still refuse as image identities.
+- Hard-code the literal rather than importing the release pin. Any later
+  pin move then needs its own disposition.
+- Keep the two historical references. The record's fixed `postgres_index`
+  and `python_index` fields and its pinned SHA-256 require them, and this
+  decision is not rewritten.
+- Do not extend the current Python index
+  `b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30`.
+  D12 post-build assesses only the PostgreSQL base, and no Python-base glibc
+  observation is in scope.
+- Leave the record unchanged:
+  - its bytes and SHA-256 `5ed32d84…0231`;
+  - the 21 IDs, their classes and their order;
+  - `accepts_image_or_other_findings: false`.
+- Relabel no finding.
+- The assessor still requires exact native `2.41-12+deb13u4` package rows,
+  libc bytes, owner, md5 and notice evidence on every run.
+
+### Consequences and limits
+
+- **Disposition:** the retained D12 glibc disposition becomes
+  `accepted_unresolved` with `image_qualified: false`, but only when the
+  per-run evidence matches. Under ADR 0105 it stays informational for the
+  current qualification route.
+- **Historical strict route:** ADR 0101's strict route in
+  `tools/system/d12_system_evidence.py` no longer refuses glibc solely
+  because of this base. Its other stops remain.
+- **arm64:** no arm64 observation of the CI107 base (config `6162f376…`) is
+  retained. On arm64, acceptance relies only on the assessor's runtime checks.
+- **Tripwire:** a unit test asserts that this literal equals the current
+  PostgreSQL release pin. The next ADR 0105 index refresh fails that test
+  until a fresh glibc disposition covers the new index.
+- **Changed version or findings:** a changed glibc version or finding set
+  still needs its own disposition.
+- **Pins:** no pinned digest covers the touched files, so none moves. The
+  D12 recipe source, Dockerfile and recipe digests cover only `pyproject.toml`,
+  `README.md` and `src/main`.
+- **Candidate bindings:** the new commit changes the candidate commit and
+  tree. The prompter rebinds candidate-bound hosted grants and ledgers.

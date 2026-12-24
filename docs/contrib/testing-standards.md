@@ -40,7 +40,7 @@ with zero host source mounts. The retired `--suite all` is rejected.
 Canonical `unit`, `int`, and `staging` never execute real Docker builds. The exact
 visible build-required debt is the twelve-node
 `DEFERRED_BUILD_PROFILE_NODE_IDS` registry in
-`src/test/support/python/repomap_test_support/build_profile_debt.py`. Every
+`src/test/support/python/common_lore_index_test_support/build_profile_debt.py`. Every
 registered node carries `requires_build_profile`; whole-population collection
 must agree with that registry in both directions. The runner reports the
 deselected count, while direct execution fails closed until a separately
@@ -51,7 +51,7 @@ source-text grep, or a mutable local selection list.
 The one approved exception is the ADR 0087 D12-A owner,
 `src/test/int/python/repomap_kg/runtime/d12_core_image_refresh.int.test.py::test_d12_core_image_refresh_candidate_round_trip`.
 It carries its own `requires_d12_core_image_profile` marker and one-node
-registry in `repomap_test_support.d12_core_image`, never
+registry in `common_lore_index_test_support.d12_core_image`, never
 `requires_build_profile`, and the twelve-node registry is unchanged. Every
 ordinary population deselects it visibly and the pytest summary reports the
 count, node ID and reason. A population whose path arguments cover its file
@@ -336,11 +336,13 @@ does not weaken or lower any threshold. Do not use `--threshold` to make a
 partial population pass.
 
 Agents must not routinely run complete unit, complete integration, smoke, staging,
-system, or the retired combined `--suite all`. The hosted PR Fast pipeline owns the
-routine complete unit population in `repomap-unit-tests`; the logically approved
-smoke-then-complete-integration population in `repomap-staging-gate`, and the
-logically approved assembled-product scenario in
-`repomap-main-system-gate`. A scope-complete local checkpoint does not become
+system, or the retired combined `--suite all`. The hosted
+`cloe-release-qualification` workflow
+(`.github/workflows/repomap-release-qualification.yml`) owns the routine
+complete unit population in its `unit-tests` job; the
+smoke-then-complete-integration population in its `staging-smoke`,
+`staging-integration-parts`, and `staging-integration-gate` jobs; and the
+assembled-product scenario in its `main-system-gate` job. A scope-complete local checkpoint does not become
 whole-population qualification, and pending hosted gates remain pending.
 Hosted `EXHAUSTED` or `UNKNOWN` state does not authorize a complete laptop
 substitute.
@@ -443,8 +445,8 @@ cancellation, or promotion, consult the
 [agent hosted-CI stewardship policy](ci-agent-policy.md). Hosted-CI availability
 (`AVAILABLE`, `CONSERVE`, `EXHAUSTED`, or `UNKNOWN`) is separate from
 Agent-Central execution mode and never grants a remote action. Develop and
-verify proportionally locally, batch publication, never duplicate automatic PR
-Fast work, and preserve the policy's exact execution classification and pending
+verify proportionally locally, batch publication, never duplicate automatic
+hosted `pre-review-static` or `unit-tests` work, and preserve the policy's exact execution classification and pending
 hosted gates in the phase closeout. No-step admission evidence supports neither
 a hosted pass nor a hosted failure, and local evidence does not replace a
 required hosted qualification claim.
@@ -461,9 +463,7 @@ review-approval feature.
 ```text
 feature/fix PR -> staging
         |
-        +--> PR Fast              two independent checks on every code-affecting PR update
-        |    |-- repomap-static-analysis
-        |    +-- repomap-unit-tests
+        +--> no hosted workflow   pre-review-static and unit-tests run only on staging -> main
         |
         +--> logical approval of exact base/head
              |
@@ -479,6 +479,8 @@ feature/fix PR -> staging
 staging PR -> main
         |
         +--> main source policy   only same-repo staging is valid
+        |
+        +--> pre-review-static, unit-tests (cloe-release-qualification jobs)
         |
         +--> logical milestone approval
              |
@@ -499,8 +501,8 @@ temporary broker and decides what to merge from the gate's evidence.
 
 Common Lore Index operates five hosted CI lanes across the three cost tiers:
 
-1. `repomap-static-analysis` (`.github/workflows/repomap-static-analysis.yml`) —
-   the PR Fast lane.
+1. Static analysis, formerly `repomap-static-analysis`; now the
+   `pre-review-static` job of `.github/workflows/repomap-release-qualification.yml`.
    One sequential pre-review aggregate: Ruff, Pyflakes, mypy,
    retained-Python ratchets, file-length,
    compileall, actionlint, zizmor, pip-audit, govulncheck, Semgrep,
@@ -581,8 +583,8 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    proving nothing extra. Static feedback remains independently visible and
    cancellable from the unit population.
 
-2. `repomap-unit-tests` (`.github/workflows/repomap-unit-tests.yml`) —
-   the behavioral PR Fast lane. TEST-ISO1 proved that `--suite unit` is unit-only
+2. Unit tests, formerly `repomap-unit-tests`; now the `unit-tests` job of
+   `.github/workflows/repomap-release-qualification.yml`. TEST-ISO1 proved that `--suite unit` is unit-only
    direct-host execution without Docker-backed integration resources, so this
    lane runs the complete canonical population exactly once through
    `python3 tools/run_tests.py --suite unit`. It first runs
@@ -598,8 +600,8 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    `src/test/unit/python/tools/ci/python_quality_identity.unit.test.py`, including
    checker configuration, diagnostic and source-attestation controls. Its capture
    wrappers delegate to the original `subprocess.run`; they are not tool doubles.
-   Unit installation consumes the project extra without the hash-locked PR Fast
-   bootstrap; it does not change runtime dependencies or the static lane lock. Package
+   Unit installation consumes the project extra without the pinned `pre-review-static`
+   toolchain bootstrap; it does not change runtime dependencies or the static lane lock. Package
    availability grants no live-resource authority: unit purity guards still
    fail closed on Docker or Postgres contact. The canonical runner validates and
    builds the existing Go helper, so the workflow pins the Go toolchain `src/main/go/go.mod` and bootstraps verified `golangci-lint` v2.6.2. Python
@@ -607,10 +609,16 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    in REPOMAP-CI2A-R4D); Go retains its separate 85% statement gate. The lane
     uses the same staging PR event types and code-affecting filters as static
    analysis, plus `src/main/go/**`, and has no integration, smoke, sandbox,
-    Docker, or Postgres access. Its 60-minute job timeout is a conservative
-    hosted qualification envelope, not an expected runtime. The first
+    Docker, or Postgres access. Its 120-minute job timeout is a hosted
+    qualification envelope, not an expected runtime. The first
     15-minute hosted qualification was invalid: pytest alone consumed 821.10
-    seconds and the job expired during coverage/report settlement.
+    seconds and the job expired during coverage/report settlement. The
+    60-minute envelope was then outgrown: in hosted campaign CI177 the unit
+    step ran 53 minutes 11 seconds, and in CI178 the job was cancelled at its
+    60-minute timeout with the suite at 99% and no failures, before coverage
+    settlement. CLOE-RC010-CI179-FIXES1 raised the envelope to 120 minutes,
+    about twice the observed need; parallelism, selection, and coverage
+    thresholds are unchanged.
 
 3. `repomap-staging-gate` (`.github/workflows/repomap-staging-gate.yml`, formerly
    `repomap-dev-gate`):
@@ -634,9 +642,10 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    request's exact merge candidate — `refs/pull/<N>/merge`, the head merged into
    the approved base — rather than a stale feature head, and it emits a
    machine-readable `repomap-ci-gate-result-v1` artifact binding that candidate.
-   Its 180-minute outer job timeout reserves hosted-runner variance around the
-   semantic smoke-then-integration gate; it does not change any product or
-   per-test timeout.
+   Its outer job timeouts are the `staging-smoke`, `staging-integration` part,
+   and `staging-integration-gate` envelopes listed below. They reserve
+   hosted-runner variance around the semantic smoke-then-integration gate; they
+   do not change any product or per-test timeout.
 
 4. `repomap-main-system-gate` (`.github/workflows/repomap-main-system-gate.yml`):
    The canonical assembled-product main promotion qualification gate (REPOMAP-SYS0-FIX1).
@@ -652,9 +661,11 @@ Common Lore Index operates five hosted CI lanes across the three cost tiers:
    for checkout, installation, image/build setup, cleanup, evidence, and hosted
    variance. The ordinary local system default remains 1,500 seconds.
 
-All four hosted envelopes are ceilings rather than expected runtimes: static
-analysis retains 25 minutes, PR Fast unit has 60 minutes, Staging Gate has 180
-minutes, and Main System Gate has 90 minutes. Hosted runners are materially
+The hosted job envelopes in `repomap-release-qualification.yml` are ceilings
+rather than expected runtimes: `pre-review-static` has 40 minutes, `unit-tests`
+has 120 minutes, `staging-smoke` has 30 minutes, each `staging-integration`
+part has 240 minutes, `staging-integration-gate` has 20 minutes, and
+`main-system-gate` has 90 minutes. Hosted runners are materially
 slower and more variable than the operator laptop. Record actual durations so
 the outer envelopes can be tightened from evidence. Do not expand product,
 worker, heartbeat, deadlock, cancellation, subprocess, database, or
@@ -781,7 +792,7 @@ implemented system gate.
 Cost tiers, for deciding where a future check belongs:
 
 ```text
-PR Fast
+Static and unit (pre-review-static, unit-tests)
   Ruff, current mypy, CI/policy contracts
   proven-pure canonical unit qualification at 85/85 coverage
   cheap source/policy checks

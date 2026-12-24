@@ -2,21 +2,27 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 import json
 from pathlib import Path
 
 import pytest
 
-from repomap_test_support.w5_public_text_artifacts import SyntheticStudy
-from repomap_test_support.w5_public_text_functional import FunctionalDeliveryRefusal, SyntheticDelivery
+from common_lore_index_test_support.w5_public_text_artifacts import SyntheticStudy, synthetic_admission
+from common_lore_index_test_support.w5_public_text_functional import FunctionalDeliveryRefusal, SyntheticDelivery
 import retrieval_semantic_bridge_transport as transport
 import retrieval_semantic_bridge_transport_io as transport_io
 import retrieval_semantic_experiment_bridge as bridge
+from retrieval_body_study_journal_io import root_identity
 from retrieval_public_text_request import encode_dual_arm_request
 from retrieval_public_text_sources import worker_closure
 from retrieval_semantic_experiment_bridge import ComponentExchange
-from retrieval_semantic_experiment_contracts import ExperimentRefusal
+from retrieval_semantic_experiment_contracts import ExperimentRefusal, canonical_json_bytes
 from retrieval_semantic_generator_output_parser import parse_verified_worker_response
+
+from retrieval_w5_matched_design import DRY_COHORT
+from retrieval_w5_matched_inputs import InputCommitment
+from retrieval_w5_matched_launch import MatchedLaunchPlan, MatchedRuntimeWitness, require_matched_worker_admission
 
 REPO = Path(__file__).resolve().parents[5]
 
@@ -101,3 +107,46 @@ def test_a_foreign_worker_closure_is_refused_before_any_file_is_written(scratch:
     assert not (exchange.directory / "controller.admission.json").exists()
     with pytest.raises(FunctionalDeliveryRefusal, match="configuration"):
         SyntheticDelivery(Path("relative"), worker)
+
+
+@pytest.mark.parametrize("substitute", ("none", "operator", "launch", "protocol"))
+def test_matched_admission_gates_the_synthetic_reply(scratch: Path, tmp_path: Path, substitute: str) -> None:
+    worker = worker_closure(REPO)
+    exchange, request = _publish(tmp_path)
+    delivery = SyntheticDelivery(tmp_path / "model", worker)
+    profile = json.loads(request)["artifact_profile_identity"].removeprefix("sha256:")
+    witness = MatchedRuntimeWitness("1" * 64, "2" * 64, worker.identity.removeprefix("sha256:"),
+                                    profile, "3" * 64, "4" * 64, "5" * 64)
+    roots = tuple(tmp_path / name for name in ("attempt", "evaluator", "authority", "grade"))
+    for root in roots:
+        root.mkdir(mode=0o700)
+    attempt, evaluator, authority, grade = map(root_identity, roots)
+    plan = MatchedLaunchPlan(InputCommitment(DRY_COHORT, *("6" * 64 for _ in range(4))), "synthetic",
+                             "7" * 64, "8" * 64, witness, attempt, evaluator, authority, grade)
+    frame = json.loads(synthetic_admission(request, worker.digests))
+    frame["operator_authority_sha256"] = "sha256:" + ("0" * 64 if substitute == "operator" else plan.operator_decision_sha256)
+    frame["gate_references"] = {
+        "matched_launch": "sha256:" + ("0" * 64 if substitute == "launch" else plan.identity()),
+        "matched_protocol": "sha256:" + ("0" * 64 if substitute == "protocol" else plan.protocol_sha256),
+    }
+    raw = canonical_json_bytes(frame)
+    admitted_sha = delivery.admit(exchange, admission_raw=raw)
+    bound = exchange.await_controller_admission(timeout_seconds=2)
+    assert admitted_sha == "sha256:" + sha256(raw).hexdigest() == bound.admission_sha256
+    assert bound.directory.parent.parent == scratch
+
+    def send_response() -> None:
+        require_matched_worker_admission(
+            plan, bound, expected_plan_sha256=plan.identity(), expected_request=request,
+            expected_admission_sha256=admitted_sha,
+        )
+        delivery.respond(bound)
+
+    if substitute == "none":
+        send_response()
+        assert bound.await_response(timeout_seconds=2)["admission.json"] == raw
+    else:
+        with pytest.raises(ValueError, match="worker_admission_authority"):
+            send_response()
+        assert not (bound.directory / "response.zip").exists()
+        assert not (bound.directory / "response.ready.json").exists()

@@ -40,7 +40,7 @@ class CliBaselineDispatchServerMemoryAndPolicyContractTests(unittest.TestCase):
                 code, stdout, stderr = run_cli(
                     [
                         "ops", "server-memory-summary", "--config", "/etc/repomap.toml",
-                        "--repo-map-home", "/etc/repomap-home",
+                        "--cloe-home", "/etc/repomap-home",
                         *(["--json"] if as_json else []),
                     ]
                 )
@@ -94,7 +94,7 @@ class CliBaselineDispatchServerMemoryAndPolicyContractTests(unittest.TestCase):
                 code, stdout, stderr = run_cli(
                     [
                         "ops", "policy-dogfood", "--graph", "flakes",
-                        "--repo-map-home", "/etc/repomap-home",
+                        "--cloe-home", "/etc/repomap-home",
                         *(["--json"] if as_json else []),
                     ]
                 )

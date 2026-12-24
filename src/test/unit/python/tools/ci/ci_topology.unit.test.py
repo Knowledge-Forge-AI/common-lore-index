@@ -268,3 +268,19 @@ def test_public_workflow_rejects_disabled_cancel_in_progress_or_missing_system_h
     )
     write_public_qualification_workflow_tree(no_hold_dir, without_hold)
     assert any("d12-system-hold" in item for item in check_topology(no_hold_dir))
+
+
+def test_public_workflow_rejects_the_retired_sixty_minute_unit_timeout(tmp_path: Path) -> None:
+    projected = project_public_qualification_workflow(PUBLIC_RELEASE_QUALIFICATION_WORKFLOW_TEXT)
+    unit_block = "  unit-tests:\n    name: unit-tests\n    needs: [source-and-export-policy]\n"
+    old_timeout = unit_block + "    runs-on: ubuntu-latest\n    timeout-minutes: 120\n"
+    assert projected.count(old_timeout) == 1
+    retired_dir = tmp_path / "retired-unit-timeout"
+    write_public_qualification_workflow_tree(
+        retired_dir,
+        projected.replace(old_timeout, unit_block + "    runs-on: ubuntu-latest\n    timeout-minutes: 60\n"),
+    )
+    assert (
+        "repomap-release-qualification.yml: unit lane timeout must be 120 minutes"
+        in check_topology(retired_dir)
+    )

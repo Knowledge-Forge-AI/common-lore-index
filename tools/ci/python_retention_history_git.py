@@ -49,6 +49,7 @@ class HistoryBasis:
     audited_commits: tuple[str, ...] = ()
     audited_trees: tuple[str, ...] = ()
     audited_lineages: tuple[tuple[str, ...], ...] = ()
+    audited_edges: tuple[tuple[str, str], ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         comparison: dict[str, object] = {
@@ -58,6 +59,7 @@ class HistoryBasis:
             "audited_commits": list(self.audited_commits or self.comparison_commits),
             "audited_trees": list(self.audited_trees or self.comparison_trees),
             "audited_lineages": [list(lineage) for lineage in self.audited_lineages],
+            "audited_edges": [list(edge) for edge in self.audited_edges],
         }
         if self.target_commit is not None:
             comparison["target_commit"] = self.target_commit
@@ -225,6 +227,7 @@ def resolve_history_basis(
         raise HistoryValidationError("unsupported history: shallow or incomplete Git history")
     from ci.python_retention_history_git_context import event_context, target_commit
     from ci.python_retention_history_git_lineage import (
+        ancestry_edges,
         inventory_history,
         merge_base as resolve_merge_base,
     )
@@ -253,6 +256,7 @@ def resolve_history_basis(
     introduction = None
     audited: list[str] = []
     audited_lineages: list[tuple[str, ...]] = []
+    edges: dict[tuple[str, str], None] = {}
     if is_merge:
         if len(parents) < 2:
             raise HistoryValidationError("unsupported history: pull-request merge has no merge parents")
@@ -271,6 +275,9 @@ def resolve_history_basis(
                 lower=lineage_base,
             )]
             audited_lineages.append(tuple(dict.fromkeys(lineage)))
+            edges.update(dict.fromkeys(ancestry_edges(
+                repo_root, lineage_base, parent, audited_lineages[-1], relative, git_runner
+            )))
             for commit in lineage:
                 if commit not in audited:
                     audited.append(commit)
@@ -296,6 +303,10 @@ def resolve_history_basis(
                 )
             lineage = list(dict.fromkeys(lineage))
             audited_lineages.append(tuple(lineage))
+            if parents:
+                edges.update(dict.fromkeys(ancestry_edges(
+                    repo_root, merge_base, parents[0], lineage, relative, git_runner
+                )))
             audited.extend(commit for commit in lineage if commit not in audited)
         elif parents:
             comparison = (parents[0],)
@@ -304,6 +315,9 @@ def resolve_history_basis(
                 repo_root, parents[0], relative, git_runner, first_parent=True
             ))
             audited_lineages.append(tuple(lineage))
+            # --first-parent neighbours are joined by a first-parent chain on
+            # which the inventory does not change: they are real edges.
+            edges.update(dict.fromkeys(zip(lineage, lineage[1:])))
             audited.extend(lineage)
         else:
             introduction = validate_inventory_introduction(repo_root, candidate, relative, git_runner)
@@ -349,6 +363,7 @@ def resolve_history_basis(
         audited_commits=tuple(audited),
         audited_trees=audited_trees,
         audited_lineages=tuple(audited_lineages),
+        audited_edges=tuple(edges),
     )
 
 

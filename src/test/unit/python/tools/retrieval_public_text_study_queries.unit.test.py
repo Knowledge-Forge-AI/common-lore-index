@@ -18,15 +18,15 @@ from common_lore_index.storage.authority import GraphRunId
 from common_lore_index.storage.publication_readback import RunPublicationRecord
 from common_lore_index.storage.semantic_candidate_sql import accepted_candidate_publication_sql, build_candidate_query_sql
 from common_lore_index.storage.semantic_candidates import CandidatePublication, CandidateQuery, EmbeddingProfile
-from repomap_test_support.semantic_candidate_fixtures import candidate_query
-from repomap_test_support.w5_public_text_artifacts import SyntheticStudy, synthetic_raw_component
-from repomap_test_support.w5_public_text_postgres import AnnRecords, classify_ann, parse_ann_records, sealed_batch
-from repomap_test_support.w5_semantic_support import make_w5_verified_pin
+from common_lore_index_test_support.semantic_candidate_fixtures import candidate_query
+from common_lore_index_test_support.w5_public_text_artifacts import SyntheticStudy, synthetic_raw_component
+from common_lore_index_test_support.w5_public_text_postgres import AnnRecords, classify_ann, parse_ann_records, sealed_batch
+from common_lore_index_test_support.w5_semantic_support import make_w5_verified_pin
 from retrieval_public_text_request import ARM_PTX, ARM_V1, encode_dual_arm_request
 from retrieval_public_text_response import StudyGenerationSeal, seal_dual_arm_result
 from retrieval_public_text_study_catalog import StudyCatalog, parse_index_catalog, parse_relation_state
 from retrieval_public_text_study_queries import (
-    StudyBatch, StudyEntry, StudyQuery, build_ann_statement, build_exact_statement, build_import_sql,
+    StudyBatch, StudyEntry, StudyQuery, build_ann_statement, build_exact_statement, build_import_body, build_import_sql,
     candidate_payload, exact_sql, plan_selects_index, validate_batch,
 )
 from retrieval_public_text_study_schema import (
@@ -112,9 +112,10 @@ def _code(call: Any, *args: Any) -> str:
 
 def test_import_sql_is_one_fenced_transaction_with_exact_count_rollback() -> None:
     f = _Fixture()
-    sql = build_import_sql(f.catalog, f.batch(ARM_V1, entries=(f.entry(descriptor_identity=None),
-                                                               f.entry("sym:b", descriptor_identity=None))),
-                           f.publication, f.pin)
+    batch = f.batch(ARM_V1, entries=(f.entry(descriptor_identity=None), f.entry("sym:b", descriptor_identity=None)))
+    body = build_import_body(f.catalog, batch, f.publication, f.pin)
+    sql = build_import_sql(f.catalog, batch, f.publication, f.pin)
+    assert sql == "BEGIN ISOLATION LEVEL REPEATABLE READ;\n" + body + "\nCOMMIT;"
     assert sql.startswith("BEGIN ISOLATION LEVEL REPEATABLE READ;") and sql.rstrip().endswith("COMMIT;")
     assert FORBIDDEN.search(sql) is None
     assert accepted_candidate_publication_sql(f.publication) in sql and f.catalog.fence_sql() in sql

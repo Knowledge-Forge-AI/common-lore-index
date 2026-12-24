@@ -42,6 +42,7 @@ from common_lore_index.retrieval.lexical_policy import (
     build_lexical_generation_policy,
 )
 from common_lore_index.retrieval.projection_policy import ExclusionReason
+from common_lore_index.retrieval.publication_binding import AcceptedPublicationReference
 from common_lore_index.retrieval.query_contracts import QueryEnvelope
 from common_lore_index.storage.lexical_driver import (
     DEFAULT_BUILD_STATEMENT_TIMEOUT_MS,
@@ -159,6 +160,7 @@ def query_graph_lexical_generation(
     connection_factory: LexicalConnectionFactory = open_psycopg_lexical_connection,
     publication_bundle_id: str | None = None,
     snapshot_manifest_id: str | None = None,
+    expected_publication: AcceptedPublicationReference | None = None,
     max_occurrences_per_file: int = DEFAULT_MAX_OCCURRENCES_PER_FILE,
     statement_timeout_ms: int = DEFAULT_QUERY_STATEMENT_TIMEOUT_MS,
     resource_observer: ResourceObserver | None = None,
@@ -178,7 +180,7 @@ def query_graph_lexical_generation(
     envelope, immediate = _query_graph_lexical_generation(
         config, graph_id, request, authorize_body=authorize_body,
         connection_factory=connection_factory, publication_bundle_id=publication_bundle_id,
-        snapshot_manifest_id=snapshot_manifest_id,
+        snapshot_manifest_id=snapshot_manifest_id, expected_publication=expected_publication,
         max_occurrences_per_file=max_occurrences_per_file,
         statement_timeout_ms=statement_timeout_ms,
     )
@@ -199,12 +201,23 @@ def _query_graph_lexical_generation(
     max_occurrences_per_file: int,
     statement_timeout_ms: int,
     use_bound_config: bool = False,
+    expected_publication: AcceptedPublicationReference | None = None,
 ) -> tuple[QueryEnvelope, bool]:
     if not authorize_body:
         raise ValueError("body-authorization-required: authorize_body=True is required to query cloe_lexical")
     request.validate()
     live_config = config if use_bound_config else _fresh_ops_config(config)
     graph = resolve_ops_graph(live_config, graph_id)
+    repo_identity = local_graph_binding(graph).repository_identity
+    if expected_publication is not None:
+        expected_publication.validate()
+        if (
+            expected_publication.graph_id != graph.id or expected_publication.backend != "postgresql"
+            or expected_publication.repository_id != repo_identity
+            or expected_publication.snapshot_manifest_id is None
+            or expected_publication.extraction_receipt_id is None
+        ):
+            raise ValueError("lexical expected publication does not match the graph scope or is incomplete")
     params = lexical_connection_parameters(
         live_config,
         graph,
@@ -226,7 +239,6 @@ def _query_graph_lexical_generation(
     if resolution.immediate_envelope is not None:
         return resolution.immediate_envelope, True
 
-    repo_identity = local_graph_binding(graph).repository_identity
     expected_binding_digests_json = _canonical_json(
         dict(sorted(lexical_policy.binding_policy_digests.items()))
     )
@@ -256,6 +268,7 @@ def _query_graph_lexical_generation(
             limit=request.limit,
             offset=request.offset,
             max_occurrences_per_file=max_occurrences_per_file,
+            expected_publication=expected_publication,
         )
         conn.rollback()
 

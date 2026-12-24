@@ -75,18 +75,18 @@ def observe_residue(boundary: DockerBoundary, run_id: str, start: ResidueSnapsho
 
 
 def refused_selection(run_id: str, seq: int, selection: SelectionRecord,
-                      profile_sha256: str | None) -> tuple[Receipt, dict[str, Any]]:
+                      profile_sha256: str | None, *, python_version: str) -> tuple[Receipt, dict[str, Any]]:
     code = SELECTION_REFUSALS[selection.outcome]
     source = (selection.discovery_sha256 if _SHA256.fullmatch(selection.discovery_sha256)
               else receipts.run_source_sha256([]))
     receipt = receipts.refusal_receipt(
-        run_id=run_id, seq=seq, source_sha256=source, profile_sha256=profile_sha256, code=code,
+        run_id=run_id, seq=seq, source_sha256=source, profile_sha256=profile_sha256, code=code, python_version=python_version,
         resource_events=("input_bound",) if selection.outcome == "resource_bound_exceeded" else ())
     return receipt, {"seq": seq, "input_sha256": source, "outcome": selection.outcome, "refusal": code}
 
 
 def attempted_file(run_id: str, record: FileRecord, profile_sha256: str, *,
-                   constructed: bool, probe: bool = False) -> tuple[Receipt, dict[str, Any]]:
+                   constructed: bool, probe: bool = False, python_version: str) -> tuple[Receipt, dict[str, Any]]:
     identity = run_id + ".probe" if probe else run_id
     if constructed:
         receipt = receipts.attempt_receipt(
@@ -94,12 +94,12 @@ def attempted_file(run_id: str, record: FileRecord, profile_sha256: str, *,
             profile_sha256=profile_sha256, artifact_sha256=record.readback_digest,
             outcome=record.outcome, completeness=record.completeness, achieved=record.achieved,
             resource_events=record.events, exit_status=record.exit_status,
-            cleanup_proven=record.absence_proven)
+            cleanup_proven=record.absence_proven, python_version=python_version)
     else:
         receipt = receipts.refusal_receipt(
             run_id=identity, seq=record.seq, source_sha256=record.input_sha256,
             profile_sha256=profile_sha256, code="inadmissible_effects",
-            cleanup="proven" if record.absence_proven else "incomplete")
+            cleanup="proven" if record.absence_proven else "incomplete", python_version=python_version)
     cost: dict[str, Any] = {name + "_ms": round(record.timings[name] * 1000)
                             if name in record.timings else None
                             for name in ("construction", "readback", "parse", "settlement")}
